@@ -100,7 +100,10 @@
     "deleteTitle": "노드를 삭제하시겠습니까?",
     "deleteMessage": "\"{{name}}\"이(가) 삭제됩니다. 하위 노드는 남지만 상위 연결이 끊깁니다.",
     "markPlatformTier": "Platform 계층으로 묶기",
-    "unmarkPlatformTier": "Platform 계층에서 빼기"
+    "unmarkPlatformTier": "Platform 계층에서 빼기",
+    "addPlatformNamespace": "Platform 네임스페이스 추가",
+    "openParentCluster": "상위 클러스터 열기",
+    "ungroupPlatformAll": "Platform 묶음 전체 해제"
   },
   "edgeActions": {
     "create": {

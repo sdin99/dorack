@@ -24,6 +24,7 @@ import { fileURLToPath } from "node:url";
 import {
   PLATFORM_GROUP_PREFIX,
   isVirtualPlatformGroupId,
+  clusterIdFromVirtualPlatformGroupId,
   isVirtualPlatformGroup,
   effectiveNamespaceTier,
   nextManualTierForToggle,
@@ -231,14 +232,40 @@ export function runSuite(impl, sources) {
       "en/ko common.json: missing runs_on or markPlatformTier translations",
     );
     assert(
-      sources.appTsx.includes('"runs_on"') && sources.appTsx.includes("toggle-platform-tier"),
-      "App.tsx: must include runs_on in EDGE_TYPE_CHOICES and toggle-platform-tier in context menu",
+      impl.clusterIdFromVirtualPlatformGroupId(gid) === "cluster" &&
+        impl.clusterIdFromVirtualPlatformGroupId("ns-app") === null,
+      "clusterIdFromVirtualPlatformGroupId must extract cluster id only from virtual platform group ids",
+    );
+    assert(
+      sources.appTsx.includes('"runs_on"') &&
+        sources.appTsx.includes("toggle-platform-tier") &&
+        sources.appTsx.includes("add-platform-ns") &&
+        sources.appTsx.includes("open-parent-cluster") &&
+        sources.appTsx.includes("ungroup-all-platform"),
+      "App.tsx: must include runs_on, toggle-platform-tier, and dedicated Platform group context menu options",
+    );
+    assert(
+      en.nodeActions?.addPlatformNamespace &&
+        ko.nodeActions?.addPlatformNamespace &&
+        en.nodeActions?.openParentCluster &&
+        ko.nodeActions?.openParentCluster &&
+        en.nodeActions?.ungroupPlatformAll &&
+        ko.nodeActions?.ungroupPlatformAll,
+      "en/ko common.json: missing Platform group context menu translations",
     );
     assert(
       sources.topologyFlowTsx.includes("synthesizePlatformTierMap") &&
         sources.topologyFlowTsx.includes("runs_on:") &&
         sources.topologyFlowTsx.includes("isVirtualPlatformGroupId"),
       "TopologyFlow.tsx: must wire synthesizePlatformTierMap, runs_on style, and virtual group click/drag guards",
+    );
+    // H2b invariant: toggleNodeCollapse must ONLY be invoked via SorackNode's
+    // right-edge +N / − button (`onToggleCollapse: () => toggleNodeCollapse(...)`),
+    // NEVER inside onNodeClick or onNodeContextMenu!
+    const toggleCalls = [...sources.topologyFlowTsx.matchAll(/\btoggleNodeCollapse\s*\(/g)];
+    assert(
+      toggleCalls.length === 1,
+      `TopologyFlow.tsx: toggleNodeCollapse() must only be called from onToggleCollapse button (found ${toggleCalls.length} callsite(s))`,
     );
     assert(
       sources.globalCss.includes("--runs-on:") &&
@@ -269,6 +296,7 @@ export function runSuite(impl, sources) {
 
 const realImpl = {
   isVirtualPlatformGroupId,
+  clusterIdFromVirtualPlatformGroupId,
   isVirtualPlatformGroup,
   effectiveNamespaceTier,
   nextManualTierForToggle,
@@ -351,6 +379,17 @@ if (process.argv.includes("--self-test")) {
         runSuite(realImpl, {
           ...sources,
           topologyFlowTsx: sources.topologyFlowTsx.replaceAll("isVirtualPlatformGroupId", "ignoredGuard"),
+        }),
+    },
+    {
+      name: "right-click unexpectedly toggles collapse instead of opening options menu",
+      fn: () =>
+        runSuite(realImpl, {
+          ...sources,
+          topologyFlowTsx: sources.topologyFlowTsx.replace(
+            "onNodeContextMenu={(e, node) => onNodeContextMenu?.(e, node.id)}",
+            "onNodeContextMenu={(e, node) => { toggleNodeCollapse(node.id); onNodeContextMenu?.(e, node.id); }}",
+          ),
         }),
     },
   ];

@@ -9,6 +9,12 @@ export function isVirtualPlatformGroupId(id) {
   return typeof id === "string" && id.startsWith(PLATFORM_GROUP_PREFIX);
 }
 
+export function clusterIdFromVirtualPlatformGroupId(id) {
+  if (!isVirtualPlatformGroupId(id)) return null;
+  const cid = id.slice(PLATFORM_GROUP_PREFIX.length);
+  return cid ? cid : null;
+}
+
 export function isVirtualPlatformGroup(node) {
   if (!node) return false;
   const t = node.type ?? node.kind;

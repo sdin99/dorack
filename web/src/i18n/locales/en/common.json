@@ -100,7 +100,10 @@
     "deleteTitle": "delete node?",
     "deleteMessage": "\"{{name}}\" will be deleted. children stay but lose their parent link.",
     "markPlatformTier": "Group under Platform tier",
-    "unmarkPlatformTier": "Remove from Platform tier"
+    "unmarkPlatformTier": "Remove from Platform tier",
+    "addPlatformNamespace": "add Platform namespace",
+    "openParentCluster": "open parent cluster",
+    "ungroupPlatformAll": "ungroup all Platform namespaces"
   },
   "edgeActions": {
     "create": {

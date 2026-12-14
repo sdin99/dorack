@@ -17,7 +17,7 @@ import { nodeToneColor } from "@/lib/node-status";
 import { ActionMenu, ConfirmDialog, type ActionMenuItem } from "@/features/node-form/NodeActions";
 import { history } from "@/lib/history";
 import { TopologyFlow } from "@/features/topology-flow/TopologyFlow";
-import { effectiveNamespaceTier, isNamespaceNode, nextManualTierForToggle } from "@/lib/topology-collapse";
+import { clusterIdFromVirtualPlatformGroupId, effectiveNamespaceTier, isNamespaceNode, nextManualTierForToggle } from "@/lib/topology-collapse";
 import { NodeDetail, RunbookScreen, EditableHeaderName, EditableHeaderType, HeaderIcon, MonitoringSlot, buildInfraGalleryItems, commitInfraType } from "@/features/lab/LabDetail";
 import { softwareForInfra, softwareIds } from "@/features/lab/node-detail-schema";
 import { CardGallery, type CardItem } from "@/features/lab/CardGallery";
@@ -1627,7 +1627,10 @@ export function App() {
   // `meta.idAuto` flag tells renameNode that the next user-typed name
   // should also re-slug the id (so the row stops being "new" once it
   // has a real name).
-  const openCreate = async (parentId = null) => {
+  const openCreate = async (
+    parentId: string | null = null,
+    opts?: { type?: string; manual?: Record<string, unknown> },
+  ) => {
     let i = 0;
     let name, id;
     while (true) {
@@ -1645,10 +1648,16 @@ export function App() {
     try {
       if (reflowItems.length > 0) await bulkUpdate(reflowItems);
       await createNode({
-        id, type: 'host', name,
+        id,
+        type: opts?.type || 'host',
+        name,
         parentId: parentId || null,
         status: 'unknown',
-        meta: { idAuto: true, ...(newOrderIdx !== undefined ? { orderIdx: newOrderIdx } : {}) },
+        meta: {
+          idAuto: true,
+          ...(opts?.manual ? { manual: opts.manual } : {}),
+          ...(newOrderIdx !== undefined ? { orderIdx: newOrderIdx } : {}),
+        },
       });
       openView(id);
     } catch (e) { console.error('create failed:', e); }
@@ -1799,6 +1808,50 @@ export function App() {
   const buildActionItems = (): ActionMenuItem[] => {
     if (!actionsCtx) return [];
     if (actionsCtx.kind === 'node') {
+      const virtualClusterId = clusterIdFromVirtualPlatformGroupId(actionsCtx.nodeId);
+      if (virtualClusterId) {
+        const vItems: ActionMenuItem[] = [
+          {
+            key: 'add-platform-ns',
+            label: t('nodeActions.addPlatformNamespace', { defaultValue: 'add Platform namespace' }),
+            icon: Ic.plus,
+            onClick: () => {
+              closeActions();
+              openCreate(virtualClusterId, { type: 'k8s_namespace', manual: { tier: 'platform' } });
+            },
+          },
+        ];
+        if (NODES[virtualClusterId]) {
+          vItems.push({
+            key: 'open-parent-cluster',
+            label: t('nodeActions.openParentCluster', { defaultValue: 'open parent cluster' }),
+            icon: Ic.up,
+            onClick: () => {
+              closeActions();
+              openView(virtualClusterId);
+            },
+          });
+        }
+        const groupedNs = (Object.values(NODES) as any[]).filter(
+          (n) => n?.parentId === virtualClusterId && effectiveNamespaceTier(n) === 'platform',
+        );
+        if (groupedNs.length > 0) {
+          vItems.push({
+            key: 'ungroup-all-platform',
+            label: t('nodeActions.ungroupPlatformAll', { defaultValue: 'ungroup all Platform namespaces' }),
+            divider: true,
+            onClick: () => {
+              closeActions();
+              const patches = groupedNs.map((n) => ({
+                id: n.id,
+                patch: { meta: { manual: { tier: nextManualTierForToggle(n) } } },
+              }));
+              bulkUpdate(patches).catch((e: any) => console.error(e));
+            },
+          });
+        }
+        return vItems;
+      }
       const items: ActionMenuItem[] = [
         { key: 'addchild', label: t('nodeActions.addChild'), icon: Ic.plus,
           onClick: () => { closeActions(); openCreate(actionsCtx.nodeId); } },

@@ -274,6 +274,7 @@ export function TopologyFlow({ selectedId = null, onSelect, onNodeContextMenu, o
   const isDesktop = useIsDesktop();
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [focusedVirtualId, setFocusedVirtualId] = useState<string | null>(null);
   const suppressPaneClickRef = useRef<boolean>(false);
 
   // H1b + H2: Map-only subtree collapse + virtual Platform namespace grouping
@@ -295,6 +296,10 @@ export function TopologyFlow({ selectedId = null, onSelect, onNodeContextMenu, o
       localStorage.setItem(MAP_COLLAPSE_LS_KEY, JSON.stringify(collapseOverrides));
     } catch {}
   }, [collapseOverrides]);
+
+  useEffect(() => {
+    if (selectedId) setFocusedVirtualId(null);
+  }, [selectedId]);
 
   useEffect(() => {
     if (!selectedId) return;
@@ -409,13 +414,14 @@ export function TopologyFlow({ selectedId = null, onSelect, onNodeContextMenu, o
 
   // DB edges (Phase 3D + H2) layered over the tree, with proxy re-routing for
   // hidden descendants inside collapsed namespaces or collapsed Platform tiers.
+  const activeFocusId = focusedVirtualId ?? selectedId;
   const dbEdges = useMemo<RFEdge[]>(() => {
     return visTopo.proxiedEdges.map((pe) => {
       const focused =
-        !!selectedId &&
-        (pe.sourceId === selectedId ||
-          pe.targetId === selectedId ||
-          pe.underlyingNodeIds.includes(selectedId));
+        !!activeFocusId &&
+        (pe.sourceId === activeFocusId ||
+          pe.targetId === activeFocusId ||
+          pe.underlyingNodeIds.includes(activeFocusId));
       const base = styleForEdgeType(pe.type);
       return {
         id: pe.id,
@@ -445,7 +451,7 @@ export function TopologyFlow({ selectedId = null, onSelect, onNodeContextMenu, o
         },
       };
     });
-  }, [visTopo.proxiedEdges, selectedId]);
+  }, [visTopo.proxiedEdges, activeFocusId]);
 
   const edges = useMemo(() => [...treeEdges, ...dbEdges], [treeEdges, dbEdges]);
 
@@ -515,7 +521,7 @@ export function TopologyFlow({ selectedId = null, onSelect, onNodeContextMenu, o
         ...n,
         draggable: !isVirtual,
         connectable: !isVirtual,
-        selected: isInBulkSet || (!isVirtual && n.id === selectedId),
+        selected: isInBulkSet || (isVirtual ? n.id === focusedVirtualId : n.id === selectedId),
         data: {
           ...n.data,
           name: live?.name ?? n.data.name,
@@ -538,7 +544,7 @@ export function TopologyFlow({ selectedId = null, onSelect, onNodeContextMenu, o
         },
       };
     }),
-    [posNodes, selectedId, dropTargetId, mapNodes, isDimmed, selectedIds, visTopo.rollupByParent, visTopo.childrenByParent, toggleNodeCollapse],
+    [posNodes, selectedId, focusedVirtualId, dropTargetId, mapNodes, isDimmed, selectedIds, visTopo.rollupByParent, visTopo.childrenByParent, toggleNodeCollapse],
   );
 
   const findDropTarget = useCallback((dragged: RFNode): string | null => {
@@ -726,13 +732,18 @@ export function TopologyFlow({ selectedId = null, onSelect, onNodeContextMenu, o
         selectionKeyCode={null}
         multiSelectionKeyCode={null}
         onNodeClick={(e, node) => {
-          // Virtual platform tier cards are map-only folders rather than DB
-          // records — clicking the card itself toggles expand/collapse instead
-          // of opening a non-existent ?node=__platform__:... detail route.
+          // Consistent card interaction across real and virtual cards:
+          // folding/unfolding belongs strictly to the right-edge +N / − button,
+          // never to card-body clicks. Clicking the virtual Platform card
+          // focuses it on the canvas (highlighting its relationship edges)
+          // without pushing a non-DB ?node= route.
           if (isVirtualPlatformGroupId(node.id)) {
-            toggleNodeCollapse(node.id);
+            setFocusedVirtualId(node.id);
+            onSelect?.(null);
+            onSelectedIdsChange?.(new Set());
             return;
           }
+          setFocusedVirtualId(null);
           const modifier = e.metaKey || e.ctrlKey || e.shiftKey;
           if (modifier && onSelectedIdsChange) {
             const next = new Set(selectedIds ?? new Set<string>());
@@ -749,18 +760,12 @@ export function TopologyFlow({ selectedId = null, onSelect, onNodeContextMenu, o
             suppressPaneClickRef.current = false;
             return;
           }
+          setFocusedVirtualId(null);
           onSelect?.(null);
           onSelectedIdsChange?.(new Set());
         }}
         onNodesChange={onNodesChange}
-        onNodeContextMenu={(e, node) => {
-          if (isVirtualPlatformGroupId(node.id)) {
-            e.preventDefault();
-            toggleNodeCollapse(node.id);
-            return;
-          }
-          onNodeContextMenu?.(e, node.id);
-        }}
+        onNodeContextMenu={(e, node) => onNodeContextMenu?.(e, node.id)}
         onPaneContextMenu={(e) => onPaneContextMenu?.(e as any)}
         onEdgeContextMenu={onEdgeContextMenuHandler}
         onConnect={onConnectHandler}
@@ -772,7 +777,7 @@ export function TopologyFlow({ selectedId = null, onSelect, onNodeContextMenu, o
         zoomOnPinch={true}
       >
         <Background gap={24} size={1} color="var(--dot)" />
-        <NamespaceGroupBackdrop boxes={expandedBoxes} selectedId={selectedId} />
+        <NamespaceGroupBackdrop boxes={expandedBoxes} selectedId={activeFocusId} />
         {onSelectedIdsChange && (
           <RubberBand
             suppressClickRef={suppressPaneClickRef}

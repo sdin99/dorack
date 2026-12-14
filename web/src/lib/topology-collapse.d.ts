@@ -59,6 +59,7 @@ export interface PlatformTierMapResult {
 }
 
 export function isVirtualPlatformGroupId(id: string | null | undefined): boolean;
+export function clusterIdFromVirtualPlatformGroupId(id: string | null | undefined): string | null;
 export function isVirtualPlatformGroup(node: any): boolean;
 export function isNamespaceNode(node: any): boolean;
 export function effectiveNamespaceTier(node: any): "platform" | "workload";
