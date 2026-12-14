@@ -27,7 +27,7 @@ import { useTranslation } from "react-i18next";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { SoftwareIcon, hasSoftwareIcon } from "@/components/icons/SoftwareIcon";
 import { GearIcon } from "@/components/icons/GearIcon";
-import { iconForType } from "@/lib/icon-map";
+import { iconForType, type IconNode } from "@/lib/icon-map";
 import { isWidget, loc, type DetailEntry } from "./node-detail-schema";
 
 export type GalleryMode = "infra" | "software";
@@ -41,6 +41,7 @@ export interface CardItem {
 }
 
 interface CardGalleryProps {
+  currentNode?: IconNode;
   open: boolean;
   mode: GalleryMode;
   title: string;
@@ -58,14 +59,22 @@ interface CardGalleryProps {
   renderDetailExtra?: (itemId: string) => React.ReactNode;
 }
 
-// Card icon: software uses its brand logo when available, else the generic
-// type-derived NodeIcon shape.
-function CardIcon({ mode, id, size }: { mode: GalleryMode; id: string; size: number }) {
+// Only the current type inherits the node's custom shape. Other cards
+// preview the default shape that a type change would restore.
+function CardIcon({ mode, id, size, currentNode }: {
+  mode: GalleryMode;
+  id: string;
+  size: number;
+  currentNode?: IconNode;
+}) {
   if (mode === "software" && hasSoftwareIcon(id)) return <SoftwareIcon id={id} size={size} brand />;
+  if (mode === "infra" && id === (currentNode?.type || currentNode?.kind)) {
+    return <NodeIcon node={currentNode} size={size} />;
+  }
   return <NodeIcon kind={iconForType(id)} size={size} />;
 }
 
-export function CardGallery({ open, mode, title, items, selectedIds, onSelect, onClose, openDetailId, renderDetailExtra }: CardGalleryProps) {
+export function CardGallery({ open, mode, currentNode, title, items, selectedIds, onSelect, onClose, openDetailId, renderDetailExtra }: CardGalleryProps) {
   const { t, i18n } = useTranslation();
   const [query, setQuery] = useState("");
   const [detailId, setDetailId] = useState<string | null>(null); // null = grid view
@@ -176,7 +185,7 @@ export function CardGallery({ open, mode, title, items, selectedIds, onSelect, o
           /* ── Detail view ── */
           <div className="gallery-detail">
             <div className="gallery-detail-head">
-              <span className="gallery-detail-icon"><CardIcon mode={mode} id={detailItem.id} size={40} /></span>
+              <span className="gallery-detail-icon"><CardIcon mode={mode} currentNode={currentNode} id={detailItem.id} size={40} /></span>
               <div className="gallery-detail-meta">
                 <div className="gallery-detail-name">{detailItem.name}</div>
                 <div className="gallery-detail-cat">{detailItem.category}</div>
@@ -269,7 +278,7 @@ export function CardGallery({ open, mode, title, items, selectedIds, onSelect, o
                           >
                             <GearIcon size={14} />
                           </button>
-                          <span className="gallery-card-icon"><CardIcon mode={mode} id={it.id} size={28} /></span>
+                          <span className="gallery-card-icon"><CardIcon mode={mode} currentNode={currentNode} id={it.id} size={28} /></span>
                           <span className="gallery-card-name">{it.name}</span>
                         </div>
                       );

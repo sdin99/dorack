@@ -446,7 +446,7 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
    expand toggle: icon by default, chevron on hover. Leaf nodes are just the
    icon (no toggle). */
 .tree-iconbtn {
-  flex: none; width: 16px; height: 28px; min-width: 0; min-height: 0;
+  flex: none; width: 18px; height: 28px; min-width: 0; min-height: 0;
   display: inline-flex; align-items: center; justify-content: center;
   color: var(--fg-2); position: relative;
 }
@@ -1555,7 +1555,7 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 .search-row-tags { display: inline-flex; align-items: center; gap: 4px; grid-column: 5; }
 .search-row-dot { grid-column: 6; }
 .search-row:hover, .search-row--cur { background: var(--hover-bg); }
-.search-row-icon { color: var(--fg-2); }
+.search-row-icon { display: inline-flex; align-items: center; color: var(--fg-2); }
 .search-row-type { font-family: var(--mono); font-size: 10px; color: var(--fg-3); text-transform: uppercase; letter-spacing: 0.08em; }
 .search-row-type--runbook { color: var(--accent); }
 .search-row-label { font-size: 14px; color: var(--fg-1); }
@@ -3448,7 +3448,7 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 .sd-dropdown-opt-icon {
   flex: none;
   display: inline-flex; align-items: center; justify-content: center;
-  width: 16px; height: 16px; color: var(--fg-2);
+  min-width: 16px; min-height: 16px; color: var(--fg-2);
 }
 .sd-dropdown-opt-desc {
   flex: none;

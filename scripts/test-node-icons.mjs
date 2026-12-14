@@ -2,10 +2,9 @@
 // resolves through web/src/lib/icon-map.ts to:
 //   1. an IconKind listed in ALL_ICON_KINDS that actually has an SVG glyph in
 //      web/src/components/icons/NodeIcon.tsx, and
-//   2. a map glyph with a matching colour palette in both themes, and
+//   2. a matching colour palette in both themes, and
 //   3. a concise uppercase badge label (1..5 chars) in KIND_LABEL,
-// and that SorackNode.tsx, App.tsx, and LabDetail.tsx do not bypass icon-map.ts
-// with duplicate tables or raw `<NodeIcon kind={node.kind...}` callsites.
+// and that inventory views share the glyph and honour custom shapes.
 //
 // Run:
 //   node scripts/test-node-icons.mjs
@@ -46,11 +45,11 @@ export function checkNodeIcons({
   nodeTypesTs,
   iconMapTs,
   nodeIconTsx,
-  topologyIconTsx,
-  sorackNodeCss,
+  nodeIconCss,
   sorackNodeTsx,
   appTsx,
   labDetailTsx,
+  cardGalleryTsx,
 }) {
   const errors = [];
 
@@ -74,9 +73,8 @@ export function checkNodeIcons({
   if (!typeToIcon || !kindLabel) return errors;
 
   const glyphKeys = extractNodeIconKeys(nodeIconTsx);
-  const topologyKeys = extractNodeIconKeys(topologyIconTsx);
   const paletteKeys = new Set();
-  for (const [, selector, body] of sorackNodeCss.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+  for (const [, selector, body] of nodeIconCss.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     const required = ["card-bg", "card-light", "facet-top", "facet-left", "facet-right", "facet-ink"];
     if (required.every((token) => body.includes(`--${token}:`))) {
       for (const [, key] of selector.matchAll(/\[data-palette="(\w+)"\]/g)) paletteKeys.add(key);
@@ -84,10 +82,7 @@ export function checkNodeIcons({
   }
   for (const ik of allIconKinds) {
     if (!paletteKeys.has(ik)) {
-      errors.push(`SorackNode.css: incomplete map palette for "${ik}"`);
-    }
-    if (!topologyKeys.has(ik)) {
-      errors.push(`TopologyIcon.tsx: missing equipment artwork for "${ik}"`);
+      errors.push(`NodeIcon.css: incomplete palette for "${ik}"`);
     }
     if (!glyphKeys.has(ik)) {
       errors.push(`NodeIcon.tsx: missing SVG path for IconKind "${ik}"`);
@@ -132,13 +127,27 @@ export function checkNodeIcons({
     errors.push("SorackNode.tsx: must import from icon-map.ts rather than defining duplicate ICON_KIND / KIND_LABEL");
   }
 
-  // Ensure App.tsx and LabDetail.tsx never pass raw `.kind` directly to <NodeIcon kind={...} />
-  const rawKindRe = /<NodeIcon\s+kind=\{(?:node|n|c|other|NODES\[[^\]]+\]\??)\.kind\b/;
-  if (rawKindRe.test(appTsx)) {
-    errors.push("App.tsx: raw .kind passed to <NodeIcon>; wrap with iconForNode(...)");
+  // A custom shape must never change the type colour, even in previews.
+  if (!nodeIconTsx.includes("iconForNode(props.node)") ||
+      !nodeIconTsx.includes("iconForType(props.node?.type || props.node?.kind)") ||
+      !nodeIconTsx.includes("data-palette={palette}")) {
+    errors.push("NodeIcon.tsx: resolve custom glyphs separately from type colours");
   }
-  if (rawKindRe.test(labDetailTsx)) {
-    errors.push("LabDetail.tsx: raw .kind passed to <NodeIcon>; wrap with iconForNode(...)");
+  if (!/<NodeIcon\b[^>]*kind=\{iconKind\}[^>]*palette=\{palette\}/.test(sorackNodeTsx)) {
+    errors.push("SorackNode.tsx: use the shared icon with the map palette");
+  }
+  if ((appTsx.match(/<NodeIcon\s+node=\{node\}/g) ?? []).length < 3 ||
+      !appTsx.includes("<NodeIcon node={NODES[r.id]}")) {
+    errors.push("App.tsx: pass the node in tree branches, leaves, flat rows and search");
+  }
+  if (!["node", "n", "c"].every((key) => labDetailTsx.includes("<NodeIcon node={" + key + "}")) ||
+      (labDetailTsx.match(/<NodeIcon\s+node=\{other\}/g) ?? []).length < 2 ||
+      !labDetailTsx.includes("palette={typeDefault}")) {
+    errors.push("LabDetail.tsx: honour overrides in the header, parent, children, links and picker");
+  }
+  if (!cardGalleryTsx.includes("<NodeIcon node={currentNode}") ||
+      !cardGalleryTsx.includes("iconForType(id)") || !cardGalleryTsx.includes("<SoftwareIcon")) {
+    errors.push("CardGallery.tsx: keep current overrides, type defaults and software logos");
   }
 
   return errors;
@@ -148,10 +157,10 @@ const files = {
   nodeTypesTs: readFileSync(resolve(root, "api/src/lib/node-types.ts"), "utf8"),
   iconMapTs: readFileSync(resolve(root, "web/src/lib/icon-map.ts"), "utf8"),
   nodeIconTsx: readFileSync(resolve(root, "web/src/components/icons/NodeIcon.tsx"), "utf8"),
-  topologyIconTsx: readFileSync(resolve(root, "web/src/features/topology-flow/TopologyIcon.tsx"), "utf8"),
-  sorackNodeCss: readFileSync(resolve(root, "web/src/features/topology-flow/SorackNode.css"), "utf8"),
+  nodeIconCss: readFileSync(resolve(root, "web/src/components/icons/NodeIcon.css"), "utf8"),
   sorackNodeTsx: readFileSync(resolve(root, "web/src/features/topology-flow/SorackNode.tsx"), "utf8"),
   appTsx: readFileSync(resolve(root, "web/src/App.tsx"), "utf8"),
+  cardGalleryTsx: readFileSync(resolve(root, "web/src/features/lab/CardGallery.tsx"), "utf8"),
   labDetailTsx: readFileSync(resolve(root, "web/src/features/lab/LabDetail.tsx"), "utf8"),
 };
 
@@ -159,19 +168,19 @@ if (process.argv.includes("--self-test")) {
   const mutations = [
     {
       name: "missing light theme for a node family",
-      input: { ...files, sorackNodeCss: files.sorackNodeCss.replace("--card-light:", "--missing:") },
+      input: { ...files, nodeIconCss: files.nodeIconCss.replace("--card-light:", "--missing:") },
     },
     {
       name: "cron no longer shares the service palette",
-      input: { ...files, sorackNodeCss: files.sorackNodeCss.replace('[data-palette="cron"]', '[data-palette="other"]') },
+      input: { ...files, nodeIconCss: files.nodeIconCss.replace('[data-palette="cron"]', '[data-palette="other"]') },
     },
     {
       name: "cluster falls back to host artwork",
       input: { ...files, iconMapTs: files.iconMapTs.replace('k8s_cluster: "cluster"', 'k8s_cluster: "host"') },
     },
     {
-      name: "missing namespace artwork on the map",
-      input: { ...files, topologyIconTsx: files.topologyIconTsx.replace("  ns: (", "  missing: (") },
+      name: "missing namespace artwork",
+      input: { ...files, nodeIconTsx: files.nodeIconTsx.replace("  ns: (", "  missing: (") },
     },
     {
       name: "VM falls back to a container",
@@ -195,11 +204,23 @@ if (process.argv.includes("--self-test")) {
     },
     {
       name: "raw node.kind passed to NodeIcon in App.tsx",
-      input: { ...files, appTsx: files.appTsx.replace("iconForNode(node)", "node.kind || 'svc'") },
+      input: { ...files, appTsx: files.appTsx.replace("<NodeIcon node={node}", "<NodeIcon kind={node.kind}") },
     },
     {
       name: "raw other.kind passed to NodeIcon in LabDetail.tsx",
-      input: { ...files, labDetailTsx: files.labDetailTsx.replace("iconForNode(other)", "other.kind") },
+      input: { ...files, labDetailTsx: files.labDetailTsx.replace("<NodeIcon node={other}", "<NodeIcon kind={other.kind}") },
+    },
+    {
+      name: "map inherits custom glyph colour",
+      input: { ...files, sorackNodeTsx: files.sorackNodeTsx.replace(" palette={palette}", " palette={iconKind}") },
+    },
+    {
+      name: "current gallery item ignores user override",
+      input: { ...files, cardGalleryTsx: files.cardGalleryTsx.replace("node={currentNode}", "kind={iconForType(id)}") },
+    },
+    {
+      name: "search ignores user override",
+      input: { ...files, appTsx: files.appTsx.replace("node={NODES[r.id]}", "kind={NODES[r.id].kind}") },
     },
   ];
 
@@ -219,4 +240,4 @@ if (realErrors.length > 0) {
   for (const err of realErrors) console.error(`FAIL: ${err}`);
   process.exit(1);
 }
-console.log("ok: all node types resolve to both icon sets, card palettes and concise KIND_LABEL badges");
+console.log("ok: all node types resolve to shared icons, type palettes and concise KIND_LABEL badges");

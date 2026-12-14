@@ -77,7 +77,9 @@ export function kindLabelForType(type?: string): string {
 // Use the operator's explicit icon choice if they made one, else fall
 // back to the type-derived default. `meta.iconKind` is the override
 // surface (stored on the node row).
-export function iconForNode(node: { type?: string; kind?: string; meta?: any } | null | undefined): IconKind {
+export type IconNode = { type?: string; kind?: string; meta?: { iconKind?: string | null } | null };
+
+export function iconForNode(node: IconNode | null | undefined): IconKind {
   if (!node) return "svc";
   const override = node.meta?.iconKind as IconKind | undefined;
   if (override && (ALL_ICON_KINDS as readonly string[]).includes(override)) return override;

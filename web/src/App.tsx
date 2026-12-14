@@ -23,7 +23,7 @@ import { softwareForInfra, softwareIds } from "@/features/lab/node-detail-schema
 import { CardGallery, type CardItem } from "@/features/lab/CardGallery";
 import { SettingsView } from "@/features/settings/SettingsView";
 import { NodeIcon } from "@/components/icons/NodeIcon";
-import { iconForNode, kindLabelForType } from "@/lib/icon-map";
+import { kindLabelForType } from "@/lib/icon-map";
 import { tagHue } from "@/lib/tag-color";
 import { TagChip } from "@/components/TagChip";
 import { Dropdown } from "@/components/Dropdown";
@@ -642,11 +642,11 @@ function TreeItem({ id, depth, lastChain = [], NODES, getChildren, currentId, is
             onClick={(e) => { e.stopPropagation(); onToggle(id); }}
             aria-label={expanded ? 'collapse' : 'expand'}
           >
-            <span className="tree-iconbtn-icon"><NodeIcon kind={iconForNode(node)} size={13} /></span>
+            <span className="tree-iconbtn-icon"><NodeIcon node={node} /></span>
             <span className={`tree-iconbtn-caret ${expanded ? 'tree-iconbtn-caret--open' : ''}`}>▸</span>
           </button>
         ) : (
-          <span className="tree-iconbtn tree-iconbtn--leaf"><NodeIcon kind={iconForNode(node)} size={13} /></span>
+          <span className="tree-iconbtn tree-iconbtn--leaf"><NodeIcon node={node} /></span>
         )}
         <button className="tree-label" onClick={(e) => { e.stopPropagation(); handleRowClick(e); }}>
           <span className="tree-name">{node.name}</span>
@@ -719,7 +719,7 @@ function FlatTreeRow({ node, currentId, onJump, onNodeContextMenu, selectedIds, 
       {...tip.handlers}
     >
       <span className="tree-iconbtn tree-iconbtn--leaf">
-        <NodeIcon kind={iconForNode(node)} size={13} />
+        <NodeIcon node={node} />
       </span>
       <button className="tree-label" onClick={(e) => { e.stopPropagation(); handleRowClick(e); }}>
         <span className="tree-name">{node.name}</span>
@@ -1198,7 +1198,7 @@ function SearchOverlay({
             onMouseEnter={() => setCursor(i)}
           >
             <span className="search-row-icon">
-              {r.type === 'node' ? <NodeIcon kind={iconForNode(NODES[r.id])} size={14} /> : <span style={{ color: 'var(--accent)' }}>{Ic.book}</span>}
+              {r.type === 'node' ? <NodeIcon node={NODES[r.id]} /> : <span style={{ color: 'var(--accent)' }}>{Ic.book}</span>}
             </span>
             <span className={`search-row-type search-row-type--${r.type}`}>{t(`searchResultType.${r.type}`)}</span>
             <span className="search-row-label">{r.label}</span>
@@ -2225,6 +2225,7 @@ export function App() {
       <CardGallery
         open={infraGalleryNodeId !== null}
         mode="infra"
+        currentNode={infraGalleryNodeId ? NODES[infraGalleryNodeId] : undefined}
         title={t('nd.galleryPickType', { defaultValue: 'Pick a type' })}
         items={(() => {
           const n = infraGalleryNodeId ? NODES[infraGalleryNodeId] : null;

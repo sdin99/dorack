@@ -514,7 +514,7 @@ export function HeaderIcon({ node }) {
   return (
     <div className="header-icon-wrap" ref={wrapRef}>
       <button className="sheet-head-icon header-icon-btn" onClick={() => setOpen((o) => !o)} title="change icon">
-        <NodeIcon kind={current} size={20} />
+        <NodeIcon node={node} size={28} />
       </button>
       {open && (
         <div className="icon-picker-pop">
@@ -524,9 +524,10 @@ export function HeaderIcon({ node }) {
                 key={k}
                 className={`icon-picker-cell ${k === current ? 'icon-picker-cell--on' : ''}`}
                 onClick={() => pick(k)}
+                aria-pressed={k === current}
                 title={k === typeDefault ? `${k} (default for ${node.type})` : k}
               >
-                <NodeIcon kind={k} size={20} />
+                <NodeIcon kind={k} palette={typeDefault} size={24} />
               </button>
             ))}
           </div>
@@ -783,6 +784,7 @@ function NewNodeSetup({ node, updateNode, renameNode, allNodes, onIdChange }) {
       <CardGallery
         open={infraGalleryOpen}
         mode="infra"
+        currentNode={node}
         title={t('nd.galleryPickType', { defaultValue: 'Pick a type' })}
         items={items}
         selectedIds={node.type ? [node.type] : []}
@@ -1796,7 +1798,7 @@ export function NodeDetail({ nodeId, onJumpNode, onOpenRunbook, onIdChange, onOp
                     value: n.id,
                     label: n.name || n.id,
                     description: n.id,
-                    icon: <NodeIcon kind={iconForNode(n)} size={14} />,
+                    icon: <NodeIcon node={n} />,
                   })),
               ];
               return (
@@ -1876,7 +1878,7 @@ export function NodeDetail({ nodeId, onJumpNode, onOpenRunbook, onIdChange, onOp
           <div className="nd-children">
             {children.map(c => (
               <button key={c.id} className="nd-child" onClick={() => onJumpNode(c.id)}>
-                <span className="nd-child-icon"><NodeIcon kind={iconForNode(c)} size={14} /></span>
+                <span className="nd-child-icon"><NodeIcon node={c} /></span>
                 <span className="nd-child-name">{c.name}</span>
                 <span className="nd-child-kind">{kindLabelForType(c.kind)}</span>
                 <StatusDot status={c.status} />
@@ -1898,7 +1900,7 @@ export function NodeDetail({ nodeId, onJumpNode, onOpenRunbook, onIdChange, onOp
                 <div key={`out-${e.id}`} className="nd-rel">
                   <span className={`nd-rel-verb nd-rel-verb--${e.type}`}>{t(`edgeActions.verb.${e.type}`, { defaultValue: e.type })}</span>
                   <button className="nd-rel-node" onClick={() => onJumpNode(e.targetId)}>
-                    <span className="nd-child-icon"><NodeIcon kind={iconForNode(other)} size={14} /></span>
+                    <span className="nd-child-icon"><NodeIcon node={other} /></span>
                     <span className="nd-child-name">{other.name}</span>
                     <StatusDot status={other.status} />
                   </button>
@@ -1911,7 +1913,7 @@ export function NodeDetail({ nodeId, onJumpNode, onOpenRunbook, onIdChange, onOp
               return (
                 <div key={`in-${e.id}`} className="nd-rel nd-rel--in">
                   <button className="nd-rel-node" onClick={() => onJumpNode(e.sourceId)}>
-                    <span className="nd-child-icon"><NodeIcon kind={iconForNode(other)} size={14} /></span>
+                    <span className="nd-child-icon"><NodeIcon node={other} /></span>
                     <span className="nd-child-name">{other.name}</span>
                     <StatusDot status={other.status} />
                   </button>

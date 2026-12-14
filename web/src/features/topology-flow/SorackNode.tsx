@@ -6,7 +6,7 @@ import { SOFTWARE } from "@/features/lab/node-detail-schema";
 import { tagHue } from "@/lib/tag-color";
 import { nodeTone } from "@/lib/node-status";
 import { iconForType, kindLabelForType, type IconKind } from "@/lib/icon-map";
-import { TopologyIcon } from "./TopologyIcon";
+import { NodeIcon } from "@/components/icons/NodeIcon";
 import "./SorackNode.css";
 
 const HANDLE_STYLE = {
@@ -94,7 +94,7 @@ export function SorackNode({ data, selected }: NodeProps) {
       <Handle type="target" position={Position.Left} style={{ ...HANDLE_STYLE, opacity: isRoot ? 0.25 : 1 }} />
       <Handle type="source" position={Position.Right} style={{ ...HANDLE_STYLE, opacity: isLeaf ? 0.25 : 1 }} />
 
-      <TopologyIcon kind={iconKind} />
+      <NodeIcon kind={iconKind} palette={palette} size={36} />
       <div className="sorack-node-copy">
         <div className="sorack-node-meta">
           <span className="sorack-node-kind">{kindLabel}</span>
