@@ -50,7 +50,7 @@ export function LoginOverlay() {
       <form className="login-card" onSubmit={onSubmit}>
         <div className="login-brand">
           <div className="login-mark" />
-          <div className="login-brand-name">homelab.</div>
+          <div className="login-brand-name">sorack</div>
           <div className="login-brand-sub">control plane</div>
         </div>
 
