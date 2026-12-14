@@ -36,6 +36,14 @@ const NODE_ICON_PATHS: Record<string, ReactNode> = {
       <path d="M3 5.2l6 2.4 6-2.4M9 7.6v8" />
     </g>
   ),
+  cluster: (
+    <g fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round">
+      <path d="M9 1.5 16 5.3v7.4L9 16.5l-7-3.8V5.3zM9 5v4l-4 2.5M9 9l4 2.5" />
+      <circle cx="9" cy="5" r="1" />
+      <circle cx="5" cy="11.5" r="1" />
+      <circle cx="13" cy="11.5" r="1" />
+    </g>
+  ),
   ns: (
     <g fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
       <path d="M9 2l6 3.4v7.2L9 16 3 12.6V5.4L9 2z" />

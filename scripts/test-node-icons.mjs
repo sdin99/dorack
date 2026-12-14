@@ -32,7 +32,7 @@ function extractRecordEntries(src, constName) {
 }
 
 function extractNodeIconKeys(nodeIconTsx) {
-  const m = nodeIconTsx.match(/const\s+NODE_ICON_PATHS[^=]*=\s*\{([\s\S]*?)\n\};/);
+  const m = nodeIconTsx.match(/const\s+(?:NODE_ICON_PATHS|glyphs)[^=]*=\s*\{([\s\S]*?)\n\};/);
   if (!m) return new Set();
   const keys = new Set();
   for (const row of m[1].matchAll(/^\s{2}([a-z0-9_]+)\s*:\s*\(/gm)) {
@@ -45,6 +45,7 @@ export function checkNodeIcons({
   nodeTypesTs,
   iconMapTs,
   nodeIconTsx,
+  topologyIconTsx,
   sorackNodeTsx,
   appTsx,
   labDetailTsx,
@@ -71,7 +72,11 @@ export function checkNodeIcons({
   if (!typeToIcon || !kindLabel) return errors;
 
   const glyphKeys = extractNodeIconKeys(nodeIconTsx);
+  const topologyKeys = extractNodeIconKeys(topologyIconTsx);
   for (const ik of allIconKinds) {
+    if (!topologyKeys.has(ik)) {
+      errors.push(`TopologyIcon.tsx: missing equipment artwork for "${ik}"`);
+    }
     if (!glyphKeys.has(ik)) {
       errors.push(`NodeIcon.tsx: missing SVG path for IconKind "${ik}"`);
     }
@@ -93,7 +98,13 @@ export function checkNodeIcons({
     }
   }
 
-  // Dedicated distinct icons for cronjob, external_service, hosted_app
+  // Keep the map's distinct silhouettes when switching between icon sizes.
+  if (typeToIcon.get("k8s_cluster") !== "cluster" || typeToIcon.get("host") !== "host") {
+    errors.push("icon-map.ts: clusters and physical hosts must use distinct icons");
+  }
+  if (typeToIcon.get("vm") !== "vm" || typeToIcon.get("k8s_namespace") !== "ns") {
+    errors.push("icon-map.ts: VM and namespace artwork must be mapped independently");
+  }
   if (typeToIcon.get("k8s_cronjob") !== "cron") {
     errors.push('icon-map.ts: k8s_cronjob must map to dedicated "cron" icon');
   }
@@ -125,6 +136,7 @@ const files = {
   nodeTypesTs: readFileSync(resolve(root, "api/src/lib/node-types.ts"), "utf8"),
   iconMapTs: readFileSync(resolve(root, "web/src/lib/icon-map.ts"), "utf8"),
   nodeIconTsx: readFileSync(resolve(root, "web/src/components/icons/NodeIcon.tsx"), "utf8"),
+  topologyIconTsx: readFileSync(resolve(root, "web/src/features/topology-flow/TopologyIcon.tsx"), "utf8"),
   sorackNodeTsx: readFileSync(resolve(root, "web/src/features/topology-flow/SorackNode.tsx"), "utf8"),
   appTsx: readFileSync(resolve(root, "web/src/App.tsx"), "utf8"),
   labDetailTsx: readFileSync(resolve(root, "web/src/features/lab/LabDetail.tsx"), "utf8"),
@@ -132,6 +144,18 @@ const files = {
 
 if (process.argv.includes("--self-test")) {
   const mutations = [
+    {
+      name: "cluster falls back to host artwork",
+      input: { ...files, iconMapTs: files.iconMapTs.replace('k8s_cluster: "cluster"', 'k8s_cluster: "host"') },
+    },
+    {
+      name: "missing namespace artwork on the map",
+      input: { ...files, topologyIconTsx: files.topologyIconTsx.replace("  ns: (", "  missing: (") },
+    },
+    {
+      name: "VM falls back to a container",
+      input: { ...files, iconMapTs: files.iconMapTs.replace('vm: "vm"', 'vm: "ct"') },
+    },
     {
       name: "dropped k8s_cronjob from TYPE_TO_ICON",
       input: { ...files, iconMapTs: files.iconMapTs.replace('k8s_cronjob: "cron",', "") },
@@ -174,4 +198,4 @@ if (realErrors.length > 0) {
   for (const err of realErrors) console.error(`FAIL: ${err}`);
   process.exit(1);
 }
-console.log("ok: all 16 node types map cleanly to NodeIcon glyphs and concise KIND_LABEL badges");
+console.log("ok: all node types resolve to both icon sets and concise KIND_LABEL badges");

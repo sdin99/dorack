@@ -138,7 +138,10 @@
   "status": {
     "ok": "healthy",
     "warn": "warning",
-    "err": "error"
+    "err": "error",
+    "unknown": "unknown status",
+    "unmonitored": "not monitored",
+    "maintenance": "in maintenance"
   },
   "search": {
     "title": "search",

@@ -1,0 +1,128 @@
+/* Keep handles and the external branch button aligned with the Dagre footprint. */
+.sorack-node-card {
+  --card-bg: #20242a;
+  --card-border: #373c44;
+  --card-ok: #7dbea5;
+  --card-warn: #f6b857;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 200px;
+  height: 64px;
+  padding: 0 10px 0 12px;
+  color: var(--fg-1);
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 9px;
+  font-family: var(--sans);
+  transition: background 0.1s, box-shadow 0.1s, opacity 0.15s;
+}
+
+.sorack-node-card[data-kind="k8s_cluster"] {
+  --card-bg: #262c35;
+  --card-border: #49525e;
+}
+.sorack-node-card[data-kind="k8s_namespace"] { --card-bg: #242a33; }
+.sorack-node-card.is-virtual {
+  --card-bg: #181b20;
+  --card-border: #65707d;
+  border-style: dashed;
+}
+
+:root[data-theme="light"] .sorack-node-card {
+  --card-bg: var(--surface-2);
+  --card-border: var(--border-strong);
+  --card-ok: var(--ok);
+  --card-warn: var(--warn);
+}
+:root[data-theme="light"] .sorack-node-card.is-virtual { --card-bg: var(--surface-3); }
+:root[data-theme="light"] .sorack-node-icon { filter: brightness(0.82) saturate(1.2); }
+
+.sorack-node-icon { flex: none; }
+.sorack-node-copy { flex: 1; min-width: 0; }
+.sorack-node-meta,
+.sorack-node-software,
+.sorack-node-tags {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 14px;
+}
+.sorack-node-meta { color: var(--fg-2); }
+.sorack-node-kind {
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 14px;
+  letter-spacing: 0.08em;
+}
+.sorack-node-software {
+  min-width: 0;
+  overflow: hidden;
+  padding-left: 4px;
+  border-left: 1px solid var(--card-border);
+  font-size: 10.5px;
+  line-height: 13px;
+  gap: 2px;
+}
+.sorack-node-software svg { display: block; }
+.sorack-node-tags { flex: none; gap: 2px; margin-left: auto; }
+.sorack-node-tags .tag-dot { width: 6px; height: 6px; }
+.sorack-node-truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sorack-node-name {
+  margin-top: 4px;
+  font-size: 14px;
+  line-height: 18px;
+  letter-spacing: -0.022em;
+  font-weight: 600;
+}
+
+.sorack-node-status {
+  flex: none;
+  margin-left: auto;
+  width: 7px;
+  height: 7px;
+  background: var(--card-ok);
+  border-radius: 50%;
+}
+.sorack-node-tags + .sorack-node-status { margin-left: 3px; }
+.sorack-node-card[data-tone="unknown"] .sorack-node-status { background: var(--fg-3); }
+.sorack-node-card[data-tone="unmonitored"] .sorack-node-status {
+  background: transparent;
+  border: 1px solid var(--fg-3);
+}
+.sorack-node-card[data-tone="maintenance"] .sorack-node-status {
+  background: none;
+  border-radius: 0;
+  height: 10px;
+  border-inline: 2px solid var(--fg-2);
+}
+.sorack-node-card[data-tone="maintenance"] {
+  background: repeating-linear-gradient(135deg, var(--fg-3) 0 3px, transparent 3px 6px)
+    left / 3px 100% no-repeat var(--card-bg);
+}
+.sorack-node-card[data-tone="warn"] { --issue: var(--card-warn); }
+.sorack-node-card[data-tone="err"] { --issue: var(--err); }
+.sorack-node-card:is([data-tone="warn"], [data-tone="err"]) {
+  background: linear-gradient(var(--issue), var(--issue)) left / 3px 100% no-repeat
+    color-mix(in oklab, var(--issue) 8%, var(--card-bg));
+}
+.sorack-node-card:is([data-tone="warn"], [data-tone="err"]) .sorack-node-status {
+  color: var(--issue);
+  background: none;
+  width: 16px;
+  height: 16px;
+}
+.sorack-node-card.is-selected,
+.sorack-node-card.is-drop-target {
+  border: 1px solid var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.sorack-node-card.is-drop-target {
+  background-color: color-mix(in oklab, var(--accent) 10%, var(--card-bg));
+  box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 6px color-mix(in oklab, var(--accent) 25%, transparent);
+}

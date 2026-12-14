@@ -1,19 +1,13 @@
-// Custom React Flow node — matches the design's icon-card silhouette:
-//   ┌────────────────────────────┐
-//   │ [icon]  KIND          ••   │  (+6) <- right-edge branch toggle outside card
-//   │ Name                       │
-//   └────────────────────────────┘
-// Tokens come from styles.css so any theme (dark/light) stays consistent.
-// @ts-nocheck — Phase 3 POC.
-
+import type { CSSProperties } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { useTranslation } from "react-i18next";
-import { NodeIcon } from "@/components/icons/NodeIcon";
 import { SoftwareIcon, hasSoftwareIcon } from "@/components/icons/SoftwareIcon";
 import { SOFTWARE } from "@/features/lab/node-detail-schema";
 import { tagHue } from "@/lib/tag-color";
-import { nodeToneColor } from "@/lib/node-status";
-import { iconForType, kindLabelForType } from "@/lib/icon-map";
+import { nodeTone } from "@/lib/node-status";
+import { iconForType, kindLabelForType, type IconKind } from "@/lib/icon-map";
+import { TopologyIcon } from "./TopologyIcon";
+import "./SorackNode.css";
 
 const HANDLE_STYLE = {
   width: 8,
@@ -34,8 +28,8 @@ export function SorackNode({ data, selected }: NodeProps) {
     isDropTarget,
     isVirtual,
     iconKind: iconKindOverride,
-    software,
-    tags,
+    software = [],
+    tags = [],
     dimmed,
     maintenance,
     hasChildren,
@@ -53,7 +47,7 @@ export function SorackNode({ data, selected }: NodeProps) {
     isLeaf?: boolean;
     isDropTarget?: boolean;
     isVirtual?: boolean;
-    iconKind?: string;
+    iconKind?: IconKind;
     software?: string[];
     tags?: string[];
     dimmed?: boolean;
@@ -67,26 +61,12 @@ export function SorackNode({ data, selected }: NodeProps) {
   };
   const iconKind = iconKindOverride ?? iconForType(kind);
   const kindLabel = kindLabelForType(kind);
-  const statusColor = nodeToneColor({ status, monitored });
-
-  const borderColor = isDropTarget
-    ? "var(--accent)"
-    : selected
-    ? "var(--accent)"
-    : isVirtual
-    ? "var(--border-strong)"
-    : "var(--border)";
-  const borderStyle = isVirtual && !isDropTarget && !selected ? "dashed" : "solid";
-  const shadow = isDropTarget
-    ? "0 0 0 3px var(--accent-soft), 0 0 0 6px color-mix(in oklab, var(--accent) 25%, transparent)"
-    : selected
-    ? "0 0 0 3px var(--accent-soft)"
-    : "none";
-  const bg = isDropTarget
-    ? "color-mix(in oklab, var(--accent) 10%, var(--surface-2))"
-    : isVirtual
-    ? "color-mix(in oklab, var(--surface-3) 55%, var(--surface-2))"
-    : "var(--surface-2)";
+  const tone = maintenance ? "maintenance" : nodeTone({ status, monitored });
+  const statusText = t(`status.${tone}`);
+  const issue = tone === "err" || tone === "warn";
+  const softwareNames = software.map((id) => SOFTWARE[id]?.name || id);
+  const compact = issue && tags.length >= 2;
+  const logoCount = compact ? 1 : 2;
 
   const collapseTitle = isCollapsed
     ? rollupIssueCount > 0
@@ -103,118 +83,57 @@ export function SorackNode({ data, selected }: NodeProps) {
 
   return (
     <div
-      className={`sorack-node-card${selected ? " is-selected" : ""}${isVirtual ? " is-virtual" : ""}`}
-      style={{
-        width: 200,
-        background: bg,
-        border: `1px ${borderStyle} ${borderColor}`,
-        borderRadius: "var(--radius)",
-        padding: "10px 12px",
-        fontFamily: "var(--sans)",
-        boxShadow: shadow,
-        position: "relative",
-        opacity: dimmed ? 0.25 : 1,
-        transition: "background 0.1s, box-shadow 0.1s, opacity 0.15s",
-      }}
+      className={`sorack-node-card${selected ? " is-selected" : ""}${isVirtual ? " is-virtual" : ""}${isDropTarget ? " is-drop-target" : ""}`}
+      data-kind={kind}
+      data-tone={tone}
+      style={{ opacity: dimmed ? 0.25 : 1 }}
     >
-      <div
-        style={{
-          position: "absolute",
-          left: 0,
-          top: 0,
-          bottom: 0,
-          width: 3,
-          background: maintenance
-            ? "repeating-linear-gradient(135deg, var(--fg-3) 0 3px, transparent 3px 6px)"
-            : statusColor,
-          borderTopLeftRadius: "var(--radius)",
-          borderBottomLeftRadius: "var(--radius)",
-        }}
-      />
-
       <Handle type="target" position={Position.Left} style={{ ...HANDLE_STYLE, opacity: isRoot ? 0.25 : 1 }} />
       <Handle type="source" position={Position.Right} style={{ ...HANDLE_STYLE, opacity: isLeaf ? 0.25 : 1 }} />
 
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-        <span style={{ color: "var(--fg-2)", display: "flex" }}>
-          <NodeIcon kind={iconKind} size={16} />
-        </span>
-        <span
-          style={{
-            fontFamily: "var(--mono)",
-            fontSize: 10,
-            color: "var(--fg-3)",
-            letterSpacing: "0.08em",
-          }}
-        >
-          {kindLabel}
-        </span>
-        {software && software.length > 0 && (
-          <span style={{ display: "inline-flex", gap: 3, alignItems: "center" }}>
-            {software.slice(0, 2).map((id) => {
-              const swName = SOFTWARE[id]?.name || id;
-              return (
-                <span
-                  key={id}
-                  title={swName}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    width: 14,
-                    height: 14,
-                    borderRadius: 2,
-                    color: "var(--accent)",
-                    background: "color-mix(in oklab, var(--accent) 12%, transparent)",
-                    border: "1px solid color-mix(in oklab, var(--accent) 35%, transparent)",
-                    flexShrink: 0,
-                  }}
-                >
-                  {hasSoftwareIcon(id) ? (
-                    <SoftwareIcon id={id} size={9} />
-                  ) : (
-                    <span style={{ fontFamily: "var(--mono)", fontSize: 8 }}>
-                      {swName.charAt(0).toUpperCase()}
+      <TopologyIcon kind={iconKind} />
+      <div className="sorack-node-copy">
+        <div className="sorack-node-meta">
+          <span className="sorack-node-kind">{kindLabel}</span>
+          {software.length > 0 && (
+            <span className="sorack-node-software" title={softwareNames.join(", ")}>
+              {software.length === 1 && !compact ? (
+                <span className="sorack-node-truncate">{softwareNames[0]}</span>
+              ) : (
+                <>
+                  {software.slice(0, logoCount).map((id, i) => (
+                    <span key={id} title={softwareNames[i]}>
+                      {hasSoftwareIcon(id) ? <SoftwareIcon id={id} size={12} /> : softwareNames[i].charAt(0).toUpperCase()}
                     </span>
+                  ))}
+                  {software.length > logoCount && <span>+{software.length - logoCount}</span>}
+                </>
+              )}
+            </span>
+          )}
+          {tags.length > 0 && (
+            <span className="sorack-node-tags">
+              {tags.slice(0, 3).map((tag) => (
+                <span key={tag} className="tag-dot" style={{ "--tg-h": tagHue(tag) } as CSSProperties} title={tag} />
+              ))}
+            </span>
+          )}
+          {!isVirtual && (
+            <span className="sorack-node-status" role="img" aria-label={statusText} title={statusText}>
+              {issue && (
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                  {tone === "warn" ? (
+                    <path d="M7 2a1.15 1.15 0 0 1 2 0l6 11a1 1 0 0 1-1 1.5H2A1 1 0 0 1 1 13Z" />
+                  ) : (
+                    <circle cx="8" cy="8" r="7.5" />
                   )}
-                </span>
-              );
-            })}
-            {software.length > 2 && (
-              <span
-                title={software.slice(2).map((id) => SOFTWARE[id]?.name || id).join(", ")}
-                style={{ fontFamily: "var(--mono)", fontSize: 9.5, color: "var(--fg-3)", paddingLeft: 1 }}
-              >
-                +{software.length - 2}
-              </span>
-            )}
-          </span>
-        )}
-        {tags && tags.length > 0 && (
-          <span style={{ marginLeft: "auto", display: "inline-flex", gap: 3, alignItems: "center" }}>
-            {tags.slice(0, 3).map((tag) => (
-              <span
-                key={tag}
-                className="tag-dot"
-                style={{ ["--tg-h" as any]: tagHue(tag) }}
-                title={tag}
-              />
-            ))}
-          </span>
-        )}
-      </div>
-      <div
-        style={{
-          fontSize: 14,
-          fontWeight: 600,
-          color: "var(--fg-1)",
-          lineHeight: 1.2,
-          overflow: "hidden",
-          textOverflow: "ellipsis",
-          whiteSpace: "nowrap",
-        }}
-      >
-        {name}
+                  <path d="M8 5v4m0 2.5v.1" stroke="var(--card-bg)" strokeWidth="1.8" strokeLinecap="round" />
+                </svg>
+              )}
+            </span>
+          )}
+        </div>
+        <div className="sorack-node-name sorack-node-truncate" title={name}>{name}</div>
       </div>
 
       {/* Right-edge branch toggle: positioned outside the card on the outgoing

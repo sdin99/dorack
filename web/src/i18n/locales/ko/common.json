@@ -138,7 +138,10 @@
   "status": {
     "ok": "정상",
     "warn": "경고",
-    "err": "오류"
+    "err": "오류",
+    "unknown": "상태 미확인",
+    "unmonitored": "모니터링 미설정",
+    "maintenance": "점검 중"
   },
   "search": {
     "title": "검색",
