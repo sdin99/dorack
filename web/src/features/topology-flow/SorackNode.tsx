@@ -1,12 +1,13 @@
 // Custom React Flow node — matches the design's icon-card silhouette:
 //   ┌────────────────────────────┐
-//   │ [icon]  KIND          •    │  <- kind label + status dot
+//   │ [icon]  KIND        [▸ 6]  │  <- kind label + optional collapse/rollup pill
 //   │ Name                       │
 //   └────────────────────────────┘
 // Tokens come from styles.css so any theme (dark/light) stays consistent.
 // @ts-nocheck — Phase 3 POC.
 
 import { Handle, Position, type NodeProps } from "@xyflow/react";
+import { useTranslation } from "react-i18next";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { SoftwareIcon, hasSoftwareIcon } from "@/components/icons/SoftwareIcon";
 import { SOFTWARE } from "@/features/lab/node-detail-schema";
@@ -25,7 +26,27 @@ const HANDLE_STYLE = {
 };
 
 export function SorackNode({ data, selected }: NodeProps) {
-  const { name, kind, status, monitored, isRoot, isLeaf, isDropTarget, iconKind: iconKindOverride, software, tags, dimmed, maintenance } = data as {
+  const { t } = useTranslation();
+  const {
+    name,
+    kind,
+    status,
+    monitored,
+    isRoot,
+    isLeaf,
+    isDropTarget,
+    iconKind: iconKindOverride,
+    software,
+    tags,
+    dimmed,
+    maintenance,
+    hasChildren,
+    isCollapsed,
+    hiddenCount = 0,
+    rollupIssueCount = 0,
+    rollupWorstStatus = null,
+    onToggleCollapse,
+  } = data as {
     name: string;
     kind: string;
     status: string;
@@ -38,6 +59,12 @@ export function SorackNode({ data, selected }: NodeProps) {
     tags?: string[];
     dimmed?: boolean;
     maintenance?: boolean;
+    hasChildren?: boolean;
+    isCollapsed?: boolean;
+    hiddenCount?: number;
+    rollupIssueCount?: number;
+    rollupWorstStatus?: "err" | "warn" | null;
+    onToggleCollapse?: () => void;
   };
   const iconKind = iconKindOverride ?? iconForType(kind);
   const kindLabel = kindLabelForType(kind);
@@ -58,6 +85,19 @@ export function SorackNode({ data, selected }: NodeProps) {
   const bg = isDropTarget
     ? "color-mix(in oklab, var(--accent) 10%, var(--surface-2))"
     : "var(--surface-2)";
+
+  const collapseTitle = isCollapsed
+    ? rollupIssueCount > 0
+      ? t("map.collapse.expandWithIssues", {
+          count: hiddenCount,
+          issues: rollupIssueCount,
+          defaultValue: `Expand ${hiddenCount} hidden child node(s) (${rollupIssueCount} warning/error)`,
+        })
+      : t("map.collapse.expand", {
+          count: hiddenCount,
+          defaultValue: `Expand ${hiddenCount} hidden child node(s)`,
+        })
+    : t("map.collapse.fold", { defaultValue: "Collapse child nodes" });
 
   return (
     <div
@@ -118,10 +158,7 @@ export function SorackNode({ data, selected }: NodeProps) {
         </span>
         {/* software (axis 2) badges live INLINE with the KIND label so every
             node stays the same height (uniform height = straight parent-child
-            edges; see TopologyFlow's nodeHeight). Two-icon cap + "+N" counter
-            keeps the row compact regardless of how much software a node runs.
-            Native title tooltip carries the full name on hover; ids without a
-            logo fall back to the first letter so they're still visible. */}
+            edges; see TopologyFlow's nodeHeight). */}
         {software && software.length > 0 && (
           <span style={{ display: "inline-flex", gap: 3, alignItems: "center" }}>
             {software.slice(0, 2).map((id) => {
@@ -162,20 +199,51 @@ export function SorackNode({ data, selected }: NodeProps) {
             )}
           </span>
         )}
-        {/* Tag dots — right-aligned, up to 3. Status info already lives on
-            the left stripe (and maintenance overrides it with a diagonal
-            pattern), so this slot is purely for tags. Empty when the node
-            has none. */}
-        {tags && tags.length > 0 && (
-          <span style={{ marginLeft: "auto", display: "inline-flex", gap: 3, alignItems: "center" }}>
-            {tags.slice(0, 3).map((tag) => (
-              <span
-                key={tag}
-                className="tag-dot"
-                style={{ ["--tg-h" as any]: tagHue(tag) }}
-                title={tag}
-              />
-            ))}
+        {((tags && tags.length > 0) || hasChildren) && (
+          <span style={{ marginLeft: "auto", display: "inline-flex", gap: 5, alignItems: "center" }}>
+            {tags && tags.length > 0 && (
+              <span style={{ display: "inline-flex", gap: 3, alignItems: "center" }}>
+                {tags.slice(0, 2).map((tag) => (
+                  <span
+                    key={tag}
+                    className="tag-dot"
+                    style={{ ["--tg-h" as any]: tagHue(tag) }}
+                    title={tag}
+                  />
+                ))}
+              </span>
+            )}
+            {hasChildren && (
+              <button
+                type="button"
+                className={
+                  `sorack-collapse-pill nodrag nopan` +
+                  ` ${isCollapsed ? "is-collapsed" : "is-expanded"}` +
+                  `${isCollapsed && rollupWorstStatus ? ` has-${rollupWorstStatus}` : ""}`
+                }
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleCollapse?.();
+                }}
+                title={collapseTitle}
+                aria-label={collapseTitle}
+                aria-expanded={!isCollapsed}
+              >
+                {isCollapsed ? (
+                  <>
+                    <span>▸ {hiddenCount}</span>
+                    {rollupIssueCount > 0 && rollupWorstStatus && (
+                      <>
+                        <span className={`sorack-rollup-dot is-${rollupWorstStatus}`} />
+                        <span>{rollupIssueCount}</span>
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <span>▾</span>
+                )}
+              </button>
+            )}
           </span>
         )}
       </div>

@@ -19,6 +19,7 @@ import {
   MarkerType,
   applyNodeChanges,
   useReactFlow,
+  useViewport,
   type Node as RFNode,
   type Edge as RFEdge,
   type NodeChange,
@@ -29,7 +30,15 @@ import "@xyflow/react/dist/style.css";
 import { useSorack } from "@/lib/data-source/SorackData";
 import { siblingSort, appendToSiblings } from "@/lib/sort";
 import { useIsDesktop } from "@/lib/use-is-desktop";
-import { iconForNode } from "@/lib/icon-map";
+import { iconForNode, kindLabelForType } from "@/lib/icon-map";
+import {
+  computeExpandedNamespaceBoxes,
+  computeVisibleTopology,
+  isNodeMapCollapsed,
+  revealAncestorsOverrides,
+  type CollapseOverrides,
+  type ExpandedNamespaceBox,
+} from "@/lib/topology-collapse";
 import { SorackNode } from "./SorackNode";
 import { SorackEdge } from "./SorackEdge";
 import { softwareIds } from "@/features/lab/node-detail-schema";
@@ -70,7 +79,7 @@ function dagrePositions(
   heightOf: (id: string) => number,
 ): Map<string, { x: number; y: number }> {
   const g = new dagre.graphlib.Graph();
-  g.setGraph({ rankdir: "LR", nodesep: 32, ranksep: 96, marginx: 24, marginy: 24 });
+  g.setGraph({ rankdir: "LR", nodesep: 36, ranksep: 96, marginx: 24, marginy: 24 });
   g.setDefaultEdgeLabel(() => ({}));
   for (const id of ids) g.setNode(id, { width: NODE_W, height: heightOf(id) });
   for (const e of edges) g.setEdge(e.source, e.target);
@@ -238,6 +247,49 @@ function RubberBand({
   );
 }
 
+const MAP_COLLAPSE_LS_KEY = "sorack-map-collapse-v1";
+
+function loadCollapseOverrides(): CollapseOverrides {
+  try {
+    const raw = localStorage.getItem(MAP_COLLAPSE_LS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function NamespaceGroupBackdrop({
+  boxes,
+  selectedId,
+}: {
+  boxes: ExpandedNamespaceBox[];
+  selectedId?: string | null;
+}) {
+  const { x, y, zoom } = useViewport();
+  if (!boxes || boxes.length === 0) return null;
+  return (
+    <div
+      className="sorack-ns-backdrop-layer"
+      style={{ transform: `translate(${x}px, ${y}px) scale(${zoom})` }}
+      aria-hidden="true"
+    >
+      {boxes.map((b) => (
+        <div
+          key={b.parentId}
+          className={`sorack-ns-group-box ${selectedId === b.parentId ? "is-focused" : ""}`}
+          style={{ left: b.x, top: b.y, width: b.width, height: b.height }}
+        >
+          <span className="sorack-ns-group-label">
+            {kindLabelForType("k8s_namespace")} · {b.label}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function TopologyFlow({ selectedId = null, onSelect, onNodeContextMenu, onPaneContextMenu, onConnect, onEdgeContextMenu, isDimmed, selectedIds, onSelectedIdsChange, onUndo, onRedo, canUndo, canRedo, undoIcon, redoIcon, onCreateFirstNode }: Props = {}) {
   const { t } = useTranslation();
   const { NODES, EDGES, loading, updateNode, bulkUpdate } = useSorack();
@@ -250,35 +302,66 @@ export function TopologyFlow({ selectedId = null, onSelect, onNodeContextMenu, o
   // mousedown.
   const suppressPaneClickRef = useRef<boolean>(false);
 
-  // Layout signature — ONLY the things that affect the dagre layout:
-  // which nodes exist and their parent links. Deliberately excludes
-  // name / icon / status, so editing those leaves layoutKey unchanged
-  // and the cards don't jump around. A reparent / add / delete does
-  // change it, and the tree re-tidies — which is the wanted behaviour.
-  // EDGES (Phase 3D non-tree edges) don't affect layout — dagre would
-  // try to satisfy depends/mounts too and pull the cards around. We
-  // overlay them on top of the tree layout instead.
+  // H1: Map-only subtree collapse state (independent of sidebar tree).
+  // `k8s_namespace` subtrees start collapsed by default; user toggles are
+  // persisted in localStorage keyed by node id.
+  const [collapseOverrides, setCollapseOverrides] = useState<CollapseOverrides>(() =>
+    loadCollapseOverrides(),
+  );
+  useEffect(() => {
+    try {
+      localStorage.setItem(MAP_COLLAPSE_LS_KEY, JSON.stringify(collapseOverrides));
+    } catch {}
+  }, [collapseOverrides]);
+
+  // Auto-reveal: selecting a hidden descendant (from search, detail child list,
+  // or sidebar tree) automatically expands its collapsed ancestor(s). Selecting
+  // a collapsed parent itself keeps its children folded.
+  useEffect(() => {
+    if (!selectedId) return;
+    setCollapseOverrides((prev) => revealAncestorsOverrides(NODES, selectedId, prev) ?? prev);
+  }, [selectedId, NODES]);
+
+  const visTopo = useMemo(
+    () => computeVisibleTopology(NODES, EDGES, collapseOverrides),
+    [NODES, EDGES, collapseOverrides],
+  );
+
+  const toggleNodeCollapse = useCallback(
+    (nodeId: string) => {
+      const node = NODES[nodeId];
+      if (!node) return;
+      const hasKids = (visTopo.childrenByParent.get(nodeId)?.length ?? 0) > 0;
+      if (!hasKids) return;
+      setCollapseOverrides((prev) => {
+        const cur = isNodeMapCollapsed(node, true, prev);
+        return { ...prev, [nodeId]: !cur };
+      });
+    },
+    [NODES, visTopo.childrenByParent],
+  );
+
+  // Layout signature — ONLY the visible structure + collapsed flags affect
+  // dagre positions, so name / icon / status edits never reshuffle cards.
   const layoutKey = useMemo(() => {
     return (Object.values(NODES) as any[])
-      // Heights are uniform now (badge row is always reserved), so adding or
-      // removing software no longer changes layout — only structure + sibling
-      // order does. orderIdx in the key forces dagre to re-lay out when the
-      // user drags to reorder in the sidebar (or any other reorder path).
-      .map((n) => `${n.id}:${n.parentId ?? ""}:${n.meta?.orderIdx ?? ""}`)
+      .filter((n) => visTopo.visibleIds.has(n.id))
+      .map(
+        (n) =>
+          `${n.id}:${n.parentId ?? ""}:${n.meta?.orderIdx ?? ""}:${visTopo.collapsedSet.has(n.id) ? "C" : "E"}`,
+      )
       .sort()
       .join("|");
-  }, [NODES]);
+  }, [NODES, visTopo.visibleIds, visTopo.collapsedSet]);
 
   const { nodes: laidNodes, edges: treeEdges } = useMemo(() => {
-    // Sort by user-set order (meta.orderIdx) then alphabetical fallback —
-    // matches the sidebar tree so siblings appear in the same order in both
-    // surfaces. Without this, dagre laid children out in NODES insertion
-    // order which varies render to render.
-    const all = (Object.values(NODES) as any[]).slice().sort(siblingSort);
+    const all = (Object.values(NODES) as any[])
+      .filter((n) => visTopo.visibleIds.has(n.id))
+      .sort(siblingSort);
     if (all.length === 0) return { nodes: [] as RFNode[], edges: [] as RFEdge[] };
 
     const rfEdges: RFEdge[] = all
-      .filter((n) => n.parentId)
+      .filter((n) => n.parentId && visTopo.visibleIds.has(n.parentId))
       .map((n) => ({
         id: `e-${n.parentId}-${n.id}`,
         source: n.parentId,
@@ -293,67 +376,70 @@ export function TopologyFlow({ selectedId = null, onSelect, onNodeContextMenu, o
 
     const dagrePos = dagrePositions(all.map((n) => n.id), rfEdges, (id) => nodeHeight(NODES[id]));
 
-    const rfNodes: RFNode[] = all.map((n) => ({
-      id: n.id,
-      type: "sorack",
-      width: NODE_W,
-      height: nodeHeight(n),
-      data: {
-        name: n.name,
-        kind: n.kind ?? n.type,
-        status: n.status,
-        monitored: n.monitored,
-        isRoot: !targetIds.has(n.id),
-        isLeaf: !sourceIds.has(n.id),
-        iconKind: iconForNode(n),
-        software: softwareIds(n),
-      },
-      position: dagrePos.get(n.id) ?? { x: 0, y: 0 },
-    }));
+    const rfNodes: RFNode[] = all.map((n) => {
+      const hasKids = (visTopo.childrenByParent.get(n.id)?.length ?? 0) > 0;
+      return {
+        id: n.id,
+        type: "sorack",
+        width: NODE_W,
+        height: nodeHeight(n),
+        data: {
+          name: n.name,
+          kind: n.kind ?? n.type,
+          status: n.status,
+          monitored: n.monitored,
+          isRoot: !targetIds.has(n.id),
+          isLeaf: !sourceIds.has(n.id) && !hasKids,
+          iconKind: iconForNode(n),
+          software: softwareIds(n),
+        },
+        position: dagrePos.get(n.id) ?? { x: 0, y: 0 },
+      };
+    });
 
     return { nodes: rfNodes, edges: rfEdges };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layoutKey]);
 
-  // DB edges (Phase 3D) layered over the tree. Type != 'contains'; any
-  // contains rows are filtered out so the tree edge isn't drawn twice.
-  //
-  // Selection focus: with a node selected, only the edges touching it are
-  // shown at full strength (+ label + animation); the rest fade back so a
-  // dense relationship graph stays legible. With nothing selected, all
-  // non-tree edges are dimmed and label-less — the tree is the resting
-  // view, relationships reveal on demand.
+  // DB edges (Phase 3D) layered over the tree, with H1 proxy re-routing for
+  // hidden descendants inside collapsed subtrees.
   const dbEdges = useMemo<RFEdge[]>(() => {
-    return (EDGES ?? [])
-      .filter((e: any) => e.type !== "contains")
-      .filter((e: any) => NODES[e.sourceId] && NODES[e.targetId])
-      .map((e: any) => {
-        const focused = !!selectedId && (e.sourceId === selectedId || e.targetId === selectedId);
-        const base = styleForEdgeType(e.type);
-        return {
-          id: `db-${e.id}`,
-          source: e.sourceId,
-          target: e.targetId,
-          type: "sorack",
-          animated: focused && e.type === "depends",
-          // Lift the focused line above the node layer so it sits on the
-          // same plane as its label (which renders in the elevated label
-          // layer). Otherwise the label floats over nodes while the line
-          // ducks under them — visually disjoint. Non-focused edges stay
-          // under the nodes, dimmed.
-          zIndex: focused ? 1000 : 0,
-          // Arrowhead at the target so direction reads (A depends-on B,
-          // A mounts B, A routes-to B). Dimmed when not focused.
-          markerEnd: {
-            type: MarkerType.ArrowClosed,
-            width: 16, height: 16,
-            color: focused ? base.stroke : "var(--fg-4)",
-          },
-          data: { sorackType: e.type, dbId: e.id, sourceId: e.sourceId, targetId: e.targetId, label: e.type, focused },
-          style: { ...base, opacity: focused ? 1 : 0.28, strokeWidth: focused ? base.strokeWidth + 0.5 : base.strokeWidth },
-        };
-      });
-  }, [EDGES, NODES, selectedId]);
+    return visTopo.proxiedEdges.map((pe) => {
+      const focused =
+        !!selectedId &&
+        (pe.sourceId === selectedId ||
+          pe.targetId === selectedId ||
+          pe.underlyingNodeIds.includes(selectedId));
+      const base = styleForEdgeType(pe.type);
+      return {
+        id: pe.id,
+        source: pe.sourceId,
+        target: pe.targetId,
+        type: "sorack",
+        animated: focused && pe.type === "depends",
+        zIndex: focused ? 1000 : 0,
+        markerEnd: {
+          type: MarkerType.ArrowClosed,
+          width: 16,
+          height: 16,
+          color: focused ? base.stroke : "var(--fg-4)",
+        },
+        data: {
+          sorackType: pe.type,
+          dbId: pe.dbId,
+          sourceId: pe.sourceId,
+          targetId: pe.targetId,
+          label: pe.label,
+          focused,
+        },
+        style: {
+          ...base,
+          opacity: focused ? 1 : 0.28,
+          strokeWidth: focused ? base.strokeWidth + 0.5 : base.strokeWidth,
+        },
+      };
+    });
+  }, [visTopo.proxiedEdges, selectedId]);
 
   const edges = useMemo(() => [...treeEdges, ...dbEdges], [treeEdges, dbEdges]);
 
@@ -406,12 +492,23 @@ export function TopologyFlow({ selectedId = null, onSelect, onNodeContextMenu, o
 
   // Merge live display data (name/status/icon) from NODES on top of the
   // stable positions, so editing those updates the card without moving it.
+  const expandedBoxes = useMemo(() => {
+    const posMap = new Map<string, { x: number; y: number }>();
+    for (const pn of posNodes) posMap.set(pn.id, pn.position);
+    return computeExpandedNamespaceBoxes({
+      NODES,
+      visibleIds: visTopo.visibleIds,
+      collapsedSet: visTopo.collapsedSet,
+      positions: posMap,
+      nodeWidth: NODE_W,
+      nodeHeight: NODE_H,
+    });
+  }, [NODES, visTopo.visibleIds, visTopo.collapsedSet, posNodes]);
+
   const nodes = useMemo(
     () => posNodes.map((n) => {
       const live = NODES[n.id];
-      // Node is selected when in App's selectedIds, OR when it's the URL
-      // selectedId (kept in sync for the single-select path). React Flow
-      // renders the selection ring off this flag.
+      const rollup = visTopo.rollupByParent.get(n.id);
       const isInBulkSet = selectedIds?.has(n.id) ?? false;
       return {
         ...n,
@@ -428,10 +525,16 @@ export function TopologyFlow({ selectedId = null, onSelect, onNodeContextMenu, o
           isDropTarget: n.id === dropTargetId,
           dimmed: isDimmed ? isDimmed(n.id) : false,
           maintenance: !!live?.meta?.maintenance,
+          hasChildren: !!rollup?.hasChildren,
+          isCollapsed: !!rollup?.isCollapsed,
+          hiddenCount: rollup?.hiddenCount ?? 0,
+          rollupIssueCount: rollup?.issueCount ?? 0,
+          rollupWorstStatus: rollup?.worstStatus ?? null,
+          onToggleCollapse: () => toggleNodeCollapse(n.id),
         },
       };
     }),
-    [posNodes, selectedId, dropTargetId, NODES, isDimmed, selectedIds],
+    [posNodes, selectedId, dropTargetId, NODES, isDimmed, selectedIds, visTopo.rollupByParent, toggleNodeCollapse],
   );
 
   const findDropTarget = useCallback((dragged: RFNode): string | null => {
@@ -532,6 +635,9 @@ export function TopologyFlow({ selectedId = null, onSelect, onNodeContextMenu, o
   const onEdgeContextMenuHandler = useCallback((e: React.MouseEvent, edge: RFEdge) => {
     e.preventDefault();
     const d = (edge.data || {}) as any;
+    // Merged/proxied edges represent hidden child relationships rather than a
+    // single DB edge id — skip opening the single-edge delete/edit menu.
+    if (!d.dbId) return;
     onEdgeContextMenu?.(e, {
       id: edge.id,
       sourceId: edge.source,
@@ -694,6 +800,7 @@ export function TopologyFlow({ selectedId = null, onSelect, onNodeContextMenu, o
         zoomOnPinch={true}
       >
         <Background gap={24} size={1} color="var(--dot)" />
+        <NamespaceGroupBackdrop boxes={expandedBoxes} selectedId={selectedId} />
         {/* Cmd/Ctrl + drag marquee selection. Renders nothing when idle.
             Adds intersected nodes to the App's selectedIds (Cmd = additive
             modifier, so we merge with the existing set rather than replace). */}

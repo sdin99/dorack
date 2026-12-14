@@ -320,6 +320,11 @@
       "body": "A node is anything you want to see the state of — a host, a VM, a container, a namespace, a service. Add one and attach a probe to it.",
       "cta": "Add your first node",
       "hint": "You can also right-click anywhere on the canvas."
+    },
+    "collapse": {
+      "expand": "Expand {{count}} hidden child node(s)",
+      "expandWithIssues": "Expand {{count}} hidden child node(s) ({{issues}} warning/error)",
+      "fold": "Collapse child nodes"
     }
   }
 }
