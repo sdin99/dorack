@@ -65,6 +65,28 @@ const NODE_ICON_PATHS: Record<string, ReactNode> = {
       <path d="M9 11h2.4" />
     </g>
   ),
+  cron: (
+    <g fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="9" cy="9.5" r="5.8" />
+      <path d="M9 6.2v3.4l2.3 1.5" />
+      <path d="M7 2.2h4" />
+    </g>
+  ),
+  ext: (
+    <g fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="9" cy="9" r="6.2" />
+      <path d="M2.8 9h12.4" />
+      <ellipse cx="9" cy="9" rx="2.8" ry="6.2" />
+    </g>
+  ),
+  app: (
+    <g fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="2.5" y="3.5" width="13" height="11" rx="1.4" />
+      <path d="M2.5 7h13" />
+      <circle cx="4.8" cy="5.25" r="0.65" fill="currentColor" stroke="none" />
+      <circle cx="7" cy="5.25" r="0.65" fill="currentColor" stroke="none" />
+    </g>
+  ),
 };
 
 export function NodeIcon({

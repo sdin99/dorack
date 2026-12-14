@@ -10,7 +10,7 @@ import { useNow } from "@/lib/use-now";
 import { useIsDesktop } from "@/lib/use-is-desktop";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { GearIcon } from "@/components/icons/GearIcon";
-import { ALL_ICON_KINDS, iconForNode, iconForType } from "@/lib/icon-map";
+import { ALL_ICON_KINDS, iconForNode, iconForType, kindLabelForType } from "@/lib/icon-map";
 import { INFRA_META, SOFTWARE, TYPE_DETAIL, isWidget, fieldValue, humanizeKey, defaultProbeType as infraProbeType, softwareProbeType, infraEntries, softwareIds, softwareForInfra, keepCompatibleSoftware, PROBE_TYPES, allowedProbeTypesFor } from "./node-detail-schema";
 import { Dropdown } from "@/components/Dropdown";
 import { TagsEditor } from "./TagsEditor";
@@ -1796,7 +1796,7 @@ export function NodeDetail({ nodeId, onJumpNode, onOpenRunbook, onIdChange, onOp
                     value: n.id,
                     label: n.name || n.id,
                     description: n.id,
-                    icon: <NodeIcon kind={n.kind || n.type || 'svc'} size={14} />,
+                    icon: <NodeIcon kind={iconForNode(n)} size={14} />,
                   })),
               ];
               return (
@@ -1876,9 +1876,9 @@ export function NodeDetail({ nodeId, onJumpNode, onOpenRunbook, onIdChange, onOp
           <div className="nd-children">
             {children.map(c => (
               <button key={c.id} className="nd-child" onClick={() => onJumpNode(c.id)}>
-                <span className="nd-child-icon"><NodeIcon kind={c.kind} size={14} /></span>
+                <span className="nd-child-icon"><NodeIcon kind={iconForNode(c)} size={14} /></span>
                 <span className="nd-child-name">{c.name}</span>
-                <span className="nd-child-kind">{c.kind}</span>
+                <span className="nd-child-kind">{kindLabelForType(c.kind)}</span>
                 <StatusDot status={c.status} />
               </button>
             ))}
@@ -1898,7 +1898,7 @@ export function NodeDetail({ nodeId, onJumpNode, onOpenRunbook, onIdChange, onOp
                 <div key={`out-${e.id}`} className="nd-rel">
                   <span className={`nd-rel-verb nd-rel-verb--${e.type}`}>{t(`edgeActions.verb.${e.type}`, { defaultValue: e.type })}</span>
                   <button className="nd-rel-node" onClick={() => onJumpNode(e.targetId)}>
-                    <span className="nd-child-icon"><NodeIcon kind={other.kind} size={14} /></span>
+                    <span className="nd-child-icon"><NodeIcon kind={iconForNode(other)} size={14} /></span>
                     <span className="nd-child-name">{other.name}</span>
                     <StatusDot status={other.status} />
                   </button>
@@ -1911,7 +1911,7 @@ export function NodeDetail({ nodeId, onJumpNode, onOpenRunbook, onIdChange, onOp
               return (
                 <div key={`in-${e.id}`} className="nd-rel nd-rel--in">
                   <button className="nd-rel-node" onClick={() => onJumpNode(e.sourceId)}>
-                    <span className="nd-child-icon"><NodeIcon kind={other.kind} size={14} /></span>
+                    <span className="nd-child-icon"><NodeIcon kind={iconForNode(other)} size={14} /></span>
                     <span className="nd-child-name">{other.name}</span>
                     <StatusDot status={other.status} />
                   </button>

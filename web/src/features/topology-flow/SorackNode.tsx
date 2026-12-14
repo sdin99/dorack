@@ -12,40 +12,7 @@ import { SoftwareIcon, hasSoftwareIcon } from "@/components/icons/SoftwareIcon";
 import { SOFTWARE } from "@/features/lab/node-detail-schema";
 import { tagHue } from "@/lib/tag-color";
 import { nodeToneColor } from "@/lib/node-status";
-
-// Schema `type` → NodeIcon `kind`. New schema types map onto the closest
-// existing icon for now; bespoke icons can be added later.
-const ICON_KIND: Record<string, string> = {
-  router: "router",
-  host: "host",
-  vm: "vm",
-  container: "ct",
-  ct: "ct",
-  k8s_cluster: "host",
-  k8s_namespace: "ns",
-  ns: "ns",
-  k8s_service: "svc",
-  svc: "svc",
-  k8s_pvc: "pvc",
-  pvc: "pvc",
-  share: "share",
-};
-
-const KIND_LABEL: Record<string, string> = {
-  router: "NET",
-  host: "HOST",
-  vm: "VM",
-  container: "CT",
-  ct: "CT",
-  k8s_cluster: "K8S",
-  k8s_namespace: "NS",
-  ns: "NS",
-  k8s_service: "SVC",
-  svc: "SVC",
-  k8s_pvc: "PVC",
-  pvc: "PVC",
-  share: "SHARE",
-};
+import { iconForType, kindLabelForType } from "@/lib/icon-map";
 
 // Colour lives in @/lib/node-status so the map card and the sidebar tree
 // cannot drift apart about the same node.
@@ -72,8 +39,8 @@ export function SorackNode({ data, selected }: NodeProps) {
     dimmed?: boolean;
     maintenance?: boolean;
   };
-  const iconKind = iconKindOverride ?? ICON_KIND[kind] ?? "svc";
-  const kindLabel = KIND_LABEL[kind] ?? kind?.toUpperCase() ?? "?";
+  const iconKind = iconKindOverride ?? iconForType(kind);
+  const kindLabel = kindLabelForType(kind);
   const statusColor = nodeToneColor({ status, monitored });
 
   // Drop-target wins visually over selection so the user always sees

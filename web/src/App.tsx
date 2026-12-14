@@ -22,6 +22,7 @@ import { softwareForInfra, softwareIds } from "@/features/lab/node-detail-schema
 import { CardGallery, type CardItem } from "@/features/lab/CardGallery";
 import { SettingsView } from "@/features/settings/SettingsView";
 import { NodeIcon } from "@/components/icons/NodeIcon";
+import { iconForNode, kindLabelForType } from "@/lib/icon-map";
 import { tagHue } from "@/lib/tag-color";
 import { TagChip } from "@/components/TagChip";
 import { Dropdown } from "@/components/Dropdown";
@@ -244,7 +245,7 @@ function TopBar({ onMenu, onSearch, onAlerts, alertsCount, breadcrumb, onCrumb, 
           <React.Fragment key={n.id}>
             {i > 0 && <span className="crumb-sep">/</span>}
             <button className={`crumb ${i === breadcrumb.length - 1 ? 'crumb--cur' : ''}`} onClick={() => onCrumb(n.id)}>
-              <span className="crumb-kind">{n.kind}</span>
+              <span className="crumb-kind">{kindLabelForType(n.kind)}</span>
               <span className="crumb-name">{n.name}</span>
             </button>
           </React.Fragment>
@@ -640,11 +641,11 @@ function TreeItem({ id, depth, lastChain = [], NODES, getChildren, currentId, is
             onClick={(e) => { e.stopPropagation(); onToggle(id); }}
             aria-label={expanded ? 'collapse' : 'expand'}
           >
-            <span className="tree-iconbtn-icon"><NodeIcon kind={node.kind || 'svc'} size={13} /></span>
+            <span className="tree-iconbtn-icon"><NodeIcon kind={iconForNode(node)} size={13} /></span>
             <span className={`tree-iconbtn-caret ${expanded ? 'tree-iconbtn-caret--open' : ''}`}>▸</span>
           </button>
         ) : (
-          <span className="tree-iconbtn tree-iconbtn--leaf"><NodeIcon kind={node.kind || 'svc'} size={13} /></span>
+          <span className="tree-iconbtn tree-iconbtn--leaf"><NodeIcon kind={iconForNode(node)} size={13} /></span>
         )}
         <button className="tree-label" onClick={(e) => { e.stopPropagation(); handleRowClick(e); }}>
           <span className="tree-name">{node.name}</span>
@@ -717,7 +718,7 @@ function FlatTreeRow({ node, currentId, onJump, onNodeContextMenu, selectedIds, 
       {...tip.handlers}
     >
       <span className="tree-iconbtn tree-iconbtn--leaf">
-        <NodeIcon kind={node.kind || 'svc'} size={13} />
+        <NodeIcon kind={iconForNode(node)} size={13} />
       </span>
       <button className="tree-label" onClick={(e) => { e.stopPropagation(); handleRowClick(e); }}>
         <span className="tree-name">{node.name}</span>
@@ -1196,7 +1197,7 @@ function SearchOverlay({
             onMouseEnter={() => setCursor(i)}
           >
             <span className="search-row-icon">
-              {r.type === 'node' ? <NodeIcon kind={NODES[r.id]?.kind || 'svc'} size={14} /> : <span style={{ color: 'var(--accent)' }}>{Ic.book}</span>}
+              {r.type === 'node' ? <NodeIcon kind={iconForNode(NODES[r.id])} size={14} /> : <span style={{ color: 'var(--accent)' }}>{Ic.book}</span>}
             </span>
             <span className={`search-row-type search-row-type--${r.type}`}>{t(`searchResultType.${r.type}`)}</span>
             <span className="search-row-label">{r.label}</span>
