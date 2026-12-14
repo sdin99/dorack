@@ -59,7 +59,9 @@ export function SorackNode({ data, selected }: NodeProps) {
     rollupWorstStatus?: "err" | "warn" | null;
     onToggleCollapse?: () => void;
   };
-  const iconKind = iconKindOverride ?? iconForType(kind);
+  // A custom glyph changes the silhouette, while colour still identifies the node type.
+  const palette = iconForType(kind);
+  const iconKind = iconKindOverride ?? palette;
   const kindLabel = kindLabelForType(kind);
   const tone = maintenance ? "maintenance" : nodeTone({ status, monitored });
   const statusText = t(`status.${tone}`);
@@ -85,6 +87,7 @@ export function SorackNode({ data, selected }: NodeProps) {
     <div
       className={`sorack-node-card${selected ? " is-selected" : ""}${isVirtual ? " is-virtual" : ""}${isDropTarget ? " is-drop-target" : ""}`}
       data-kind={kind}
+      data-palette={palette}
       data-tone={tone}
       style={{ opacity: dimmed ? 0.25 : 1 }}
     >
@@ -118,7 +121,7 @@ export function SorackNode({ data, selected }: NodeProps) {
               ))}
             </span>
           )}
-          {!isVirtual && (
+          {(!isVirtual || issue) && (
             <span className="sorack-node-status" role="img" aria-label={statusText} title={statusText}>
               {issue && (
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">

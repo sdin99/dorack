@@ -2,7 +2,8 @@
 // resolves through web/src/lib/icon-map.ts to:
 //   1. an IconKind listed in ALL_ICON_KINDS that actually has an SVG glyph in
 //      web/src/components/icons/NodeIcon.tsx, and
-//   2. a concise uppercase badge label (1..5 chars) in KIND_LABEL,
+//   2. a map glyph with a matching colour palette in both themes, and
+//   3. a concise uppercase badge label (1..5 chars) in KIND_LABEL,
 // and that SorackNode.tsx, App.tsx, and LabDetail.tsx do not bypass icon-map.ts
 // with duplicate tables or raw `<NodeIcon kind={node.kind...}` callsites.
 //
@@ -46,6 +47,7 @@ export function checkNodeIcons({
   iconMapTs,
   nodeIconTsx,
   topologyIconTsx,
+  sorackNodeCss,
   sorackNodeTsx,
   appTsx,
   labDetailTsx,
@@ -73,7 +75,17 @@ export function checkNodeIcons({
 
   const glyphKeys = extractNodeIconKeys(nodeIconTsx);
   const topologyKeys = extractNodeIconKeys(topologyIconTsx);
+  const paletteKeys = new Set();
+  for (const [, selector, body] of sorackNodeCss.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const required = ["card-bg", "card-light", "facet-top", "facet-left", "facet-right", "facet-ink"];
+    if (required.every((token) => body.includes(`--${token}:`))) {
+      for (const [, key] of selector.matchAll(/\[data-palette="(\w+)"\]/g)) paletteKeys.add(key);
+    }
+  }
   for (const ik of allIconKinds) {
+    if (!paletteKeys.has(ik)) {
+      errors.push(`SorackNode.css: incomplete map palette for "${ik}"`);
+    }
     if (!topologyKeys.has(ik)) {
       errors.push(`TopologyIcon.tsx: missing equipment artwork for "${ik}"`);
     }
@@ -137,6 +149,7 @@ const files = {
   iconMapTs: readFileSync(resolve(root, "web/src/lib/icon-map.ts"), "utf8"),
   nodeIconTsx: readFileSync(resolve(root, "web/src/components/icons/NodeIcon.tsx"), "utf8"),
   topologyIconTsx: readFileSync(resolve(root, "web/src/features/topology-flow/TopologyIcon.tsx"), "utf8"),
+  sorackNodeCss: readFileSync(resolve(root, "web/src/features/topology-flow/SorackNode.css"), "utf8"),
   sorackNodeTsx: readFileSync(resolve(root, "web/src/features/topology-flow/SorackNode.tsx"), "utf8"),
   appTsx: readFileSync(resolve(root, "web/src/App.tsx"), "utf8"),
   labDetailTsx: readFileSync(resolve(root, "web/src/features/lab/LabDetail.tsx"), "utf8"),
@@ -144,6 +157,14 @@ const files = {
 
 if (process.argv.includes("--self-test")) {
   const mutations = [
+    {
+      name: "missing light theme for a node family",
+      input: { ...files, sorackNodeCss: files.sorackNodeCss.replace("--card-light:", "--missing:") },
+    },
+    {
+      name: "cron no longer shares the service palette",
+      input: { ...files, sorackNodeCss: files.sorackNodeCss.replace('[data-palette="cron"]', '[data-palette="other"]') },
+    },
     {
       name: "cluster falls back to host artwork",
       input: { ...files, iconMapTs: files.iconMapTs.replace('k8s_cluster: "cluster"', 'k8s_cluster: "host"') },
@@ -198,4 +219,4 @@ if (realErrors.length > 0) {
   for (const err of realErrors) console.error(`FAIL: ${err}`);
   process.exit(1);
 }
-console.log("ok: all node types resolve to both icon sets and concise KIND_LABEL badges");
+console.log("ok: all node types resolve to both icon sets, card palettes and concise KIND_LABEL badges");

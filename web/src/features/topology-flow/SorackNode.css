@@ -3,7 +3,9 @@
   --card-bg: #20242a;
   --card-border: #373c44;
   --card-ok: #7dbea5;
-  --card-warn: #f6b857;
+  --card-warn: #e5a64e;
+  --card-error: #f16e76;
+  --card-selection: #78b3ff;
   position: relative;
   display: flex;
   align-items: center;
@@ -19,24 +21,82 @@
   transition: background 0.1s, box-shadow 0.1s, opacity 0.15s;
 }
 
-.sorack-node-card[data-kind="k8s_cluster"] {
-  --card-bg: #262c35;
+/* Keep the equipment facets and both theme surfaces together for each family. */
+.sorack-node-card[data-palette="router"] {
+  --card-bg: #1c3033;
+  --card-light: #e0f1f1;
+  --facet-top: #ace6e2;
+  --facet-left: #65babd;
+  --facet-right: #3a818b;
+  --facet-ink: #193e48;
+}
+.sorack-node-card[data-palette="host"] {
+  --card-bg: #282d34;
+  --card-light: #edf0f4;
+  --facet-top: #e3e8ef;
+  --facet-left: #a8b4c5;
+  --facet-right: #73849b;
+  --facet-ink: #34465a;
+}
+.sorack-node-card:is([data-palette="vm"], [data-palette="ct"]) {
+  --card-bg: #1f2d41;
+  --card-light: #e4efff;
+  --facet-top: #b0d5ff;
+  --facet-left: #659fe6;
+  --facet-right: #3c6da9;
+  --facet-ink: #1c4268;
+}
+.sorack-node-card:is([data-palette="cluster"], [data-palette="ns"], [data-palette="tier"]) {
+  --card-bg: #282d44;
+  --card-light: #e9eafd;
+  --facet-top: #d0d1ff;
+  --facet-left: #9499eb;
+  --facet-right: #6066b6;
+  --facet-ink: #36396c;
+}
+.sorack-node-card[data-palette="cluster"] {
+  --card-bg: #2c3049;
   --card-border: #49525e;
 }
-.sorack-node-card[data-kind="k8s_namespace"] { --card-bg: #242a33; }
+.sorack-node-card:is([data-palette="svc"], [data-palette="cron"]) {
+  --card-bg: #30283e;
+  --card-light: #f1eafa;
+  --facet-top: #e3d5ff;
+  --facet-left: #ba99e1;
+  --facet-right: #8768b4;
+  --facet-ink: #534171;
+}
+.sorack-node-card:is([data-palette="share"], [data-palette="pvc"]) {
+  --card-bg: #332d28;
+  --card-light: #f5ede2;
+  --facet-top: #f1ddc1;
+  --facet-left: #c4a581;
+  --facet-right: #937553;
+  --facet-ink: #564630;
+}
+.sorack-node-card:is([data-palette="app"], [data-palette="ext"]) {
+  --card-bg: #1d303d;
+  --card-light: #e1f2fb;
+  --facet-top: #bfe7fb;
+  --facet-left: #8ac9ed;
+  --facet-right: #4d8eb9;
+  --facet-ink: #27495e;
+}
 .sorack-node-card.is-virtual {
-  --card-bg: #181b20;
+  --card-bg: #222438;
+  --card-light: #eff0fb;
   --card-border: #65707d;
   border-style: dashed;
 }
 
 :root[data-theme="light"] .sorack-node-card {
-  --card-bg: var(--surface-2);
+  --card-bg: var(--card-light, var(--surface-2));
   --card-border: var(--border-strong);
   --card-ok: var(--ok);
   --card-warn: var(--warn);
+  --card-error: var(--err);
+  --card-selection: var(--accent);
 }
-:root[data-theme="light"] .sorack-node-card.is-virtual { --card-bg: var(--surface-3); }
 :root[data-theme="light"] .sorack-node-icon { filter: brightness(0.82) saturate(1.2); }
 
 .sorack-node-icon { flex: none; }
@@ -106,10 +166,11 @@
     left / 3px 100% no-repeat var(--card-bg);
 }
 .sorack-node-card[data-tone="warn"] { --issue: var(--card-warn); }
-.sorack-node-card[data-tone="err"] { --issue: var(--err); }
+.sorack-node-card[data-tone="err"] { --issue: var(--card-error); }
+/* One border pixel plus one inset pixel keeps handles, labels and toggles stationary. */
 .sorack-node-card:is([data-tone="warn"], [data-tone="err"]) {
-  background: linear-gradient(var(--issue), var(--issue)) left / 3px 100% no-repeat
-    color-mix(in oklab, var(--issue) 8%, var(--card-bg));
+  border: 1px solid var(--issue);
+  box-shadow: inset 0 0 0 1px var(--issue);
 }
 .sorack-node-card:is([data-tone="warn"], [data-tone="err"]) .sorack-node-status {
   color: var(--issue);
@@ -119,10 +180,10 @@
 }
 .sorack-node-card.is-selected,
 .sorack-node-card.is-drop-target {
-  border: 1px solid var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  outline: 2px solid var(--card-selection);
+  outline-offset: 3px;
 }
 .sorack-node-card.is-drop-target {
-  background-color: color-mix(in oklab, var(--accent) 10%, var(--card-bg));
-  box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 6px color-mix(in oklab, var(--accent) 25%, transparent);
+  outline-style: dashed;
+  background-color: color-mix(in oklab, var(--card-selection) 10%, var(--card-bg));
 }
