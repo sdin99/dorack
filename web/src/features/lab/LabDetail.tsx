@@ -527,7 +527,7 @@ export function HeaderIcon({ node }) {
                 aria-pressed={k === current}
                 title={k === typeDefault ? `${k} (default for ${node.type})` : k}
               >
-                <NodeIcon kind={k} palette={typeDefault} size={24} />
+                <NodeIcon kind={k} size={24} />
               </button>
             ))}
           </div>

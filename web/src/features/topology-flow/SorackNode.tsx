@@ -59,7 +59,7 @@ export function SorackNode({ data, selected }: NodeProps) {
     rollupWorstStatus?: "err" | "warn" | null;
     onToggleCollapse?: () => void;
   };
-  // A custom glyph changes the silhouette, while colour still identifies the node type.
+  // The card keeps its type colour even when the icon belongs to another family.
   const palette = iconForType(kind);
   const iconKind = iconKindOverride ?? palette;
   const kindLabel = kindLabelForType(kind);
@@ -94,7 +94,7 @@ export function SorackNode({ data, selected }: NodeProps) {
       <Handle type="target" position={Position.Left} style={{ ...HANDLE_STYLE, opacity: isRoot ? 0.25 : 1 }} />
       <Handle type="source" position={Position.Right} style={{ ...HANDLE_STYLE, opacity: isLeaf ? 0.25 : 1 }} />
 
-      <NodeIcon kind={iconKind} palette={palette} size={36} />
+      <NodeIcon kind={iconKind} size={36} />
       <div className="sorack-node-copy">
         <div className="sorack-node-meta">
           <span className="sorack-node-kind">{kindLabel}</span>

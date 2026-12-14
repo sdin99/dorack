@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { iconForNode, iconForType, type IconKind, type IconNode } from "@/lib/icon-map";
+import { iconForNode, type IconKind, type IconNode } from "@/lib/icon-map";
 import "./NodeIcon.css";
 
 // All equipment shares the same 2:1 projection and light source.
@@ -128,24 +128,20 @@ const glyphs: Record<IconKind, ReactNode> = {
   ),
 };
 
-// Inventory views pass the node. The map, type gallery and picker can also
-// render a resolved glyph or preview a different shape with the same palette.
+// A resolved icon always carries its own colour, including picker previews.
 type NodeIconProps = { size?: number } & (
   | { node: IconNode | null | undefined }
-  | { kind: IconKind; palette?: IconKind }
+  | { kind: IconKind }
 );
 
 export function NodeIcon(props: NodeIconProps) {
   const { size = 18 } = props;
   const kind = "node" in props ? iconForNode(props.node) : props.kind;
-  const palette = "node" in props
-    ? iconForType(props.node?.type || props.node?.kind)
-    : props.palette ?? kind;
 
   return (
     <svg
       className="sorack-node-icon"
-      data-palette={palette}
+      data-palette={kind}
       data-icon-kind={kind}
       data-compact={size <= 20 || undefined}
       width={size}

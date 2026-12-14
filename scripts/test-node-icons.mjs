@@ -127,23 +127,27 @@ export function checkNodeIcons({
     errors.push("SorackNode.tsx: must import from icon-map.ts rather than defining duplicate ICON_KIND / KIND_LABEL");
   }
 
-  // A custom shape must never change the type colour, even in previews.
+  // Icons keep their preview colour. Only the card surface follows the node type.
   if (!nodeIconTsx.includes("iconForNode(props.node)") ||
-      !nodeIconTsx.includes("iconForType(props.node?.type || props.node?.kind)") ||
-      !nodeIconTsx.includes("data-palette={palette}")) {
-    errors.push("NodeIcon.tsx: resolve custom glyphs separately from type colours");
+      !nodeIconTsx.includes("data-palette={kind}")) {
+    errors.push("NodeIcon.tsx: use the resolved icon colour in all views");
   }
-  if (!/<NodeIcon\b[^>]*kind=\{iconKind\}[^>]*palette=\{palette\}/.test(sorackNodeTsx)) {
-    errors.push("SorackNode.tsx: use the shared icon with the map palette");
+  if (!sorackNodeTsx.includes("const palette = iconForType(kind)") ||
+      !sorackNodeTsx.includes("data-palette={palette}") ||
+      !/<NodeIcon\b[^>]*kind=\{iconKind\}/.test(sorackNodeTsx)) {
+    errors.push("SorackNode.tsx: keep the card's type palette independent of the icon");
   }
   if ((appTsx.match(/<NodeIcon\s+node=\{node\}/g) ?? []).length < 3 ||
       !appTsx.includes("<NodeIcon node={NODES[r.id]}")) {
     errors.push("App.tsx: pass the node in tree branches, leaves, flat rows and search");
   }
   if (!["node", "n", "c"].every((key) => labDetailTsx.includes("<NodeIcon node={" + key + "}")) ||
-      (labDetailTsx.match(/<NodeIcon\s+node=\{other\}/g) ?? []).length < 2 ||
-      !labDetailTsx.includes("palette={typeDefault}")) {
-    errors.push("LabDetail.tsx: honour overrides in the header, parent, children, links and picker");
+      (labDetailTsx.match(/<NodeIcon\s+node=\{other\}/g) ?? []).length < 2) {
+    errors.push("LabDetail.tsx: honour overrides in the header, parent, children and links");
+  }
+  const preview = labDetailTsx.match(/<NodeIcon\b[^>]*\bkind=\{k\}[^>]*>/)?.[0];
+  if (!preview || /\bpalette=/.test(preview)) {
+    errors.push("LabDetail.tsx: each picker option must use its own icon family colour");
   }
   if (!cardGalleryTsx.includes("<NodeIcon node={currentNode}") ||
       !cardGalleryTsx.includes("iconForType(id)") || !cardGalleryTsx.includes("<SoftwareIcon")) {
@@ -211,8 +215,16 @@ if (process.argv.includes("--self-test")) {
       input: { ...files, labDetailTsx: files.labDetailTsx.replace("<NodeIcon node={other}", "<NodeIcon kind={other.kind}") },
     },
     {
-      name: "map inherits custom glyph colour",
-      input: { ...files, sorackNodeTsx: files.sorackNodeTsx.replace(" palette={palette}", " palette={iconKind}") },
+      name: "card inherits custom glyph colour",
+      input: { ...files, sorackNodeTsx: files.sorackNodeTsx.replace("data-palette={palette}", "data-palette={iconKind}") },
+    },
+    {
+      name: "custom icon loses its preview colour",
+      input: { ...files, nodeIconTsx: files.nodeIconTsx.replace("data-palette={kind}", "data-palette={palette}") },
+    },
+    {
+      name: "picker forces all previews to the current node colour",
+      input: { ...files, labDetailTsx: files.labDetailTsx.replace("kind={k}", "kind={k} palette={typeDefault}") },
     },
     {
       name: "current gallery item ignores user override",
