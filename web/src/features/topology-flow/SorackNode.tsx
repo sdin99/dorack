@@ -1,6 +1,6 @@
 // Custom React Flow node — matches the design's icon-card silhouette:
 //   ┌────────────────────────────┐
-//   │ [icon]  KIND        [▸ 6]  │  <- kind label + optional collapse/rollup pill
+//   │ [icon]  KIND          ••   │  (+6) <- right-edge branch toggle outside card
 //   │ Name                       │
 //   └────────────────────────────┘
 // Tokens come from styles.css so any theme (dark/light) stays consistent.
@@ -14,9 +14,6 @@ import { SOFTWARE } from "@/features/lab/node-detail-schema";
 import { tagHue } from "@/lib/tag-color";
 import { nodeToneColor } from "@/lib/node-status";
 import { iconForType, kindLabelForType } from "@/lib/icon-map";
-
-// Colour lives in @/lib/node-status so the map card and the sidebar tree
-// cannot drift apart about the same node.
 
 const HANDLE_STYLE = {
   width: 8,
@@ -70,8 +67,6 @@ export function SorackNode({ data, selected }: NodeProps) {
   const kindLabel = kindLabelForType(kind);
   const statusColor = nodeToneColor({ status, monitored });
 
-  // Drop-target wins visually over selection so the user always sees
-  // where the reparent will land.
   const borderColor = isDropTarget
     ? "var(--accent)"
     : selected
@@ -101,6 +96,7 @@ export function SorackNode({ data, selected }: NodeProps) {
 
   return (
     <div
+      className={`sorack-node-card${selected ? " is-selected" : ""}`}
       style={{
         width: 200,
         background: bg,
@@ -110,16 +106,10 @@ export function SorackNode({ data, selected }: NodeProps) {
         fontFamily: "var(--sans)",
         boxShadow: shadow,
         position: "relative",
-        // Tag filter applies a low opacity so non-matching nodes recede but
-        // the topology shape is preserved (vs hiding, which would break the
-        // tree visually).
         opacity: dimmed ? 0.25 : 1,
         transition: "background 0.1s, box-shadow 0.1s, opacity 0.15s",
       }}
     >
-      {/* status accent stripe on the left. Maintenance overrides with a
-          diagonal striped pattern in a neutral grey, signalling that the
-          collector is intentionally paused. */}
       <div
         style={{
           position: "absolute",
@@ -135,10 +125,6 @@ export function SorackNode({ data, selected }: NodeProps) {
         }}
       />
 
-      {/* Handles are always present on both sides so drag-to-connect
-          works between any pair of nodes — parent→child isn't the only
-          relationship anymore (Phase 3D adds depends/mounts/routes).
-          isRoot/isLeaf only dims the unused handle; it stays draggable. */}
       <Handle type="target" position={Position.Left} style={{ ...HANDLE_STYLE, opacity: isRoot ? 0.25 : 1 }} />
       <Handle type="source" position={Position.Right} style={{ ...HANDLE_STYLE, opacity: isLeaf ? 0.25 : 1 }} />
 
@@ -156,9 +142,6 @@ export function SorackNode({ data, selected }: NodeProps) {
         >
           {kindLabel}
         </span>
-        {/* software (axis 2) badges live INLINE with the KIND label so every
-            node stays the same height (uniform height = straight parent-child
-            edges; see TopologyFlow's nodeHeight). */}
         {software && software.length > 0 && (
           <span style={{ display: "inline-flex", gap: 3, alignItems: "center" }}>
             {software.slice(0, 2).map((id) => {
@@ -171,7 +154,8 @@ export function SorackNode({ data, selected }: NodeProps) {
                     display: "inline-flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    width: 14, height: 14,
+                    width: 14,
+                    height: 14,
                     borderRadius: 2,
                     color: "var(--accent)",
                     background: "color-mix(in oklab, var(--accent) 12%, transparent)",
@@ -199,51 +183,16 @@ export function SorackNode({ data, selected }: NodeProps) {
             )}
           </span>
         )}
-        {((tags && tags.length > 0) || hasChildren) && (
-          <span style={{ marginLeft: "auto", display: "inline-flex", gap: 5, alignItems: "center" }}>
-            {tags && tags.length > 0 && (
-              <span style={{ display: "inline-flex", gap: 3, alignItems: "center" }}>
-                {tags.slice(0, 2).map((tag) => (
-                  <span
-                    key={tag}
-                    className="tag-dot"
-                    style={{ ["--tg-h" as any]: tagHue(tag) }}
-                    title={tag}
-                  />
-                ))}
-              </span>
-            )}
-            {hasChildren && (
-              <button
-                type="button"
-                className={
-                  `sorack-collapse-pill nodrag nopan` +
-                  ` ${isCollapsed ? "is-collapsed" : "is-expanded"}` +
-                  `${isCollapsed && rollupWorstStatus ? ` has-${rollupWorstStatus}` : ""}`
-                }
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onToggleCollapse?.();
-                }}
-                title={collapseTitle}
-                aria-label={collapseTitle}
-                aria-expanded={!isCollapsed}
-              >
-                {isCollapsed ? (
-                  <>
-                    <span>▸ {hiddenCount}</span>
-                    {rollupIssueCount > 0 && rollupWorstStatus && (
-                      <>
-                        <span className={`sorack-rollup-dot is-${rollupWorstStatus}`} />
-                        <span>{rollupIssueCount}</span>
-                      </>
-                    )}
-                  </>
-                ) : (
-                  <span>▾</span>
-                )}
-              </button>
-            )}
+        {tags && tags.length > 0 && (
+          <span style={{ marginLeft: "auto", display: "inline-flex", gap: 3, alignItems: "center" }}>
+            {tags.slice(0, 3).map((tag) => (
+              <span
+                key={tag}
+                className="tag-dot"
+                style={{ ["--tg-h" as any]: tagHue(tag) }}
+                title={tag}
+              />
+            ))}
           </span>
         )}
       </div>
@@ -260,6 +209,41 @@ export function SorackNode({ data, selected }: NodeProps) {
       >
         {name}
       </div>
+
+      {/* Right-edge branch toggle: positioned outside the card on the outgoing
+          horizontal branch stem so the card's 200×64 interior never shifts and
+          never reads like a vertical accordion. */}
+      {hasChildren && (
+        <button
+          type="button"
+          className={
+            `sorack-branch-toggle nodrag nopan` +
+            ` ${isCollapsed ? "is-collapsed" : "is-expanded"}` +
+            `${isCollapsed && rollupWorstStatus ? ` has-${rollupWorstStatus}` : ""}`
+          }
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleCollapse?.();
+          }}
+          title={collapseTitle}
+          aria-label={collapseTitle}
+          aria-expanded={!isCollapsed}
+        >
+          {isCollapsed ? (
+            <>
+              <span>+{hiddenCount}</span>
+              {rollupIssueCount > 0 && rollupWorstStatus && (
+                <>
+                  <span className={`sorack-rollup-dot is-${rollupWorstStatus}`} />
+                  <span>{rollupIssueCount}</span>
+                </>
+              )}
+            </>
+          ) : (
+            <span aria-hidden="true">−</span>
+          )}
+        </button>
+      )}
     </div>
   );
 }

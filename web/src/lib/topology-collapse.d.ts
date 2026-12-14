@@ -43,17 +43,33 @@ export interface ExpandedNamespaceBox {
   height: number;
 }
 
+export interface AnchoredPositionsResult {
+  positions: Map<string, { x: number; y: number }>;
+  offset: { x: number; y: number };
+}
+
 export function isDefaultMapCollapsed(node: any): boolean;
 export function isNodeMapCollapsed(
   node: any,
   hasChildren: boolean,
   overrides?: CollapseOverrides | null,
 ): boolean;
+export function revealAncestorsWithAnchor(
+  nodesMap: Record<string, any>,
+  targetId: string | null | undefined,
+  overrides?: CollapseOverrides | null,
+): { nextOverrides: CollapseOverrides; anchorId: string | null } | null;
 export function revealAncestorsOverrides(
   nodesMap: Record<string, any>,
   targetId: string | null | undefined,
   overrides?: CollapseOverrides | null,
 ): CollapseOverrides | null;
+export function computeAnchoredPositions(
+  rawDagrePos: Map<string, { x: number; y: number }>,
+  prevPositions: Map<string, { x: number; y: number }> | null | undefined,
+  anchorId: string | null | undefined,
+  fallbackOffset?: { x: number; y: number },
+): AnchoredPositionsResult;
 export function computeVisibleTopology(
   nodesMap: Record<string, any>,
   rawEdges: any[] | undefined,

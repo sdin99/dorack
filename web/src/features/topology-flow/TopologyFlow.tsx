@@ -32,10 +32,11 @@ import { siblingSort, appendToSiblings } from "@/lib/sort";
 import { useIsDesktop } from "@/lib/use-is-desktop";
 import { iconForNode, kindLabelForType } from "@/lib/icon-map";
 import {
+  computeAnchoredPositions,
   computeExpandedNamespaceBoxes,
   computeVisibleTopology,
   isNodeMapCollapsed,
-  revealAncestorsOverrides,
+  revealAncestorsWithAnchor,
   type CollapseOverrides,
   type ExpandedNamespaceBox,
 } from "@/lib/topology-collapse";
@@ -302,24 +303,29 @@ export function TopologyFlow({ selectedId = null, onSelect, onNodeContextMenu, o
   // mousedown.
   const suppressPaneClickRef = useRef<boolean>(false);
 
-  // H1: Map-only subtree collapse state (independent of sidebar tree).
-  // `k8s_namespace` subtrees start collapsed by default; user toggles are
-  // persisted in localStorage keyed by node id.
+  // H1b: Map-only subtree collapse state + anchor-pinned position stabilization
+  // so folding/unfolding a branch keeps the clicked parent card stationary.
   const [collapseOverrides, setCollapseOverrides] = useState<CollapseOverrides>(() =>
     loadCollapseOverrides(),
   );
+  const prevPosMapRef = useRef<Map<string, { x: number; y: number }>>(new Map());
+  const pendingAnchorRef = useRef<string | null>(null);
+  const layoutOffsetRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+
   useEffect(() => {
     try {
       localStorage.setItem(MAP_COLLAPSE_LS_KEY, JSON.stringify(collapseOverrides));
     } catch {}
   }, [collapseOverrides]);
 
-  // Auto-reveal: selecting a hidden descendant (from search, detail child list,
-  // or sidebar tree) automatically expands its collapsed ancestor(s). Selecting
-  // a collapsed parent itself keeps its children folded.
   useEffect(() => {
     if (!selectedId) return;
-    setCollapseOverrides((prev) => revealAncestorsOverrides(NODES, selectedId, prev) ?? prev);
+    setCollapseOverrides((prev) => {
+      const res = revealAncestorsWithAnchor(NODES, selectedId, prev);
+      if (!res) return prev;
+      if (res.anchorId) pendingAnchorRef.current = res.anchorId;
+      return res.nextOverrides;
+    });
   }, [selectedId, NODES]);
 
   const visTopo = useMemo(
@@ -333,6 +339,7 @@ export function TopologyFlow({ selectedId = null, onSelect, onNodeContextMenu, o
       if (!node) return;
       const hasKids = (visTopo.childrenByParent.get(nodeId)?.length ?? 0) > 0;
       if (!hasKids) return;
+      pendingAnchorRef.current = nodeId;
       setCollapseOverrides((prev) => {
         const cur = isNodeMapCollapsed(node, true, prev);
         return { ...prev, [nodeId]: !cur };
@@ -374,7 +381,24 @@ export function TopologyFlow({ selectedId = null, onSelect, onNodeContextMenu, o
     const sourceIds = new Set(rfEdges.map((e) => e.source));
     const targetIds = new Set(rfEdges.map((e) => e.target));
 
-    const dagrePos = dagrePositions(all.map((n) => n.id), rfEdges, (id) => nodeHeight(NODES[id]));
+    const rawDagrePos = dagrePositions(all.map((n) => n.id), rfEdges, (id) => nodeHeight(NODES[id]));
+    let anchorId = pendingAnchorRef.current;
+    if (!anchorId && prevPosMapRef.current.size > 0) {
+      if (selectedId && prevPosMapRef.current.has(selectedId) && rawDagrePos.has(selectedId)) {
+        anchorId = selectedId;
+      } else {
+        const stableRoot = all.find((n) => !targetIds.has(n.id) && prevPosMapRef.current.has(n.id));
+        if (stableRoot) anchorId = stableRoot.id;
+      }
+    }
+    const { positions: dagrePos, offset } = computeAnchoredPositions(
+      rawDagrePos,
+      prevPosMapRef.current,
+      anchorId,
+      layoutOffsetRef.current,
+    );
+    layoutOffsetRef.current = offset;
+    pendingAnchorRef.current = null;
 
     const rfNodes: RFNode[] = all.map((n) => {
       const hasKids = (visTopo.childrenByParent.get(n.id)?.length ?? 0) > 0;
@@ -484,6 +508,11 @@ export function TopologyFlow({ selectedId = null, onSelect, onNodeContextMenu, o
   // on a plain name/icon edit.
   const [posNodes, setPosNodes] = useState<RFNode[]>(laidNodes);
   useEffect(() => { setPosNodes(laidNodes); }, [laidNodes]);
+  useEffect(() => {
+    const m = new Map<string, { x: number; y: number }>();
+    for (const pn of posNodes) m.set(pn.id, pn.position);
+    prevPosMapRef.current = m;
+  }, [posNodes]);
 
   const onNodesChange = useCallback(
     (changes: NodeChange[]) => setPosNodes((ns) => applyNodeChanges(changes, ns)),

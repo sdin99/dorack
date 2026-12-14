@@ -1,5 +1,6 @@
-// Unit + deliberate-breakage tests for H1 topology map collapse, fault
-// roll-up, edge proxy, auto-reveal, and non-overlapping expanded namespace
+// Unit + deliberate-breakage tests for H1/H1b topology map collapse, fault
+// roll-up, edge proxy, auto-reveal, anchor-pinned position stabilization,
+// right-edge branch toggle CSS guards, and non-overlapping expanded namespace
 // bounding boxes.
 //
 // Run:
@@ -13,6 +14,8 @@ import {
   isDefaultMapCollapsed,
   isNodeMapCollapsed,
   revealAncestorsOverrides,
+  revealAncestorsWithAnchor,
+  computeAnchoredPositions,
   computeVisibleTopology,
   computeExpandedNamespaceBoxes,
 } from "../web/src/lib/topology-collapse.js";
@@ -47,14 +50,10 @@ function buildFixture() {
   };
 
   const EDGES = [
-    // Internal edge inside collapsed ns-app -> must NOT become a self-loop
     { id: "e1", sourceId: "svc-web", targetId: "svc-api", type: "depends" },
-    // External edge from hidden child -> must proxy onto ns-app -> nas
     { id: "e2", sourceId: "svc-api", targetId: "nas", type: "mounts" },
-    // Two hidden children depending on same external DB -> must merge into 1 proxy edge (count=2)
     { id: "e3", sourceId: "svc-web", targetId: "extdb", type: "depends" },
     { id: "e4", sourceId: "svc-api", targetId: "extdb", type: "depends" },
-    // Direct visible-to-visible edge -> must retain dbId
     { id: "e5", sourceId: "cluster", targetId: "host1", type: "depends" },
   ];
 
@@ -94,19 +93,34 @@ export function runSuite(impl, uiSources) {
   const direct = t0.proxiedEdges.find((e) => e.sourceId === "cluster" && e.targetId === "host1");
   assert(direct && direct.dbId === "e5" && !direct.isProxied, "direct visible edge must keep its dbId");
 
-  // 4. Auto-reveal: selecting collapsed parent does NOT unfold it; selecting hidden child DOES
+  // 4. Auto-reveal + anchor selection
   assert(impl.revealAncestorsOverrides(NODES, "ns-app", {}) === null, "clicking collapsed namespace itself must not auto-expand it");
-  const rev = impl.revealAncestorsOverrides(NODES, "svc-api", {});
-  assert(rev && rev["ns-app"] === false, "selecting hidden child must expand ancestor namespace");
+  const rev = impl.revealAncestorsWithAnchor(NODES, "svc-api", {});
+  assert(rev && rev.nextOverrides["ns-app"] === false && rev.anchorId === "ns-app", "selecting hidden child must expand ns-app and anchor on ns-app");
 
-  // 5. Expanded 1-layer namespace boxes: only expanded namespaces get boxes, zero overlap at nodesep=36
+  // 5. Anchor-pinned position stabilization (0px vertical/horizontal jump on toggled parent!)
+  const prevPos = new Map([
+    ["router", { x: 24, y: 260 }],
+    ["host1", { x: 320, y: 340 }],
+  ]);
+  const rawAfterCollapse = new Map([
+    ["router", { x: 24, y: 40 }],
+    ["host1", { x: 320, y: 60 }],
+  ]);
+  const anchored = impl.computeAnchoredPositions(rawAfterCollapse, prevPos, "host1");
+  const pinnedHost = anchored.positions.get("host1");
+  assert(
+    pinnedHost && pinnedHost.x === 320 && pinnedHost.y === 340,
+    `toggled anchor node must stay stationary at (320, 340), got (${pinnedHost?.x}, ${pinnedHost?.y})`,
+  );
+
+  // 6. Expanded 1-layer namespace boxes: only expanded namespaces get boxes, zero overlap at nodesep=36
   const tExpanded = impl.computeVisibleTopology(NODES, EDGES, { "ns-app": false, "ns-mon": false });
   const positions = new Map([
     ["svc-web", { x: 600, y: 0 }],
     ["svc-api", { x: 600, y: 100 }],
     ["cron-bk", { x: 600, y: 200 }],
     ["svc-maint", { x: 600, y: 300 }],
-    // Next sibling namespace starts 64 + 36 = 100px below last child of ns-app
     ["svc-prom", { x: 600, y: 400 }],
   ]);
   const boxes = impl.computeExpandedNamespaceBoxes({
@@ -123,19 +137,27 @@ export function runSuite(impl, uiSources) {
   const gap = bMon.y - (bApp.y + bApp.height);
   assert(gap >= 4, `adjacent expanded namespace boxes overlapped or touched (gap=${gap}px)`);
 
-  // 6. UI wiring & locale JSON checks
+  // 7. UI & CSS guards (right-edge outside card + min-width/min-height: 0 override against global 36px button rule)
   if (uiSources) {
     JSON.parse(uiSources.enJson);
     JSON.parse(uiSources.koJson);
     assert(
-      uiSources.sorackNodeTsx.includes("sorack-collapse-pill") &&
-        uiSources.sorackNodeTsx.includes("nodrag"),
-      "SorackNode.tsx: collapse pill button must include sorack-collapse-pill and nodrag classes",
+      uiSources.sorackNodeTsx.includes("sorack-branch-toggle") &&
+        uiSources.sorackNodeTsx.includes("nodrag") &&
+        !uiSources.sorackNodeTsx.includes("▾"),
+      "SorackNode.tsx: must use right-edge sorack-branch-toggle (+N / −) with nodrag and zero vertical accordion arrows",
+    );
+    const toggleCssBlock = uiSources.globalCss.slice(uiSources.globalCss.indexOf(".sorack-branch-toggle"));
+    assert(
+      toggleCssBlock.includes("min-width: 0;") &&
+        toggleCssBlock.includes("min-height: 0;") &&
+        toggleCssBlock.includes("left: calc(100%"),
+      "global.css: .sorack-branch-toggle must reset min-width/min-height: 0 and sit outside card right edge",
     );
     assert(
       uiSources.topologyFlowTsx.includes("NamespaceGroupBackdrop") &&
-        uiSources.topologyFlowTsx.includes("computeVisibleTopology"),
-      "TopologyFlow.tsx: must wire computeVisibleTopology and NamespaceGroupBackdrop",
+        uiSources.topologyFlowTsx.includes("computeAnchoredPositions"),
+      "TopologyFlow.tsx: must wire computeAnchoredPositions and NamespaceGroupBackdrop",
     );
   }
 }
@@ -144,6 +166,8 @@ const realImpl = {
   isDefaultMapCollapsed,
   isNodeMapCollapsed,
   revealAncestorsOverrides,
+  revealAncestorsWithAnchor,
+  computeAnchoredPositions,
   computeVisibleTopology,
   computeExpandedNamespaceBoxes,
 };
@@ -151,6 +175,7 @@ const realImpl = {
 const uiSources = {
   enJson: readFileSync(resolve(root, "web/src/i18n/locales/en/common.json"), "utf8"),
   koJson: readFileSync(resolve(root, "web/src/i18n/locales/ko/common.json"), "utf8"),
+  globalCss: readFileSync(resolve(root, "web/src/styles/global.css"), "utf8"),
   sorackNodeTsx: readFileSync(resolve(root, "web/src/features/topology-flow/SorackNode.tsx"), "utf8"),
   topologyFlowTsx: readFileSync(resolve(root, "web/src/features/topology-flow/TopologyFlow.tsx"), "utf8"),
 };
@@ -193,12 +218,20 @@ if (process.argv.includes("--self-test")) {
         ),
     },
     {
-      name: "clicking collapsed parent auto-expands itself",
+      name: "toggled parent jumps upward instead of staying anchored",
       fn: () =>
         runSuite(
-          { ...realImpl, revealAncestorsOverrides: (_n, id) => ({ [id]: false }) },
+          { ...realImpl, computeAnchoredPositions: (raw) => ({ positions: raw, offset: { x: 0, y: 0 } }) },
           uiSources,
         ),
+    },
+    {
+      name: "missing min-height: 0 lets global 36px button rule inflate card",
+      fn: () =>
+        runSuite(realImpl, {
+          ...uiSources,
+          globalCss: uiSources.globalCss.replaceAll("min-height: 0;", ""),
+        }),
     },
     {
       name: "oversized box padding causes adjacent namespace box overlap",
@@ -211,14 +244,6 @@ if (process.argv.includes("--self-test")) {
           },
           uiSources,
         ),
-    },
-    {
-      name: "missing nodrag on SorackNode collapse pill",
-      fn: () =>
-        runSuite(realImpl, {
-          ...uiSources,
-          sorackNodeTsx: uiSources.sorackNodeTsx.replace("nodrag", ""),
-        }),
     },
   ];
 
@@ -239,4 +264,4 @@ if (process.argv.includes("--self-test")) {
 }
 
 runSuite(realImpl, uiSources);
-console.log("ok: H1 topology map collapse, fault roll-up, edge proxy, auto-reveal, and group boxes verified");
+console.log("ok: H1b right-edge branch toggle, anchor pinning, fault rollup, edge proxy, and group boxes verified");

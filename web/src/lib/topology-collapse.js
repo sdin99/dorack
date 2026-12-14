@@ -1,6 +1,7 @@
-// Pure topology map collapse, fault roll-up, edge proxy, auto-reveal, and
-// expanded-namespace bounding-box helpers. Kept framework-free so both the
-// React Flow surface and plain Node unit tests execute the exact same logic.
+// Pure topology map collapse, fault roll-up, edge proxy, auto-reveal,
+// anchor-pinned position stabilization, and expanded-namespace bounding-box
+// helpers. Kept framework-free so both the React Flow surface and plain Node
+// unit tests execute the exact same logic.
 
 export function isDefaultMapCollapsed(node) {
   if (!node) return false;
@@ -17,13 +18,11 @@ export function isNodeMapCollapsed(node, hasChildren, overrides) {
 }
 
 // Walks up `targetId`'s strict ancestors (`parentId` chain, excluding
-// `targetId` itself). If any ancestor is currently collapsed, returns a new
-// overrides object that marks those ancestors expanded (`false`); otherwise
-// returns `null` so callers skip redundant state updates.
-//
-// Clicking a collapsed parent itself (`targetId === nsId`) leaves its own
-// children collapsed because `nsId` is not an ancestor of itself.
-export function revealAncestorsOverrides(nodesMap, targetId, overrides) {
+// `targetId` itself). If any ancestor is currently collapsed, returns
+// `{ nextOverrides, anchorId }` (where `anchorId` is the highest newly-opened
+// ancestor that was already visible on screen, so expanding doesn't jump the
+// map); otherwise returns `null`.
+export function revealAncestorsWithAnchor(nodesMap, targetId, overrides) {
   if (!targetId || !nodesMap || !nodesMap[targetId]) return null;
 
   const hasChildrenSet = new Set();
@@ -34,6 +33,7 @@ export function revealAncestorsOverrides(nodesMap, targetId, overrides) {
   }
 
   let changed = false;
+  let highestOpened = null;
   const next = { ...(overrides || {}) };
   const visited = new Set([targetId]);
   let cur = nodesMap[targetId];
@@ -45,12 +45,53 @@ export function revealAncestorsOverrides(nodesMap, targetId, overrides) {
     const parentNode = nodesMap[pid];
     if (isNodeMapCollapsed(parentNode, hasChildrenSet.has(pid), next)) {
       next[pid] = false;
+      highestOpened = pid;
       changed = true;
     }
     cur = parentNode;
   }
 
-  return changed ? next : null;
+  return changed ? { nextOverrides: next, anchorId: highestOpened } : null;
+}
+
+export function revealAncestorsOverrides(nodesMap, targetId, overrides) {
+  const res = revealAncestorsWithAnchor(nodesMap, targetId, overrides);
+  return res ? res.nextOverrides : null;
+}
+
+// Stabilizes dagre's fresh (0,0)-origin coordinates so folding/unfolding a
+// parent keeps that clicked `anchorId` stationary at its previous (x, y) flow
+// coordinate instead of yanking the entire tree up or down.
+export function computeAnchoredPositions(
+  rawDagrePos,
+  prevPositions,
+  anchorId,
+  fallbackOffset = { x: 0, y: 0 },
+) {
+  let offset = fallbackOffset || { x: 0, y: 0 };
+
+  if (
+    anchorId &&
+    prevPositions &&
+    prevPositions.has(anchorId) &&
+    rawDagrePos.has(anchorId)
+  ) {
+    const prev = prevPositions.get(anchorId);
+    const raw = rawDagrePos.get(anchorId);
+    offset = {
+      x: prev.x - raw.x,
+      y: prev.y - raw.y,
+    };
+  }
+
+  const stabilized = new Map();
+  for (const [id, p] of rawDagrePos.entries()) {
+    stabilized.set(id, {
+      x: p.x + offset.x,
+      y: p.y + offset.y,
+    });
+  }
+  return { positions: stabilized, offset };
 }
 
 export function computeVisibleTopology(nodesMap, rawEdges, overrides) {
@@ -303,8 +344,6 @@ export function computeExpandedNamespaceBoxes({
       if (p.y + nodeHeight > maxY) maxY = p.y + nodeHeight;
     }
 
-    // With dagre nodesep=36, padTop=18 + padBottom=10 (=28) guarantees an 8px
-    // gap between adjacent expanded sibling namespace boxes.
     const padX = 12;
     const padTop = 18;
     const padBottom = 10;
