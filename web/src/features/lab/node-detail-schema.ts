@@ -135,6 +135,7 @@ export const TYPE_DETAIL: Record<string, DetailEntry[]> = {
     { widget: "gauges", header: "nd.widget.resources", source: "system", metrics: ["cpu", "mem", "disk"] },
   ],
   k8s_namespace: [
+    { key: "tier", label: "tier", source: "k8s", hint: { en: "Topology grouping tier (e.g. platform)", ko: "토폴로지 묶음 계층 (예: platform)" } },
     { key: "apps", label: "apps", source: "k8s", hint: { en: "Applications deployed here", ko: "이곳에 배포된 애플리케이션" } },
     { key: "certs", label: "certs", source: "k8s", hint: { en: "TLS certificates in this namespace", ko: "이 네임스페이스의 TLS 인증서" } },
     { key: "lb_ip", label: "LB IP", source: "k8s", hint: { en: "Ingress LoadBalancer external IP", ko: "Ingress LoadBalancer 외부 IP" } },

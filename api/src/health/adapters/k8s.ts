@@ -111,6 +111,18 @@ function jobOutcome(j: any): "succeeded" | "failed" | "active" {
 
 // The namespace tally, separated from the fetching so it can be checked
 // against objects pulled from a real cluster.
+// Reads an optional `sorack.dev/tier` label off a Namespace document so
+// platform namespaces (ingress, cert-manager, argocd, monitoring, ...) can
+// group themselves on the topology map without hard-coding names. Returned
+// only when explicitly set on the Namespace; absence stays undefined rather
+// than guessing from the namespace's name.
+export function extractNamespaceTier(nsDoc: any): string | undefined {
+  const raw = nsDoc?.metadata?.labels?.["sorack.dev/tier"];
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim().toLowerCase();
+  return trimmed ? trimmed : undefined;
+}
+
 export function tallyNamespace(podItems: any[], depItems: any[], stsItems: any[], jobItems: any[]) {
   const servicePods = podItems.filter((p) => !isJobPod(p));
   const jobPods = podItems.length - servicePods.length;
@@ -389,9 +401,14 @@ export const k8sAdapter: ProbeAdapter = {
       // itself, on clusters where nothing is wrong. A permission we do not
       // have has to read as "not observed", never as zero and never as an
       // outage.
+      // Namespace metadata is fetched here alongside batch/v1 so an install
+      // whose ClusterRole only grants namespaced workload resources (no `get`
+      // on cluster-scoped `namespaces`) degrades gracefully instead of failing
+      // the entire namespace probe.
       const batch = await Promise.allSettled([
         g<any>(`/apis/batch/v1/namespaces/${ns}/cronjobs`),
         g<any>(`/apis/batch/v1/namespaces/${ns}/jobs`),
+        g<any>(`/api/v1/namespaces/${ns}`),
       ]);
       const batchOf = (i: number): { items: any[] } | { denied: string } => {
         const r = batch[i];
@@ -404,6 +421,8 @@ export const k8sAdapter: ProbeAdapter = {
       const cronItems: any[] = "items" in cronRes ? cronRes.items : [];
       const jobItems: any[] = "items" in jobRes ? jobRes.items : [];
       const batchDenied = "denied" in cronRes || "denied" in jobRes;
+      const nsDoc = batch[2].status === "fulfilled" ? batch[2].value : null;
+      const observedTier = extractNamespaceTier(nsDoc);
 
       const podItems: any[] = pods.items ?? [];
       const depItems: any[] = deploys.items ?? [];
@@ -451,6 +470,7 @@ export const k8sAdapter: ProbeAdapter = {
       }
 
       const k8s = {
+        ...(observedTier ? { tier: observedTier } : {}),
         pods: { ready: podReadyN, total: servicePods.length, fromJobs: jobPods },
         deployments: { ready: depReadyN, total: depItems.length },
         statefulsets: { ready: stsReadyN, total: stsItems.length },
@@ -532,7 +552,7 @@ export const k8sAdapter: ProbeAdapter = {
         discovered = { nodes: found, kindsRead };
       }
 
-      return { status, latencyMs: latency(), message, observed: { k8s }, discovered };
+      return { status, latencyMs: latency(), message, observed: { k8s, ...(observedTier ? { tier: observedTier } : {}) }, discovered };
     } catch (e) {
       return { status: "err", latencyMs: latency(), message: e instanceof Error ? e.message : String(e) };
     }

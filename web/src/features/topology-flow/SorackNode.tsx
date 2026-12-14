@@ -32,6 +32,7 @@ export function SorackNode({ data, selected }: NodeProps) {
     isRoot,
     isLeaf,
     isDropTarget,
+    isVirtual,
     iconKind: iconKindOverride,
     software,
     tags,
@@ -51,6 +52,7 @@ export function SorackNode({ data, selected }: NodeProps) {
     isRoot?: boolean;
     isLeaf?: boolean;
     isDropTarget?: boolean;
+    isVirtual?: boolean;
     iconKind?: string;
     software?: string[];
     tags?: string[];
@@ -71,7 +73,10 @@ export function SorackNode({ data, selected }: NodeProps) {
     ? "var(--accent)"
     : selected
     ? "var(--accent)"
+    : isVirtual
+    ? "var(--border-strong)"
     : "var(--border)";
+  const borderStyle = isVirtual && !isDropTarget && !selected ? "dashed" : "solid";
   const shadow = isDropTarget
     ? "0 0 0 3px var(--accent-soft), 0 0 0 6px color-mix(in oklab, var(--accent) 25%, transparent)"
     : selected
@@ -79,6 +84,8 @@ export function SorackNode({ data, selected }: NodeProps) {
     : "none";
   const bg = isDropTarget
     ? "color-mix(in oklab, var(--accent) 10%, var(--surface-2))"
+    : isVirtual
+    ? "color-mix(in oklab, var(--surface-3) 55%, var(--surface-2))"
     : "var(--surface-2)";
 
   const collapseTitle = isCollapsed
@@ -96,11 +103,11 @@ export function SorackNode({ data, selected }: NodeProps) {
 
   return (
     <div
-      className={`sorack-node-card${selected ? " is-selected" : ""}`}
+      className={`sorack-node-card${selected ? " is-selected" : ""}${isVirtual ? " is-virtual" : ""}`}
       style={{
         width: 200,
         background: bg,
-        border: `1px solid ${borderColor}`,
+        border: `1px ${borderStyle} ${borderColor}`,
         borderRadius: "var(--radius)",
         padding: "10px 12px",
         fontFamily: "var(--sans)",

@@ -98,19 +98,23 @@
     "remove": "삭제",
     "delete": "삭제",
     "deleteTitle": "노드를 삭제하시겠습니까?",
-    "deleteMessage": "\"{{name}}\"이(가) 삭제됩니다. 하위 노드는 남지만 상위 연결이 끊깁니다."
+    "deleteMessage": "\"{{name}}\"이(가) 삭제됩니다. 하위 노드는 남지만 상위 연결이 끊깁니다.",
+    "markPlatformTier": "Platform 계층으로 묶기",
+    "unmarkPlatformTier": "Platform 계층에서 빼기"
   },
   "edgeActions": {
     "create": {
       "depends": "depends on (의존)",
       "mounts": "mounts (마운트)",
       "routes": "routes to (라우팅)",
-      "contains": "contains (부모로 묶기)"
+      "contains": "contains (부모로 묶기)",
+      "runs_on": "runs on (구동 호스트)"
     },
     "changeTo": {
       "depends": "depends로 변경",
       "mounts": "mounts로 변경",
-      "routes": "routes로 변경"
+      "routes": "routes로 변경",
+      "runs_on": "runs_on으로 변경"
     },
     "delete": "엣지 삭제",
     "deleteTitle": "엣지를 삭제하시겠습니까?",
@@ -119,7 +123,8 @@
     "verb": {
       "depends": "depends on",
       "mounts": "mounts",
-      "routes": "routes to"
+      "routes": "routes to",
+      "runs_on": "runs on"
     }
   },
   "stats": {
@@ -325,6 +330,7 @@
       "expand": "접힌 하위 노드 {{count}}개 펼치기",
       "expandWithIssues": "접힌 하위 노드 {{count}}개 펼치기 (이상 {{issues}}건)",
       "fold": "하위 노드 접기"
-    }
+    },
+    "platformGroupName": "Platform"
   }
 }

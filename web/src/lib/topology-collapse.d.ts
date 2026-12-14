@@ -1,11 +1,14 @@
 export type CollapseOverrides = Record<string, boolean>;
 
+export const PLATFORM_GROUP_PREFIX: string;
+
 export interface ParentRollup {
   hasChildren: boolean;
   isCollapsed: boolean;
   directCount: number;
   totalDescendants: number;
   hiddenCount: number;
+  badgeCount: number;
   errCount: number;
   warnCount: number;
   issueCount: number;
@@ -36,6 +39,8 @@ export interface VisibleTopologyResult {
 export interface ExpandedNamespaceBox {
   parentId: string;
   label: string;
+  kindLabel: "TIER" | "NS";
+  isTierGroup: boolean;
   count: number;
   x: number;
   y: number;
@@ -47,6 +52,21 @@ export interface AnchoredPositionsResult {
   positions: Map<string, { x: number; y: number }>;
   offset: { x: number; y: number };
 }
+
+export interface PlatformTierMapResult {
+  mapNodes: Record<string, any>;
+  virtualGroupIds: Set<string>;
+}
+
+export function isVirtualPlatformGroupId(id: string | null | undefined): boolean;
+export function isVirtualPlatformGroup(node: any): boolean;
+export function isNamespaceNode(node: any): boolean;
+export function effectiveNamespaceTier(node: any): "platform" | "workload";
+export function nextManualTierForToggle(node: any): "platform" | "workload" | null;
+export function synthesizePlatformTierMap(
+  rawNodesMap: Record<string, any>,
+  groupLabel?: string,
+): PlatformTierMapResult;
 
 export function isDefaultMapCollapsed(node: any): boolean;
 export function isNodeMapCollapsed(

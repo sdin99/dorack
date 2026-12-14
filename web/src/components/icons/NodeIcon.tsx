@@ -42,6 +42,13 @@ const NODE_ICON_PATHS: Record<string, ReactNode> = {
       <circle cx="9" cy="9" r="2.1" />
     </g>
   ),
+  tier: (
+    <g fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round">
+      <path d="M9 2.6L15.2 6 9 9.4 2.8 6 9 2.6z" />
+      <path d="M2.8 9.4L9 12.8l6.2-3.4" />
+      <path d="M2.8 12.6L9 16l6.2-3.4" />
+    </g>
+  ),
   svc: (
     <g fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
       <rect x="2.5" y="6.5" width="13" height="6" rx="1" />

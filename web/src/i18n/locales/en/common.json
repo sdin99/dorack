@@ -98,19 +98,23 @@
     "remove": "Remove",
     "delete": "delete",
     "deleteTitle": "delete node?",
-    "deleteMessage": "\"{{name}}\" will be deleted. children stay but lose their parent link."
+    "deleteMessage": "\"{{name}}\" will be deleted. children stay but lose their parent link.",
+    "markPlatformTier": "Group under Platform tier",
+    "unmarkPlatformTier": "Remove from Platform tier"
   },
   "edgeActions": {
     "create": {
       "depends": "depends on",
       "mounts": "mounts",
       "routes": "routes to",
-      "contains": "contains (re-parent)"
+      "contains": "contains (re-parent)",
+      "runs_on": "runs on"
     },
     "changeTo": {
       "depends": "change to depends",
       "mounts": "change to mounts",
-      "routes": "change to routes"
+      "routes": "change to routes",
+      "runs_on": "change to runs_on"
     },
     "delete": "delete edge",
     "deleteTitle": "delete edge?",
@@ -119,7 +123,8 @@
     "verb": {
       "depends": "depends on",
       "mounts": "mounts",
-      "routes": "routes to"
+      "routes": "routes to",
+      "runs_on": "runs on"
     }
   },
   "stats": {
@@ -325,6 +330,7 @@
       "expand": "Expand {{count}} hidden child node(s)",
       "expandWithIssues": "Expand {{count}} hidden child node(s) ({{issues}} warning/error)",
       "fold": "Collapse child nodes"
-    }
+    },
+    "platformGroupName": "Platform"
   }
 }

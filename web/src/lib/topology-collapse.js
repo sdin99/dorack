@@ -1,12 +1,167 @@
-// Pure topology map collapse, fault roll-up, edge proxy, auto-reveal,
-// anchor-pinned position stabilization, and expanded-namespace bounding-box
-// helpers. Kept framework-free so both the React Flow surface and plain Node
-// unit tests execute the exact same logic.
+// Pure topology map collapse, virtual platform-namespace tier grouping, fault
+// roll-up, edge proxy, auto-reveal, anchor-pinned position stabilization, and
+// 1-layer soft bounding-box helpers. Kept framework-free so both the React
+// Flow surface and plain Node unit tests execute the exact same logic.
 
-export function isDefaultMapCollapsed(node) {
+export const PLATFORM_GROUP_PREFIX = "__platform__:";
+
+export function isVirtualPlatformGroupId(id) {
+  return typeof id === "string" && id.startsWith(PLATFORM_GROUP_PREFIX);
+}
+
+export function isVirtualPlatformGroup(node) {
+  if (!node) return false;
+  const t = node.type ?? node.kind;
+  return Boolean(node.isVirtual) || t === "k8s_platform_group" || isVirtualPlatformGroupId(node.id);
+}
+
+export function isNamespaceNode(node) {
   if (!node) return false;
   const t = node.type ?? node.kind;
   return t === "k8s_namespace" || t === "ns";
+}
+
+// Resolves a namespace's effective grouping tier ("platform" vs "workload").
+// Explicit operator override in `meta.manual.tier` always beats an in-cluster
+// `sorack.dev/tier` label recorded under `meta.observed.k8s.tier` (or flat
+// `meta.observed.tier`), so an operator can both group unlabelled namespaces
+// and ungroup a labelled namespace from the UI.
+export function effectiveNamespaceTier(node) {
+  if (!isNamespaceNode(node)) return "workload";
+  const manualTier = node.meta?.manual?.tier;
+  if (typeof manualTier === "string" && manualTier.trim()) {
+    return manualTier.trim().toLowerCase() === "platform" ? "platform" : "workload";
+  }
+  const observedTier = node.meta?.observed?.k8s?.tier ?? node.meta?.observed?.tier;
+  if (typeof observedTier === "string" && observedTier.trim().toLowerCase() === "platform") {
+    return "platform";
+  }
+  return "workload";
+}
+
+// Computes the `meta.manual.tier` value to persist when toggling a namespace's
+// Platform tier membership from the UI context menu:
+//   - observed is NOT "platform": toggle ON -> "platform", toggle OFF -> null (deletes key)
+//   - observed IS "platform":     toggle OFF -> "workload" (explicit override), toggle ON -> null
+export function nextManualTierForToggle(node) {
+  const curEffective = effectiveNamespaceTier(node);
+  const rawObserved = node?.meta?.observed?.k8s?.tier ?? node?.meta?.observed?.tier;
+  const observedIsPlatform =
+    typeof rawObserved === "string" && rawObserved.trim().toLowerCase() === "platform";
+
+  if (curEffective === "platform") {
+    return observedIsPlatform ? "workload" : null;
+  }
+  return observedIsPlatform ? null : "platform";
+}
+
+// Synthesizes a map-only virtual platform folder (`__platform__:<clusterId>`)
+// under any `k8s_cluster` that owns >= 2 direct child namespaces with
+// effective tier `"platform"`. Single platform namespaces stay flat to avoid
+// a redundant extra wrapper, and the left sidebar tree keeps reading raw NODES.
+export function synthesizePlatformTierMap(rawNodesMap, groupLabel = "Platform") {
+  const raw = rawNodesMap || {};
+  const mapNodes = {};
+  for (const [id, n] of Object.entries(raw)) {
+    if (n) mapNodes[id] = n;
+  }
+
+  const allNodes = Object.values(mapNodes);
+  const childrenByParent = new Map();
+  for (const n of allNodes) {
+    if (n.parentId && mapNodes[n.parentId]) {
+      let arr = childrenByParent.get(n.parentId);
+      if (!arr) {
+        arr = [];
+        childrenByParent.set(n.parentId, arr);
+      }
+      arr.push(n);
+    }
+  }
+
+  function worstSubtreeStatus(seedIds) {
+    let hasErr = false;
+    let hasWarn = false;
+    let hasOk = false;
+    const queue = [...seedIds];
+    const seen = new Set(seedIds);
+    while (queue.length > 0) {
+      const id = queue.shift();
+      const node = mapNodes[id];
+      if (!node) continue;
+      if (!node.meta?.maintenance) {
+        if (node.status === "err") hasErr = true;
+        else if (node.status === "warn") hasWarn = true;
+        else if (node.status === "ok") hasOk = true;
+      }
+      const kids = childrenByParent.get(id);
+      if (kids) {
+        for (const k of kids) {
+          if (!seen.has(k.id)) {
+            seen.add(k.id);
+            queue.push(k.id);
+          }
+        }
+      }
+    }
+    if (hasErr) return "err";
+    if (hasWarn) return "warn";
+    if (hasOk) return "ok";
+    return "unknown";
+  }
+
+  const virtualGroupIds = new Set();
+
+  for (const cluster of allNodes) {
+    const cType = cluster.type ?? cluster.kind;
+    if (cType !== "k8s_cluster") continue;
+    const directKids = childrenByParent.get(cluster.id) || [];
+    const platformNs = directKids.filter((c) => effectiveNamespaceTier(c) === "platform");
+    if (platformNs.length < 2) continue;
+
+    const gid = `${PLATFORM_GROUP_PREFIX}${cluster.id}`;
+    if (mapNodes[gid]) continue;
+
+    let maxSiblingOrder = -Infinity;
+    for (const c of directKids) {
+      const idx = c?.meta?.orderIdx;
+      if (typeof idx === "number" && Number.isFinite(idx) && idx > maxSiblingOrder) {
+        maxSiblingOrder = idx;
+      }
+    }
+    const groupOrderIdx = Number.isFinite(maxSiblingOrder) ? maxSiblingOrder + 1000 : 900_000;
+    const anyMonitored = platformNs.some((ns) => Boolean(ns.monitored));
+    const status = worstSubtreeStatus(platformNs.map((ns) => ns.id));
+
+    mapNodes[gid] = {
+      id: gid,
+      type: "k8s_platform_group",
+      kind: "k8s_platform_group",
+      parentId: cluster.id,
+      name: groupLabel || "Platform",
+      status,
+      monitored: anyMonitored,
+      isVirtual: true,
+      clusterId: cluster.id,
+      tags: [],
+      meta: { isVirtual: true, orderIdx: groupOrderIdx },
+    };
+    virtualGroupIds.add(gid);
+
+    for (const ns of platformNs) {
+      mapNodes[ns.id] = {
+        ...ns,
+        parentId: gid,
+      };
+    }
+  }
+
+  return { mapNodes, virtualGroupIds };
+}
+
+export function isDefaultMapCollapsed(node) {
+  if (!node) return false;
+  return isNamespaceNode(node) || isVirtualPlatformGroup(node);
 }
 
 export function isNodeMapCollapsed(node, hasChildren, overrides) {
@@ -143,6 +298,7 @@ export function computeVisibleTopology(nodesMap, rawEdges, overrides) {
   // every parent that owns children.
   const rollupByParent = new Map();
   for (const [pid, directKids] of childrenByParent.entries()) {
+    const parentNode = NODES[pid];
     const descendants = [];
     const queue = [...directKids];
     const seen = new Set([pid, ...directKids]);
@@ -176,12 +332,17 @@ export function computeVisibleTopology(nodesMap, rawEdges, overrides) {
 
     const issueCount = errCount + warnCount;
     const worstStatus = errCount > 0 ? "err" : warnCount > 0 ? "warn" : null;
+    // On a virtual platform tier folder, "+N" counts the grouped platform
+    // namespaces that unfold on click (`directKids.length`), while fault dots
+    // still surface warnings/errors from deep services/cronjobs inside them.
+    const badgeCount = isVirtualPlatformGroup(parentNode) ? directKids.length : hiddenCount;
     rollupByParent.set(pid, {
       hasChildren: true,
       isCollapsed: collapsedSet.has(pid),
       directCount: directKids.length,
       totalDescendants: descendants.length,
       hiddenCount,
+      badgeCount,
       errCount,
       warnCount,
       issueCount,
@@ -279,8 +440,12 @@ export function computeVisibleTopology(nodesMap, rawEdges, overrides) {
   };
 }
 
-// Computes non-overlapping soft 1-layer bounding boxes around visible
-// descendants of expanded namespaces (`k8s_namespace` / `ns`).
+// Computes non-overlapping soft 1-layer bounding boxes around:
+//   - direct visible child namespaces of an expanded `k8s_platform_group` (`TIER · Platform`)
+//   - visible descendants of an expanded `k8s_namespace` / `ns` (`NS · <name>`)
+// Virtual platform groups intentionally bound only their direct namespace
+// column (not grandchildren) so expanding a child platform namespace places
+// `TIER · Platform` and `NS · <child>` side-by-side without nested double boxes.
 export function computeExpandedNamespaceBoxes({
   NODES,
   visibleIds,
@@ -311,50 +476,68 @@ export function computeExpandedNamespaceBoxes({
     const direct = childrenByParent.get(n.id);
     if (!direct || direct.length === 0) continue;
 
-    const visDesc = [];
-    const queue = [...direct];
-    const seen = new Set([n.id, ...direct]);
-    while (queue.length > 0) {
-      const cid = queue.shift();
-      if (visibleIds.has(cid)) {
-        const pos = positions.get(cid);
-        if (pos) visDesc.push(pos);
-        const grand = childrenByParent.get(cid);
-        if (grand) {
-          for (const gid of grand) {
-            if (!seen.has(gid)) {
-              seen.add(gid);
-              queue.push(gid);
+    const isTierGroup = isVirtualPlatformGroup(n);
+    const visCoords = [];
+
+    if (isTierGroup) {
+      for (const cid of direct) {
+        if (visibleIds.has(cid)) {
+          const pos = positions.get(cid);
+          if (pos) visCoords.push(pos);
+        }
+      }
+    } else {
+      const queue = [...direct];
+      const seen = new Set([n.id, ...direct]);
+      while (queue.length > 0) {
+        const cid = queue.shift();
+        if (visibleIds.has(cid)) {
+          const pos = positions.get(cid);
+          if (pos) visCoords.push(pos);
+          const grand = childrenByParent.get(cid);
+          if (grand) {
+            for (const gid of grand) {
+              if (!seen.has(gid)) {
+                seen.add(gid);
+                queue.push(gid);
+              }
             }
           }
         }
       }
     }
 
-    if (visDesc.length === 0) continue;
+    if (visCoords.length === 0) continue;
 
     let minX = Infinity;
     let minY = Infinity;
     let maxX = -Infinity;
     let maxY = -Infinity;
-    for (const p of visDesc) {
+    for (const p of visCoords) {
       if (p.x < minX) minX = p.x;
       if (p.y < minY) minY = p.y;
       if (p.x + nodeWidth > maxX) maxX = p.x + nodeWidth;
       if (p.y + nodeHeight > maxY) maxY = p.y + nodeHeight;
     }
 
-    const padX = 12;
+    const padLeft = 12;
+    // Platform tier folders wrap namespace cards that wear right-edge `+N` / `−`
+    // branch capsules (`left: calc(100% + 5px)`), so reserve 38px on the right
+    // so the dashed border encloses those capsules instead of bisecting them,
+    // while still leaving ~46px clear gap before an expanded child NS box.
+    const padRight = isTierGroup ? 38 : 12;
     const padTop = 18;
     const padBottom = 10;
 
     boxes.push({
       parentId: n.id,
       label: n.name || n.id,
-      count: visDesc.length,
-      x: minX - padX,
+      kindLabel: isTierGroup ? "TIER" : "NS",
+      isTierGroup,
+      count: visCoords.length,
+      x: minX - padLeft,
       y: minY - padTop,
-      width: maxX - minX + padX * 2,
+      width: maxX - minX + padLeft + padRight,
       height: maxY - minY + padTop + padBottom,
     });
   }

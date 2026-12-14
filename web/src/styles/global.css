@@ -40,6 +40,7 @@
   --ok:           #00e58e;
   --warn:         #ffcc00;
   --err:          #ff5c5c;
+  --runs-on:      #b392f0;
 
   /* Elevation. Theme-aware so light mode can swap to a softer neutral. */
   --scrim:      rgba(0,0,0,0.55);
@@ -89,6 +90,7 @@
      carries meaning as text, not just as a dot. */
   --warn:         #976105;
   --err:          #b14a3a;
+  --runs-on:      #6f42c1;
   /* Lighter, less inky shadows for the paper-like light surface. */
   --scrim:      rgba(30,30,30,0.32);
   --shadow-sm:  0 4px 12px rgba(20,20,20,0.10);
@@ -1096,6 +1098,7 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 .nd-rel-verb--depends { color: var(--accent); border-color: color-mix(in oklab, var(--accent) 45%, var(--border-strong)); }
 .nd-rel-verb--mounts  { color: var(--ok);     border-color: color-mix(in oklab, var(--ok) 45%, var(--border-strong)); }
 .nd-rel-verb--routes  { color: var(--warn);   border-color: color-mix(in oklab, var(--warn) 45%, var(--border-strong)); }
+.nd-rel-verb--runs_on { color: var(--runs-on); border-color: color-mix(in oklab, var(--runs-on) 45%, var(--border-strong)); }
 .nd-rel-node { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; text-align: left; background: transparent; border: none; padding: 0; }
 .nd-rel-del { flex: none; width: 24px; height: 24px; min-width: 0; min-height: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--fg-4); border-radius: var(--radius-sm); }
 .nd-rel-del:hover { color: var(--err); background: color-mix(in oklab, var(--err) 14%, transparent); }
@@ -1748,6 +1751,7 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 .sorack-edge-label--depends { color: var(--accent); border-color: color-mix(in oklab, var(--accent) 45%, var(--border-strong)); }
 .sorack-edge-label--mounts  { color: var(--ok);     border-color: color-mix(in oklab, var(--ok) 45%, var(--border-strong)); }
 .sorack-edge-label--routes  { color: var(--warn);   border-color: color-mix(in oklab, var(--warn) 45%, var(--border-strong)); }
+.sorack-edge-label--runs_on { color: var(--runs-on); border-color: color-mix(in oklab, var(--runs-on) 45%, var(--border-strong)); }
 /* RF stacks the edge-label layer below the node layer by default, so a
    label over a node card gets hidden. Lift the whole label layer above
    the nodes — labels are pointer-events:none so they don't block clicks. */
@@ -3685,6 +3689,10 @@ a.nd-adr:focus-visible { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--focus-
   border: 1px dashed var(--border-strong);
   background: color-mix(in oklab, var(--surface-2) 48%, transparent);
   transition: border-color 0.15s, background 0.15s;
+}
+.sorack-ns-group-box.is-tier-group {
+  border-color: color-mix(in oklab, var(--runs-on) 38%, var(--border-strong));
+  background: color-mix(in oklab, var(--surface-3) 38%, transparent);
 }
 .sorack-ns-group-box.is-focused {
   border-color: color-mix(in oklab, var(--accent) 55%, var(--border-strong));

@@ -11,12 +11,13 @@ import { useSorack } from "@/lib/data-source/SorackData";
 // Edge types the operator can pick from the connect/edit menus. Keep in
 // sync with TopologyFlow's EDGE_STYLES; new keys here automatically get
 // a fallback dashed style if they don't have one yet.
-const EDGE_TYPE_CHOICES = ["depends", "mounts", "routes"] as const;
+const EDGE_TYPE_CHOICES = ["depends", "mounts", "routes", "runs_on"] as const;
 import { useIsDesktop } from "@/lib/use-is-desktop";
 import { nodeToneColor } from "@/lib/node-status";
 import { ActionMenu, ConfirmDialog, type ActionMenuItem } from "@/features/node-form/NodeActions";
 import { history } from "@/lib/history";
 import { TopologyFlow } from "@/features/topology-flow/TopologyFlow";
+import { effectiveNamespaceTier, isNamespaceNode, nextManualTierForToggle } from "@/lib/topology-collapse";
 import { NodeDetail, RunbookScreen, EditableHeaderName, EditableHeaderType, HeaderIcon, MonitoringSlot, buildInfraGalleryItems, commitInfraType } from "@/features/lab/LabDetail";
 import { softwareForInfra, softwareIds } from "@/features/lab/node-detail-schema";
 import { CardGallery, type CardItem } from "@/features/lab/CardGallery";
@@ -1826,6 +1827,23 @@ export function App() {
           key: 'configure-sw',
           label: t('nodeActions.configureSoftware', { defaultValue: 'Configure software…' }),
           onClick: () => { const nid = actionsCtx.nodeId; closeActions(); openSoftwareGallery(nid, null); },
+        });
+      }
+      if (isNamespaceNode(swNode)) {
+        const isPlatform = effectiveNamespaceTier(swNode) === 'platform';
+        items.push({
+          key: 'toggle-platform-tier',
+          label: isPlatform
+            ? t('nodeActions.unmarkPlatformTier', { defaultValue: 'Remove from Platform tier' })
+            : t('nodeActions.markPlatformTier', { defaultValue: 'Group under Platform tier' }),
+          onClick: () => {
+            const nid = actionsCtx.nodeId;
+            const cur = NODES[nid];
+            closeActions();
+            if (!cur) return;
+            const nextTier = nextManualTierForToggle(cur);
+            updateNode(nid, { meta: { manual: { tier: nextTier } } }).catch((e: any) => console.error(e));
+          },
         });
       }
       items.push({
