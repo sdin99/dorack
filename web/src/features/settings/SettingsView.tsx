@@ -18,6 +18,7 @@ import { CommitPushModal } from "@/features/git/CommitPushModal";
 import { useGitActions } from "@/features/git/use-git-actions";
 import { BranchPicker } from "@/features/git/BranchPicker";
 import { LanguageSelect } from "@/components/LanguageSelect";
+import { Dropdown } from "@/components/Dropdown";
 
 export type SettingsCategory = "appearance" | "account" | "runbook" | "api-keys";
 
@@ -106,10 +107,7 @@ function AppearancePanel({ theme, setTheme }: { theme: "dark" | "light"; setThem
           <div className="settings-field-label">{t("lang.label")}</div>
           <div className="settings-field-hint">{t("settings.langHint")}</div>
         </div>
-        <div className="settings-select-wrap">
-          <LanguageSelect className="settings-select" />
-          <span className="settings-select-chev">▾</span>
-        </div>
+        <LanguageSelect className="settings-select" />
       </div>
     </section>
   );
@@ -558,24 +556,22 @@ function ApiKeysPanel() {
 
       <div className="settings-subcard">
         <div className="settings-subcard-title">{t("settings.apiKeys.new", { defaultValue: "New key" })}</div>
-        <label className="settings-field">
+        <label className="settings-input-row">
           <span className="settings-input-label">{t("settings.apiKeys.name", { defaultValue: "name" })}</span>
           <input className="settings-input" data-testid="apikey-name"
             value={name} onChange={(e) => setName(e.target.value)}
             placeholder={t("settings.apiKeys.namePlaceholder", { defaultValue: "e.g. topology-sync" })} />
         </label>
-        <label className="settings-field">
+        <div className="settings-input-row">
           <span className="settings-input-label">{t("settings.apiKeys.scope", { defaultValue: "scope" })}</span>
-          <select className="settings-input" data-testid="apikey-scope"
-            value={scope} onChange={(e) => setScope(e.target.value as "read" | "write")}>
-            <option value="read">read</option>
-            <option value="write">write</option>
-          </select>
+          <Dropdown testId="apikey-scope" ariaLabel={t("settings.apiKeys.scope")}
+            options={[{ value: "read", label: "read" }, { value: "write", label: "write" }]}
+            value={scope} onChange={(v) => { if (v === "read" || v === "write") setScope(v); }} />
           <span className="settings-field-hint">
             {t("settings.apiKeys.scopeHint", { defaultValue: "read = GET only · write = any change" })}
           </span>
-        </label>
-        <button className="settings-btn" data-testid="apikey-create"
+        </div>
+        <button className="settings-btn settings-btn--primary" data-testid="apikey-create"
           disabled={busy || !name.trim()} onClick={create}>
           {t("settings.apiKeys.create", { defaultValue: "Create" })}
         </button>

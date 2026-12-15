@@ -1495,6 +1495,7 @@ export function App() {
   const [actionsCtx, setActionsCtx] = useStateA(null);
   const [confirmDeleteId, setConfirmDeleteId] = useStateA(null);   // node id pending confirm
   const [confirmDeleteEdgeId, setConfirmDeleteEdgeId] = useStateA(null); // db edge id pending confirm
+  const pendingEdge = confirmDeleteEdgeId == null ? null : EDGES.find((edge) => edge.id === confirmDeleteEdgeId);
   // Software gallery (P1b-2) — kebab "configure software" opens this in
   // grid mode (detailId = null). B-3: StatusLine ⚙ on a software-primary
   // node opens it straight into that software's detail (detailId = swId)
@@ -2244,9 +2245,11 @@ export function App() {
       />
 
       <ConfirmDialog
-        open={confirmDeleteEdgeId !== null}
+        open={!!pendingEdge}
         title={t('edgeActions.deleteTitle', { defaultValue: 'Delete edge?' })}
-        message={t('edgeActions.deleteMessage', { defaultValue: 'This edge will be removed from the topology.' })}
+        message={t('edgeActions.deleteMessage', {
+          relation: pendingEdge ? t(`edgeActions.relation.${pendingEdge.type}`, { defaultValue: pendingEdge.type }) : '',
+        })}
         confirmLabel={t('edgeActions.delete', { defaultValue: 'delete edge' })}
         danger
         onCancel={() => setConfirmDeleteEdgeId(null)}
@@ -2255,7 +2258,24 @@ export function App() {
           try { await deleteEdge(id); } catch (e) { console.error(e); }
           setConfirmDeleteEdgeId(null);
         }}
-      />
+      >
+        {pendingEdge && (
+          <div className="confirm-relation">
+            <span className="confirm-endpoint">
+              <NodeIcon node={NODES[pendingEdge.sourceId]} size={22} />
+              <span>{NODES[pendingEdge.sourceId]?.name || pendingEdge.sourceId}</span>
+            </span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 12h16m-6-6 6 6-6 6" />
+            </svg>
+            <span className="confirm-endpoint">
+              <NodeIcon node={NODES[pendingEdge.targetId]} size={22} />
+              <span>{NODES[pendingEdge.targetId]?.name || pendingEdge.targetId}</span>
+            </span>
+          </div>
+        )}
+      </ConfirmDialog>
     </div>
   );
 }

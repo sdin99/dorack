@@ -119,9 +119,15 @@
       "routes": "change to routes",
       "runs_on": "change to runs_on"
     },
-    "delete": "delete edge",
-    "deleteTitle": "delete edge?",
-    "deleteMessage": "this edge will be removed from the topology.",
+    "delete": "Delete connection",
+    "deleteTitle": "Delete this connection?",
+    "deleteMessage": "Only the selected {{relation}} will be removed. Both nodes will remain.",
+    "relation": {
+      "depends": "dependency",
+      "mounts": "mount",
+      "routes": "route",
+      "runs_on": "host assignment"
+    },
     "detach": "detach (make child a root)",
     "verb": {
       "depends": "depends on",

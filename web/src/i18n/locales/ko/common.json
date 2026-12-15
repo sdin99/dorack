@@ -49,7 +49,7 @@
     "apiKeys": {
       "nav": "API 키",
       "title": "API 키",
-      "intro": "사람이 아닌 호출자용 자객증명입니다. 동기화 스효트, 리콘싼러 등.",
+      "intro": "동기화 스크립트나 외부 도구가 Dorack API에 접근할 때 사용할 키를 관리합니다.",
       "issued": "지금 복사하십시오 — 다시 보여주지 않습니다",
       "headerLabel": "헤더",
       "new": "새 키",
@@ -59,7 +59,7 @@
       "scopeHint": "read = 조회만 · write = 변경까지",
       "create": "만들기",
       "existing": "발급됨",
-      "existingHint": "만료 없음 · 취소하면 직시 끊깁니다",
+      "existingHint": "키는 자동으로 만료되지 않습니다. 취소하면 즉시 사용할 수 없게 됩니다.",
       "lastUsed": "마지막 사용 {{date}}",
       "neverUsed": "사용 이력 없음",
       "revoke": "취소"
@@ -119,9 +119,15 @@
       "routes": "routes로 변경",
       "runs_on": "runs_on으로 변경"
     },
-    "delete": "엣지 삭제",
-    "deleteTitle": "엣지를 삭제하시겠습니까?",
-    "deleteMessage": "이 엣지가 토폴로지에서 제거됩니다.",
+    "delete": "연결 삭제",
+    "deleteTitle": "이 연결을 삭제할까요?",
+    "deleteMessage": "선택한 {{relation}} 연결만 삭제됩니다. 두 노드는 그대로 유지됩니다.",
+    "relation": {
+      "depends": "의존",
+      "mounts": "마운트",
+      "routes": "라우팅",
+      "runs_on": "실행 위치"
+    },
     "detach": "연결 해제 (자식을 최상단으로)",
     "verb": {
       "depends": "depends on",

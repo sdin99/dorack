@@ -4,7 +4,7 @@
 // scannability.
 // @ts-nocheck — same scope as App.
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 export interface ActionMenuItem {
@@ -46,18 +46,29 @@ export function ActionMenu({ open, position, onClose, items, title }: ActionMenu
     };
   }, [open, onClose]);
 
-  if (!open) return null;
+  // Translated labels, dividers and touch targets all change the menu size.
+  useLayoutEffect(() => {
+    const menu = ref.current;
+    if (!open || !menu || !position) return;
+    const place = () => {
+      const pad = parseFloat(getComputedStyle(menu).getPropertyValue("--popup-gutter")) || 8;
+      const { clientWidth, clientHeight } = document.documentElement;
+      menu.style.left = Math.max(pad, Math.min(position.x, clientWidth - menu.offsetWidth - pad)) + "px";
+      menu.style.top = Math.max(pad, Math.min(position.y, clientHeight - menu.offsetHeight - pad)) + "px";
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(menu);
+    window.addEventListener("resize", place);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", place);
+      menu.style.removeProperty("left");
+      menu.style.removeProperty("top");
+    };
+  }, [open, position]);
 
-  const PAD = 8;
-  const W = 220;
-  const H = items.length * 40 + (title ? 36 : 0) + 16;
-  const style: React.CSSProperties = position
-    ? {
-        position: "fixed",
-        left: Math.max(PAD, Math.min(position.x, window.innerWidth - W - PAD)),
-        top: Math.max(PAD, Math.min(position.y, window.innerHeight - H - PAD)),
-      }
-    : {};
+  if (!open) return null;
 
   return (
     <>
@@ -65,7 +76,6 @@ export function ActionMenu({ open, position, onClose, items, title }: ActionMenu
       <div
         ref={ref}
         className={`action-menu ${position ? "action-menu--popover" : "action-menu--center"}`}
-        style={style}
         role="menu"
       >
         {title && <div className="action-menu-title">{title}</div>}
@@ -95,6 +105,7 @@ interface ConfirmDialogProps {
   open: boolean;
   title: string;
   message: string;
+  children?: ReactNode;
   confirmLabel?: string;
   danger?: boolean;
   onCancel: () => void;
@@ -102,7 +113,7 @@ interface ConfirmDialogProps {
 }
 
 export function ConfirmDialog({
-  open, title, message, confirmLabel, danger, onCancel, onConfirm,
+  open, title, message, children, confirmLabel, danger, onCancel, onConfirm,
 }: ConfirmDialogProps) {
   const { t } = useTranslation();
 
@@ -110,22 +121,22 @@ export function ConfirmDialog({
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onCancel();
-      if (e.key === "Enter") onConfirm();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onCancel, onConfirm]);
+  }, [open, onCancel]);
 
   if (!open) return null;
 
   return (
     <div className="confirm-overlay" onClick={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
-      <div className="confirm-card">
+      <div className="confirm-card" role="dialog" aria-label={title}>
         <div className="confirm-title">{title}</div>
         <div className="confirm-message">{message}</div>
+        {children}
         <div className="confirm-actions">
-          <button className="nf-btn" onClick={onCancel}>{t("action.cancel")}</button>
-          <button className={`nf-btn ${danger ? "nf-btn--danger" : "nf-btn--primary"}`} onClick={onConfirm} autoFocus>
+          <button className="nf-btn" onClick={onCancel} autoFocus={danger}>{t("action.cancel")}</button>
+          <button className={`nf-btn ${danger ? "nf-btn--danger" : "nf-btn--primary"}`} onClick={onConfirm} autoFocus={!danger}>
             {confirmLabel ?? t("action.save")}
           </button>
         </div>

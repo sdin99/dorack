@@ -16,7 +16,10 @@ test.describe("API keys", () => {
 
     const name = `e2e-${Date.now()}`;
     await page.getByTestId("apikey-name").fill(name);
-    await page.getByTestId("apikey-scope").selectOption("read");
+    const scope = page.getByTestId("apikey-scope");
+    await scope.click();
+    await page.getByRole("option", { name: "read", exact: true }).click();
+    await expect(scope).toHaveText("read");
     await page.getByTestId("apikey-create").click();
 
     const key = (await page.getByTestId("apikey-value").innerText()).trim();
