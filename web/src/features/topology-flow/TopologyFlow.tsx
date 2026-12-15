@@ -19,6 +19,8 @@ import {
   MarkerType,
   applyNodeChanges,
   useReactFlow,
+  useNodesInitialized,
+  useStore,
   useViewport,
   type Node as RFNode,
   type Edge as RFEdge,
@@ -77,14 +79,50 @@ function dagrePositions(
   ids: string[],
   edges: { source: string; target: string }[],
   heightOf: (id: string) => number,
+  compact = false,
 ): Map<string, { x: number; y: number }> {
   const g = new dagre.graphlib.Graph();
   g.setGraph({ rankdir: "LR", nodesep: 36, ranksep: 96, marginx: 24, marginy: 24 });
   g.setDefaultEdgeLabel(() => ({}));
   for (const id of ids) g.setNode(id, { width: NODE_W, height: heightOf(id) });
   for (const e of edges) g.setEdge(e.source, e.target);
-  dagre.layout(g);
   const out = new Map<string, { x: number; y: number }>();
+  if (compact) {
+    // Pack disconnected networks vertically. A simple chain can turn back
+    // on itself every two cards without crossing another connection.
+    let top = 24;
+    for (const group of dagre.graphlib.alg.components(g)) {
+      const part = new dagre.graphlib.Graph();
+      part.setGraph({ rankdir: "LR", nodesep: 40, ranksep: 88 });
+      part.setDefaultEdgeLabel(() => ({}));
+      for (const id of group) part.setNode(id, { width: NODE_W, height: heightOf(id) });
+      for (const id of group) for (const target of g.successors(id) ?? []) part.setEdge(id, target);
+      const chain = group.length > 2 && part.edgeCount() === group.length - 1 &&
+        group.every(id => part.inEdges(id).length <= 1 && part.outEdges(id).length <= 1);
+      if (chain) {
+        dagre.graphlib.alg.topsort(part).forEach((id, index) => {
+          const row = Math.floor(index / 2);
+          const col = (row + index) % 2;
+          out.set(id, { x: col * (NODE_W + 88), y: top + row * (NODE_H + 72) });
+        });
+        top += Math.ceil(group.length / 2) * (NODE_H + 72) - 24;
+        continue;
+      }
+      dagre.layout(part);
+      if (part.graph().width > NODE_W * 2 + 88) {
+        part.setGraph({ rankdir: "TB", nodesep: 32, ranksep: 80 });
+        dagre.layout(part);
+      }
+      const left = (NODE_W * 2 + 88 - part.graph().width) / 2;
+      for (const id of group) {
+        const p = part.node(id);
+        out.set(id, { x: left + p.x - NODE_W / 2, y: top + p.y - heightOf(id) / 2 });
+      }
+      top += part.graph().height + 48;
+    }
+    return out;
+  }
+  dagre.layout(g);
   for (const id of ids) {
     const p = g.node(id);
     out.set(id, { x: p.x - NODE_W / 2, y: p.y - heightOf(id) / 2 });
@@ -114,6 +152,8 @@ function collectDescendants(rootId: string, NODES: Record<string, any>): string[
 }
 
 interface Props {
+  connections?: boolean;
+  linkedIds?: Set<string>;
   selectedId?: string | null;
   onSelect?: (id: string | null) => void;
   onNodeContextMenu?: (e: React.MouseEvent, nodeId: string) => void;
@@ -268,10 +308,63 @@ function NamespaceGroupBackdrop({
   );
 }
 
-export function TopologyFlow({ selectedId = null, onSelect, onNodeContextMenu, onPaneContextMenu, onConnect, onEdgeContextMenu, isDimmed, selectedIds, onSelectedIdsChange, onUndo, onRedo, canUndo, canRedo, undoIcon, redoIcon, onCreateFirstNode }: Props = {}) {
+// Keep a selected card in sight after opening the inspector or navigating
+// from the tree. Do not reset a manually panned view on health updates.
+function MapViewport({ selectedId, connections, layoutKey }) {
+  const rf = useReactFlow();
+  const ready = useNodesInitialized();
+  const width = useStore(state => state.width);
+  const height = useStore(state => state.height);
+  const { zoom } = useViewport();
+  const { t } = useTranslation();
+  const previous = useRef('');
+  useEffect(() => {
+    if (!ready || !width || !height) return;
+    const id = requestAnimationFrame(() => {
+      const signature = JSON.stringify([width, height, connections && layoutKey]);
+      const resize = previous.current !== signature;
+      previous.current = signature;
+      const node = selectedId && rf.getNode(selectedId);
+      if (resize && (!node || connections)) {
+        const bounds = rf.getNodesBounds(rf.getNodes());
+        const usableHeight = height - (width < 600 && selectedId ? 0 : 56);
+        const fit = Math.min(1, (width - 28) / bounds.width, (usableHeight - 32) / bounds.height);
+        // Include room for the second column's external +N branch buttons.
+        const pairWidth = 2 * NODE_W + (connections ? 88 : 96 + 52);
+        const min = Math.min(connections ? 0.70 : 0.75, (width - 28) / pairWidth);
+        const z = Math.max(min, fit);
+        // Keep nearby cards visible even when the selection is at the edge.
+        const offset = (size: number, extent: number, focus: number, inset: number) => {
+          const space = size - extent * z;
+          if (space >= 2 * inset) return space / 2;
+          return Math.min(inset, Math.max(space - inset, size / 2 - focus * z));
+        };
+        const x = offset(width, bounds.width, node ? node.position.x + NODE_W / 2 - bounds.x : 0, 14);
+        const y = offset(usableHeight, bounds.height, node ? node.position.y + NODE_H / 2 - bounds.y : 0, 16);
+        rf.setViewport({ x: x - bounds.x*z, y: y - bounds.y*z, zoom: z });
+        return;
+      }
+      if (!node) return;
+      const v = rf.getViewport();
+      const x = node.position.x + NODE_W / 2;
+      const y = node.position.y + NODE_H / 2;
+      const z = Math.max(v.zoom, connections ? Math.min(0.70, (width - 28) / (2 * NODE_W + 88)) : 0.85);
+      if (z !== v.zoom || Math.abs(x*z + v.x - width/2) + NODE_W*z/2 > width/2 - 12 ||
+          Math.abs(y*z + v.y - height/2) + NODE_H*z/2 > height/2 - 24) {
+        rf.setCenter(x, y, { zoom: z, duration: 180 });
+      }
+    });
+    return () => cancelAnimationFrame(id);
+  }, [ready, selectedId, width, height, rf, layoutKey, connections]);
+  return <button className="map-zoom-value react-flow__controls-button" title={t("topology.fit")}
+    onClick={() => rf.fitView({ padding: 0.14, maxZoom: 1 })}>{Math.round(zoom * 100)}%</button>;
+}
+
+export function TopologyFlow({ connections = false, linkedIds, selectedId = null, onSelect, onNodeContextMenu, onPaneContextMenu, onConnect, onEdgeContextMenu, isDimmed, selectedIds, onSelectedIdsChange, onUndo, onRedo, canUndo, canRedo, undoIcon, redoIcon, onCreateFirstNode }: Props = {}) {
   const { t } = useTranslation();
   const { NODES, EDGES, loading, updateNode, bulkUpdate } = useSorack();
   const isDesktop = useIsDesktop();
+  const [showMini, setShowMini] = useState(false);
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [focusedVirtualId, setFocusedVirtualId] = useState<string | null>(null);
@@ -287,8 +380,17 @@ export function TopologyFlow({ selectedId = null, onSelect, onNodeContextMenu, o
 
   const platformGroupLabel = t("map.platformGroupName", { defaultValue: "Platform" });
   const { mapNodes } = useMemo(
-    () => synthesizePlatformTierMap(NODES, platformGroupLabel),
-    [NODES, platformGroupLabel],
+    () => {
+      if (!connections) return synthesizePlatformTierMap(NODES, platformGroupLabel);
+      // Use real endpoints even when the structure view has folded their
+      // namespace. Keep an isolated selection visible for the first link.
+      const ids = new Set(linkedIds);
+      if (!ids.size) Object.keys(NODES).forEach(id => ids.add(id));
+      if (selectedId && NODES[selectedId]) ids.add(selectedId);
+      return { mapNodes: Object.fromEntries(Array.from(ids, id =>
+        [id, { ...NODES[id], parentId: null, children: [] }])) };
+    },
+    [connections, NODES, linkedIds, selectedId, platformGroupLabel],
   );
 
   useEffect(() => {
@@ -334,7 +436,7 @@ export function TopologyFlow({ selectedId = null, onSelect, onNodeContextMenu, o
   // Layout signature — ONLY the visible structure + collapsed flags affect
   // dagre positions, so name / icon / status edits never reshuffle cards.
   const layoutKey = useMemo(() => {
-    return (Object.values(mapNodes) as any[])
+    const structure = (Object.values(mapNodes) as any[])
       .filter((n) => visTopo.visibleIds.has(n.id))
       .map(
         (n) =>
@@ -342,7 +444,9 @@ export function TopologyFlow({ selectedId = null, onSelect, onNodeContextMenu, o
       )
       .sort()
       .join("|");
-  }, [mapNodes, visTopo.visibleIds, visTopo.collapsedSet]);
+    if (!connections) return structure;
+    return JSON.stringify([structure, isDesktop, visTopo.proxiedEdges.map(e => [e.sourceId, e.targetId])]);
+  }, [connections, isDesktop, mapNodes, visTopo]);
 
   const { nodes: laidNodes, edges: treeEdges } = useMemo(() => {
     const all = (Object.values(mapNodes) as any[])
@@ -364,7 +468,11 @@ export function TopologyFlow({ selectedId = null, onSelect, onNodeContextMenu, o
     const sourceIds = new Set(rfEdges.map((e) => e.source));
     const targetIds = new Set(rfEdges.map((e) => e.target));
 
-    const rawDagrePos = dagrePositions(all.map((n) => n.id), rfEdges, (id) => nodeHeight(mapNodes[id]));
+    const links = connections
+      ? visTopo.proxiedEdges.map(e => ({ source: e.sourceId, target: e.targetId }))
+      : rfEdges;
+    const rawDagrePos = dagrePositions(all.map((n) => n.id), links,
+      (id) => nodeHeight(mapNodes[id]), connections && !isDesktop);
     let anchorId = pendingAnchorRef.current;
     if (!anchorId && prevPosMapRef.current.size > 0) {
       if (selectedId && prevPosMapRef.current.has(selectedId) && rawDagrePos.has(selectedId)) {
@@ -391,7 +499,7 @@ export function TopologyFlow({ selectedId = null, onSelect, onNodeContextMenu, o
         type: "sorack",
         width: NODE_W,
         height: nodeHeight(n),
-        draggable: !isVirtual,
+        draggable: !connections && !isVirtual,
         connectable: !isVirtual,
         data: {
           name: n.name,
@@ -422,36 +530,40 @@ export function TopologyFlow({ selectedId = null, onSelect, onNodeContextMenu, o
         (pe.sourceId === activeFocusId ||
           pe.targetId === activeFocusId ||
           pe.underlyingNodeIds.includes(activeFocusId));
-      const base = styleForEdgeType(pe.type);
+      const base = connections ? {
+        stroke: !activeFocusId || focused ? "var(--accent)" : "var(--fg-3)",
+        strokeWidth: 1.5,
+        strokeDasharray: ["mounts", "runs_on"].includes(pe.type) ? "5 4" : undefined,
+      } : styleForEdgeType(pe.type);
       return {
         id: pe.id,
         source: pe.sourceId,
         target: pe.targetId,
         type: "sorack",
-        animated: focused && pe.type === "depends",
+        animated: !connections && focused && pe.type === "depends",
         zIndex: focused ? 1000 : 0,
         markerEnd: {
           type: MarkerType.ArrowClosed,
           width: 16,
           height: 16,
-          color: focused ? base.stroke : "var(--fg-4)",
+          color: connections || focused ? base.stroke : "var(--fg-4)",
         },
         data: {
           sorackType: pe.type,
           dbId: pe.dbId,
           sourceId: pe.sourceId,
           targetId: pe.targetId,
-          label: pe.label,
-          focused,
+          label: t(`edgeActions.relation.${pe.type}`, { defaultValue: pe.type }) + pe.label.slice(pe.type.length),
+          focused: focused || (connections && !activeFocusId),
         },
         style: {
           ...base,
-          opacity: focused ? 1 : 0.28,
+          opacity: focused || (connections && !activeFocusId) ? 1 : connections ? 0.55 : 0.28,
           strokeWidth: focused ? base.strokeWidth + 0.5 : base.strokeWidth,
         },
       };
     });
-  }, [visTopo.proxiedEdges, activeFocusId]);
+  }, [visTopo.proxiedEdges, activeFocusId, connections, t]);
 
   const edges = useMemo(() => [...treeEdges, ...dbEdges], [treeEdges, dbEdges]);
 
@@ -519,7 +631,7 @@ export function TopologyFlow({ selectedId = null, onSelect, onNodeContextMenu, o
         : false;
       return {
         ...n,
-        draggable: !isVirtual,
+        draggable: !connections && !isVirtual,
         connectable: !isVirtual,
         selected: isInBulkSet || (isVirtual ? n.id === focusedVirtualId : n.id === selectedId),
         data: {
@@ -544,7 +656,7 @@ export function TopologyFlow({ selectedId = null, onSelect, onNodeContextMenu, o
         },
       };
     }),
-    [posNodes, selectedId, focusedVirtualId, dropTargetId, mapNodes, isDimmed, selectedIds, visTopo.rollupByParent, visTopo.childrenByParent, toggleNodeCollapse],
+    [connections, posNodes, selectedId, focusedVirtualId, dropTargetId, mapNodes, isDimmed, selectedIds, visTopo.rollupByParent, visTopo.childrenByParent, toggleNodeCollapse],
   );
 
   const findDropTarget = useCallback((dragged: RFNode): string | null => {
@@ -724,7 +836,7 @@ export function TopologyFlow({ selectedId = null, onSelect, onNodeContextMenu, o
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         fitView
-        fitViewOptions={{ padding: 0.2, minZoom: 0.1 }}
+        fitViewOptions={{ padding: 0.14, minZoom: 0.1, maxZoom: 1 }}
         minZoom={0.1}
         maxZoom={2}
         proOptions={{ hideAttribution: true }}
@@ -773,7 +885,7 @@ export function TopologyFlow({ selectedId = null, onSelect, onNodeContextMenu, o
         onNodeDrag={onNodeDrag}
         onNodeDragStop={onNodeDragStop}
         panOnDrag={true}
-        nodesDraggable={true}
+        nodesDraggable={!connections}
         zoomOnPinch={true}
       >
         <Background gap={24} size={1} color="var(--dot)" />
@@ -788,7 +900,13 @@ export function TopologyFlow({ selectedId = null, onSelect, onNodeContextMenu, o
             }}
           />
         )}
-        <Controls position={isDesktop ? "bottom-left" : "top-left"} showInteractive={false}>
+        <Controls position="bottom-right" orientation="horizontal" showInteractive={false} fitViewOptions={{ padding: 0.14, maxZoom: 1 }}>
+          <MapViewport selectedId={activeFocusId} connections={connections} layoutKey={layoutKey} />
+          <button className="react-flow__controls-button sorack-ctrl-stroke map-mini-toggle"
+            aria-label={t("topology.mini")} title={t("topology.mini")} aria-pressed={showMini}
+            onClick={() => setShowMini(v => !v)}>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"><rect x="1" y="2" width="14" height="12" rx="1"/><path d="M3 5h4v2H3zM9 9h4v2H9z"/></svg>
+          </button>
           {(onUndo || onRedo) && (
             <>
               <button className="react-flow__controls-button sorack-ctrl-stroke" onClick={() => onUndo?.()} disabled={!canUndo} title="Undo (⌘Z)" aria-label="Undo">{undoIcon}</button>
@@ -796,16 +914,16 @@ export function TopologyFlow({ selectedId = null, onSelect, onNodeContextMenu, o
             </>
           )}
         </Controls>
-        <MiniMap
+        {showMini && <MiniMap
           pannable
           zoomable
-          position={isDesktop ? "bottom-right" : "top-right"}
+          position="top-right"
           style={{
             width: isDesktop ? 160 : 110,
             height: isDesktop ? 110 : 75,
           }}
           nodeStrokeWidth={1}
-        />
+        />}
       </ReactFlow>
     </div>
   );

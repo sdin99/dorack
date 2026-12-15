@@ -1675,9 +1675,9 @@ export function MonitoringSlot({ node, updateNode, aspect = 'infra' }: { node: a
   );
 }
 
-export function NodeDetail({ nodeId, onJumpNode, onOpenRunbook, onIdChange, onOpenInfraGallery, onOpenSoftwareGallery }) {
+export function NodeDetail({ tab, onTab, onLink, onRemoveEdge, nodeId, onJumpNode, onOpenRunbook, onIdChange, onOpenInfraGallery, onOpenSoftwareGallery }) {
   const { t } = useTranslation();
-  const { NODES, RUNBOOKS, EDGES, getOverride, setOverride, updateNode, renameNode, deleteEdge } = useSorack();
+  const { NODES, RUNBOOKS, EDGES, getOverride, setOverride, updateNode, renameNode } = useSorack();
   const node = NODES[nodeId];
 
   // ★ All hooks must run unconditionally before any early return — otherwise
@@ -1692,10 +1692,11 @@ export function NodeDetail({ nodeId, onJumpNode, onOpenRunbook, onIdChange, onOp
     setDraft(getOverride(nodeId, 'description') ?? node?.description ?? '');
     setEditing(false);
   }, [nodeId, node?.description]);
-  // Spec defaults to showing the full type template (every declared field,
-  // empty included) so the user sees what to fill; toggle collapses to only
-  // fields that have a value.
-  const [showAll, setShowAll] = useStateD(true);
+  // Keep the overview short. The toggle exposes empty fields for editing.
+  const [showAll, setShowAll] = useStateD(false);
+  const [adding, setAdding] = useStateD(false);
+  const addRef = useRefD<HTMLDivElement>(null);
+  useEffectD(() => setAdding(false), [nodeId, tab]);
   if (!node) return null;
   // Fresh placeholder (meta.idAuto) — take the user through a 4-field setup
   // (name / id / type / software). The normal detail body returns once
@@ -1741,211 +1742,258 @@ export function NodeDetail({ nodeId, onJumpNode, onOpenRunbook, onIdChange, onOp
     if (w.status === 'err' || w.status === 'warn') issues.push(`${w.name} · ${w.status}`);
   }
 
+  const linkCount = relOut.length + relIn.length;
+  const parent = NODES[node.parentId];
   return (
     <>
-
-      {/* B-3: StatusLine reads infra + software observed bags. The ⚙ entry
-          point routes to the corresponding gallery — infra (current type)
-          or software (the picked swId). Pill row under the line picks the
-          primary aspect (writes meta.statusPrimary). */}
-      <StatusLine
-        node={node}
-        updateNode={updateNode}
-        onOpenSettings={(aspect) => {
-          if (aspect === 'infra') onOpenInfraGallery?.(node.kind || node.type);
-          else onOpenSoftwareGallery?.(aspect);
-        }}
-      />
-
-      {issues.length > 0 && (
-        <div className="nd-warn">
-          <div className="nd-warn-h">{t('nd.activeIssues')}</div>
-          {issues.map((w, i) => <div key={i} className="nd-warn-line">{w}</div>)}
-        </div>
-      )}
-
-      {/* Summary widgets (gauges / counts) sit up top: the live observed state
-          is the point of the panel. The detailed workload list goes BELOW the
-          spec. Self-hide until their source has data. */}
-      <TypeWidgets node={node} only={['gauges', 'countGrid']} />
-
-      <section className="nd-section">
-        <div className="nd-section-h">
-          <span>{t('nd.spec')}</span>
-          <button className="nd-spec-toggle" onClick={() => setShowAll((s) => !s)}>
-            {showAll ? t('nd.collapseEmpty', { defaultValue: 'hide empty' }) : t('nd.showAllFields', { defaultValue: 'show all' })}
+      <div className="sheet-tabs" role="group" aria-label={node.name}>
+        {['summary', 'links', 'docs'].map(key => (
+          <button key={key} aria-pressed={key === tab} onClick={() => onTab(key)}>
+            {t(key === 'docs' ? 'runbook.title' : `topology.${key}`)}
+            {key === 'links' && <span>{linkCount}</span>}
           </button>
-        </div>
-        <div className="specs">
-          {/* Status now lives in the top status line (see StatusLine); name +
-              type live in the sheet header. Parent + type fields sit here. */}
-          <EditableSpecRow
-            k={t('nodeForm.parent')}
-            value={node.parentId || ''}
-            display={node.parentId ? (NODES[node.parentId]?.name || node.parentId) : t('nodeForm.parentNone')}
-            onSave={(v) => updateNode(node.id, { parentId: v || null })}
-            renderEditor={(draft, _setDraft, commit, cancel) => {
-              // Custom Dropdown (vs native <select>): shows the type icon
-              // alongside each candidate, and the id as a muted secondary
-              // string so same-named nodes are distinguishable. The picker
-              // excludes self + descendants (would form a parent cycle).
-              const opts = [
-                { value: '', label: t('nodeForm.parentNone') as string },
-                ...Object.values(NODES)
-                  .filter((n: any) => n.id !== node.id && !descendantIds.has(n.id))
-                  .sort((a: any, b: any) => (a.name || a.id).localeCompare(b.name || b.id))
-                  .map((n: any) => ({
-                    value: n.id,
-                    label: n.name || n.id,
-                    description: n.id,
-                    icon: <NodeIcon node={n} />,
-                  })),
-              ];
-              return (
-                <Dropdown
-                  value={draft ?? ''}
-                  onChange={(v) => commit(v)}
-                  options={opts}
-                  ariaLabel={t('nodeForm.parent') as string}
-                  className="spec-v-dropdown"
-                  // Dismiss (click outside / Esc) exits edit mode — without
-                  // this the row stayed in editing state even after the
-                  // menu closed, and Esc bubbled up to close the whole sheet.
-                  onClose={cancel}
-                />
-              );
-            }}
-          />
-          {/* id is auto-generated and immutable — hide from the panel
-              entirely. The system uses it for refs; the user doesn't
-              need to see it. */}
+        ))}
+      </div>
 
-          {/* Type-specific spec rows merged in right after parent, driven by
-              the schema in node-detail-schema.ts. showAll renders the full
-              type template (empty fields included). */}
-          <TypeSpecRows node={node} updateNode={updateNode} showAll={showAll} />
-        </div>
-      </section>
+      {tab === 'summary' && <>
+        {/* B-3: StatusLine reads infra + software observed bags. The ⚙ entry
+            point routes to the corresponding gallery — infra (current type)
+            or software (the picked swId). Pill row under the line picks the
+            primary aspect (writes meta.statusPrimary). */}
+        <StatusLine
+          node={node}
+          updateNode={updateNode}
+          onOpenSettings={(aspect) => {
+            if (aspect === 'infra') onOpenInfraGallery?.(node.kind || node.type);
+            else onOpenSoftwareGallery?.(aspect);
+          }}
+        />
 
-      {/* Axis 2: one section per software the node runs (+ "+ software"). */}
-      <SoftwareSections
-        node={node}
-        updateNode={updateNode}
-        showAll={showAll}
-        onConfigureSoftware={(swId) => onOpenSoftwareGallery?.(swId)}
-      />
-
-      {/* Detailed workload list sits below the spec (point 5) — it's the long,
-          drill-down view, not a glanceable summary. */}
-      <TypeWidgets node={node} only={['workloadList']} />
-
-      <RelatedDecisions node={node} />
-
-      <section className="nd-section">
-        <div className="nd-section-h">
-          <span>{t('nd.notesTags')}</span>
-        </div>
-        {/* Tag editor — chip row + Add input with autocomplete. Lives inside
-            the existing notes·tags section so all node labels (tags + free
-            text notes) are co-located. */}
-        <TagsEditor node={node} updateNode={updateNode} />
-        {editing ? (
-          <div className="nd-desc">
-            <textarea
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              rows={4}
-              style={{ width: '100%', background: 'var(--surface-1)', color: 'var(--fg-1)', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius-sm)', padding: 10, fontFamily: 'var(--sans)', fontSize: 14, lineHeight: 1.5, outline: 'none', resize: 'vertical' }}
-              autoFocus
-            />
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 8 }}>
-              <button style={{ padding: '6px 12px', fontFamily: 'var(--mono)', fontSize: 12, color: 'var(--fg-3)', border: '1px solid var(--border)', borderRadius: 3, minWidth: 0, minHeight: 0 }} onClick={() => { setDraft(value); setEditing(false); }}>{t('action.cancel')}</button>
-              <button style={{ padding: '6px 12px', fontFamily: 'var(--mono)', fontSize: 12, fontWeight: 600, background: 'var(--primary)', color: 'var(--on-primary)', borderRadius: 3, minWidth: 0, minHeight: 0 }} onClick={() => { setOverride(nodeId, 'description', draft); setOv(draft); setEditing(false); }}>{t('action.save')}</button>
-            </div>
-          </div>
-        ) : (
-          <div className={`nd-desc ${!value ? 'nd-desc--empty' : ''}`} onClick={() => setEditing(true)}>
-            {value || t('nd.descEmpty')}
+        {issues.length > 0 && (
+          <div className="nd-warn">
+            <div className="nd-warn-h">{t('nd.activeIssues')}</div>
+            {issues.map((w, i) => <div key={i} className="nd-warn-line">{w}</div>)}
           </div>
         )}
-      </section>
 
-      {children.length > 0 && (
+        {/* Summary widgets (gauges / counts) sit up top: the live observed state
+            is the point of the panel. The detailed workload list goes BELOW the
+            spec. Self-hide until their source has data. */}
+        <TypeWidgets node={node} only={['gauges', 'countGrid']} />
+
         <section className="nd-section">
           <div className="nd-section-h">
-            <span>{t('nd.contains')} <span className="nd-section-c">{children.length}</span></span>
+            <span>{t('nd.spec')}</span>
+            <button className="nd-spec-toggle" onClick={() => setShowAll((s) => !s)}>
+              {showAll ? t('nd.collapseEmpty', { defaultValue: 'hide empty' }) : t('nd.showAllFields', { defaultValue: 'show all' })}
+            </button>
           </div>
-          <div className="nd-children">
-            {children.map(c => (
-              <button key={c.id} className="nd-child" onClick={() => onJumpNode(c.id)}>
-                <span className="nd-child-icon"><NodeIcon node={c} /></span>
-                <span className="nd-child-name">{c.name}</span>
-                <span className="nd-child-kind">{kindLabelForType(c.kind)}</span>
-                <StatusDot status={c.status} />
-              </button>
-            ))}
+          <div className="specs">
+            {/* Status now lives in the top status line (see StatusLine); name +
+                type live in the sheet header. Parent + type fields sit here. */}
+            <EditableSpecRow
+              k={t('nodeForm.parent')}
+              value={node.parentId || ''}
+              display={node.parentId ? (NODES[node.parentId]?.name || node.parentId) : t('nodeForm.parentNone')}
+              onSave={(v) => updateNode(node.id, { parentId: v || null })}
+              renderEditor={(draft, _setDraft, commit, cancel) => {
+                // Custom Dropdown (vs native <select>): shows the type icon
+                // alongside each candidate, and the id as a muted secondary
+                // string so same-named nodes are distinguishable. The picker
+                // excludes self + descendants (would form a parent cycle).
+                const opts = [
+                  { value: '', label: t('nodeForm.parentNone') as string },
+                  ...Object.values(NODES)
+                    .filter((n: any) => n.id !== node.id && !descendantIds.has(n.id))
+                    .sort((a: any, b: any) => (a.name || a.id).localeCompare(b.name || b.id))
+                    .map((n: any) => ({
+                      value: n.id,
+                      label: n.name || n.id,
+                      description: n.id,
+                      icon: <NodeIcon node={n} />,
+                    })),
+                ];
+                return (
+                  <Dropdown
+                    value={draft ?? ''}
+                    onChange={(v) => commit(v)}
+                    options={opts}
+                    ariaLabel={t('nodeForm.parent') as string}
+                    className="spec-v-dropdown"
+                    // Dismiss (click outside / Esc) exits edit mode — without
+                    // this the row stayed in editing state even after the
+                    // menu closed, and Esc bubbled up to close the whole sheet.
+                    onClose={cancel}
+                  />
+                );
+              }}
+            />
+            {/* id is auto-generated and immutable — hide from the panel
+                entirely. The system uses it for refs; the user doesn't
+                need to see it. */}
+
+            {/* Type-specific spec rows merged in right after parent, driven by
+                the schema in node-detail-schema.ts. showAll renders the full
+                type template (empty fields included). */}
+            <TypeSpecRows node={node} updateNode={updateNode} showAll={showAll} />
           </div>
         </section>
-      )}
 
-      {(relOut.length > 0 || relIn.length > 0) && (
+        {/* Axis 2: one section per software the node runs (+ "+ software"). */}
+        <SoftwareSections
+          node={node}
+          updateNode={updateNode}
+          showAll={showAll}
+          onConfigureSoftware={(swId) => onOpenSoftwareGallery?.(swId)}
+        />
+
+        {/* Detailed workload list sits below the spec (point 5) — it's the long,
+            drill-down view, not a glanceable summary. */}
+        <TypeWidgets node={node} only={['workloadList']} />
+
+
+
         <section className="nd-section">
           <div className="nd-section-h">
-            <span>{t('nd.relationships')} <span className="nd-section-c">{relOut.length + relIn.length}</span></span>
+            <span>{t('nd.notesTags')}</span>
           </div>
-          <div className="nd-rels">
-            {relOut.map((e) => {
-              const other = NODES[e.targetId];
-              return (
-                <div key={`out-${e.id}`} className="nd-rel">
-                  <span className={`nd-rel-verb nd-rel-verb--${e.type}`}>{t(`edgeActions.verb.${e.type}`, { defaultValue: e.type })}</span>
-                  <button className="nd-rel-node" onClick={() => onJumpNode(e.targetId)}>
-                    <span className="nd-child-icon"><NodeIcon node={other} /></span>
-                    <span className="nd-child-name">{other.name}</span>
-                    <StatusDot status={other.status} />
-                  </button>
-                  <button className="nd-rel-del" onClick={() => deleteEdge(e.id).catch((err) => console.error(err))} aria-label={t('edgeActions.delete')}>✕</button>
-                </div>
-              );
-            })}
-            {relIn.map((e) => {
-              const other = NODES[e.sourceId];
-              return (
-                <div key={`in-${e.id}`} className="nd-rel nd-rel--in">
-                  <button className="nd-rel-node" onClick={() => onJumpNode(e.sourceId)}>
-                    <span className="nd-child-icon"><NodeIcon node={other} /></span>
-                    <span className="nd-child-name">{other.name}</span>
-                    <StatusDot status={other.status} />
-                  </button>
-                  <span className={`nd-rel-verb nd-rel-verb--${e.type}`}>{t(`edgeActions.verb.${e.type}`, { defaultValue: e.type })}</span>
-                  <button className="nd-rel-del" onClick={() => deleteEdge(e.id).catch((err) => console.error(err))} aria-label={t('edgeActions.delete')}>✕</button>
-                </div>
-              );
-            })}
-          </div>
+          {/* Tag editor — chip row + Add input with autocomplete. Lives inside
+              the existing notes·tags section so all node labels (tags + free
+              text notes) are co-located. */}
+          <TagsEditor node={node} updateNode={updateNode} />
+          {editing ? (
+            <div className="nd-desc">
+              <textarea
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                rows={4}
+                style={{ width: '100%', background: 'var(--surface-1)', color: 'var(--fg-1)', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius-sm)', padding: 10, fontFamily: 'var(--sans)', fontSize: 14, lineHeight: 1.5, outline: 'none', resize: 'vertical' }}
+                autoFocus
+              />
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 8 }}>
+                <button style={{ padding: '6px 12px', fontFamily: 'var(--mono)', fontSize: 12, color: 'var(--fg-3)', border: '1px solid var(--border)', borderRadius: 3, minWidth: 0, minHeight: 0 }} onClick={() => { setDraft(value); setEditing(false); }}>{t('action.cancel')}</button>
+                <button style={{ padding: '6px 12px', fontFamily: 'var(--mono)', fontSize: 12, fontWeight: 600, background: 'var(--primary)', color: 'var(--on-primary)', borderRadius: 3, minWidth: 0, minHeight: 0 }} onClick={() => { setOverride(nodeId, 'description', draft); setOv(draft); setEditing(false); }}>{t('action.save')}</button>
+              </div>
+            </div>
+          ) : (
+            <div className={`nd-desc ${!value ? 'nd-desc--empty' : ''}`} onClick={() => setEditing(true)}>
+              {value || t('nd.descEmpty')}
+            </div>
+          )}
         </section>
-      )}
+      </>}
 
-      {node.runbooks && node.runbooks.length > 0 && (
-        <section className="nd-section">
-          <div className="nd-section-h">
-            <span>{t('nd.relatedRunbooks')}</span>
-          </div>
-          <div className="nd-runbooks">
-            {node.runbooks.map(rid => {
-              const rb = RUNBOOKS[rid]; if (!rb) return null;
-              return (
-                <button key={rid} className="nd-runbook" onClick={() => onOpenRunbook(rid)}>
-                  <span className="nd-rb-cat">{rb.category}</span>
-                  <span className="nd-rb-title">{rb.title}</span>
-                  <span className={`nd-rb-state nd-rb-state--${rb.state}`}>{t(`runbook.state.${rb.state}`, { defaultValue: rb.state })}</span>
+      {tab !== 'docs' && <>
+        {(tab === 'links' || linkCount > 0) && (
+          <section className="nd-section">
+            <div className="nd-section-h">
+              <span>{t('topology.links')} <span className="nd-section-c">{linkCount}</span></span>
+              {tab === 'summary'
+                ? <button className="nd-link-action" onClick={() => onTab('links')}>{t('topology.showAll')} ›</button>
+                : <button className="nd-link-action" aria-expanded={adding} disabled={Object.keys(NODES).length < 2}
+                    onClick={() => setAdding(!adding)}>+ {t('topology.add')}</button>}
+            </div>
+            {tab === 'links' && adding && (
+              <div className="nd-target" ref={addRef}>
+                <Dropdown value="" placeholder={t('topology.target')} ariaLabel={t('topology.target')}
+                  options={Object.values(NODES).filter(n => n.id !== nodeId).map(n => ({
+                    value: n.id, label: n.name, description: n.id, icon: <NodeIcon node={n} />
+                  }))}
+                  onChange={(id) => {
+                    const r = addRef.current.getBoundingClientRect();
+                    onLink(id, { x: r.left, y: r.bottom + 4 });
+                    setAdding(false);
+                  }} />
+              </div>
+            )}
+            {!linkCount && <p className="nd-empty">{t('topology.emptyLinks')}</p>}
+            <div className="nd-rels">
+              {relOut.map((e) => {
+                const other = NODES[e.targetId];
+                return (
+                  <div key={`out-${e.id}`} className="nd-rel">
+                    <span className={`nd-rel-verb nd-rel-verb--${e.type}`}>{t(`edgeActions.relation.${e.type}`, { defaultValue: e.type })}</span>
+                    <span title={t('topology.outgoing')}>→</span>
+                    <button className="nd-rel-node" onClick={() => onJumpNode(e.targetId)}>
+                      <span className="nd-child-icon"><NodeIcon node={other} /></span>
+                      <span className="nd-child-name">{other.name}</span>
+                      <StatusDot status={other.status} />
+                    </button>
+                    {tab === 'links' && <button className="nd-rel-del" onClick={() => onRemoveEdge(e.id)} aria-label={t('edgeActions.delete')}>✕</button>}
+                  </div>
+                );
+              })}
+              {relIn.map((e) => {
+                const other = NODES[e.sourceId];
+                return (
+                  <div key={`in-${e.id}`} className="nd-rel nd-rel--in">
+                    <button className="nd-rel-node" onClick={() => onJumpNode(e.sourceId)}>
+                      <span className="nd-child-icon"><NodeIcon node={other} /></span>
+                      <span className="nd-child-name">{other.name}</span>
+                      <StatusDot status={other.status} />
+                    </button>
+                    <span title={t('topology.incoming')}>←</span>
+                    <span className={`nd-rel-verb nd-rel-verb--${e.type}`}>{t(`edgeActions.relation.${e.type}`, { defaultValue: e.type })}</span>
+                    {tab === 'links' && <button className="nd-rel-del" onClick={() => onRemoveEdge(e.id)} aria-label={t('edgeActions.delete')}>✕</button>}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+        {tab === 'links' && parent && (
+          <section className="nd-section">
+            <div className="nd-section-h">{t('topology.parent')}</div>
+            <button className="nd-child" onClick={() => onJumpNode(parent.id)}>
+              <span className="nd-child-icon"><NodeIcon node={parent} /></span>
+              <span className="nd-child-name">{parent.name}</span>
+              <span className="nd-child-kind">{kindLabelForType(parent.kind)}</span>
+              <StatusDot status={parent.status} />
+            </button>
+          </section>
+        )}
+        {children.length > 0 && (
+          <section className="nd-section">
+            <div className="nd-section-h">
+              <span>{t('nd.contains')} <span className="nd-section-c">{children.length}</span></span>
+            </div>
+            <div className="nd-children">
+              {children.map(c => (
+                <button key={c.id} className="nd-child" onClick={() => onJumpNode(c.id)}>
+                  <span className="nd-child-icon"><NodeIcon node={c} /></span>
+                  <span className="nd-child-name">{c.name}</span>
+                  <span className="nd-child-kind">{kindLabelForType(c.kind)}</span>
+                  <StatusDot status={c.status} />
                 </button>
-              );
-            })}
-          </div>
-        </section>
-      )}
+              ))}
+            </div>
+          </section>
+        )}
+      </>}
 
+      {tab === 'docs' && <>
+        {!node.runbooks?.some(rid => RUNBOOKS[rid]) && <p className="nd-empty">{t('topology.emptyDocs')}</p>}
+        {node.runbooks && node.runbooks.length > 0 && (
+          <section className="nd-section">
+            <div className="nd-section-h">
+              <span>{t('nd.relatedRunbooks')}</span>
+            </div>
+            <div className="nd-runbooks">
+              {node.runbooks.map(rid => {
+                const rb = RUNBOOKS[rid]; if (!rb) return null;
+                return (
+                  <button key={rid} className="nd-runbook" onClick={() => onOpenRunbook(rid)}>
+                    <span className="nd-rb-cat">{rb.category}</span>
+                    <span className="nd-rb-title">{rb.title}</span>
+                    <span className={`nd-rb-state nd-rb-state--${rb.state}`}>{t(`runbook.state.${rb.state}`, { defaultValue: rb.state })}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+        <RelatedDecisions node={node} />
+      </>}
     </>
   );
 }

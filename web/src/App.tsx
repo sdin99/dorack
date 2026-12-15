@@ -25,7 +25,6 @@ import { softwareForInfra, softwareIds } from "@/features/lab/node-detail-schema
 import { CardGallery, type CardItem } from "@/features/lab/CardGallery";
 import { SettingsView } from "@/features/settings/SettingsView";
 import { NodeIcon } from "@/components/icons/NodeIcon";
-import { kindLabelForType } from "@/lib/icon-map";
 import { tagHue } from "@/lib/tag-color";
 import { TagChip } from "@/components/TagChip";
 import { Dropdown } from "@/components/Dropdown";
@@ -35,6 +34,8 @@ import { siblingSort, appendToSiblings } from "@/lib/sort";
 
 // ─── Icons ─────────────────────────────────────────────────────────
 const Ic = {
+  sidebar: <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M8 3v14"/></svg>,
+  wide: <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5"/></svg>,
   menu: (
     <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
       <path d="M4 7h14M4 11h14M4 15h14" />
@@ -183,7 +184,7 @@ function GitBadge({ status, onClick }: { status: any; onClick: () => void }) {
 }
 
 // ─── TopBar ────────────────────────────────────────────────────────
-function TopBar({ onMenu, onSearch, onAlerts, alertsCount, breadcrumb, onCrumb, onRunbooks, mode }) {
+function TopBar({ onMenu, onSearch, onAlerts, alertsCount, breadcrumb, onCrumb, onRunbooks, mode, collapsed, theme, setTheme }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { gitStatus } = useSorack();
@@ -230,6 +231,8 @@ function TopBar({ onMenu, onSearch, onAlerts, alertsCount, breadcrumb, onCrumb, 
       <button className="topbar-menu" onClick={onMenu} aria-label={t('action.menu')}>{Ic.menu}</button>
       <div className="topbar-brand">
         <DorackLogo />
+        <button className="topbar-icon-btn sidebar-toggle" onClick={onMenu}
+          aria-expanded={!collapsed} aria-label={t(collapsed ? 'action.expandSidebar' : 'action.collapseSidebar')}>{Ic.sidebar}</button>
       </div>
       {/* Desktop-only crumbs (own column, sits right of the brand border) */}
       <nav
@@ -239,12 +242,11 @@ function TopBar({ onMenu, onSearch, onAlerts, alertsCount, breadcrumb, onCrumb, 
         onClickCapture={onCrumbsClickCapture}
       >
         {breadcrumb.length === 0 ? (
-          <button className="crumb crumb--cur"><span className="crumb-kind">view</span><span className="crumb-name">map</span></button>
+          mode !== 'map' && <span className="crumb-name">{t(mode === 'settings' ? 'settings.title' : 'runbook.title')}</span>
         ) : breadcrumb.map((n, i) => (
           <React.Fragment key={n.id}>
-            {i > 0 && <span className="crumb-sep">/</span>}
+            {i > 0 && <span className="crumb-sep">{Ic.chevR}</span>}
             <button className={`crumb ${i === breadcrumb.length - 1 ? 'crumb--cur' : ''}`} onClick={() => onCrumb(n.id)}>
-              <span className="crumb-kind">{kindLabelForType(n.kind)}</span>
               <span className="crumb-name">{n.name}</span>
             </button>
           </React.Fragment>
@@ -252,16 +254,20 @@ function TopBar({ onMenu, onSearch, onAlerts, alertsCount, breadcrumb, onCrumb, 
       </nav>
       <div className="topbar-actions">
         <button
-          className="topbar-icon-btn"
+          className="topbar-icon-btn topbar-search"
           onClick={onSearch}
           aria-label={t('search.title')}
           title={`${t('search.title')} (⌘K)`}
-        >{Ic.search}</button>
+        >{Ic.search}<span>{t('topology.search')}</span><kbd>Ctrl K</kbd></button>
         <button className="topbar-icon-btn" data-testid="topbar-runbooks" onClick={onRunbooks} aria-label={t('runbook.title')}>{Ic.book}</button>
         <button className="topbar-icon-btn" onClick={onAlerts} aria-label={t('alerts.title')}>
           {Ic.bell}
           {alertsCount.err > 0 && <span className="alert-badge">{alertsCount.err}</span>}
           {alertsCount.err === 0 && alertsCount.warn > 0 && <span className="alert-badge alert-badge--warn">{alertsCount.warn}</span>}
+        </button>
+        <button className="topbar-icon-btn" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}
+          aria-label={t(theme === 'light' ? 'settings.themeDark' : 'settings.themeLight')}>
+          {theme === 'light' ? Ic.moon : Ic.sun}
         </button>
         <GitBadge status={gitStatus} onClick={() => navigate('/settings/runbook')} />
       </div>
@@ -732,7 +738,7 @@ function FlatTreeRow({ node, currentId, onJump, onNodeContextMenu, selectedIds, 
   );
 }
 
-function Drawer({ open, onClose, onJumpNode, currentId, settingsActive, onOpenSettings, onCollapse, onNodeContextMenu, isDimmed, searchQuery, queryMatchesNode, selectedIds, onSelectedIdsChange, onCreateNode }) {
+function Drawer({ open, onClose, onJumpNode, currentId, settingsActive, onOpenSettings, onNodeContextMenu, isDimmed, searchQuery, queryMatchesNode, selectedIds, onSelectedIdsChange, onCreateNode }) {
   const { t } = useTranslation();
   const { NODES, getChildren, bulkUpdate } = useSorack();
   const isDesktop = useIsDesktop();
@@ -793,6 +799,7 @@ function Drawer({ open, onClose, onJumpNode, currentId, settingsActive, onOpenSe
     catch (e) { console.error('reorder failed:', e); }
   };
 
+  const [statusFilter, setStatusFilter] = useStateA<string | null>(null);
   // Health roll-up across all nodes.
   const counts = { ok: 0, warn: 0, err: 0, unknown: 0 };
   for (const n of Object.values(NODES) as any[]) {
@@ -845,7 +852,7 @@ function Drawer({ open, onClose, onJumpNode, currentId, settingsActive, onOpenSe
       <div className={`drawer-backdrop ${open && !isDesktop ? 'drawer-backdrop--open' : ''}`} onClick={onClose} />
       <aside className={`drawer ${open || isDesktop ? 'drawer--open' : ''}`}>
         <header className="drawer-head">
-          <div className="drawer-head-title"><strong>{t('drawer.title')}</strong><span>{t('drawer.subtitle')}</span></div>
+          <div className="drawer-head-title"><strong>{t('topology.inventory')}</strong><span>{Object.keys(NODES).length}</span></div>
           {/* Grouped: .drawer-head is space-between, so a third direct child
               lands dead centre instead of beside the close button. */}
           <div className="drawer-head-actions">
@@ -854,23 +861,25 @@ function Drawer({ open, onClose, onJumpNode, currentId, settingsActive, onOpenSe
                 a touch device both are unreachable — once one node exists you
                 could add children forever but never another root. */}
             {onCreateNode && (
-              <button className="topbar-icon-btn" onClick={() => onCreateNode()}
+              <button className="topbar-icon-btn" onClick={() => { onCreateNode(); if (!isDesktop) onClose(); }}
                 aria-label={t('nodeActions.addRoot')} title={t('nodeActions.addRoot')}>{Ic.plus}</button>
             )}
-            <button className="topbar-icon-btn" onClick={onClose} aria-label={t('action.close')}>{Ic.close}</button>
+            {!isDesktop && <button className="topbar-icon-btn" onClick={onClose} aria-label={t('action.close')}>{Ic.close}</button>}
           </div>
         </header>
 
-        {/* Health summary — counts by status. Collapse button (desktop) sits
-            at the right edge of this bar. */}
         <div className="drawer-statusbar">
-          <span className="drawer-stat-chip drawer-stat-chip--ok"><span className="drawer-stat-chip-dot" />{counts.ok}</span>
-          <span className="drawer-stat-chip drawer-stat-chip--warn"><span className="drawer-stat-chip-dot" />{counts.warn}</span>
-          <span className="drawer-stat-chip drawer-stat-chip--err"><span className="drawer-stat-chip-dot" />{counts.err}</span>
-          {counts.unknown > 0 && <span className="drawer-stat-chip drawer-stat-chip--unknown"><span className="drawer-stat-chip-dot" />{counts.unknown}</span>}
-          {isDesktop && (
-            <button className="drawer-collapse-btn" onClick={onCollapse} aria-label={t('action.collapseSidebar', { defaultValue: 'Collapse sidebar' })} title={t('action.collapseSidebar', { defaultValue: 'Collapse sidebar' })}>{Ic.chevL}</button>
-          )}
+          {Object.entries(counts).map(([key, count]) => {
+            if (!count && key !== 'ok' && key !== statusFilter) return null;
+            const label = t(key === 'err' || key === 'unknown' ? `topology.${key}` : `status.${key}`);
+            return (
+              <button key={key} className={`drawer-stat-chip drawer-stat-chip--${key}`}
+                aria-pressed={statusFilter === key} title={label}
+                onClick={() => setStatusFilter(statusFilter === key ? null : key)}>
+                <span className="drawer-stat-chip-dot" />{label} {count}
+              </button>
+            );
+          })}
         </div>
 
         {/* Node tree navigator. Two modes:
@@ -882,17 +891,18 @@ function Drawer({ open, onClose, onJumpNode, currentId, settingsActive, onOpenSe
         <div className="drawer-body drawer-tree" ref={treeRef}>
           {(() => {
             const q = (searchQuery ?? '').trim();
-            if (q) {
+            if (q || statusFilter) {
               // Flat list = nodes matching the query AND the active filter
               // (intersection). isDimmed is the filter predicate from App —
               // when it returns true the node fails the filter and should
               // not show in the result list. AND logic with query.
               const matches = (Object.values(NODES) as any[])
+                .filter((n) => !statusFilter || (n.status || 'unknown') === statusFilter)
                 .filter((n) => queryMatchesNode?.(n.id))
                 .filter((n) => !isDimmed || !isDimmed(n.id))
                 .sort((a, b) => (a.name || a.id).localeCompare(b.name || b.id));
               if (matches.length === 0) {
-                return <div className="drawer-tree-empty">{t('search.empty', { q, defaultValue: 'no matches' })}</div>;
+                return <div className="drawer-tree-empty">{q ? t('search.empty', { q, defaultValue: 'no matches' }) : t('topology.noMatches')}</div>;
               }
               return matches.map((n) => (
                 <FlatTreeRow key={n.id} node={n} currentId={currentId}
@@ -932,21 +942,23 @@ function Drawer({ open, onClose, onJumpNode, currentId, settingsActive, onOpenSe
 const TAP_THRESHOLD = 8;   // px — below this, treat as tap (toggle), not drag
 const SNAP_THRESHOLD = 50; // px — over this, snap to next state
 
-function BottomSheet({ nodeId, onClose, onJumpNode, onOpenRunbook, onOpenActions, onIdChange, onOpenInfraGallery, onOpenSoftwareGallery }) {
+function BottomSheet({ onRemoveEdge, onLink, nodeId, onClose, onJumpNode, onOpenRunbook, onOpenActions, onIdChange, onOpenInfraGallery, onOpenSoftwareGallery }) {
   const { t } = useTranslation();
   const { NODES } = useSorack();
   const isDesktop = useIsDesktop();
+  const [tab, setTab] = useStateA('summary');
   const [snap, setSnap] = useStateA('peek'); // peek | expand | full
   const dragState = useRefA(null);
   const sheetRef = useRefA(null);
   const bodyRef = useRefA(null);
 
-  useEffectA(() => { setSnap('peek'); }, [nodeId]);
+  useEffectA(() => { setSnap('peek'); setTab('summary'); }, [nodeId]);
+  useEffectA(() => { bodyRef.current?.scrollTo(0, 0); }, [nodeId, tab]);
   useEffectA(() => {
     if (!nodeId) return;
     // Esc closes the sheet — but when editing a field, Esc should cancel the
     // edit (the input handles it), not close the panel. Skip if typing.
-    const h = (e) => { if (isTypingEl(e.target)) return; if (e.key === 'Escape') onClose(); };
+    const h = (e) => { if (isTypingEl(e.target) || e.defaultPrevented || document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) return; if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
   }, [nodeId, onClose]);
@@ -966,7 +978,7 @@ function BottomSheet({ nodeId, onClose, onJumpNode, onOpenRunbook, onOpenActions
   const onPointerDown = (e) => {
     if (isDesktop) return;
     const target = e.target;
-    if (target.closest && target.closest('button.sheet-close')) return;
+    if (target.closest?.('button, input, .sheet-tabs, .sheet-head-text')) return;
     // Body is scroll-only: a drag started inside it never moves the sheet
     // (so a long detail list scrolls naturally). The sheet is dragged by
     // the handle, header, or peek row — all of which sit outside .sheet-body.
@@ -1020,10 +1032,10 @@ function BottomSheet({ nodeId, onClose, onJumpNode, onOpenRunbook, onOpenActions
     const currentTranslateY = st.startTranslateY + dy;
     const vh = window.innerHeight;
     const safeB = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-b')) || 0;
-    const sheetPeek = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sheet-peek')) || 96;
+    const sheetPeek = parseFloat(getComputedStyle(sheet).getPropertyValue('--sheet-peek')) || 86;
     const targets: [string, number][] = [
       ['peek', vh - sheetPeek - safeB],
-      ['expand', 0.4 * vh],
+      ['expand', Math.max(80, vh - 676)],
       ['full', 0],
     ];
     let next = st.startSnap;
@@ -1057,6 +1069,9 @@ function BottomSheet({ nodeId, onClose, onJumpNode, onOpenRunbook, onOpenActions
             <EditableHeaderName node={node} onIdChange={onIdChange} />
           </div>
           <div className="sheet-head-actions">
+            {!isDesktop && <button className="sheet-expand" aria-expanded={snap !== 'peek'}
+              aria-label={t(snap === 'peek' ? 'topology.peek' : 'topology.fold')}
+              onClick={() => setSnap(snap === 'peek' ? 'expand' : 'peek')}>{Ic.chevR}</button>}
             <button className="sheet-kebab" onClick={(e) => {
               const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
               // Anchor the menu just below the kebab, right-aligned to it.
@@ -1065,12 +1080,8 @@ function BottomSheet({ nodeId, onClose, onJumpNode, onOpenRunbook, onOpenActions
             <button className="sheet-close" onClick={onClose} aria-label={t('action.close')}>{Ic.close}</button>
           </div>
         </header>
-        {/* Mobile peek row removed: status used to render here in a redundant
-            band above the NodeDetail's own StatusLine. Status now lives only
-            in StatusLine (same as desktop). The collector is the source of
-            truth — unprobed nodes stay 'unknown', no manual status edit. */}
-        <div className="sheet-body" ref={bodyRef}>
-          <NodeDetail nodeId={nodeId} onJumpNode={onJumpNode} onOpenRunbook={onOpenRunbook} onIdChange={onIdChange} onOpenInfraGallery={onOpenInfraGallery} onOpenSoftwareGallery={onOpenSoftwareGallery} />
+        <div className="sheet-body" ref={bodyRef} inert={!isDesktop && snap === 'peek' ? true : undefined}>
+          <NodeDetail tab={tab} onTab={setTab} onRemoveEdge={onRemoveEdge} onLink={onLink} nodeId={nodeId} onJumpNode={onJumpNode} onOpenRunbook={onOpenRunbook} onIdChange={onIdChange} onOpenInfraGallery={onOpenInfraGallery} onOpenSoftwareGallery={onOpenSoftwareGallery} />
         </div>
       </aside>
     </>
@@ -1269,6 +1280,11 @@ const COL_R_MAX = 720;
 
 function clamp(n, min, max) { return Math.max(min, Math.min(max, n)); }
 
+function savedWidth(side: 'l' | 'r', oldDefault: number) {
+  const legacy = Number(localStorage.getItem(`sorack-col-${side}`));
+  return Number(localStorage.getItem(`dorack-col-${side}`)) || (legacy !== oldDefault ? legacy : 0);
+}
+
 function Splitter({ side, value, onChange }) {
   const startRef = useRefA(null);
   const onDown = (e) => {
@@ -1374,6 +1390,15 @@ export function App() {
 
   const [theme, setTheme] = useTheme();
   const [drawerOpen, setDrawerOpen] = useStateA(false);
+  const [connections, setConnections] = useStateA(false);
+  const [wide, setWide] = useStateA(false);
+  const [viewportWidth, setViewportWidth] = useStateA(window.innerWidth);
+  useEffectA(() => {
+    const resize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, []);
+  useEffectA(() => { setWide(false); setDrawerOpen(false); }, [location.pathname, isDesktop]);
   // Desktop-only: collapse the left sidebar to give the map more room.
   // (Mobile already overlays the drawer, so collapsing isn't relevant there.)
   const [drawerCollapsed, setDrawerCollapsed] = useStateA(() => localStorage.getItem('sorack-drawer-collapsed') === '1');
@@ -1437,10 +1462,22 @@ export function App() {
     setSearchParams(sp, { replace: true });
   };
 
-  // Selecting a node auto-expands a collapsed sidebar so the node shows up
-  // highlighted in the tree. Done at the call sites (openView / onJumpNode)
-  // rather than an effect.
-  const expandIfCollapsed = () => { if (isDesktop && drawerCollapsed) setDrawerCollapsed(false); };
+  const mapWide = wide && onMap && isDesktop;
+  const compact = isDesktop && viewportWidth < 1280 && !!selectedId;
+  const hideDrawer = isDesktop && (mapWide || ((drawerCollapsed || (compact && !drawerOpen)) && !searchOpen));
+  const showDetail = !!selectedId && !!NODES[selectedId] && !mapWide;
+  useEffectA(() => {
+    if (searchOpen) setWide(false);
+  }, [searchOpen]);
+  const toggleDrawer = () => {
+    if (searchOpen && isDesktop) setSearchOpen(false);
+    if (!isDesktop) { setDrawerOpen(!drawerOpen); return; }
+    setWide(false);
+    if (compact) {
+      setDrawerCollapsed(false);
+      setDrawerOpen(hideDrawer);
+    } else setDrawerCollapsed(!hideDrawer);
+  };
 
   // Tag filter derived state. `availableTags` = every tag currently on at
   // least one node, sorted — feeds the filter picker. `isDimmed` = the
@@ -1518,16 +1555,16 @@ export function App() {
     setInfraGalleryDetailId(detailId ?? null);
   }, []);
 
-  const [colL, setColL] = useStateA(() => {
-    const v = parseInt(localStorage.getItem('sorack-col-l') || '', 10);
-    return Number.isFinite(v) ? clamp(v, COL_L_MIN, COL_L_MAX) : 240;
-  });
-  const [colR, setColR] = useStateA(() => {
-    const v = parseInt(localStorage.getItem('sorack-col-r') || '', 10);
-    return Number.isFinite(v) ? clamp(v, COL_R_MIN, COL_R_MAX) : 400;
-  });
-  useEffectA(() => { localStorage.setItem('sorack-col-l', String(colL)); }, [colL]);
-  useEffectA(() => { localStorage.setItem('sorack-col-r', String(colR)); }, [colR]);
+  // Older clients also wrote their defaults on first load. Only explicit
+  // resize choices should override the responsive defaults.
+  const [leftWidth, setLeftWidth] = useStateA(() => savedWidth('l', 240));
+  const [rightWidth, setRightWidth] = useStateA(() => savedWidth('r', 400));
+  const colL = clamp(leftWidth || (viewportWidth >= 1640 ? 272 : viewportWidth >= 1440 ? 240 : 224), COL_L_MIN, COL_L_MAX);
+  const defaultRight = viewportWidth >= 1640 ? 400 : viewportWidth >= 1440 ? 368 : 344;
+  const colR = clamp(rightWidth || defaultRight, COL_R_MIN, Math.min(COL_R_MAX, viewportWidth - (hideDrawer ? 0 : colL) - 400));
+  const setColL = (v) => { setLeftWidth(v); localStorage.setItem('dorack-col-l', String(v)); };
+  const setColR = (v) => { setRightWidth(v); localStorage.setItem('dorack-col-r', String(v)); };
+
 
   // Undo/redo, defined at component scope so both the keyboard shortcut
   // (in useKeyboardShortcuts below) and the on-screen buttons (mobile has
@@ -1584,12 +1621,14 @@ export function App() {
   const [histAvail, setHistAvail] = useStateA(() => ({ undo: history.canUndo(), redo: history.canRedo() }));
   useEffectA(() => history.subscribe(() => setHistAvail({ undo: history.canUndo(), redo: history.canRedo() })), []);
 
-  const breadcrumb = useMemoA(() => selectedId ? getPath(selectedId) : [], [selectedId]);
+  const breadcrumb = useMemoA(() => selectedId ? getPath(selectedId) : [], [selectedId, NODES]);
 
   const onJumpNode = (id) => {
     setSearchOpen(false);
     setAlertsOpen(false);
-    expandIfCollapsed();
+    setSelectedIds(new Set(id ? [id] : []));
+    setWide(false);
+    setDrawerOpen(false);
     navigate(id ? `/?node=${encodeURIComponent(id)}` : '/');
   };
   const onOpenRunbook = (id) => {
@@ -1612,9 +1651,13 @@ export function App() {
   const openView = (id) => {
     setSelectedId(id);
     setSelectedIds(new Set([id]));
-    expandIfCollapsed();
+    setWide(false);
+    setDrawerOpen(false);
   };
-  const closeSheet = () => setSelectedId(null);
+  const closeSheet = () => {
+    setSelectedId(null);
+    setSelectedIds(new Set());
+  };
 
   // Create immediately with an auto-incremented "New" name, then select
   // it so the operator can rename / re-type / re-icon inline. The
@@ -1789,7 +1832,7 @@ export function App() {
     // Toggle the left drawer on desktop. Cheap escape hatch when the
     // sidebar gets in the way.
     { key: '[', cmd: false,
-      handler: () => setDrawerCollapsed((c) => !c) },
+      handler: toggleDrawer },
     // Clear selection — closes the detail sheet without touching the rest
     // of the URL.
     { key: ']', cmd: false, when: () => !!selectedId,
@@ -1979,7 +2022,19 @@ export function App() {
   };
   const actionItems: ActionMenuItem[] = buildActionItems();
 
-  const appStyle = isDesktop ? ({ '--col-l': `${colL}px`, '--col-r': `${colR}px` } as React.CSSProperties) : undefined;
+  const linkedIds = useMemoA(() => {
+    const ids = new Set<string>();
+    for (const edge of EDGES) {
+      if (edge.type === 'contains' || !NODES[edge.sourceId] || !NODES[edge.targetId]) continue;
+      ids.add(edge.sourceId);
+      ids.add(edge.targetId);
+    }
+    return ids;
+  }, [EDGES, NODES]);
+  const nodeCount = connections && linkedIds.size
+    ? linkedIds.size + (selectedId && NODES[selectedId] && !linkedIds.has(selectedId) ? 1 : 0)
+    : Object.keys(NODES).length;
+  const appStyle = isDesktop ? ({ '--brand-width': hideDrawer ? '178px' : `${colL}px`, '--col-l': `${colL}px`, '--col-r': `${colR}px` } as React.CSSProperties) : undefined;
 
   // Map pane element — defined here (not split into a separate file)
   // so it can close over the contextual handlers (openActions,
@@ -1987,41 +2042,60 @@ export function App() {
   // below as the "/" route element.
   const mapPane = (
     <>
-      <TopologyFlow
-        selectedId={selectedId}
-        onSelect={(id) => id ? openView(id) : closeSheet()}
-        onNodeContextMenu={(e, nodeId) => {
-          e.preventDefault();
-          openActions('node', { nodeId, position: { x: e.clientX, y: e.clientY } });
-        }}
-        onPaneContextMenu={(e) => {
-          e.preventDefault();
-          openActions('pane', { position: { x: e.clientX, y: e.clientY } });
-        }}
-        onCreateFirstNode={() => openCreate()}
-        onConnect={(conn, position) => {
-          openActions('edge_picker', { source: conn.source, target: conn.target, position });
-        }}
-        onEdgeContextMenu={(e, edge) => {
-          openActions('edge', {
-            edgeId: edge.id,
-            dbId: edge.id.startsWith('db-') ? edge.id.slice(3) : null,
-            sourceId: edge.sourceId,
-            targetId: edge.targetId,
-            type: edge.type,
-            position: { x: e.clientX, y: e.clientY },
-          });
-        }}
-        isDimmed={hasActiveFilters ? isDimmed : undefined}
-        selectedIds={selectedIds}
-        onSelectedIdsChange={setSelectedIds}
-        onUndo={doUndo}
-        onRedo={doRedo}
-        canUndo={histAvail.undo}
-        canRedo={histAvail.redo}
-        undoIcon={Ic.undo}
-        redoIcon={Ic.redo}
-      />
+      <main className="map-workspace">
+        <div className="map-toolbar">
+          <strong>{t('topology.title')}</strong>
+          <span className="map-count">{t('topology.count', { count: nodeCount })}</span>
+          <div className="map-switch" role="group" aria-label={t('topology.view')}>
+            <button aria-pressed={!connections} onClick={() => setConnections(false)}>{t('topology.structure')}</button>
+            <button aria-pressed={connections} onClick={() => setConnections(true)}>{t('topology.connections')}</button>
+          </div>
+          {isDesktop && <button className="topbar-icon-btn" aria-pressed={mapWide}
+            aria-label={t(mapWide ? 'topology.restore' : 'topology.wide')}
+            onClick={() => { setSearchOpen(false); setWide(!mapWide); }}>{Ic.wide}</button>}
+        </div>
+        <div className="map-canvas">
+          {connections && !linkedIds.size && nodeCount > 0 && <div className="map-hint">{t('topology.noEdges')}</div>}
+          <TopologyFlow
+            key={connections ? 'connections' : 'structure'}
+            connections={connections}
+            linkedIds={linkedIds}
+            selectedId={selectedId}
+            onSelect={(id) => id ? openView(id) : closeSheet()}
+            onNodeContextMenu={(e, nodeId) => {
+              e.preventDefault();
+              openActions('node', { nodeId, position: { x: e.clientX, y: e.clientY } });
+            }}
+            onPaneContextMenu={(e) => {
+              e.preventDefault();
+              openActions('pane', { position: { x: e.clientX, y: e.clientY } });
+            }}
+            onCreateFirstNode={() => openCreate()}
+            onConnect={(conn, position) => {
+              openActions('edge_picker', { source: conn.source, target: conn.target, position });
+            }}
+            onEdgeContextMenu={(e, edge) => {
+              openActions('edge', {
+                edgeId: edge.id,
+                dbId: edge.id.startsWith('db-') ? edge.id.slice(3) : null,
+                sourceId: edge.sourceId,
+                targetId: edge.targetId,
+                type: edge.type,
+                position: { x: e.clientX, y: e.clientY },
+              });
+            }}
+            isDimmed={hasActiveFilters ? isDimmed : undefined}
+            selectedIds={selectedIds}
+            onSelectedIdsChange={setSelectedIds}
+            onUndo={doUndo}
+            onRedo={doRedo}
+            canUndo={histAvail.undo}
+            canRedo={histAvail.redo}
+            undoIcon={Ic.undo}
+            redoIcon={Ic.redo}
+          />
+        </div>
+      </main>
       {selectedIds.size >= 2 && (
         <BulkBar
           count={selectedIds.size}
@@ -2033,9 +2107,11 @@ export function App() {
           onDelete={() => setConfirmBulkDelete(true)}
         />
       )}
-      {selectedId && isDesktop && <Splitter side="right" value={colR} onChange={setColR} />}
-      {selectedId && (
+      {showDetail && isDesktop && <Splitter side="right" value={colR} onChange={setColR} />}
+      {showDetail && (
         <BottomSheet
+          onRemoveEdge={setConfirmDeleteEdgeId}
+          onLink={(target, position) => openActions('edge_picker', { source: selectedId, target, position })}
           nodeId={selectedId}
           onClose={closeSheet}
           onJumpNode={onJumpNode}
@@ -2052,7 +2128,10 @@ export function App() {
   return (
     <div className="app" style={appStyle}>
       <TopBar
-        onMenu={() => setDrawerOpen(true)}
+        onMenu={toggleDrawer}
+        collapsed={hideDrawer}
+        theme={theme}
+        setTheme={setTheme}
         onSearch={() => setSearchOpen(true)}
         onAlerts={() => setAlertsOpen(true)}
         // Always navigate; the route decides what to show. This used to be
@@ -2063,8 +2142,8 @@ export function App() {
         onRunbooks={() => navigate('/runbooks')}
         alertsCount={alertsCount}
         breadcrumb={breadcrumb}
-        onCrumb={(id) => setSelectedId(id)}
-        mode={isRunbook ? 'runbook' : 'map'}
+        onCrumb={openView}
+        mode={isRunbook ? 'runbook' : isSettings ? 'settings' : 'map'}
       />
 
       {onMap && isDesktop && (
@@ -2084,12 +2163,12 @@ export function App() {
         />
       )}
 
-      <div className={`shell ${selectedId ? 'shell--has-detail' : ''} ${isDesktop && drawerCollapsed ? 'shell--drawer-collapsed' : ''}`}>
+      <div className={`shell ${showDetail ? 'shell--has-detail' : ''} ${hideDrawer ? 'shell--drawer-collapsed' : ''}`}>
         {/* When collapsed on desktop, the drawer AND its splitter are not
             rendered at all (not display:none — that would still leave a
             phantom grid slot and shove the map into a 0-width track). The
             grid-template then matches exactly the items present. */}
-        {(!isDesktop || !drawerCollapsed) && (
+        {!hideDrawer && (
           <Drawer
             open={drawerOpen}
             onClose={() => setDrawerOpen(false)}
@@ -2097,7 +2176,6 @@ export function App() {
             currentId={selectedId}
             settingsActive={isSettings}
             onOpenSettings={() => { navigate('/settings/appearance'); if (!isDesktop) setDrawerOpen(false); }}
-            onCollapse={() => setDrawerCollapsed(true)}
             onCreateNode={() => openCreate()}
             onNodeContextMenu={(nodeId, position) => openActions('node', { nodeId, position })}
             isDimmed={hasActiveFilters ? isDimmed : undefined}
@@ -2107,15 +2185,7 @@ export function App() {
             onSelectedIdsChange={setSelectedIds}
           />
         )}
-        {isDesktop && !drawerCollapsed && <Splitter side="left" value={colL} onChange={setColL} />}
-        {isDesktop && drawerCollapsed && (
-          <button
-            className="sidebar-expand"
-            onClick={() => setDrawerCollapsed(false)}
-            aria-label={t('action.expandSidebar', { defaultValue: 'Expand sidebar' })}
-            title={t('action.expandSidebar', { defaultValue: 'Expand sidebar' })}
-          >{Ic.chevR}</button>
-        )}
+        {isDesktop && !hideDrawer && <Splitter side="left" value={colL} onChange={setColL} />}
         <Routes>
           <Route path="/" element={mapPane} />
           <Route path="/settings" element={<Navigate to="/settings/appearance" replace />} />
