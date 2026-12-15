@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <style>
+    @media (prefers-color-scheme: dark) {
+      .blue { fill: #5a9af2 }
+      .teal { fill: #4dc9cf }
+      .overlap { fill: #337cdf }
+    }
+  </style>
+  <path d="M16 7H43V16H16V35H42V44H16Q7 44 7 35V16Q7 7 16 7Z" class="blue" fill="#155CC5"/>
+  <path d="M21 21H48Q57 21 57 30V35Q57 44 48 44H30V49H57V58H30Q21 58 21 49V35H48V30H21Z" class="teal" fill="#28AAB9"/>
+  <path d="M21 35H42V44H30Z" class="overlap" fill="#124A9E"/>
+</svg>

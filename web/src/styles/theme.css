@@ -1,0 +1,119 @@
+/* Dorack foundations. The HTML entry loads these before the React auth gate. */
+@font-face {
+  font-family: Pretendard;
+  src: url("/assets/fonts/PretendardVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/assets/fonts/JetBrainsMono-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  --sans: Pretendard, system-ui, -apple-system, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", monospace, var(--sans);
+  --text-sm: 13px;
+  --text-body: 14px;
+  --text-field: 16px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-lg: 14px;
+
+  --bg: #080d17;
+  --surface-1: #101a2b;
+  --surface-2: #162238;
+  --surface-3: #1f2d41;
+  --border: #22324a;
+  --border-strong: #364a65;
+  --dot: #233149;
+  --hover-bg: #1b2c45;
+  --fg-1: #e9f0fb;
+  --fg-2: #c5d2e7;
+  --fg-3: #abbad0;
+  --fg-4: #91a3bd;
+
+  --primary: #5a9af2;
+  --on-primary: #081120;
+  --brand-teal: #4dc9cf;
+  --brand-overlap: #337cdf;
+  --accent: #82b4ff;
+  --accent-soft: #132a4f;
+  --primary-soft: color-mix(in oklab, var(--primary) 16%, transparent);
+  --focus-ring: var(--accent);
+  --ok: #72d6b1;
+  --warn: #fac18a;
+  --err: #ff938c;
+  --on-status: #081120;
+  --runs-on: #c5a7ff;
+  --scrim: rgb(2 6 14 / 54%);
+  --shadow-sm: 0 4px 12px rgb(2 6 14 / 22%);
+  --shadow-md: 0 12px 32px rgb(2 6 14 / 32%);
+  --shadow-lg: 0 24px 60px rgb(2 6 14 / 38%);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f5f7fa;
+  --surface-1: #ffffff;
+  --surface-2: #f5f7fb;
+  --surface-3: #edf1f7;
+  --border: #e2e6ec;
+  --border-strong: #c6d0df;
+  --dot: #dce3ee;
+  --hover-bg: #edf2fa;
+  --fg-1: #121826;
+  --fg-2: #35445b;
+  --fg-3: #566479;
+  --fg-4: #606c80;
+
+  --primary: #155cc5;
+  --on-primary: #ffffff;
+  --brand-teal: #28aab9;
+  --brand-overlap: #124a9e;
+  --accent: var(--primary);
+  --accent-soft: #e7effb;
+  --ok: #10704b;
+  --warn: #895401;
+  --err: #b32e2c;
+  --on-status: #ffffff;
+  --runs-on: #6943b5;
+  --scrim: rgb(16 27 48 / 30%);
+  --shadow-sm: 0 4px 12px rgb(16 27 48 / 7%);
+  --shadow-md: 0 12px 32px rgb(16 27 48 / 10%);
+  --shadow-lg: 0 24px 60px rgb(16 27 48 / 13%);
+}
+
+html, body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg-1);
+  accent-color: var(--primary);
+}
+
+.auth-splash {
+  position: fixed; inset: 0; z-index: 60;
+  background: var(--bg);
+  display: flex; align-items: center; justify-content: center;
+}
+.auth-spinner {
+  box-sizing: border-box;
+  width: 28px; height: 28px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: auth-spinner-spin 0.8s linear infinite;
+}
+@keyframes auth-spinner-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-spinner { animation: none; }
+}

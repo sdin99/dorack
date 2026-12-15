@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/lib/auth/AuthProvider";
+import { DorackLogo } from "@/components/DorackLogo";
+import { LanguageSelect } from "@/components/LanguageSelect";
+import { useTheme } from "@/lib/use-theme";
 
 const UserIcon = (
   <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -15,8 +18,7 @@ const LockIcon = (
   </svg>
 );
 
-// Full-screen login gate. Background echoes the topology map (dot grid +
-// accent glow) so the login screen feels part of the product.
+// The login background echoes the topology map’s dot grid.
 // The `data-testid` hooks here and in the other flows e2e touches are
 // deliberate: the e2e suite must not select on user-visible copy. Every
 // string on this screen is translated and all of it was rewritten once
@@ -26,9 +28,11 @@ const LockIcon = (
 export function LoginOverlay() {
   const { t } = useTranslation();
   const { login } = useAuth();
+  const [theme, setTheme] = useTheme();
+  const nextTheme = theme === "dark" ? "light" : "dark";
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [err, setErr] = useState("");
+  const [err, setErr] = useState<"auth.tooManyAttempts" | "auth.invalid" | "">("");
   const [busy, setBusy] = useState(false);
 
   const onSubmit = async (e: React.FormEvent) => {
@@ -38,7 +42,7 @@ export function LoginOverlay() {
     try {
       await login(username, password);
     } catch (ex: any) {
-      setErr(ex?.status === 429 ? t("auth.tooManyAttempts") : t("auth.invalid"));
+      setErr(ex?.status === 429 ? "auth.tooManyAttempts" : "auth.invalid");
     } finally {
       setBusy(false);
     }
@@ -46,14 +50,8 @@ export function LoginOverlay() {
 
   return (
     <div className="login-screen">
-      <div className="login-glow" aria-hidden />
-      <form className="login-card" onSubmit={onSubmit}>
-        <div className="login-brand">
-          <div className="login-mark" />
-          <div className="login-brand-name">sorack</div>
-          <div className="login-brand-sub">control plane</div>
-        </div>
-
+      <form className="login-card" onSubmit={onSubmit} aria-busy={busy}>
+        <h1 className="login-brand"><DorackLogo /></h1>
         <div className="login-fields">
           <label className="login-field">
             <span className="login-field-icon">{UserIcon}</span>
@@ -62,6 +60,7 @@ export function LoginOverlay() {
               data-testid="login-username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
+              aria-label={t("auth.username")}
               placeholder={t("auth.username")}
               autoComplete="username"
               autoFocus
@@ -75,13 +74,14 @@ export function LoginOverlay() {
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              aria-label={t("auth.password")}
               placeholder={t("auth.password")}
               autoComplete="current-password"
             />
           </label>
         </div>
 
-        {err && <div className="login-err" data-testid="login-error">{err}</div>}
+        {err && <div className="login-err" role="alert" data-testid="login-error">{t(err)}</div>}
 
         {/* ‼ `login-submit` is also an operational contract, not only an e2e
             hook. Deployments monitor that the UI actually renders by loading
@@ -100,6 +100,22 @@ export function LoginOverlay() {
           {busy ? "…" : t("auth.signIn")}
         </button>
       </form>
+      <div className="login-preferences">
+        <LanguageSelect className="login-language" />
+        <button type="button" onClick={() => setTheme(nextTheme)}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden>
+            {nextTheme === "light" ? (
+              <>
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
+              </>
+            ) : (
+              <path d="M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z" />
+            )}
+          </svg>
+          {t(nextTheme === "light" ? "settings.themeLight" : "settings.themeDark")}
+        </button>
+      </div>
     </div>
   );
 }

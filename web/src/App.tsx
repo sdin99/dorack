@@ -8,11 +8,13 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Routes, Route, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useSorack } from "@/lib/data-source/SorackData";
+import { DorackLogo } from "@/components/DorackLogo";
 // Edge types the operator can pick from the connect/edit menus. Keep in
 // sync with TopologyFlow's EDGE_STYLES; new keys here automatically get
 // a fallback dashed style if they don't have one yet.
 const EDGE_TYPE_CHOICES = ["depends", "mounts", "routes", "runs_on"] as const;
 import { useIsDesktop } from "@/lib/use-is-desktop";
+import { useTheme } from "@/lib/use-theme";
 import { nodeToneColor } from "@/lib/node-status";
 import { ActionMenu, ConfirmDialog, type ActionMenuItem } from "@/features/node-form/NodeActions";
 import { history } from "@/lib/history";
@@ -227,11 +229,7 @@ function TopBar({ onMenu, onSearch, onAlerts, alertsCount, breadcrumb, onCrumb, 
     <header className="topbar">
       <button className="topbar-menu" onClick={onMenu} aria-label={t('action.menu')}>{Ic.menu}</button>
       <div className="topbar-brand">
-        <div className="topbar-mark" />
-        <div className="topbar-brand-text">
-          <div className="topbar-brand-name">sorack</div>
-          <div className="topbar-brand-sub">control plane</div>
-        </div>
+        <DorackLogo />
       </div>
       {/* Desktop-only crumbs (own column, sits right of the brand border) */}
       <nav
@@ -1374,7 +1372,7 @@ export function App() {
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const [theme, setTheme] = useStateA(() => localStorage.getItem('sorack-theme') || 'dark');
+  const [theme, setTheme] = useTheme();
   const [drawerOpen, setDrawerOpen] = useStateA(false);
   // Desktop-only: collapse the left sidebar to give the map more room.
   // (Mobile already overlays the drawer, so collapsing isn't relevant there.)
@@ -1529,11 +1527,6 @@ export function App() {
   });
   useEffectA(() => { localStorage.setItem('sorack-col-l', String(colL)); }, [colL]);
   useEffectA(() => { localStorage.setItem('sorack-col-r', String(colR)); }, [colR]);
-
-  useEffectA(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('sorack-theme', theme);
-  }, [theme]);
 
   // Undo/redo, defined at component scope so both the keyboard shortcut
   // (in useKeyboardShortcuts below) and the on-screen buttons (mobile has

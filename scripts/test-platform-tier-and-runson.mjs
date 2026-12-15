@@ -10,7 +10,7 @@
 //   4. Non-overlapping, non-nested 1-layer bounding boxes when BOTH
 //      `TIER · Platform` and one of its child platform namespaces are expanded.
 //   5. `runs_on` relationship edge wiring across App.tsx, TopologyFlow.tsx,
-//      global.css, en/common.json, ko/common.json.
+//      theme.css, global.css, en/common.json, ko/common.json.
 //   6. `k8s.ts` tolerant `sorack.dev/tier` extraction & `seed.ts` RFC 5737
 //      public-repo hygiene (zero private LAN IPs).
 //
@@ -268,10 +268,10 @@ export function runSuite(impl, sources) {
       `TopologyFlow.tsx: toggleNodeCollapse() must only be called from onToggleCollapse button (found ${toggleCalls.length} callsite(s))`,
     );
     assert(
-      sources.globalCss.includes("--runs-on:") &&
+      sources.themeCss.includes("--runs-on:") &&
         sources.globalCss.includes(".sorack-edge-label--runs_on") &&
         sources.globalCss.includes(".nd-rel-verb--runs_on"),
-      "global.css: must define --runs-on token and edge/detail verb classes",
+      "theme.css and global.css: must define --runs-on token and edge/detail verb classes",
     );
     assert(
       sources.k8sTs.includes("export function extractNamespaceTier") &&
@@ -311,6 +311,7 @@ const sources = {
   koJson: readFileSync(resolve(root, "web/src/i18n/locales/ko/common.json"), "utf8"),
   appTsx: readFileSync(resolve(root, "web/src/App.tsx"), "utf8"),
   topologyFlowTsx: readFileSync(resolve(root, "web/src/features/topology-flow/TopologyFlow.tsx"), "utf8"),
+  themeCss: readFileSync(resolve(root, "web/src/styles/theme.css"), "utf8"),
   globalCss: readFileSync(resolve(root, "web/src/styles/global.css"), "utf8"),
   k8sTs: readFileSync(resolve(root, "api/src/health/adapters/k8s.ts"), "utf8"),
   seedTs: readFileSync(resolve(root, "api/src/seed/seed.ts"), "utf8"),

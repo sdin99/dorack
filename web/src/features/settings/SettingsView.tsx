@@ -17,7 +17,7 @@ import { useSorack } from "@/lib/data-source/SorackData";
 import { CommitPushModal } from "@/features/git/CommitPushModal";
 import { useGitActions } from "@/features/git/use-git-actions";
 import { BranchPicker } from "@/features/git/BranchPicker";
-import { SUPPORTED_LANGS, type Lang } from "@/i18n";
+import { LanguageSelect } from "@/components/LanguageSelect";
 
 export type SettingsCategory = "appearance" | "account" | "runbook" | "api-keys";
 
@@ -80,8 +80,7 @@ export function SettingsView({ theme, setTheme, category, onCategoryChange, onCl
 
 // ── Appearance ───────────────────────────────────────────────────────
 function AppearancePanel({ theme, setTheme }: { theme: "dark" | "light"; setTheme: (t: "dark" | "light") => void }) {
-  const { t, i18n } = useTranslation();
-  const lang = (i18n.resolvedLanguage || i18n.language || "en").slice(0, 2) as Lang;
+  const { t } = useTranslation();
 
   return (
     <section className="settings-panel">
@@ -93,10 +92,10 @@ function AppearancePanel({ theme, setTheme }: { theme: "dark" | "light"; setThem
           <div className="settings-field-hint">{t("settings.themeHint")}</div>
         </div>
         <div className="settings-seg">
-          <button className={`settings-seg-btn ${theme === "light" ? "settings-seg-btn--on" : ""}`} onClick={() => setTheme("light")}>
+          <button aria-pressed={theme === "light"} className={`settings-seg-btn ${theme === "light" ? "settings-seg-btn--on" : ""}`} onClick={() => setTheme("light")}>
             {t("settings.themeLight")}
           </button>
-          <button className={`settings-seg-btn ${theme === "dark" ? "settings-seg-btn--on" : ""}`} onClick={() => setTheme("dark")}>
+          <button aria-pressed={theme === "dark"} className={`settings-seg-btn ${theme === "dark" ? "settings-seg-btn--on" : ""}`} onClick={() => setTheme("dark")}>
             {t("settings.themeDark")}
           </button>
         </div>
@@ -108,15 +107,7 @@ function AppearancePanel({ theme, setTheme }: { theme: "dark" | "light"; setThem
           <div className="settings-field-hint">{t("settings.langHint")}</div>
         </div>
         <div className="settings-select-wrap">
-          <select
-            className="settings-select"
-            value={lang}
-            onChange={(e) => i18n.changeLanguage(e.target.value)}
-          >
-            {SUPPORTED_LANGS.map((lng) => (
-              <option key={lng} value={lng}>{t(`lang.${lng}`)}</option>
-            ))}
-          </select>
+          <LanguageSelect className="settings-select" />
           <span className="settings-select-chev">▾</span>
         </div>
       </div>
