@@ -6,6 +6,7 @@ import { NodeIcon } from "@/components/icons/NodeIcon";
 import { useSorack } from "@/lib/data-source/SorackData";
 import { removalHint, settingsHint } from "@/lib/history";
 import { testProbe, type ProbeTestResult } from "@/lib/data-source/api";
+import { FreshnessField } from "./FreshnessField";
 import { CardIcon } from "./CardGallery";
 import { Glyph } from "./InfraTypeDialog";
 import { SOFTWARE, allowedProbeTypesFor, canonicalType, isWidget, loc, fieldValue, fieldModes, resolveFieldMode,
@@ -83,6 +84,7 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
   const needsFix = !valid && (monitor || (changedTarget && !!(pg || draft.url || draft.port || draft.host || draft.expect)));
   const stale = !busy && (installed.includes(id) !== registered || !catalog.includes(id) && !registered ||
     JSON.stringify(makeDraft(node, id)) !== JSON.stringify(initial));
+  const assessment = node.currentHealth?.checks[id];
   const health = node.meta.observed?.software?.[id]?.health;
   const preview = test && test !== "running" ? test.observed : undefined;
   const snapshot = preview ?? (!changedTarget ? node.meta.observed?.software?.[id] : undefined);
@@ -90,7 +92,7 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
   const readings: Record<string, unknown> = pg && snapshot?.pgCheckedAt
     ? { ...snapshot, pgDatabase: draft.database } : {};
   const pgFailed = test && test !== "running" ? test.status !== "ok" :
-    !changedTarget && health && health.status !== "ok";
+    !changedTarget && health && (assessment?.status ?? health.status) !== "ok";
   const sweep = collector?.intervalMs || 30000;
   const paused = collector?.enabled === false || !!node.meta.maintenance;
   const interval = draft.interval || sweep;
@@ -414,14 +416,18 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
             onChange={v => edit({ threshold: Number(v) })} />
         </div>
       </div>
+      <FreshnessField value={draft.freshness} interval={draft.interval} onChange={freshness => edit({ freshness })} />
       {type === "tcp" && <p className="sw-hint">{t("sw.tcp")}</p>}
       {paused && <p className="sw-hint">{t(node.meta.maintenance ? "sw.maintenance" : "sw.paused")}</p>}
       <section className="sw-section">
         <div className="sw-row"><h3>{t("sw.latest")}</h3>
-          {health && !changedTarget && <span data-status={health.status}>{resultLabel(health)}</span>}
+          {!changedTarget && (assessment && assessment.reason !== "result"
+            ? <span data-status={assessment.status}>{t("health." + assessment.reason)}</span>
+            : health && <span data-status={health.status}>{resultLabel(health)}</span>)}
         </div>
         {health && !changedTarget ? <>
-          <p className="sw-hint">{new Date(health.lastCheckedAt).toLocaleString(i18n.language)} {health.message}</p>
+          <p className="sw-hint">{assessment && assessment.reason !== "result" && t("health.last", { state: t("status." + health.status) }) + " · "}
+            {new Date(health.lastCheckedAt).toLocaleString(i18n.language)} {health.message}</p>
           {!!health.samples?.length && <><div className="sw-samples">
             {health.samples.map(s => {
               const label = new Date(s.at).toLocaleString(i18n.language) + " · " + t("status." + s.status);

@@ -9,15 +9,12 @@
 // into. A node with no probe at all is something to set up. Both were grey,
 // and on an install where most nodes have no probe yet, grey stops carrying
 // information: five of nine on the infra team's map sat unknown forever.
-export type NodeTone = "ok" | "warn" | "err" | "unknown" | "unmonitored";
+export type NodeTone = "ok" | "warn" | "err" | "unknown" | "unmonitored" | "maintenance";
 
 export function nodeTone(node: { status?: string; monitored?: boolean } | null | undefined): NodeTone {
   if (!node) return "unknown";
-  // Only `unknown` splits. A node with no probe cannot be ok/warn/err — but
-  // if it somehow carries one (a probe removed after the last sweep, say),
-  // the recorded judgement is still the more informative answer, and calling
-  // it "not monitored" would throw that away.
-  if (node.status === "unknown" && node.monitored === false) return "unmonitored";
+  if (node.status === "maintenance") return "maintenance";
+  if (node.monitored === false) return "unmonitored";
   return (node.status as NodeTone) ?? "unknown";
 }
 
@@ -31,6 +28,7 @@ const TONE_COLOR: Record<NodeTone, string> = {
   err: "var(--err)",
   unknown: "var(--fg-3)",
   unmonitored: "var(--fg-4)",
+  maintenance: "var(--fg-2)",
 };
 
 export function toneColor(tone: NodeTone): string {

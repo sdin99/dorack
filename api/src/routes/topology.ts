@@ -1,3 +1,4 @@
+import { awaitRecheck } from "../health/current.js";
 import { Hono } from "hono";
 import { and, eq, isNull, ne, or, sql } from "drizzle-orm";
 import { edges, nodes, nodeWrites } from "../db/schema.js";
@@ -100,7 +101,7 @@ async function append(tx: Tx, plan: Append, payload: unknown, prior?: ChangeRece
   if (prior) {
     const [row] = await tx.update(nodes).set({
       archivedAt: undo ? now : null, parentId: undo ? null : parentId, updatedAt: now,
-      ...(!undo && { status: "unknown" as const }),
+      ...(!undo && { status: "unknown" as const, meta: awaitRecheck(current!.meta) }),
     }).where(eq(nodes.uid, prior.uid)).returning();
     return { uid: row.uid, version: editVersion(row), stamp: row.archivedAt?.toISOString() };
   }

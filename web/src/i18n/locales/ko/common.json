@@ -183,6 +183,19 @@
     "unsupported": "기록에 안전하게 보관할 수 없는 설정이 있어 이 변경은 실행 취소할 수 없습니다.",
     "operational": "상태 검사 변경이 포함된 저장은 실행 취소할 수 없습니다."
   },
+  "health": {
+    "validity": "결과 유효 기간",
+    "inherit": "기본값 ({{multiple}}배 · {{duration}})",
+    "custom": "{{multiple}}배 · {{duration}}",
+    "disabled": "수집 중단",
+    "pending": "검사 대기",
+    "invalidTime": "검사 시각 오류",
+    "stale": "수집 지연",
+    "maintenance": "점검 중",
+    "last": "마지막 검사 {{state}}",
+    "extra": "추가 장애 {{count}}건 · {{names}}",
+    "fault": "장애"
+  },
   "nodeWrite": {
     "conflict": "노드, 연결 또는 설정이 변경됐거나 실행 취소 기록이 만료됐습니다.",
     "failed": "저장 결과를 확인하지 못했습니다. 최신 상태를 확인한 뒤 다시 시도하세요.",
@@ -365,7 +378,7 @@
     "warn": "경고",
     "err": "오류",
     "unknown": "상태 미확인",
-    "unmonitored": "모니터링 미설정",
+    "unmonitored": "미감시",
     "maintenance": "점검 중"
   },
   "search": {
@@ -491,7 +504,7 @@
     "monitoredVia": "모니터링 · {{source}}",
     "setupMonitoring": "모니터링 설정",
     "removeMonitoring": "제거",
-    "notMonitored": "모니터링 안 됨",
+    "notMonitored": "미감시",
     "aspectInfra": "인프라",
     "openMonitoringSettings": "모니터링 설정",
     "galleryMonitoring": "모니터링",

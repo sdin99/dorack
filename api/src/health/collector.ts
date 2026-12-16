@@ -13,6 +13,8 @@
 // clobber what we persist here.
 
 import { and, eq, isNull } from "drizzle-orm";
+import { primaryCheck } from "./current.js";
+import { isProbeConfig } from "../lib/monitored.js";
 import { due, softwareReading } from "./software-policy.js";
 import { db } from "../db/index.js";
 import { nodes } from "../db/schema.js";
@@ -63,9 +65,6 @@ async function tick(): Promise<void> {
   }
 }
 
-function isProbeConfig(p: unknown): p is ProbeConfig {
-  return !!p && typeof p === "object" && typeof (p as { type?: unknown }).type === "string";
-}
 
 // Run one probe (infra or one software's). Returns the health record plus any
 // adapter-provided observed extras (e.g. observed.k8s for the k8s adapter,
@@ -188,17 +187,11 @@ async function persist(
     newObserved.health = infra.record;
   }
   newObserved.software = obsSoftware;
+  delete newObserved.recheckRequestedAt;
 
-  // Primary aspect — what node.status reflects. Default: infra if it ran,
-  // else first software, else current status (no flip).
-  const primaryKey = typeof meta.statusPrimary === "string" ? (meta.statusPrimary as string) : undefined;
-  const primaryRecord: HealthRecord | undefined =
-    (primaryKey === "infra" && infra?.record)
-    || (primaryKey && primaryKey !== "infra"
-        ? swResults.find(([id]) => id === primaryKey)?.[1].record
-        : undefined)
-    || infra?.record
-    || swResults[0]?.[1].record;
+  const primaryKey = primaryCheck(meta);
+  const primaryRecord = primaryKey === "infra" ? infra?.record
+    : swResults.find(([id]) => id === primaryKey)?.[1].record;
 
   const statusChanged = primaryRecord && node.status !== primaryRecord.status;
 
@@ -210,5 +203,5 @@ async function persist(
       updatedAt: new Date(),
     })
     // A settings edit or removal during a slow sweep invalidates this snapshot.
-    .where(and(isNull(nodes.archivedAt), eq(nodes.uid, node.uid), eq(nodes.id, node.id), eq(nodes.meta, node.meta)));
+    .where(and(isNull(nodes.archivedAt), eq(nodes.uid, node.uid), eq(nodes.id, node.id), eq(nodes.name, node.name), eq(nodes.meta, node.meta)));
 }

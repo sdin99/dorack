@@ -32,6 +32,7 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
     tags = [],
     dimmed,
     maintenance,
+    extraFailures = [],
     hasChildren,
     isCollapsed,
     hiddenCount = 0,
@@ -52,6 +53,7 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
     tags?: string[];
     dimmed?: boolean;
     maintenance?: boolean;
+    extraFailures?: string[];
     hasChildren?: boolean;
     isCollapsed?: boolean;
     hiddenCount?: number;
@@ -67,6 +69,8 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
   const statusText = t(`status.${tone}`);
   const issue = tone === "err" || tone === "warn";
   const softwareNames = software.map((id) => SOFTWARE[id]?.name || id);
+  const failures = extraFailures.map(id => id === "infra" ? t("nd.aspectInfra") : SOFTWARE[id]?.name ?? id);
+  const failureText = t("health.extra", { count: failures.length, names: failures.join(", ") });
   const compact = issue && tags.length >= 2;
   const logoCount = compact ? 1 : 2;
 
@@ -89,6 +93,7 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
       data-kind={kind}
       data-palette={palette}
       data-tone={tone}
+      data-extra-failure={failures.length > 0 || undefined}
       style={{ opacity: dimmed ? 0.25 : 1 }}
     >
       {!preview && <>
@@ -100,7 +105,11 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
       <div className="sorack-node-copy">
         <div className="sorack-node-meta">
           <span className="sorack-node-kind">{kindLabel}</span>
-          {software.length > 0 && (
+          {failures.length > 0 && <span className="sorack-extra-failure" role="img" title={failureText} aria-label={failureText}>
+            <span className="sorack-node-truncate">{failures[0]}</span>
+            {failures.length > 1 ? "+" + (failures.length - 1) : t("health.fault")}
+          </span>}
+          {!failures.length && software.length > 0 && (
             <span className="sorack-node-software" title={softwareNames.join(", ")}>
               {software.length === 1 && !compact ? (
                 <span className="sorack-node-truncate">{softwareNames[0]}</span>
@@ -116,7 +125,7 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
               )}
             </span>
           )}
-          {tags.length > 0 && (
+          {!failures.length && tags.length > 0 && (
             <span className="sorack-node-tags">
               {tags.slice(0, 3).map((tag) => (
                 <span key={tag} className="tag-dot" style={{ "--tg-h": tagHue(tag) } as CSSProperties} title={tag} />

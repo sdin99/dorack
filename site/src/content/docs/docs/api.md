@@ -91,6 +91,32 @@ single `PATCH`.
 You do not need to send `meta.observed.*`. The collector owns it, and sorack
 keeps the stored value on every write.
 
+## Current health and result validity
+
+Use `currentHealth.status` in `GET /api/inventory` and node responses for current
+health. The legacy `status` field holds the stored state. `currentHealth.primary`
+identifies the selected check. If the selection is unavailable, infrastructure
+comes first, followed by software in registration order. Each entry in `checks`
+includes its status, reason, effective interval (`periodMs`) and validity
+(`validForMs`). `extraFailures` lists failed checks other than the primary.
+
+Maintenance (`maintenance`) takes priority, followed by no configured checks
+(`unmonitored`). Disabled collection, a pending check, an invalid timestamp or
+an expired reading give `unknown`. The respective `reason` values are `disabled`,
+`pending`, `invalidTime` and `stale`. A current reading (`result`) can report
+`ok`, `warn`, `err` or `unknown`.
+
+Set **Result validity** under monitoring to 2 through 10 effective intervals.
+The default follows `SORACK_HEALTH_FRESHNESS_MULTIPLIER` on the server.
+At the default of 2, a 30-second check stays current through 60 seconds after
+completion. Software intervals between collector sweeps round up to the next
+eligible sweep.
+
+To override the default via the API, add an integer such as
+`"freshnessMultiplier": 3` to the existing check in `meta.probe` or
+`meta.softwareProbes`. To inherit again, send the complete check without this
+field. Changing validity preserves the schedule and consecutive failure count.
+
 ## PostgreSQL runtime checks
 
 TCP checks only test port availability. To query a running database, supply the

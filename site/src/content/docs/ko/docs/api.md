@@ -82,6 +82,28 @@ curl -X PATCH .../api/nodes/k8s-master -H 'content-type: application/json' -d '{
 `meta.observed.*` 값은 보낼 필요가 없습니다. 수집기가 관리하며, sorack은 쓰기 요청마다
 저장된 값을 유지합니다.
 
+## 현재 상태와 결과 유효 기간
+
+`GET /api/inventory`와 노드 조회 응답의 `currentHealth.status`가 현재 상태입니다.
+기존 `status`는 저장된 상태입니다. `currentHealth.primary`는 대표 검사이며,
+직접 지정한 검사가 없으면 인프라, 소프트웨어 등록 순으로 선택합니다.
+`checks`에서 검사별 상태와 사유, 실제 주기(`periodMs`), 유효 기간(`validForMs`)을
+확인할 수 있습니다. `extraFailures`는 대표 검사 이외에 장애가 발생한 검사 목록입니다.
+
+점검 중(`maintenance`)과 미감시(`unmonitored`)를 우선 판정합니다. 수집 중단,
+첫 검사 대기, 잘못된 시각, 유효 기간 초과 시 미확인(`unknown`)으로 표시합니다.
+`reason` 값은 각각 `disabled`, `pending`, `invalidTime`, `stale`입니다.
+유효한 검사 결과(`result`)는 `ok`, `warn`, `err`, `unknown` 중 하나입니다.
+
+모니터링 설정의 **결과 유효 기간**에서 실제 주기의 2~10배를 고릅니다.
+기본값은 서버의 `SORACK_HEALTH_FRESHNESS_MULTIPLIER`를 따릅니다.
+기본 2배에 검사 주기가 30초라면 마지막 검사 완료 후 60초까지 유효합니다.
+소프트웨어 주기가 수집 주기의 정수 배가 아니면 다음 수집 회차를 기준으로 계산합니다.
+
+API로 설정하려면 기존 `meta.probe` 또는 `meta.softwareProbes`의 해당 검사 객체에
+`"freshnessMultiplier": 3`처럼 정수를 추가합니다. 기본값으로 돌릴 때는 이 필드를
+제외하고 검사 객체 전체를 보냅니다. 배수 변경은 검사 주기와 연속 실패 횟수에 영향을 주지 않습니다.
+
 ## PostgreSQL 실행 버전 확인
 
 기본 TCP 검사는 포트 응답만 확인합니다. 실행 중인 PostgreSQL에 직접 접속하려면

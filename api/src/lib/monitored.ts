@@ -11,7 +11,7 @@
 // same fact to be wrong — and a probe added later would leave it stale.
 import type { ProbeConfig } from "../health/types.js";
 
-function isProbeConfig(p: unknown): p is ProbeConfig {
+export function isProbeConfig(p: unknown): p is ProbeConfig {
   return !!p && typeof p === "object" && typeof (p as { type?: unknown }).type === "string";
 }
 

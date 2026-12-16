@@ -287,6 +287,9 @@ function DataInner({ children }: { children: ReactNode }) {
     for (const n of inv.data?.nodes ?? []) {
       NODES[n.id] = {
         ...n,
+        // Keep the raw inventory in the query cache for guarded writes.
+        status: n.currentHealth?.status ?? (n.meta?.maintenance ? "maintenance" :
+          n.monitored === false ? "unmonitored" : n.status),
         kind: n.type,
         children: [],
         spec: {},

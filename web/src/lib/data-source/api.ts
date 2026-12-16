@@ -1,7 +1,18 @@
 // API client — fetches the inventory/runbooks/alerts the web shell needs.
 // Errors bubble to React Query; callers don't need try/catch.
 
+export type CurrentState = "ok" | "warn" | "err" | "unknown" | "maintenance" | "unmonitored";
+type Assessment = {
+  status: CurrentState;
+  reason: "maintenance" | "unmonitored" | "disabled" | "pending" | "invalidTime" | "stale" | "result";
+};
 export interface ApiNode {
+  // Server assessment. The legacy status below is the stored judgement.
+  currentHealth?: Assessment & {
+    primary: string | null;
+    checks: Record<string, Assessment & { periodMs: number; validForMs: number }>;
+    extraFailures: string[];
+  };
   id: string;
   uid: string;
   editVersion: string;
@@ -129,6 +140,7 @@ async function nodeRequest<T>(method: Method, url: string, body?: unknown, guard
 }
 
 export interface CollectorInfo {
+  freshnessMultiplier?: number;
   enabled: boolean;
   intervalMs: number;
   postgresTargets?: { nodeId: string; host: string; port: number; database: string }[];

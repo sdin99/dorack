@@ -145,6 +145,19 @@
     "unsupported": "This change cannot be undone because some settings cannot be safely kept in history.",
     "operational": "Changes saved together with monitoring changes cannot be undone."
   },
+  "health": {
+    "validity": "Result validity",
+    "inherit": "Default ({{multiple}}× · {{duration}})",
+    "custom": "{{multiple}}× · {{duration}}",
+    "disabled": "Collection disabled",
+    "pending": "Awaiting check",
+    "invalidTime": "Invalid check time",
+    "stale": "Overdue check",
+    "maintenance": "In maintenance",
+    "last": "Last check · {{state}}",
+    "extra": "Additional failures ({{count}}) · {{names}}",
+    "fault": "failed"
+  },
   "nodeWrite": {
     "conflict": "The node, connection or settings changed, or the undo record expired.",
     "failed": "Could not confirm the result. Check the latest state before trying again.",

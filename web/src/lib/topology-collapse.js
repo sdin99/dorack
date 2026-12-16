@@ -96,7 +96,7 @@ export function synthesizePlatformTierMap(rawNodesMap, groupLabel = "Platform") 
       const node = mapNodes[id];
       if (!node) continue;
       if (!node.meta?.maintenance) {
-        if (node.status === "err") hasErr = true;
+        if (node.status === "err" || node.currentHealth?.extraFailures?.length) hasErr = true;
         else if (node.status === "warn") hasWarn = true;
         else if (node.status === "ok") hasOk = true;
       }
@@ -330,7 +330,7 @@ export function computeVisibleTopology(nodesMap, rawEdges, overrides) {
         hiddenCount++;
         const dn = NODES[did];
         if (dn && !dn.meta?.maintenance) {
-          if (dn.status === "err") errCount++;
+          if (dn.status === "err" || dn.currentHealth?.extraFailures?.length) errCount++;
           else if (dn.status === "warn") warnCount++;
         }
       }

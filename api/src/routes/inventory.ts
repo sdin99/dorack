@@ -4,8 +4,7 @@
 import { Hono } from "hono";
 import { db } from "../db/index.js";
 import { nodes, edges } from "../db/schema.js";
-import { nodeView } from "../lib/node-write.js";
-import { env } from "../lib/env.js";
+import { collectorPolicy, nodeView } from "../lib/node-write.js";
 import { publicPostgresTargets } from "../health/adapters/postgresql.js";
 
 export const inventoryRoutes = new Hono();
@@ -19,12 +18,13 @@ inventoryRoutes.get("/", async (c) => {
   // Same shape as /api/nodes — the web loads the map from here, and a node
   // that looked monitored on one endpoint and not the other would be a
   // difference nobody would think to check.
+  const now = Date.now();
   return c.json({
-    nodes: nodesRows.map(nodeView), edges: edgesRows,
+    nodes: nodesRows.map(row => nodeView(row, now)), edges: edgesRows,
     archivedNodes: all.filter(n => n.archivedAt).map(({ id, uid, type, name, archivedAt }) =>
       ({ id, uid, type, name, archivedAt })),
     collector: {
-      enabled: env.HEALTH_ENABLED, intervalMs: env.HEALTH_INTERVAL_MS,
+      ...collectorPolicy,
       postgresTargets: publicPostgresTargets(nodesRows),
     },
   });

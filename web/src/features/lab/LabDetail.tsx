@@ -12,6 +12,8 @@ import { NodeIcon } from "@/components/icons/NodeIcon";
 import { GearIcon } from "@/components/icons/GearIcon";
 import { ALL_ICON_KINDS, iconForNode, iconForType, kindLabelForType } from "@/lib/icon-map";
 import { SOFTWARE, isWidget, fieldValue, loc, softwareField, humanizeKey, defaultProbeType as infraProbeType, softwareProbeType, infraEntries, softwareIds, softwareForInfra, PROBE_TYPES, allowedProbeTypesFor } from "./node-detail-schema";
+import { FreshnessField } from "./FreshnessField";
+import { toneColor } from "@/lib/node-status";
 import { Dropdown } from "@/components/Dropdown";
 import { TagsEditor } from "./TagsEditor";
 import { InfraTypeDialog } from "./InfraTypeDialog";
@@ -328,7 +330,10 @@ function renderMarkdown(
 }
 
 // ─── NodeDetail body ───────────────────────────────────────────────
-function StatusDot({ status }) { return <span className="sheet-peek-dot" style={{ background: status === 'err' ? 'var(--err)' : status === 'warn' ? 'var(--warn)' : 'var(--ok)' }} />; }
+function StatusDot({ status }) {
+  const { t } = useTranslation();
+  return <span className="sheet-peek-dot" title={t("status." + status)} style={{ background: toneColor(status) }} />;
+}
 
 // "12s ago" / "5m ago" / "2h ago" — relative time against a passed-in
 // `now` so it ticks live (see HealthAge / useNow).
@@ -1094,38 +1099,17 @@ function TypeWidgets({ node, only }) {
   );
 }
 
-// Unified status line at the top of the panel.
-//  - probed node  → live collector health (read-only): message, source, the
-//    probe latency, and a ticking "checked Ns ago" so you can SEE it's live.
-//  - unprobed node → the manual status, click-to-edit. So every node has a
-//    status here and we don't lose manual status setting on nodes the
-//    collector doesn't touch.
-// Multi-aspect StatusLine (B-3).
-//
-// A node can be monitored from several angles at once: infra (meta.probe →
-// meta.observed.health) plus zero or more software probes (meta.softwareProbes
-// → meta.observed.software[swId]). The line shows ONE primary aspect's live
-// reading; if more than one aspect is in play, a pill row under the main
-// line lets the user pick which one is the "face" of this node — that
-// primary's status is what node.status (and so the topology dot) follows.
-//
-// Branches in priority order:
-//   1. Any observed aspect    → primary's live reading + ⚙ (opens its
-//                                settings: infra → infra gallery / sw → sw
-//                                gallery) + pill row if total aspects > 1
-//   2. Probe set, no observed → "awaiting first check…" same shape
-//   3. No probe at all        → muted "not monitored" + `+`
-//
-// The pill click writes meta.statusPrimary; the collector reads it on its
-// next tick to flip node.status. UI is optimistic via the existing
-// updateNode mutation.
+// Show the server's current assessment separately from the last sample.
 function StatusLine({ node, updateNode, onOpenSettings }: { node: any; updateNode: any; onOpenSettings?: (aspect: string) => void }) {
   const { t } = useTranslation();
 
-  // Maintenance — operator-set pause. While active, collector skips probing
-  // and the status line shows a dedicated "in maintenance" row with the
-  // since-when age + a resume button. Probe configs and last known status
-  // are preserved (just hidden) so resuming returns to the prior baseline.
+  const current = node.currentHealth;
+  const previous = current?.primary === 'infra' ? node.meta?.observed?.health
+    : node.meta?.observed?.software?.[current?.primary]?.health;
+  const lastReading = previous && <p className="nd-last-reading">
+    {t("health.last", { state: t("status." + previous.status) })}
+    {Number.isFinite(Date.parse(previous.lastCheckedAt)) && <> · <HealthAge iso={previous.lastCheckedAt} /></>}
+  </p>;
   const maintenance = node.meta?.maintenance as { since?: string } | undefined;
   const toggleMaintenance = () => {
     const patch = maintenance
@@ -1136,14 +1120,14 @@ function StatusLine({ node, updateNode, onOpenSettings }: { node: any; updateNod
 
   if (maintenance) {
     return (
-      <div className="nd-health nd-health--maint">
+      <><div className="nd-health nd-health--maint">
         <span className="nd-health-dot nd-health-dot--maint" aria-hidden="true">
           <svg width="10" height="10" viewBox="0 0 22 22" fill="currentColor">
             <rect x="7" y="5" width="3" height="12" rx="0.5" />
             <rect x="12" y="5" width="3" height="12" rx="0.5" />
           </svg>
         </span>
-        <span className="nd-health-status">{t('nd.inMaintenance', { defaultValue: 'in maintenance' })}</span>
+        <span className="nd-health-status">{t('status.maintenance')}</span>
         <span className="nd-health-end">
           {maintenance.since && <HealthAge iso={maintenance.since} />}
           <button
@@ -1158,38 +1142,22 @@ function StatusLine({ node, updateNode, onOpenSettings }: { node: any; updateNod
             </svg>
           </button>
         </span>
-      </div>
+      </div>{lastReading}</>
     );
   }
 
-  // Gather aspects in a stable order: infra first, then softwares in the order
-  // meta.software lists them. Pending = probe set without an observed reading
-  // yet (just configured, or between collector ticks).
-  type Aspect = { key: string; label: string; health?: any; pendingType?: string };
-  const swIds = softwareIds(node);
-  const swObs = (node.meta?.observed?.software ?? {}) as Record<string, any>;
-  const swProbes = (node.meta?.softwareProbes ?? {}) as Record<string, any>;
-  const aspects: Aspect[] = [];
-  // Infra
-  if (node.meta?.observed?.health) {
-    aspects.push({ key: 'infra', label: t('nd.aspectInfra', { defaultValue: 'infra' }), health: node.meta.observed.health });
-  } else if (node.meta?.probe) {
-    aspects.push({ key: 'infra', label: t('nd.aspectInfra', { defaultValue: 'infra' }), pendingType: node.meta.probe.type });
-  }
-  // Softwares — only the ones actually attached to this node
-  for (const swId of swIds) {
-    const label = SOFTWARE[swId]?.name || swId;
-    if (swObs[swId]?.health) aspects.push({ key: swId, label, health: swObs[swId].health });
-    else if (swProbes[swId]) aspects.push({ key: swId, label, pendingType: swProbes[swId].type });
-  }
-
-  // Primary: meta.statusPrimary if it still refers to a live aspect, else the
-  // first one — observed first, pending last.
-  const primaryKey = (typeof node.meta?.statusPrimary === 'string'
-    && aspects.some((a) => a.key === node.meta.statusPrimary))
-    ? node.meta.statusPrimary
-    : (aspects.find((a) => a.health)?.key ?? aspects[0]?.key);
-  const primary = aspects.find((a) => a.key === primaryKey);
+  const swProbes = node.meta?.softwareProbes ?? {};
+  const keys = current ? Object.keys(current.checks) :
+    [...(node.meta?.probe ? ['infra'] : []), ...softwareIds(node).filter(id => swProbes[id])];
+  const aspects = keys.map(key => ({
+    key,
+    label: key === 'infra' ? t('nd.aspectInfra') : SOFTWARE[key]?.name || key,
+    health: key === 'infra' ? node.meta?.observed?.health : node.meta?.observed?.software?.[key]?.health,
+    pendingType: key === 'infra' ? node.meta?.probe?.type : swProbes[key]?.type,
+    check: current?.checks[key],
+  }));
+  const primaryKey = current?.primary ?? (keys.includes(node.meta?.statusPrimary) ? node.meta.statusPrimary : keys[0]);
+  const primary = aspects.find(a => a.key === primaryKey);
 
   const SettingsBtn = onOpenSettings ? (
     <button
@@ -1225,7 +1193,7 @@ function StatusLine({ node, updateNode, onOpenSettings }: { node: any; updateNod
   const PillRow = aspects.length > 1 ? (
     <div className="nd-health-pills">
       {aspects.map((a) => {
-        const status = a.health?.status ?? 'pending';
+        const status = a.check?.status ?? a.health?.status ?? 'pending';
         const active = a.key === primaryKey;
         return (
           <button
@@ -1237,7 +1205,8 @@ function StatusLine({ node, updateNode, onOpenSettings }: { node: any; updateNod
               if (active) return;
               updateNode(node.id, { meta: { statusPrimary: a.key } }).catch((err: any) => console.error(err));
             }}
-            title={a.label}
+            title={a.label + " · " + (a.check && a.check.reason !== "result" ? t("health." + a.check.reason) : t("status." + status))}
+            aria-pressed={active}
           >
             <span className="nd-health-pill-dot" />
             <span className="nd-health-pill-lbl">{a.label}</span>
@@ -1248,13 +1217,24 @@ function StatusLine({ node, updateNode, onOpenSettings }: { node: any; updateNod
   ) : null;
 
   // Branch 1/2: at least one probe configured.
+  if (primary && current && current.reason !== "result") {
+    return <>
+      <div className="nd-health nd-health--unknown" data-reason={current.reason}>
+        <span className="nd-health-dot" />
+        <span className="nd-health-status">{t("topology.unknown")} · {t("health." + current.reason)}</span>
+        <span className="nd-health-end">{SettingsBtn}{MaintenanceBtn}</span>
+      </div>
+      {lastReading}
+      {PillRow}
+    </>;
+  }
   if (primary?.health) {
     const h = primary.health;
     return (
       <>
         <div className={`nd-health nd-health--${h.status}`}>
           <span className="nd-health-dot" />
-          <span className="nd-health-status">{h.message || h.status}</span>
+          <span className="nd-health-status">{t("status." + h.status)}{h.message && " · " + h.message}</span>
           <span className="nd-health-src">{t('nd.healthVia', { source: h.source, defaultValue: `via {{source}}` })}</span>
           {typeof h.latencyMs === 'number' && <span className="nd-health-lat">{h.latencyMs}ms</span>}
           <span className="nd-health-end">
@@ -1420,12 +1400,13 @@ function ProbeControl({ node, updateNode, aspect = 'infra' }: { node: any; updat
   const initial = useMemoD(() => ({
     host: probe?.host ?? (type === 'tcp' ? (node.meta?.manual?.ip ?? '') : ''),
     port: probe?.port != null ? String(probe.port) : (type === 'system' ? '9100' : ''),
+    freshness: probe?.freshnessMultiplier ?? 0,
     url: probe?.url ?? '',
     expect: probe?.expect ?? '',
     namespace: probe?.namespace ?? (type === 'k8s' ? node.name : ''),
     pveNode: probe?.node ?? (type === 'proxmox' ? (node.meta?.manual?.hostname ?? '') : ''),
   }), [
-    probe?.host, probe?.port, probe?.url, probe?.expect, probe?.namespace, probe?.node,
+    probe?.freshnessMultiplier, probe?.host, probe?.port, probe?.url, probe?.expect, probe?.namespace, probe?.node,
     type, node.id, node.name, node.meta?.manual?.ip, node.meta?.manual?.hostname,
   ]);
 
@@ -1475,7 +1456,16 @@ function ProbeControl({ node, updateNode, aspect = 'infra' }: { node: any; updat
 
   // buildProbe takes the form's fields; remap pveNode → node so the existing
   // helper keeps working without a signature change.
-  const currentBuilt = () => buildProbe(type, { ...f, node: f.pveNode });
+  const currentBuilt = () => {
+
+    const policy = f.freshness ? { freshnessMultiplier: f.freshness } : {};
+    // Editing validity alone must not drop adapter-specific settings.
+    if (probe && probe.type === type && Object.keys(initial).every(k => k === "freshness" || f[k] === initial[k])) {
+      const { freshnessMultiplier, ...rest } = probe;
+      return { ...rest, ...policy };
+    }
+    return { ...buildProbe(type, { ...f, node: f.pveNode }), ...policy };
+  };
 
   const runTest = async () => {
     if (!valid()) { setMsg(validationMsg()); return; }
@@ -1597,6 +1587,7 @@ function ProbeControl({ node, updateNode, aspect = 'infra' }: { node: any; updat
             </ProbeField>
           </>
         )}
+        <FreshnessField value={f.freshness} onChange={freshness => setF({ ...f, freshness })} />
       </div>
       {test && (
         <div className={`probe-test ${test === 'running' ? '' : `probe-test--${test.status}`}`}>
@@ -1709,8 +1700,13 @@ export function NodeDetail({ tab, onTab, onLink, onRemoveEdge, nodeId, onJumpNod
   // probe, or any not-ready k8s workload. Replaces the old always-empty stub.
   const obsHealth = node.meta?.observed?.health;
   const issues: string[] = [];
-  if (obsHealth?.status === 'err') issues.push(obsHealth.message || 'probe failed');
-  for (const w of (node.meta?.observed?.k8s?.workloads || [])) {
+  for (const id of node.currentHealth?.extraFailures ?? []) {
+    if (id !== "infra") issues.push((SOFTWARE[id]?.name || id) + " · " + t("health.fault"));
+  }
+  const infra = node.currentHealth?.checks.infra;
+  const liveInfra = !node.currentHealth || infra?.reason === "result";
+  if (liveInfra && obsHealth?.status === 'err') issues.push(obsHealth.message || 'probe failed');
+  for (const w of (liveInfra && node.meta?.observed?.k8s?.workloads || [])) {
     if (w.status === 'err' || w.status === 'warn') issues.push(`${w.name} · ${w.status}`);
   }
 
@@ -1900,7 +1896,7 @@ export function NodeDetail({ tab, onTab, onLink, onRemoveEdge, nodeId, onJumpNod
                       <span className="nd-child-name">{other.name}
                         {pg?.value && <small className="sw-linked"
                           title={pg.mode === 'auto' && last?.pgCheckedAt ? new Date(last.pgCheckedAt).toLocaleString() : undefined}>
-                          PostgreSQL {String(pg.value)} · {t(pg.mode === 'auto' && last?.health?.status !== 'ok'
+                          PostgreSQL {String(pg.value)} · {t(pg.mode === 'auto' && (other.currentHealth?.checks.postgresql?.status ?? last?.health?.status) !== 'ok'
                             ? 'pg.checked' : 'sw.mode.' + pg.mode)}
                         </small>}
                       </span>

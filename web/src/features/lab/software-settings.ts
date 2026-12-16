@@ -11,6 +11,7 @@ type Probe = Record<string, unknown> & {
   node?: string;
   namespace?: string;
   intervalMs?: number;
+  freshnessMultiplier?: number;
   failureThreshold?: number;
 };
 interface Profile {
@@ -54,6 +55,7 @@ export function makeDraft(node: SoftwareNode, id: string) {
     host: String(p?.host ?? ""), port: String(p?.port ?? (p ? "" : ports[id] ?? "")),
     url: p?.url ?? "", expect: String(p?.expect ?? ""), namespace: p?.namespace ?? node.name,
     pve: String(p?.node ?? manual.hostname ?? ""), monitor: !!active,
+    freshness: p?.freshnessMultiplier ?? 0,
     interval: p?.intervalMs ?? 0, threshold: p?.failureThreshold ?? 1,
   };
 }
@@ -116,10 +118,12 @@ export function softwarePatch(node: SoftwareNode, d: Draft, initial: Draft) {
   }
   if (d.interval) probe.intervalMs = d.interval;
   else delete probe.intervalMs;
+  if (d.freshness) probe.freshnessMultiplier = d.freshness;
+  else delete probe.freshnessMultiplier;
   probe.failureThreshold = d.threshold;
   if (d.monitor) {
     delete profile.endpoint;
-    if (!saved || changed || d.interval !== initial.interval || d.threshold !== initial.threshold) {
+    if (!saved || changed || d.freshness !== initial.freshness || d.interval !== initial.interval || d.threshold !== initial.threshold) {
       meta.softwareProbes = { [d.id]: probe };
     }
   } else {

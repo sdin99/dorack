@@ -1,3 +1,4 @@
+import { awaitRecheck } from "../health/current.js";
 import { createHash } from "node:crypto";
 import { Hono, type Context } from "hono";
 import { eq, inArray, isNull, isNotNull, or, sql } from "drizzle-orm";
@@ -101,7 +102,7 @@ async function archivedAction(c: Context, purge: boolean) {
       return c.json({ error: "archive changed" }, 409);
     }
     if (!purge) {
-      const [restored] = await tx.update(nodes).set({ archivedAt: null, updatedAt: new Date(), status: "unknown" })
+      const [restored] = await tx.update(nodes).set({ archivedAt: null, updatedAt: new Date(), status: "unknown", meta: awaitRecheck(row.meta) })
         .where(eq(nodes.uid, row.uid)).returning();
       return c.json({ ok: true, editVersion: editVersion(restored) });
     }

@@ -1,3 +1,4 @@
+import { awaitRecheck } from "../health/current.js";
 import { Hono } from "hono";
 import { isDeepStrictEqual } from "node:util";
 import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
@@ -19,7 +20,8 @@ const active = (id: string) => and(eq(nodes.id, id), isNull(nodes.archivedAt));
 
 nodesRoutes.get("/", async (c) => {
   const rows = await db.select().from(nodes).where(isNull(nodes.archivedAt));
-  return c.json(rows.map(nodeView));
+  const now = Date.now();
+  return c.json(rows.map(row => nodeView(row, now)));
 });
 
 nodesRoutes.get("/:id", async (c) => {
@@ -187,7 +189,8 @@ nodesRoutes.patch("/:id", async (c) => {
     const [current] = await tx.select().from(nodes).where(active(id)).for("update");
     if (!current) return c.json({ error: "not found" }, 404);
     if (!matchesNode(c.req.header("If-Match"), current)) return c.json({ error: "node changed" }, 412);
-    const metaUpdate = meta ? { meta: mergeNodeMeta(current.meta, meta) } : {};
+    const renamed = rest.name !== undefined && rest.name !== current.name;
+    const metaUpdate = meta || renamed ? { meta: mergeNodeMeta(current.meta, meta ?? {}, renamed) } : {};
     const [row] = await tx.update(nodes)
       .set({ ...rest, ...metaUpdate, updatedAt: new Date() })
       .where(active(id)).returning();
@@ -198,7 +201,7 @@ nodesRoutes.patch("/:id", async (c) => {
 });
 
 // Merge partial edits without trusting a stale copy of collector-owned observations.
-function mergeNodeMeta(cur: Record<string, unknown>, inc: Record<string, unknown>) {
+function mergeNodeMeta(cur: Record<string, unknown>, inc: Record<string, unknown>, renamed = false) {
   const { observed: _ignored, manual: incManual, softwareProbes: incSwProbes, ...incRest } = inc;
   const curManual = (cur.manual ?? {}) as Record<string, unknown>;
   // Merge manual; a null value means "delete this key" (the UI sends null to
@@ -242,25 +245,25 @@ function mergeNodeMeta(cur: Record<string, unknown>, inc: Record<string, unknown
       }
     }
   }
-  // Removing the probe (probe: null) means "stop monitoring this node" —
-  // also clear its collected data so stale health/k8s don't linger on a node
-  // the collector no longer touches. BUT preserve observed.software: the
-  // infra probe and the per-software probes are independent aspects, and
-  // stopping infra monitoring shouldn't wipe the software readings the
-  // collector is still updating. (Previously this wiped everything.)
-  const removingProbe = "probe" in incRest && incRest.probe == null;
+  // Changing the target invalidates the reading. Editing scheduling or
+  // freshness alone must preserve samples and failure counts.
+  const target = (value: unknown) => {
+    const { intervalMs, failureThreshold, freshnessMultiplier, ...rest } = (value ?? {}) as Record<string, unknown>;
+    return rest;
+  };
+  const changed = (old: unknown, next: unknown) => {
+    const p = target(next);
+    if (!isDeepStrictEqual(target(old), p)) return true;
+    if (renamed && p.type === "k8s" && !p.namespace) return true;
+    return !p.host && ["system", "proxmox", "tcp"].includes(String(p.type)) && curManual.ip !== mergedManual.ip;
+  };
   let mergedObserved: Record<string, unknown> = (cur.observed ?? {}) as Record<string, unknown>;
-  if (removingProbe) {
+  if (changed(cur.probe, "probe" in incRest ? incRest.probe : cur.probe)) {
     const sw = mergedObserved.software;
     mergedObserved = sw ? { software: sw } : {};
   }
-  // A different target should never inherit the old endpoint's history.
-  for (const sid of Object.keys((incSwProbes ?? {}) as object)) {
-    const before = curSwProbes[sid] as Record<string, unknown> | undefined;
-    const after = mergedSwProbes[sid] as Record<string, unknown> | undefined;
-    if (!before || !after) continue;
-    const target = ({ intervalMs, failureThreshold, ...rest }: Record<string, unknown>) => rest;
-    if (!isDeepStrictEqual(target(before), target(after))) removedSwIds.push(sid);
+  for (const [sid, probe] of Object.entries(mergedSwProbes)) {
+    if (changed(curSwProbes[sid], probe)) removedSwIds.push(sid);
   }
   // If software probes were just removed, drop their per-software
   // observed bags too so the StatusLine doesn't keep showing a stale
@@ -290,7 +293,8 @@ function mergeNodeMeta(cur: Record<string, unknown>, inc: Record<string, unknown
   // A null root value means "delete this key" — lets a partial PATCH REMOVE
   // root config (clearing iconKind on a type change, removing the probe),
   // not just add/overwrite it. Shared with POST so the two doors agree.
-  return stripNulls(mergedMeta);
+  const result = stripNulls(mergedMeta);
+  return cur.maintenance && !result.maintenance ? awaitRecheck(result) : result;
 }
 
 // Run a probe config once, on demand, WITHOUT persisting — powers the detail

@@ -6,12 +6,20 @@ interface SoftwareReading extends HealthRecord {
   samples?: { at: string; status: HealthStatus }[];
 }
 
+// Round up to the next sweep using the same early-start tolerance as due().
+function earliest(probe: ProbeConfig, sweep: number) {
+  const period = Number(probe.intervalMs);
+  return Number.isFinite(period) && period > sweep ? period - Math.min(500, sweep / 10) : 0;
+}
+
+export function effectivePeriod(probe: ProbeConfig, sweep: number) {
+  return Math.max(1, Math.ceil(earliest(probe, sweep) / sweep)) * sweep;
+}
+
 // Evaluate at sweep start so a slow response doesn't cost an extra interval.
 export function due(probe: ProbeConfig, previous: SoftwareReading | undefined, now: number, sweep: number) {
-  const period = Number(probe.intervalMs);
   const last = previous?.startedAt;
-  if (!last || now < last || !Number.isFinite(period) || period <= sweep) return true;
-  return now - last >= period - Math.min(500, sweep / 10);
+  return !last || now < last || now - last >= earliest(probe, sweep);
 }
 
 export function softwareReading(probe: ProbeConfig, previous: SoftwareReading | undefined,

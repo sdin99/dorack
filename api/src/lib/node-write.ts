@@ -3,6 +3,8 @@ import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import { db } from "../db/index.js";
 import { nodes, nodeWrites } from "../db/schema.js";
+import { currentHealth } from "../health/current.js";
+import { env } from "./env.js";
 import { withMonitored } from "./monitored.js";
 import type { Tx } from "./software-links.js";
 
@@ -22,8 +24,13 @@ export function editVersion(row: Row) {
   return hash({ id, uid, type, name, tags, parentId, position, meta, manual: manual ?? {} });
 }
 
-export function nodeView(row: Row) {
-  return { ...withMonitored(row), editVersion: editVersion(row) };
+export const collectorPolicy = {
+  enabled: env.HEALTH_ENABLED, intervalMs: env.HEALTH_INTERVAL_MS,
+  freshnessMultiplier: env.HEALTH_FRESHNESS_MULTIPLIER,
+};
+
+export function nodeView(row: Row, now = Date.now()) {
+  return { ...withMonitored(row), currentHealth: currentHealth(row.meta, collectorPolicy, now), editVersion: editVersion(row) };
 }
 
 export function matchesNode(expected: string | undefined, row: Row) {

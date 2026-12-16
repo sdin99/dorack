@@ -256,6 +256,7 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
   background: var(--surface-2); border: 1px solid var(--border); color: var(--fg-2);
 }
 .drawer-stat-chip-dot { width: 7px; height: 7px; border-radius: 50%; }
+.tree-failure { flex: none; color: var(--err); font: 700 13px/1 var(--mono); }
 .drawer-stat-chip--ok      .drawer-stat-chip-dot { background: var(--ok); }
 .drawer-stat-chip--warn    .drawer-stat-chip-dot { background: var(--warn); }
 .drawer-stat-chip--err     .drawer-stat-chip-dot { background: var(--err); }

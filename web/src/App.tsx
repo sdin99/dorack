@@ -15,7 +15,7 @@ import { DorackLogo } from "@/components/DorackLogo";
 const EDGE_TYPE_CHOICES = ["depends", "mounts", "routes", "runs_on"] as const;
 import { useIsDesktop } from "@/lib/use-is-desktop";
 import { useTheme } from "@/lib/use-theme";
-import { nodeToneColor } from "@/lib/node-status";
+import { nodeTone, nodeToneColor } from "@/lib/node-status";
 import { NodeArchive } from "@/features/node-form/NodeArchive";
 import { ActionMenu, ConfirmDialog, type ActionMenuItem } from "@/features/node-form/NodeActions";
 import { history } from "@/lib/history";
@@ -509,6 +509,20 @@ function useHoverTip(text: string) {
   return { handlers, portal };
 }
 
+function TreeStatus({ node }) {
+  const { t } = useTranslation();
+  const tone = nodeTone(node);
+  const label = t("status." + tone);
+  const failures = node.currentHealth?.extraFailures ?? [];
+  const extra = failures.length > 0 && t("health.extra", { count: failures.length, names: failures.join(", ") });
+  return tone === 'maintenance'
+    ? <span className="tree-dot tree-dot--maint" title={label} aria-label={label}>⏸</span>
+    : <>
+        {extra && <span className="tree-failure" title={extra} aria-label={extra}>!</span>}
+        <span className="tree-dot" data-tone={tone} title={label} aria-label={label} style={{ background: nodeToneColor(node) }} />
+      </>;
+}
+
 function TreeItem({ id, depth, lastChain = [], NODES, getChildren, currentId, isCollapsed, onToggle, onJump, onNodeContextMenu, isDimmed, selectedIds, onSelectedIdsChange, dragInfo, onDragStartRow, onDragOverRow, onDragEndRow, onDropRow }) {
   const node = NODES[id];
   const tip = useHoverTip(node?.name ?? '');
@@ -516,7 +530,6 @@ function TreeItem({ id, depth, lastChain = [], NODES, getChildren, currentId, is
   const children = getChildren(id).slice().sort(siblingSort);
   const hasChildren = children.length > 0;
   const expanded = !isCollapsed(id);
-  const statusColor = nodeToneColor(node);
   // Right-click anywhere on the row opens the same node actions menu the
   // graph uses (rename / new child / move / delete / etc.). preventDefault
   // suppresses the native browser menu.
@@ -668,11 +681,7 @@ function TreeItem({ id, depth, lastChain = [], NODES, getChildren, currentId, is
               title={tag}
             />
           ))}
-          {node.meta?.maintenance ? (
-            <span className="tree-dot tree-dot--maint" title="in maintenance" aria-label="in maintenance">⏸</span>
-          ) : (
-            <span className="tree-dot" style={{ background: statusColor }} />
-          )}
+          <TreeStatus node={node} />
         </button>
         {tip.portal}
       </div>
@@ -696,7 +705,6 @@ function TreeItem({ id, depth, lastChain = [], NODES, getChildren, currentId, is
 // hierarchy returns as soon as the query is cleared.
 function FlatTreeRow({ node, currentId, onJump, onNodeContextMenu, selectedIds, onSelectedIdsChange }) {
   const tip = useHoverTip(node?.name ?? '');
-  const statusColor = nodeToneColor(node);
   const handleContextMenu = onNodeContextMenu
     ? (e: React.MouseEvent) => {
         e.preventDefault();
@@ -733,7 +741,7 @@ function FlatTreeRow({ node, currentId, onJump, onNodeContextMenu, selectedIds, 
           <span key={tag} className="tag-dot"
             style={{ "--tg-h": tagHue(tag) } as React.CSSProperties} title={tag} />
         ))}
-        <span className="tree-dot" style={{ background: statusColor }} />
+        <TreeStatus node={node} />
       </button>
       {tip.portal}
     </div>
@@ -803,13 +811,8 @@ function Drawer({ onArchive, open, onClose, onJumpNode, currentId, settingsActiv
 
   const [statusFilter, setStatusFilter] = useStateA<string | null>(null);
   // Health roll-up across all nodes.
-  const counts = { ok: 0, warn: 0, err: 0, unknown: 0 };
-  for (const n of Object.values(NODES) as any[]) {
-    if (n.status === 'err') counts.err++;
-    else if (n.status === 'warn') counts.warn++;
-    else if (n.status === 'ok') counts.ok++;
-    else counts.unknown++;
-  }
+  const counts = { ok: 0, warn: 0, err: 0, unknown: 0, unmonitored: 0, maintenance: 0 };
+  for (const n of Object.values(NODES) as any[]) counts[nodeTone(n)]++;
 
   const roots = (Object.values(NODES) as any[])
     .filter((n) => !n.parentId)
@@ -899,7 +902,7 @@ function Drawer({ onArchive, open, onClose, onJumpNode, currentId, settingsActiv
               // when it returns true the node fails the filter and should
               // not show in the result list. AND logic with query.
               const matches = (Object.values(NODES) as any[])
-                .filter((n) => !statusFilter || (n.status || 'unknown') === statusFilter)
+                .filter((n) => !statusFilter || nodeTone(n) === statusFilter)
                 .filter((n) => queryMatchesNode?.(n.id))
                 .filter((n) => !isDimmed || !isDimmed(n.id))
                 .sort((a, b) => (a.name || a.id).localeCompare(b.name || b.id));

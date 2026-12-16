@@ -1,3 +1,4 @@
+import { validMultiplier } from "../health/current.js";
 import { randomBytes } from "node:crypto";
 
 // Centralized env access. Throws early if a required var is missing.
@@ -50,7 +51,11 @@ function gitTokenKey(): string {
   return randomBytes(32).toString("base64");
 }
 
+const freshnessMultiplier = Number(process.env.SORACK_HEALTH_FRESHNESS_MULTIPLIER ?? 2);
+if (!validMultiplier(freshnessMultiplier)) throw new Error("SORACK_HEALTH_FRESHNESS_MULTIPLIER must be an integer from 2 to 10");
+
 export const env = {
+  HEALTH_FRESHNESS_MULTIPLIER: freshnessMultiplier,
   PORT: Number(process.env.PORT ?? 3001),
   POSTGRES_HOST: process.env.POSTGRES_HOST ?? "sorack-postgres.sorack.svc.cluster.local",
   POSTGRES_PORT: Number(process.env.POSTGRES_PORT ?? 5432),

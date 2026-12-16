@@ -77,7 +77,7 @@ function supported(profile: unknown): boolean {
     (endpoint == null || (!!address(endpoint) && Object.entries(bag(endpoint)).every(([key, value]) =>
       addressKeys.includes(key) ? typeof value === "string" || typeof value === "number" ||
         (key === "expect" && Array.isArray(value) && value.every(Number.isInteger))
-        : ["intervalMs", "failureThreshold", "timeoutMs"].includes(key) && typeof value === "number")));
+        : ["intervalMs", "failureThreshold", "timeoutMs", "freshnessMultiplier"].includes(key) && typeof value === "number")));
 }
 
 // The confirmation and the recorder must agree on which removals are safe.

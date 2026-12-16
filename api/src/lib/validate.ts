@@ -18,6 +18,7 @@ export class ValidationError extends Error {
   }
 }
 
+import { validMultiplier } from "../health/current.js";
 import { NODE_TYPES } from "./node-types.js";
 
 const NODE_ID = /^[a-z0-9][a-z0-9/_-]{0,127}$/;
@@ -79,10 +80,13 @@ export interface NodeInput {
 }
 
 // Only a public endpoint and scheduling options belong in inventory.
-function checkPostgresProbe(value: unknown, key?: string) {
+function checkProbePolicy(value: unknown, key?: string) {
   const probe = value as Record<string, unknown> | undefined;
+  if (probe?.freshnessMultiplier !== undefined && !validMultiplier(probe.freshnessMultiplier)) {
+    throw new ValidationError("freshnessMultiplier must be an integer from 2 to 10");
+  }
   if (probe?.type !== "postgresql") return;
-  const allowed = ["type", "host", "port", "database", "intervalMs", "failureThreshold", "timeoutMs"];
+  const allowed = ["type", "host", "port", "database", "intervalMs", "failureThreshold", "timeoutMs", "freshnessMultiplier"];
   if (key !== "postgresql" || Object.keys(probe).some(k => !allowed.includes(k)) ||
     typeof probe.host !== "string" || !probe.host || /[@/,\s]/.test(probe.host) ||
     typeof probe.database !== "string" || !probe.database || probe.database.includes("://") ||
@@ -137,14 +141,14 @@ export function validateNode(body: unknown, { partial = false } = {}): NodeInput
     out.status = b.status as NodeInput["status"];
   }
   if (b.meta !== undefined) out.meta = plainObject(b.meta, "meta");
-  checkPostgresProbe(out.meta?.probe);
-  for (const [id, probe] of Object.entries(out.meta?.softwareProbes ?? {})) checkPostgresProbe(probe, id);
+  checkProbePolicy(out.meta?.probe);
+  for (const [id, probe] of Object.entries(out.meta?.softwareProbes ?? {})) checkProbePolicy(probe, id);
   for (const [id, profile] of Object.entries(out.meta?.softwareSettings ?? {})) {
     const links = stringArray((profile as { edgeIds?: unknown } | null)?.edgeIds, "edgeIds");
     if (links?.some(link => !isEdgeId(link))) {
       throw new ValidationError("edgeIds must contain canonical edge UUIDs");
     }
-    checkPostgresProbe((profile as { endpoint?: unknown } | null)?.endpoint, id);
+    checkProbePolicy((profile as { endpoint?: unknown } | null)?.endpoint, id);
     const modes = (profile as { fieldModes?: unknown } | null)?.fieldModes;
     if (modes !== undefined) {
       const values = plainObject(modes, "fieldModes");

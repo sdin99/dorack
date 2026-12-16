@@ -44,6 +44,7 @@ working in the same way. Set it first.
 | ---------------------------- | ------- | ------------------------------------------- |
 | `SORACK_HEALTH_ENABLED`      | `true`  | Set to `false` to turn off the collector.   |
 | `SORACK_HEALTH_INTERVAL_MS`  | `30000` | How often to check (the dev manifest uses 5000). |
+| `SORACK_HEALTH_FRESHNESS_MULTIPLIER` | `2` | Results remain current for 2 to 10 effective check intervals. Individual checks can override this default. |
 | `SORACK_HEALTH_TIMEOUT_MS`   | `5000`  | Timeout for each probe. A probe can override it. |
 
 ## Runbooks & misc
