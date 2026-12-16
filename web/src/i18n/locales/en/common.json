@@ -1,4 +1,32 @@
 {
+  "infraChange": {
+    "title": "Change infrastructure type",
+    "review": "Review changes",
+    "search": "Search types",
+    "current": "Current",
+    "impact": "Change impact",
+    "parent": "Parent node",
+    "links": "Connections",
+    "linkCount": "{{count}} retained",
+    "software": "Software kept",
+    "checks": "Checks kept",
+    "none": "None",
+    "remove": "Unregister {{names}}",
+    "deleteChecks": "Dorack will delete the check settings and readings for {{checks}}. The software stays installed on the server.",
+    "unregister": "Only the registration in Dorack will be removed. The software stays installed on the server.",
+    "unchanged": "This is the current type.",
+    "keep": "All software and checks will be kept.",
+    "reset": "The new type’s default icon will replace your custom icon.",
+    "failed": "Could not change the type. Please try again.",
+    "apply": "Apply change",
+    "confirm": "Change type?",
+    "back": "Go back",
+    "commit": "Unregister and change",
+    "names": {
+      "host": "Physical host",
+      "vm": "Virtual machine"
+    }
+  },
   "action": {
     "cancel": "cancel",
     "save": "save",

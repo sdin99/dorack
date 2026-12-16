@@ -11,9 +11,10 @@ import { useIsDesktop } from "@/lib/use-is-desktop";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { GearIcon } from "@/components/icons/GearIcon";
 import { ALL_ICON_KINDS, iconForNode, iconForType, kindLabelForType } from "@/lib/icon-map";
-import { INFRA_META, SOFTWARE, TYPE_DETAIL, isWidget, fieldValue, humanizeKey, defaultProbeType as infraProbeType, softwareProbeType, infraEntries, softwareIds, softwareForInfra, keepCompatibleSoftware, PROBE_TYPES, allowedProbeTypesFor } from "./node-detail-schema";
+import { SOFTWARE, isWidget, fieldValue, humanizeKey, defaultProbeType as infraProbeType, softwareProbeType, infraEntries, softwareIds, softwareForInfra, PROBE_TYPES, allowedProbeTypesFor } from "./node-detail-schema";
 import { Dropdown } from "@/components/Dropdown";
 import { TagsEditor } from "./TagsEditor";
+import { InfraTypeDialog } from "./InfraTypeDialog";
 import { CardGallery, type CardItem } from "./CardGallery";
 import { RunbookEditor } from "./RunbookEditor";
 import { RunbookList, CategoryIcon } from "./RunbookList";
@@ -583,60 +584,18 @@ export function EditableHeaderName({ node, onIdChange }: { node: any; onIdChange
   );
 }
 
-// Infra card gallery items, sorted by the canonical category order. Used by
-// the header type picker (EditableHeaderType) and the new-node setup banner
-// (NewNodeSetupBanner). Picking from either runs the same commit logic
-// (commitInfraType): clear iconKind override + drop incompatible software.
-// ‼ A category missing from this list does not fail — it sinks to the end,
-// which reads as an ordering choice rather than an omission.
-const CATEGORY_ORDER = ["Compute", "Kubernetes", "Network", "Storage", "External"];
-
-export function buildInfraGalleryItems(currentType: string): CardItem[] {
-  const items: CardItem[] = Object.entries(INFRA_META).map(([id, m]) => ({
-    id, name: m.name, category: m.category, description: m.description, entries: TYPE_DETAIL[id],
-  }));
-  // Sort by the canonical category order, falling back to source order within
-  // a category. Unknown categories sink to the end.
-  items.sort((a, b) => {
-    const ai = CATEGORY_ORDER.indexOf(a.category);
-    const bi = CATEGORY_ORDER.indexOf(b.category);
-    const aOrd = ai < 0 ? CATEGORY_ORDER.length : ai;
-    const bOrd = bi < 0 ? CATEGORY_ORDER.length : bi;
-    return aOrd - bOrd;
-  });
-  // Preserve a legacy/free-text type that's not in the curated list so the
-  // user can at least see and re-pick from it.
-  if (currentType && !INFRA_META[currentType]) {
-    items.push({ id: currentType, name: currentType, category: "Other" });
-  }
-  return items;
-}
-
-// Partial meta PATCH; server strips null root keys (iconKind) and merges the
-// rest. software:null = remove key, software:[…] = replace array. Shared by
-// the header type picker and the new-node setup banner so both apply the
-// same side effects (icon snap + drop incompatible software).
-export async function commitInfraType(node: any, next: string, updateNode: any) {
-  if (!next || next === (node.kind || node.type)) return;
-  try {
-    const sw = keepCompatibleSoftware(node, next);
-    await updateNode(node.id, { type: next, meta: { iconKind: null, software: sw.length ? sw : null } });
-  } catch (e) { console.error(e); }
-}
-
-// Sheet head label. Click hands off to the parent (App.tsx Sheet) to open the
-// shared infra gallery in grid mode — owner lift lets the kebab "Configure
-// type…" action and NodeDetail's settings entries hit the same gallery.
 export function EditableHeaderType({ node, onOpenGallery }) {
-  const current = node.kind || node.type;
+  const { t } = useTranslation();
   return (
-    <div
+    <button
+      type="button"
       className="sheet-head-kind sheet-head-kind--pick"
       onClick={() => onOpenGallery?.()}
-      title="change type"
+      title={t('infraChange.title')}
+      aria-haspopup="dialog"
     >
-      {current}
-    </div>
+      {node.kind || node.type}
+    </button>
   );
 }
 
@@ -677,7 +636,6 @@ function NewNodeSetup({ node, updateNode, renameNode, allNodes, onIdChange }) {
   const [infraGalleryOpen, setInfraGalleryOpen] = useStateD(false);
   const [swGalleryOpen, setSwGalleryOpen] = useStateD(false);
 
-  const items = useMemoD(() => buildInfraGalleryItems(node.type), [node.type]);
   const swItems = useMemoD(
     () => softwareForInfra(node.type).map(({ id, tpl }) => ({ id, name: tpl.name, category: tpl.category, description: tpl.description, entries: tpl.entries } satisfies CardItem)),
     [node.type]
@@ -781,19 +739,11 @@ function NewNodeSetup({ node, updateNode, renameNode, allNodes, onIdChange }) {
         </button>
       </div>
 
-      <CardGallery
-        open={infraGalleryOpen}
-        mode="infra"
-        currentNode={node}
-        title={t('nd.galleryPickType', { defaultValue: 'Pick a type' })}
-        items={items}
-        selectedIds={node.type ? [node.type] : []}
-        onSelect={(next) => commitInfraType(node, next, updateNode)}
-        onClose={() => setInfraGalleryOpen(false)}
-      />
+      {infraGalleryOpen && (
+        <InfraTypeDialog node={node} onClose={() => setInfraGalleryOpen(false)} />
+      )}
       <CardGallery
         open={swGalleryOpen}
-        mode="software"
         title={t('nd.galleryPickSoftware', { defaultValue: 'Pick software' })}
         items={swItems}
         selectedIds={selectedSwIds}

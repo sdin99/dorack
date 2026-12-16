@@ -16,7 +16,7 @@ const HANDLE_STYLE = {
   border: "none",
 };
 
-export function SorackNode({ data, selected }: NodeProps) {
+export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" | "selected"> & { preview?: boolean }) {
   const { t } = useTranslation();
   const {
     name,
@@ -91,8 +91,10 @@ export function SorackNode({ data, selected }: NodeProps) {
       data-tone={tone}
       style={{ opacity: dimmed ? 0.25 : 1 }}
     >
-      <Handle type="target" position={Position.Left} style={{ ...HANDLE_STYLE, opacity: isRoot ? 0.25 : 1 }} />
-      <Handle type="source" position={Position.Right} style={{ ...HANDLE_STYLE, opacity: isLeaf ? 0.25 : 1 }} />
+      {!preview && <>
+        <Handle type="target" position={Position.Left} style={{ ...HANDLE_STYLE, opacity: isRoot ? 0.25 : 1 }} />
+        <Handle type="source" position={Position.Right} style={{ ...HANDLE_STYLE, opacity: isLeaf ? 0.25 : 1 }} />
+      </>}
 
       <NodeIcon kind={iconKind} size={36} />
       <div className="sorack-node-copy">

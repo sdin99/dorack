@@ -1,25 +1,4 @@
-// Card gallery picker with drill-down. One component, two modes:
-//   - "infra"    : single-select (one infra type per node).
-//   - "software" : multi-toggle (a node can run several).
-//
-// Two views inside one modal (B-1/B-2 v3):
-//   - grid:   category-grouped cards. The PRIMARY action is selection, so
-//             clicking a card body (or Enter) commits the pick (infra) or
-//             toggles (software). A small ⚙ button in the card's top-right
-//             corner is the secondary affordance that drills into the
-//             detail view — for browsing the description, the field
-//             template, and (current type only) the monitoring settings.
-//   - detail: icon/name/category/description + field preview + optional
-//             caller-provided extra slot (B-2: monitoring control for the
-//             current type's card). A back button returns to the grid; the
-//             same select/toggle action lives here too as a larger button.
-//
-// Callers can also jump straight into a detail view by passing `openDetailId`
-// (e.g. NodeDetail's StatusLine ⚙ + `+` buttons — skip the grid).
-//
-// The caller builds `items` (id/name/category + optional description/entries)
-// in the order it wants categories to appear.
-
+// Software gallery. Select several programs or open a detail to configure monitoring.
 import * as React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -41,12 +20,10 @@ export interface CardItem {
 }
 
 interface CardGalleryProps {
-  currentNode?: IconNode;
   open: boolean;
-  mode: GalleryMode;
   title: string;
   items: CardItem[];
-  selectedIds: string[]; // single-element [current] for infra, full array for software
+  selectedIds: string[];
   onSelect: (id: string) => void;
   onClose: () => void;
   // Optional: open straight into a card's detail view (skip the grid).
@@ -61,7 +38,7 @@ interface CardGalleryProps {
 
 // Only the current type inherits the node's custom shape. Other cards
 // preview the default shape that a type change would restore.
-function CardIcon({ mode, id, size, currentNode }: {
+export function CardIcon({ mode, id, size, currentNode }: {
   mode: GalleryMode;
   id: string;
   size: number;
@@ -74,7 +51,7 @@ function CardIcon({ mode, id, size, currentNode }: {
   return <NodeIcon kind={iconForType(id)} size={size} />;
 }
 
-export function CardGallery({ open, mode, currentNode, title, items, selectedIds, onSelect, onClose, openDetailId, renderDetailExtra }: CardGalleryProps) {
+export function CardGallery({ open, title, items, selectedIds, onSelect, onClose, openDetailId, renderDetailExtra }: CardGalleryProps) {
   const { t, i18n } = useTranslation();
   const [query, setQuery] = useState("");
   const [detailId, setDetailId] = useState<string | null>(null); // null = grid view
@@ -140,24 +117,19 @@ export function CardGallery({ open, mode, currentNode, title, items, selectedIds
 
   if (!open) return null;
 
-  // The select control shared by card + detail. infra = pick & close, software
-  // = toggle & stay (so several can be flipped).
+  const actionLabel = (selected: boolean) => selected
+    ? t("nd.galleryRemove", { defaultValue: "Remove" })
+    : t("nd.galleryAdd", { defaultValue: "Add" });
+
   const renderSelectButton = (it: CardItem, big = false) => {
     const isSelected = selSet.has(it.id);
-    const label = isSelected
-      ? mode === "software"
-        ? t("nd.galleryRemove", { defaultValue: "Remove" })
-        : t("nd.gallerySelected", { defaultValue: "Selected" })
-      : mode === "software"
-        ? t("nd.galleryAdd", { defaultValue: "Add" })
-        : t("nd.gallerySelect", { defaultValue: "Select" });
+    const label = actionLabel(isSelected);
     return (
       <button
         className={`gallery-pick ${big ? "gallery-pick--lg" : ""} ${isSelected ? "gallery-pick--on" : ""}`}
         onClick={(e) => {
           e.stopPropagation();
           onSelect(it.id);
-          if (mode === "infra") onClose();
         }}
         type="button"
       >
@@ -185,7 +157,7 @@ export function CardGallery({ open, mode, currentNode, title, items, selectedIds
           /* ── Detail view ── */
           <div className="gallery-detail">
             <div className="gallery-detail-head">
-              <span className="gallery-detail-icon"><CardIcon mode={mode} currentNode={currentNode} id={detailItem.id} size={40} /></span>
+              <span className="gallery-detail-icon"><CardIcon mode="software" id={detailItem.id} size={40} /></span>
               <div className="gallery-detail-meta">
                 <div className="gallery-detail-name">{detailItem.name}</div>
                 <div className="gallery-detail-cat">{detailItem.category}</div>
@@ -231,17 +203,8 @@ export function CardGallery({ open, mode, currentNode, title, items, selectedIds
                   <div className="gallery-grid">
                     {list.map((it) => {
                       const isSelected = selSet.has(it.id);
-                      const cardLabel = isSelected
-                        ? mode === "software"
-                          ? t("nd.galleryRemove", { defaultValue: "Remove" })
-                          : t("nd.gallerySelected", { defaultValue: "Selected" })
-                        : mode === "software"
-                          ? t("nd.galleryAdd", { defaultValue: "Add" })
-                          : t("nd.gallerySelect", { defaultValue: "Select" });
-                      const pick = () => {
-                        onSelect(it.id);
-                        if (mode === "infra") onClose();
-                      };
+                      const cardLabel = actionLabel(isSelected);
+                      const pick = () => onSelect(it.id);
                       return (
                         <div
                           key={it.id}
@@ -249,7 +212,7 @@ export function CardGallery({ open, mode, currentNode, title, items, selectedIds
                           onClick={pick}
                           role="button"
                           tabIndex={0}
-                          aria-pressed={mode === "software" ? isSelected : undefined}
+                          aria-pressed={isSelected}
                           title={cardLabel}
                           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } }}
                         >
@@ -278,7 +241,7 @@ export function CardGallery({ open, mode, currentNode, title, items, selectedIds
                           >
                             <GearIcon size={14} />
                           </button>
-                          <span className="gallery-card-icon"><CardIcon mode={mode} currentNode={currentNode} id={it.id} size={28} /></span>
+                          <span className="gallery-card-icon"><CardIcon mode="software" id={it.id} size={28} /></span>
                           <span className="gallery-card-name">{it.name}</span>
                         </div>
                       );

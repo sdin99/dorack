@@ -20,8 +20,9 @@ import { ActionMenu, ConfirmDialog, type ActionMenuItem } from "@/features/node-
 import { history } from "@/lib/history";
 import { TopologyFlow } from "@/features/topology-flow/TopologyFlow";
 import { clusterIdFromVirtualPlatformGroupId, effectiveNamespaceTier, isNamespaceNode, nextManualTierForToggle } from "@/lib/topology-collapse";
-import { NodeDetail, RunbookScreen, EditableHeaderName, EditableHeaderType, HeaderIcon, MonitoringSlot, buildInfraGalleryItems, commitInfraType } from "@/features/lab/LabDetail";
+import { NodeDetail, RunbookScreen, EditableHeaderName, EditableHeaderType, HeaderIcon, MonitoringSlot } from "@/features/lab/LabDetail";
 import { softwareForInfra, softwareIds } from "@/features/lab/node-detail-schema";
+import { InfraTypeDialog } from "@/features/lab/InfraTypeDialog";
 import { CardGallery, type CardItem } from "@/features/lab/CardGallery";
 import { SettingsView } from "@/features/settings/SettingsView";
 import { NodeIcon } from "@/components/icons/NodeIcon";
@@ -1543,11 +1544,8 @@ export function App() {
     setSoftwareGalleryNodeId(nodeId);
     setSoftwareGalleryDetailId(detailId ?? null);
   }, []);
-  // Infra gallery (B-2 v2) — owner is here so the header type label, kebab
-  // "Configure type…", and NodeDetail's monitoring entries ALL trigger the
-  // SAME gallery. detailId=null = grid view (type picker), detailId=type
-  // jumps straight to that card's detail view (monitoring settings live in
-  // the MonitoringSlot renderDetailExtra of the current type's card).
+  // Open the same type dialog from the header, action menu and monitoring row.
+  // Only the monitoring row opens the current type with probe controls expanded.
   const [infraGalleryNodeId, setInfraGalleryNodeId] = useStateA<string | null>(null);
   const [infraGalleryDetailId, setInfraGalleryDetailId] = useStateA<string | null>(null);
   const openInfraGallery = useCallbackA((nodeId: string, detailId?: string | null) => {
@@ -2254,7 +2252,6 @@ export function App() {
 
       <CardGallery
         open={softwareGalleryNodeId !== null}
-        mode="software"
         title={t('nd.galleryPickSoftware', { defaultValue: 'Pick software' })}
         items={softwareGalleryNodeId
           ? softwareForInfra(NODES[softwareGalleryNodeId]?.type).map(({ id, tpl }) => ({
@@ -2283,36 +2280,16 @@ export function App() {
         }}
       />
 
-      {/* B-2 (v2): single infra gallery shared by header type label, kebab
-          "Configure type…", and NodeDetail monitoring entries. detailId !==
-          null skips straight to that card's detail (monitoring settings). */}
-      <CardGallery
-        open={infraGalleryNodeId !== null}
-        mode="infra"
-        currentNode={infraGalleryNodeId ? NODES[infraGalleryNodeId] : undefined}
-        title={t('nd.galleryPickType', { defaultValue: 'Pick a type' })}
-        items={(() => {
-          const n = infraGalleryNodeId ? NODES[infraGalleryNodeId] : null;
-          return n ? buildInfraGalleryItems(n.kind || n.type) : [];
-        })()}
-        selectedIds={(() => {
-          const n = infraGalleryNodeId ? NODES[infraGalleryNodeId] : null;
-          return n && (n.kind || n.type) ? [n.kind || n.type] : [];
-        })()}
-        onSelect={(next) => {
-          const nid = infraGalleryNodeId; if (!nid) return;
-          commitInfraType(NODES[nid], next, updateNode);
-        }}
-        onClose={() => { setInfraGalleryNodeId(null); setInfraGalleryDetailId(null); }}
-        openDetailId={infraGalleryDetailId ?? undefined}
-        renderDetailExtra={(itemId) => {
-          const n = infraGalleryNodeId ? NODES[infraGalleryNodeId] : null;
-          if (!n) return null;
-          return itemId === (n.kind || n.type)
-            ? <MonitoringSlot node={n} updateNode={updateNode} />
-            : null;
-        }}
-      />
+      {infraGalleryNodeId && NODES[infraGalleryNodeId] && (
+        <InfraTypeDialog
+          key={infraGalleryNodeId}
+          node={NODES[infraGalleryNodeId]}
+          showMonitoring={!!infraGalleryDetailId}
+          onClose={() => { setInfraGalleryNodeId(null); setInfraGalleryDetailId(null); }}
+        >
+          <MonitoringSlot node={NODES[infraGalleryNodeId]} updateNode={updateNode} />
+        </InfraTypeDialog>
+      )}
 
       <ConfirmDialog
         open={!!pendingEdge}
