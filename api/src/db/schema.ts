@@ -14,6 +14,7 @@
 
 import {
   pgSchema,
+  index,
   text,
   jsonb,
   timestamp,
@@ -58,6 +59,14 @@ export const alertSeverityEnum = monitoring.enum("alert_severity", [
   "warn",
   "err",
 ]);
+
+// Duplicate node writes share a receipt. Never persist the request or node metadata.
+export const nodeWrites = inventory.table("node_writes", {
+  key: uuid("key").primaryKey(),
+  fingerprint: text("fingerprint").notNull(),
+  result: text("result").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, table => [index("node_writes_created_at_idx").on(table.createdAt)]);
 
 // ── inventory.nodes ──────────────────────────────────────────────────
 

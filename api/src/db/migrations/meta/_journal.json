@@ -57,6 +57,13 @@
       "when": 1797422400000,
       "tag": "0007_node_identity",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797426000000,
+      "tag": "0008_node_writes",
+      "breakpoints": true
     }
   ]
 }

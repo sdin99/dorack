@@ -2995,6 +2995,15 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 /* Bulk action bar — floats at the bottom of the map area when ≥2 nodes are
    selected. position: fixed so it stays put as the map pans/zooms; centered
    horizontally with a max width so it doesn't sprawl on wide screens. */
+.node-write-notice {
+  position: fixed; z-index: 1100; top: 68px; left: 50%; transform: translateX(-50%);
+  display: flex; gap: 12px; align-items: center; width: max-content; max-width: calc(100vw - 32px);
+  padding: 10px 12px 10px 16px; border-radius: 8px; border: 1px solid var(--border-strong);
+  background: var(--surface-1); color: var(--fg-1); box-shadow: 0 6px 24px #0002;
+  font-size: 13px; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere;
+}
+.node-write-notice button { color: var(--accent); flex: none; min-height: 36px; padding: 4px; font-weight: 600; }
+.node-write-notice button:last-child { color: var(--fg-2); font-size: 18px; width: 32px; }
 .bulk-bar {
   position: fixed; left: 50%; bottom: 16px;
   transform: translateX(-50%);
@@ -3143,6 +3152,12 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
   color: var(--on-primary); background: var(--primary); border: none; border-radius: 5px;
   padding: 8px 16px; cursor: pointer; transition: filter 0.12s; }
 .tf-empty-cta:hover { filter: brightness(1.08); }
+.tf-empty-redo {
+  display: flex; gap: 6px; align-items: center; justify-content: center;
+  margin: 8px auto 0; padding-inline: 12px; min-height: 40px;
+  color: var(--accent); border-radius: 6px; font-size: 13px; font-weight: 600;
+}
+.tf-empty-redo:hover { background: var(--accent-soft); }
 .tf-empty-hint { margin: 14px 0 0 !important; font-size: 12px; color: var(--fg-3); }
 
 /* ─── Keyboard focus on inline editors ─────────────────── */

@@ -2,7 +2,7 @@
 // React Query handles fetching / caching / refetching; description overrides
 // are kept client-side (localStorage) via data.tsx.
 // @ts-nocheck — same scope as the design components it serves.
-import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
 import {
   useQuery,
   useMutation,
@@ -12,13 +12,13 @@ import {
   fetchInventory,
   type CollectorInfo,
   type ArchivedNode,
-  changeArchive,
+  type ApiNode,
   fetchRunbooks,
   fetchAlerts,
   fetchGitStatus,
   createNode,
   updateNode,
-  deleteNode,
+  updateBatch,
   createEdge,
   updateEdge,
   deleteEdge,
@@ -34,7 +34,7 @@ import {
   type ApiEdge,
   type ApiRunbook,
 } from "./api";
-import { history } from "@/lib/history";
+import { history, inverse, identity, reversible } from "@/lib/history";
 import { slugify, uniqueSlug } from "@/lib/slug";
 import { getOverride, setOverride } from "@/lib/data";
 
@@ -62,7 +62,7 @@ interface SorackData {
   // node.parentId. See TopologyFlow for the merge.
   EDGES: ApiEdge[];
   archivedNodes: ArchivedNode[];
-  restoreCreated: (id: string, uid: string) => Promise<void>;
+  refreshNodes: () => Promise<unknown>;
   collector?: CollectorInfo;
   RUNBOOKS: Record<string, any>;
   ALERTS: any[];
@@ -87,9 +87,6 @@ interface SorackData {
   // and invalidates the inventory query so the topology refreshes.
   createNode: (payload: NodeCreatePayload) => Promise<any>;
   updateNode: (id: string, patch: NodeUpdatePayload) => Promise<any>;
-  deleteNode: (id: string, uid: string) => Promise<any>;
-  // Bulk variants for multi-select actions. Suspend per-op history.push and
-  // emit a single batch entry at the end so one ⌘Z reverts the whole set.
   bulkUpdate: (items: Array<{ id: string; patch: NodeUpdatePayload }>) => Promise<void>;
 
   // Edge mutations (Phase 3D). Same shape as the node ones.
@@ -165,16 +162,22 @@ function DataInner({ children }: { children: ReactNode }) {
 
   const qc = useQueryClient();
   const invalidateInventory = () => qc.invalidateQueries({ queryKey: ["inventory"] });
-  const createNodeM = useMutation({ mutationFn: createNode, onSuccess: invalidateInventory });
+  const refreshNodes = () => Promise.all([invalidateInventory(), qc.invalidateQueries({ queryKey: ["alerts"] })]);
+  const createNodeM = useMutation({ mutationFn: createNode, onSettled: invalidateInventory });
+  const batchM = useMutation({
+    mutationFn: (items: Parameters<typeof updateBatch>[0]) => updateBatch(items),
+    onSettled: invalidateInventory,
+  });
   const updateNodeM = useMutation({
-    mutationFn: ({ id, patch }: { id: string; patch: NodeUpdatePayload }) => updateNode(id, patch),
+    mutationFn: ({ node, patch }: { node: ApiNode; patch: NodeUpdatePayload }) => updateNode(node.id, patch, node),
     // Optimistic: apply the patch to the cached inventory immediately so the UI
     // (gallery checks, header type/icon, field edits) reflects the change
     // without waiting for the DB round-trip + refetch. The merge mirrors the
     // server PATCH (meta deep-merge, manual partial-merge, strip incoming
     // observed, drop null keys); the refetch in onSettled reconciles anyway, so
     // small divergences self-correct.
-    onMutate: async ({ id, patch }: { id: string; patch: NodeUpdatePayload }) => {
+    onMutate: async ({ node: { id }, patch }: { node: ApiNode; patch: NodeUpdatePayload }) => {
+      if (patch.id) return;
       await qc.cancelQueries({ queryKey: ["inventory"] });
       const prev = qc.getQueryData<any>(["inventory"]);
       qc.setQueryData<any>(["inventory"], (cur: any) => {
@@ -189,11 +192,7 @@ function DataInner({ children }: { children: ReactNode }) {
     onError: (_e, _vars, ctx: any) => {
       if (ctx?.prev) qc.setQueryData(["inventory"], ctx.prev);
     },
-    onSettled: invalidateInventory,
-  });
-  const deleteNodeM = useMutation({
-    mutationFn: ({ id, uid }: { id: string; uid: string }) => deleteNode(id, uid),
-    onSuccess: invalidateInventory,
+    onSettled: (_row, _error, { patch }) => patch.id ? refreshNodes() : invalidateInventory(),
   });
 
   const createEdgeM = useMutation({ mutationFn: createEdge, onSuccess: invalidateInventory });
@@ -271,12 +270,23 @@ function DataInner({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Ref to the latest server-shape nodes so the history wrappers can
-  // snapshot "before" state without re-rendering on every NODES change.
-  const apiNodesRef = useRef(inv.data?.nodes ?? []);
-  apiNodesRef.current = inv.data?.nodes ?? [];
+  useEffect(() => () => history.clear(), []);
 
   const value = useMemo<SorackData>(() => {
+    const current = (id: string) => {
+      const row = inv.data?.nodes.find(n => n.id === id);
+      if (!row) throw new Error("Node no longer active");
+      return row;
+    };
+    const edit = (id: string, patch: NodeUpdatePayload) => {
+      const node = current(id);
+      return history.write(
+        () => updateNodeM.mutateAsync({ node, patch }),
+        row => reversible(patch) ? {
+          type: "edit", edits: [{ ...identity(row), before: inverse(node, patch), after: patch }],
+        } : undefined,
+      );
+    };
     // Convert api arrays to the {id: node} record shape the design code uses.
     // Mock-era fields (children/spec/metrics/...) are stubbed with safe
     // defaults so the design components keep working until each one gets
@@ -391,12 +401,7 @@ function DataInner({ children }: { children: ReactNode }) {
       NODES,
       EDGES,
       archivedNodes: inv.data?.archivedNodes ?? [],
-      restoreCreated: async (id, uid) => {
-        const archived = inv.data?.archivedNodes?.find(n => n.uid === uid && n.id === id);
-        if (!archived) throw new Error("archive changed");
-        await changeArchive("restore", archived);
-        await invalidateInventory();
-      },
+      refreshNodes,
       collector: inv.data?.collector,
       RUNBOOKS,
       ALERTS,
@@ -408,45 +413,23 @@ function DataInner({ children }: { children: ReactNode }) {
       searchAll,
       getOverride,
       setOverride,
-      createNode: async (payload: NodeCreatePayload) => {
-        const res = await createNodeM.mutateAsync(payload);
-        history.push({ type: "create", payload, uid: res.uid });
-        return res;
-      },
-      updateNode: async (id: string, patch: NodeUpdatePayload) => {
-        // Snapshot the fields we're about to change so undo can put
-        // them back. Read from the api-shape ref, not the enriched
-        // NODES record, so we round-trip cleanly through the api.
-        const current = apiNodesRef.current.find((n) => n.id === id);
-        const before: NodeUpdatePayload = {};
-        if (current) {
-          for (const k of Object.keys(patch) as (keyof NodeUpdatePayload)[]) {
-            (before as any)[k] = (current as any)[k] ?? null;
-          }
-        }
-        const res = await updateNodeM.mutateAsync({ id, patch });
-        history.push({ type: "update", id, before, after: patch });
-        return res;
-      },
-      deleteNode: (id, uid) => deleteNodeM.mutateAsync({ id, uid }),
-      bulkUpdate: async (items) => {
-        const ops: any[] = [];
-        await history.suppress(async () => {
-          for (const { id, patch } of items) {
-            const current = apiNodesRef.current.find((n) => n.id === id);
-            const before: NodeUpdatePayload = {};
-            if (current) {
-              for (const k of Object.keys(patch) as (keyof NodeUpdatePayload)[]) {
-                (before as any)[k] = (current as any)[k] ?? null;
-              }
-            }
-            try {
-              await updateNodeM.mutateAsync({ id, patch });
-              ops.push({ type: "update", id, before, after: patch });
-            } catch (e) { console.error("bulkUpdate", id, e); }
-          }
-        });
-        if (ops.length > 0) history.pushBatch(ops);
+      createNode: payload => history.write(
+        () => createNodeM.mutateAsync(payload),
+        row => ({ type: "create", ...identity(row) }),
+      ),
+      updateNode: edit,
+      bulkUpdate: async items => {
+        if (!items.length) return;
+        const targets = items.map(item => current(item.id));
+        await history.write(
+          () => batchM.mutateAsync(items.map(({ patch }, i) => ({ ...identity(targets[i]), patch }))),
+          rows => ({
+            type: "edit",
+            edits: rows.map((row, i) => ({
+              ...identity(row), before: inverse(targets[i], items[i].patch), after: items[i].patch,
+            })),
+          }),
+        );
       },
       createEdge: (payload: EdgeCreatePayload) => createEdgeM.mutateAsync(payload),
       updateEdge: (id: string, patch: EdgeUpdatePayload) => updateEdgeM.mutateAsync({ id, patch }),
@@ -456,7 +439,7 @@ function DataInner({ children }: { children: ReactNode }) {
       deleteRunbook: (id: string) => deleteRunbookM.mutateAsync(id),
       renameNode: async (id: string, newName: string, opts?: { nextId?: string }) => {
         const name = newName.trim();
-        const node = apiNodesRef.current.find((n) => n.id === id);
+        const node = current(id);
         if (!node || !name) return id;
         // With no rekey path and an unchanged name, nothing to do. (With a
         // nextId override we still proceed — the user may want to rekey
@@ -467,26 +450,22 @@ function DataInner({ children }: { children: ReactNode }) {
         const auto = (node.meta as any)?.idAuto === true;
         if (!auto && !overrideId) {
           // Normal rename — id stays.
-          await updateNodeM.mutateAsync({ id, patch: { name } });
-          history.push({ type: "update", id, before: { name: node.name }, after: { name } });
+          await edit(id, { name });
           return id;
         }
 
         // Rekey in place. The server rewrites relationships atomically.
-        const taken = new Set([...apiNodesRef.current, ...(inv.data?.archivedNodes ?? [])].map(n => n.id));
+        const taken = new Set([...(inv.data?.nodes ?? []), ...(inv.data?.archivedNodes ?? [])].map(n => n.id));
         taken.delete(id);
         const newId = overrideId || uniqueSlug(slugify(name) || id, taken);
         const after = { id: newId, name, ...(auto ? { meta: { idAuto: null } } : {}) };
-        const before = { id, name: node.name, ...(auto ? { meta: { idAuto: true } } : {}) };
-        await updateNode(id, after, node.uid);
-        await Promise.all([invalidateInventory(), qc.invalidateQueries({ queryKey: ["alerts"] })]);
-        history.push({ type: "update", id, before, after });
+        await edit(id, after);
         return newId;
       },
       loading: inv.isLoading || rbs.isLoading || als.isLoading,
     };
   }, [inv.data, rbs.data, als.data, inv.isLoading, rbs.isLoading, als.isLoading,
-      createNodeM, updateNodeM, deleteNodeM,
+      createNodeM, updateNodeM, batchM,
       createEdgeM, updateEdgeM, deleteEdgeM,
       createRunbookM, updateRunbookM, deleteRunbookM]);
 

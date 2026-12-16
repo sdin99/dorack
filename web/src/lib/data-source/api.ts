@@ -4,6 +4,7 @@
 export interface ApiNode {
   id: string;
   uid: string;
+  editVersion: string;
   type: string;
   parentId: string | null;
   name: string;
@@ -82,21 +83,49 @@ async function getJSON<T>(url: string): Promise<T> {
   return r.json();
 }
 
-async function sendJSON<T>(method: "POST" | "PATCH" | "DELETE", url: string, body?: unknown, uid?: string): Promise<T> {
+export class WriteError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
+export function writeKey(): string {
+  // randomUUID requires a secure context, but private-network HTTP also needs retries.
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  return Array.from(bytes, (v, i) => ([4, 6, 8, 10].includes(i) ? "-" : "") + v.toString(16).padStart(2, "0")).join("");
+}
+type Method = "POST" | "PATCH" | "DELETE";
+type Guard = Pick<ApiNode, "uid" | "editVersion">;
+
+async function sendJSON<T>(method: Method, url: string, body?: unknown, guard?: Guard, key?: string): Promise<T> {
   const r = await fetch(url, {
     method,
+    signal: key ? AbortSignal.timeout(15000) : undefined,
     credentials: "include",
     headers: { ...(body !== undefined ? { "content-type": "application/json" } : {}),
-      ...(uid ? { "If-Match": `"${uid}"` } : {}) },
+      ...(key ? { "Idempotency-Key": key } : {}),
+      ...(guard?.uid && guard.editVersion ? { "If-Match": `"${guard.uid}:${guard.editVersion}"` } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   if (r.status === 401) { onUnauthorized?.(); throw new UnauthorizedError(); }
   if (!r.ok) {
     let detail = "";
     try { detail = (await r.json()).error ?? ""; } catch { /* swallow */ }
-    throw new Error(`${method} ${url} ${r.status}${detail ? `: ${detail}` : ""}`);
+    throw new WriteError(r.status, `${method} ${url} ${r.status}${detail ? `: ${detail}` : ""}`);
   }
   return r.json();
+}
+
+// Only routes with transactional receipts are safe to repeat after losing a reply.
+async function nodeRequest<T>(method: Method, url: string, body?: unknown, guard?: Guard, key = writeKey()): Promise<T> {
+  const send = () => sendJSON<T>(method, url, body, guard, key);
+  try { return await send(); }
+  catch (e) {
+    if (e instanceof UnauthorizedError || (e instanceof WriteError && ![500, 502, 503, 504].includes(e.status))) throw e;
+    await new Promise(resolve => setTimeout(resolve, 300));
+    return send();
+  }
 }
 
 export interface CollectorInfo {
@@ -121,12 +150,12 @@ export interface ArchivePlan {
 export const previewArchive = (ids: string[]) =>
   sendJSON<ArchivePlan>("POST", "/api/nodes/archive/preview", { ids });
 export const applyArchive = (plan: ArchivePlan, children: "parent" | "root", detach: boolean) =>
-  sendJSON("POST", "/api/nodes/archive/apply", {
+  nodeRequest("POST", "/api/nodes/archive/apply", {
     ids: plan.targets.map(n => n.id), token: plan.token, children, detach,
   });
 export const fetchArchives = () => getJSON<ArchiveEntry[]>("/api/nodes/archive/list");
-export const changeArchive = (action: "restore" | "purge", { id, uid, archivedAt }: ArchivedNode) =>
-  sendJSON("POST", "/api/nodes/archive/" + action, { id, uid, archivedAt });
+export const changeArchive = (action: "restore" | "purge", { id, uid, archivedAt }: Omit<ArchivedNode, "name">, key?: string) =>
+  nodeRequest<{ ok: true; editVersion?: string }>("POST", "/api/nodes/archive/" + action, { id, uid, archivedAt }, undefined, key);
 export const fetchRunbooks = () => getJSON<ApiRunbook[]>("/api/runbooks");
 
 export interface RunbookCreatePayload {
@@ -173,11 +202,13 @@ export interface NodeCreatePayload {
 export type NodeUpdatePayload = Partial<NodeCreatePayload>;
 
 export const createNode = (payload: NodeCreatePayload) =>
-  sendJSON<ApiNode>("POST", "/api/nodes", payload);
-export const updateNode = (id: string, patch: NodeUpdatePayload, uid?: string) =>
-  sendJSON<ApiNode>("PATCH", `/api/nodes/${encodeURIComponent(id)}`, patch, uid);
-export const deleteNode = (id: string, uid?: string) =>
-  sendJSON<{ ok: true }>("DELETE", `/api/nodes/${encodeURIComponent(id)}`, undefined, uid);
+  nodeRequest<ApiNode>("POST", "/api/nodes", payload);
+export const updateNode = (id: string, patch: NodeUpdatePayload, guard: Guard, key?: string) =>
+  nodeRequest<ApiNode>("PATCH", `/api/nodes/${encodeURIComponent(id)}`, patch, guard, key);
+export const updateBatch = (items: Array<Guard & { id: string; patch: NodeUpdatePayload }>, key?: string) =>
+  nodeRequest<ApiNode[]>("POST", "/api/nodes/batch", { items }, undefined, key);
+export const deleteNode = (id: string, guard: Guard, key?: string) =>
+  nodeRequest<{ ok: true; archivedAt: string }>("DELETE", `/api/nodes/${encodeURIComponent(id)}`, undefined, guard, key);
 
 // Run a probe config once without saving — for the "test connection" button.
 export interface PostgresInfo {

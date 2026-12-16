@@ -125,6 +125,12 @@
       "vm": "Virtual machine"
     }
   },
+  "nodeWrite": {
+    "conflict": "The node or a related setting changed. This action could not be applied.",
+    "failed": "Could not confirm the result. Check the latest state before trying again.",
+    "busy": "A change is still being saved. Try again when it finishes.",
+    "refresh": "Refresh"
+  },
   "action": {
     "cancel": "cancel",
     "save": "save",

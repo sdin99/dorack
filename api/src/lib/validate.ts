@@ -99,6 +99,7 @@ export function validateNode(body: unknown, { partial = false } = {}): NodeInput
 
   const out: NodeInput = {};
   if ("uid" in b) throw new ValidationError("uid is read-only");
+  if ("editVersion" in b) throw new ValidationError("editVersion is read-only");
   if ("archivedAt" in b) throw new ValidationError("archivedAt is read-only");
 
   if (!partial || b.id !== undefined) {

@@ -4,7 +4,7 @@
 import { Hono } from "hono";
 import { db } from "../db/index.js";
 import { nodes, edges } from "../db/schema.js";
-import { withMonitored } from "../lib/monitored.js";
+import { nodeView } from "../lib/node-write.js";
 import { env } from "../lib/env.js";
 import { publicPostgresTargets } from "../health/adapters/postgresql.js";
 
@@ -20,7 +20,7 @@ inventoryRoutes.get("/", async (c) => {
   // that looked monitored on one endpoint and not the other would be a
   // difference nobody would think to check.
   return c.json({
-    nodes: nodesRows.map(withMonitored), edges: edgesRows,
+    nodes: nodesRows.map(nodeView), edges: edgesRows,
     archivedNodes: all.filter(n => n.archivedAt).map(({ id, uid, type, name, archivedAt }) =>
       ({ id, uid, type, name, archivedAt })),
     collector: {

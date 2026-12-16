@@ -392,8 +392,7 @@ function FilterBar({
 // ─── Bulk action bar ──────────────────────────────────────────────
 // Floating toast at the bottom of the map. Visible when ≥2 nodes are
 // selected via Cmd/Shift+click or Cmd+drag (rubber band) on the graph.
-// Actions loop per-node PATCH calls — no dedicated bulk API endpoint in v1
-// (small selections, optimistic cache handles UI updates per call).
+// Each selection is submitted as one atomic batch.
 function BulkBar({
   count,
   availableTags,
@@ -1387,7 +1386,7 @@ function RunbookRoute({ onJumpNode, onClose }: { onJumpNode: (id: string) => voi
 // ─── Main App ──────────────────────────────────────────────────────
 export function App() {
   const { t } = useTranslation();
-  const { NODES, EDGES, RUNBOOKS, ALERTS, getPath, deleteNode, createNode, updateNode, archivedNodes, restoreCreated,
+  const { NODES, EDGES, RUNBOOKS, ALERTS, getPath, createNode, updateNode, archivedNodes, refreshNodes,
           createEdge, updateEdge, deleteEdge, searchAll, bulkUpdate } = useSorack();
   const isDesktop = useIsDesktop();
   const navigate = useNavigate();
@@ -1563,55 +1562,24 @@ export function App() {
   const setColR = (v) => { setRightWidth(v); localStorage.setItem('dorack-col-r', String(v)); };
 
 
-  // Undo/redo, defined at component scope so both the keyboard shortcut
-  // (in useKeyboardShortcuts below) and the on-screen buttons (mobile has
-  // no Cmd+Z) can call them.
-  // Apply the inverse of one atomic op. Used for plain undo, and as the
-  // per-sub-op step inside a batch undo.
-  const undoAtomic = async (op: any) => {
-    if (op.type === 'update') await updateNode(op.after.id ?? op.id, op.before);
-    else if (op.type === 'create') await deleteNode(op.payload.id, op.uid);
+  // A keyboard repeat or a rapid second click must not consume a second entry.
+  const [histAvail, setHistAvail] = useStateA(history.state);
+  useEffectA(() => history.subscribe(() => setHistAvail(history.state())), []);
+  const runHistory = async (direction: 'undo' | 'redo') => {
+    if (!onMap || archiveIds || document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) return;
+    const result = await history.run(direction, refreshNodes);
+    if (!result) return;
+    const { previous, current } = result;
+    if (previous.type === 'edit' && current.type === 'edit') {
+      const index = previous.edits.findIndex(edit => edit.id === selectedId);
+      if (index >= 0 && current.edits[index].id !== selectedId) setSelectedId(current.edits[index].id);
+    } else if (previous.type === 'create' && direction === 'undo' && previous.id === selectedId) {
+      setSelectedId(null);
+      setSelectedIds(new Set());
+    }
   };
-  const redoAtomic = async (op: any) => {
-    if (op.type === 'update') await updateNode(op.id, op.after);
-    else if (op.type === 'create') await restoreCreated(op.payload.id, op.uid);
-  };
-
-  const doUndo = useCallbackA(async () => {
-    const op = history.popUndo();
-    if (!op) return;
-    await history.suppress(async () => {
-      try {
-        if (op.type === 'batch') {
-          // Reverse order so sub-ops unwind in the opposite of how they
-          // were applied (matters when later ops depend on earlier ones).
-          for (const sub of [...op.ops].reverse()) await undoAtomic(sub);
-        } else {
-          await undoAtomic(op);
-        }
-      } catch (err) { console.error('undo failed:', err); return; }
-    });
-    history.pushRedo(op);
-  }, [updateNode, deleteNode, restoreCreated]);
-
-  const doRedo = useCallbackA(async () => {
-    const op = history.popRedo();
-    if (!op) return;
-    await history.suppress(async () => {
-      try {
-        if (op.type === 'batch') {
-          for (const sub of op.ops) await redoAtomic(sub);
-        } else {
-          await redoAtomic(op);
-        }
-      } catch (err) { console.error('redo failed:', err); return; }
-    });
-    history.pushUndo(op);
-  }, [updateNode, deleteNode, restoreCreated]);
-
-  // Live undo/redo availability for the buttons' disabled state.
-  const [histAvail, setHistAvail] = useStateA(() => ({ undo: history.canUndo(), redo: history.canRedo() }));
-  useEffectA(() => history.subscribe(() => setHistAvail({ undo: history.canUndo(), redo: history.canRedo() })), []);
+  const doUndo = () => { void runHistory('undo'); };
+  const doRedo = () => { void runHistory('redo'); };
 
   const breadcrumb = useMemoA(() => selectedId ? getPath(selectedId) : [], [selectedId, NODES]);
 
@@ -1719,7 +1687,7 @@ export function App() {
     const dupResult = appendToSiblings(siblings);
     if (dupResult.reflowItems.length > 0) {
       try { await bulkUpdate(dupResult.reflowItems); }
-      catch (e) { console.error('reflow before duplicate failed:', e); }
+      catch (e) { console.error('reflow before duplicate failed:', e); return; }
     }
     if (dupResult.newOrderIdx !== undefined) meta.orderIdx = dupResult.newOrderIdx;
 
@@ -1753,11 +1721,11 @@ export function App() {
       if (have.includes(tag)) continue;
       items.push({ id, patch: { tags: [...have, tag] } });
     }
-    if (items.length > 0) await bulkUpdate(items);
+    if (items.length > 0) await bulkUpdate(items).catch(() => { /* history notice */ });
   };
   const bulkReparent = async (parentId: string | null) => {
     const items = Array.from(selectedIds).map((id) => ({ id, patch: { parentId } }));
-    if (items.length > 0) await bulkUpdate(items);
+    if (items.length > 0) await bulkUpdate(items).catch(() => { /* history notice */ });
   };
   // Reparent picker targets — every node minus the selected set and any
   // descendant of a selected node (would create a cycle). The "(make root)"
@@ -1791,9 +1759,9 @@ export function App() {
     { key: 'k', cmd: true, handler: () => setSearchOpen((o) => !o) },
     // Undo / redo. Cmd+Z = undo, Shift+Cmd+Z or Cmd+Y = redo. Skipped while
     // typing so the browser's native field-level undo wins.
-    { key: 'z', cmd: true, shift: false, handler: () => doUndo() },
-    { key: 'z', cmd: true, shift: true,  handler: () => doRedo() },
-    { key: 'y', cmd: true,               handler: () => doRedo() },
+    { key: 'z', cmd: true, shift: false, handler: e => { if (!e.repeat) doUndo(); } },
+    { key: 'z', cmd: true, shift: true,  handler: e => { if (!e.repeat) doRedo(); } },
+    { key: 'y', cmd: true,               handler: e => { if (!e.repeat) doRedo(); } },
     // Delete selected node (with the same confirm dialog as the right-click
     // 'delete' item). Backspace intentionally skipped — too easy to hit by
     // accident on macOS where it's also the back-nav key.
@@ -2069,6 +2037,11 @@ export function App() {
           />
         </div>
       </main>
+      {histAvail.notice && <div role="alert" className="node-write-notice">
+        <span>{t("nodeWrite." + histAvail.notice)}</span>
+        <button type="button" onClick={() => { void refreshNodes(); history.dismiss(); }}>{t("nodeWrite.refresh")}</button>
+        <button type="button" aria-label={t("action.close")} onClick={history.dismiss}>×</button>
+      </div>}
       {selectedIds.size >= 2 && (
         <BulkBar
           count={selectedIds.size}

@@ -815,6 +815,11 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
               {t("map.empty.cta", { defaultValue: "Add your first node" })}
             </button>
           )}
+          {canRedo && onRedo && (
+            <button className="tf-empty-redo" data-testid="map-empty-redo" onClick={onRedo}>
+              {redoIcon}{t("action.redo")}
+            </button>
+          )}
           <p className="tf-empty-hint">
             {t("map.empty.hint", {
               defaultValue: "You can also right-click anywhere on the canvas.",

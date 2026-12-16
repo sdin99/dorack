@@ -29,6 +29,7 @@ const rejects = (name, fn, expect) => {
   }
 };
 
+rejects("edit version is server assigned", () => validateNode({ editVersion: "fake" }, { partial: true }), "editVersion");
 rejects("node identity is server assigned", () => validateNode({ uid: "override" }, { partial: true }), "uid");
 rejects("archive only via lifecycle routes", () => validateNode({ archivedAt: null }, { partial: true }), "archivedAt");
 const patchModes = fieldModes => validateNode({

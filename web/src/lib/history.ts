@@ -1,80 +1,132 @@
-// In-memory undo/redo stack for node mutations.
-//
-// Records creates and updates. Explicit archive operations clear the stack.
-// Cmd/Ctrl+Z applies the inverse; Cmd+Shift+Z or Cmd/Ctrl+Y replays.
-// State lives at module scope (single-user dashboard) so the history
-// survives component remounts but resets on full page reload.
+// One in-memory stack per signed-in tab. Replay goes straight to the guarded
+// API, never through the recording path. Failed commands stay on their stack.
+import {
+  changeArchive, deleteNode, updateBatch, updateNode, writeKey, WriteError,
+  type NodeUpdatePayload, type ApiNode,
+} from "./data-source/api";
 
-import type { NodeCreatePayload, NodeUpdatePayload } from "./data-source/api";
-
-// Single mutation captured for inverse application.
-export type AtomicOp =
-  | { type: "update"; id: string; before: NodeUpdatePayload; after: NodeUpdatePayload }
-  | { type: "create"; payload: NodeCreatePayload; uid: string };
-
-// Either an atomic op or a batch (bulk action) that should undo/redo as one
-// logical step. Batches don't nest — `ops` is always atomic.
-export type Op = AtomicOp | { type: "batch"; ops: AtomicOp[] };
-
-const MAX = 100;
-
-const undoStack: Op[] = [];
-const redoStack: Op[] = [];
+type Target = Pick<ApiNode, "id" | "uid" | "editVersion">;
+type Edit = Target & { before: NodeUpdatePayload; after: NodeUpdatePayload };
+type Op =
+  | { type: "edit"; edits: Edit[] }
+  | ({ type: "create"; archivedAt?: string } & Target);
+type Entry = { op: Op; key?: string };
+export type Direction = "undo" | "redo";
+type Notice = "conflict" | "failed" | "busy" | null;
+const stacks: Record<Direction, Entry[]> = { undo: [], redo: [] };
 const listeners = new Set<() => void>();
-let suppressed = 0;
+let busy = false;
+let generation = 0;
+let notice: Notice = null;
+const notify = () => listeners.forEach(fn => fn());
 
-function notify() { for (const fn of listeners) fn(); }
+export function identity({ id, uid, editVersion }: ApiNode): Target {
+  return { id, uid, editVersion };
+}
 
-function trim(stack: Op[]) {
-  if (stack.length > MAX) stack.splice(0, stack.length - MAX);
+// meta is a merge patch. Only invert fields touched by the user, and
+// explicitly remove keys added by the edit. Never replay collector data.
+export function inverse(node: ApiNode, patch: NodeUpdatePayload): NodeUpdatePayload {
+  const before = Object.fromEntries(Object.keys(patch).map(k => [k, node[k as keyof ApiNode] ?? null]));
+  if (patch.meta) {
+    const old = node.meta.manual as Record<string, unknown> | undefined;
+    before.meta = Object.fromEntries(Object.entries(patch.meta).map(([k, v]) =>
+      [k, k === "manual" && v && typeof v === "object"
+        ? Object.fromEntries(Object.keys(v).map(key => [key, old?.[key] ?? null]))
+        : node.meta[k] ?? null]));
+  }
+  return before;
+}
+
+export function reversible(patch: NodeUpdatePayload) {
+  return Object.keys(patch).every(k => ["tags", "name", "parentId", "position", "id", "meta"].includes(k))
+    && Object.keys(patch.meta ?? {}).every(k => ["manual", "orderIdx", "iconKind", "idAuto"].includes(k));
+}
+
+async function replay(op: Op, direction: Direction, key: string): Promise<Op> {
+  const undo = direction === "undo";
+  if (op.type === "create") {
+    if (undo) {
+      const { archivedAt } = await deleteNode(op.id, op, key);
+      return { ...op, archivedAt };
+    }
+    if (!op.archivedAt) throw new Error("Missing archive identity");
+    const result = await changeArchive("restore", { id: op.id, uid: op.uid, archivedAt: op.archivedAt }, key);
+    if (!result.editVersion) throw new Error("Missing restored version");
+    return { ...op, archivedAt: undefined, editVersion: result.editVersion };
+  }
+  const items = op.edits.map(({ id, uid, editVersion, before, after }) => ({
+    id, uid, editVersion, patch: undo ? before : after,
+  }));
+  const rows = items.length === 1
+    ? [await updateNode(items[0].id, items[0].patch, items[0], key)]
+    : await updateBatch(items, key);
+  return { type: "edit", edits: op.edits.map((edit, i) => ({ ...edit, ...identity(rows[i]) })) };
+}
+
+function failure(e: unknown) {
+  notice = e instanceof WriteError && [404, 409, 412].includes(e.status) ? "conflict" : "failed";
 }
 
 export const history = {
   clear() {
-    undoStack.length = 0;
-    redoStack.length = 0;
+    generation++;
+    stacks.undo.length = stacks.redo.length = 0;
+    notice = null;
     notify();
   },
-  push(op: Op) {
-    if (suppressed > 0) return;
-    undoStack.push(op);
-    redoStack.length = 0;
-    trim(undoStack);
-    notify();
-  },
-  // Push a batch of atomic ops as one logical history entry. A single ⌘Z
-  // undoes them all (in reverse order). Single-op batches are unwrapped to
-  // a plain atomic entry to avoid pointless wrapping.
-  pushBatch(ops: AtomicOp[]) {
-    if (suppressed > 0) return;
-    if (ops.length === 0) return;
-    if (ops.length === 1) undoStack.push(ops[0]);
-    else undoStack.push({ type: "batch", ops });
-    redoStack.length = 0;
-    trim(undoStack);
-    notify();
-  },
-  popUndo(): Op | undefined {
-    const op = undoStack.pop();
-    if (op) notify();
-    return op;
-  },
-  popRedo(): Op | undefined {
-    const op = redoStack.pop();
-    if (op) notify();
-    return op;
-  },
-  pushRedo(op: Op) { redoStack.push(op); trim(redoStack); notify(); },
-  pushUndo(op: Op) { undoStack.push(op); trim(undoStack); notify(); },
-  canUndo() { return undoStack.length > 0; },
-  canRedo() { return redoStack.length > 0; },
+  state: () => ({ undo: !busy && !!stacks.undo.length, redo: !busy && !!stacks.redo.length, notice }),
+  dismiss() { notice = null; notify(); },
   subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
-  // Suspend recording while an inverse is being applied — otherwise the
-  // undo's own mutation would push another op and the stack would
-  // never make progress. Re-entrant via a counter.
-  async suppress<T>(fn: () => Promise<T>): Promise<T> {
-    suppressed++;
-    try { return await fn(); }
-    finally { suppressed--; }
+
+  async write<T>(save: () => Promise<T>, record: (value: T) => Op | undefined): Promise<T> {
+    if (busy) {
+      notice = "busy";
+      notify();
+      throw new Error("Node write in progress");
+    }
+    const epoch = generation;
+    busy = true;
+    notice = null;
+    notify();
+    try {
+      const value = await save();
+      if (epoch === generation) {
+        const op = record(value);
+        stacks.redo.length = 0;
+        if (op) {
+          stacks.undo.push({ op });
+          if (stacks.undo.length > 100) stacks.undo.shift();
+        }
+      }
+      return value;
+    } catch (e) {
+      if (epoch === generation) failure(e);
+      throw e;
+    } finally { busy = false; notify(); }
+  },
+
+  async run(direction: Direction, refresh: () => Promise<unknown>) {
+    const from = stacks[direction];
+    const entry = from.at(-1);
+    if (!entry || busy) return;
+    const epoch = generation;
+    busy = true;
+    notice = null;
+    notify();
+    try {
+      // Retain this key even if both attempts lose their responses.
+      const next = await replay(entry.op, direction, entry.key ??= writeKey());
+      if (epoch !== generation) return;
+      from.pop();
+      stacks[direction === "undo" ? "redo" : "undo"].push({ op: next });
+      return { previous: entry.op, current: next };
+    } catch (e) {
+      if (epoch === generation) failure(e);
+    } finally {
+      try { await refresh(); } catch { if (epoch === generation) notice ??= "failed"; }
+      busy = false;
+      notify();
+    }
   },
 };

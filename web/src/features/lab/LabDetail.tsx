@@ -554,14 +554,24 @@ export function EditableHeaderName({ node, onIdChange }: { node: any; onIdChange
   const { renameNode } = useSorack();
   const [editing, setEditing] = useStateD(false);
   const [draft, setDraft] = useStateD(node.name);
-  useEffectD(() => { setDraft(node.name); }, [node.id, node.name]);
+  // Keep the original edit precondition while the inventory polls. Enter and
+  // blur can both commit the same draft before the first request returns.
+  const editStart = useRefD({ id: node.id, name: node.name, renameNode });
+  const saving = useRefD(false);
+  useEffectD(() => { setEditing(false); }, [node.id, node.uid]);
 
   const commit = async () => {
-    if (draft === node.name || !draft.trim()) { setEditing(false); setDraft(node.name); return; }
+    if (saving.current) return;
+    const start = editStart.current;
+    if (draft === start.name || !draft.trim() || start.id !== node.id) { setEditing(false); return; }
+    saving.current = true;
     try {
-      const newId = await renameNode(node.id, draft.trim());
-      if (newId && newId !== node.id) onIdChange?.(newId);
-    } finally { setEditing(false); }
+      const newId = await start.renameNode(start.id, draft.trim());
+      if (newId && newId !== start.id) onIdChange?.(newId);
+      setEditing(false);
+    } catch {
+      // The shared notice reports the failure. Keep the draft for review.
+    } finally { saving.current = false; }
   };
   const cancel = () => { setDraft(node.name); setEditing(false); };
 
@@ -581,7 +591,11 @@ export function EditableHeaderName({ node, onIdChange }: { node: any; onIdChange
     );
   }
   return (
-    <div className="sheet-head-name" onDoubleClick={() => setEditing(true)} title="double-click to rename">
+    <div className="sheet-head-name" onDoubleClick={() => {
+      editStart.current = { id: node.id, name: node.name, renameNode };
+      setDraft(node.name);
+      setEditing(true);
+    }} title="double-click to rename">
       {node.name}
     </div>
   );

@@ -8,7 +8,7 @@ import { edges, nodes } from "../db/schema.js";
 import { getAdapter } from "../health/registry.js";
 import { env } from "../lib/env.js";
 import { validateNode, ValidationError } from "../lib/validate.js";
-import { withMonitored } from "../lib/monitored.js";
+import { editVersion, matchesNode, nodeView, nodeWrite } from "../lib/node-write.js";
 import { normalizeIncomingMeta, stripNulls } from "../lib/meta.js";
 
 import { archive, archiveRoutes } from "./archive.js";
@@ -19,14 +19,14 @@ const active = (id: string) => and(eq(nodes.id, id), isNull(nodes.archivedAt));
 
 nodesRoutes.get("/", async (c) => {
   const rows = await db.select().from(nodes).where(isNull(nodes.archivedAt));
-  return c.json(rows.map(withMonitored));
+  return c.json(rows.map(nodeView));
 });
 
 nodesRoutes.get("/:id", async (c) => {
   const id = c.req.param("id");
   const [row] = await db.select().from(nodes).where(active(id));
   if (!row) return c.json({ error: "not found" }, 404);
-  return c.json(withMonitored(row));
+  return c.json(nodeView(row));
 });
 
 // Software can only bind incoming, non-containment edges. Hold shared locks
@@ -49,27 +49,20 @@ nodesRoutes.post("/", async (c) => {
   // `values(body)` directly, so a malformed request came back as a Postgres
   // error in a 500 — indistinguishable, to a client with retry logic, from
   // the server being briefly unwell.
+  const body = await c.req.json().catch(() => null);
   let input;
   try {
-    input = validateNode(await c.req.json().catch(() => null));
+    input = validateNode(body);
   } catch (e) {
     if (e instanceof ValidationError) return c.json({ error: e.message }, 400);
     throw e;
-  }
-  // A duplicate id is the caller's problem, not the server's. A sync script
-  // deciding between "create" and "update" has to tell "already exists" from
-  // "something broke", and a Postgres unique-violation surfacing as a 500
-  // looks exactly like the latter — so it retries, forever.
-  const existing = await db.select({ id: nodes.id }).from(nodes).where(eq(nodes.id, input.id as string));
-  if (existing.length > 0) {
-    return c.json({ error: `node "${input.id}" already exists`, id: input.id }, 409);
   }
   // Creation goes through the same meta rules as an update. It did not, and
   // the difference was invisible: a node created with `probeSkipped: null`
   // kept the null key while the same node updated with it lost the key, and
   // both render identically.
   const created = { ...input, meta: normalizeIncomingMeta(input.meta) };
-  return db.transaction(async tx => {
+  return nodeWrite(c, body, input.id!, async tx => {
     if (!await lockSoftwareLinks(tx, created.id!, created.meta)) {
       return c.json({ error: "edgeIds must reference incoming non-containment edges" }, 400);
     }
@@ -80,7 +73,72 @@ nodesRoutes.post("/", async (c) => {
     }
     const [row] = await tx.insert(nodes).values(created as never).onConflictDoNothing().returning();
     if (!row) return c.json({ error: "id already exists" }, 409);
-    return c.json(withMonitored(row), 201);
+    return c.json(nodeView(row), 201);
+  });
+});
+
+// Multi-select edits affect topology, not monitoring or software membership.
+// Validate the final graph before any write, including cycles formed jointly.
+nodesRoutes.post("/batch", async c => {
+  const body = await c.req.json().catch(() => null);
+  if (!Array.isArray(body?.items) || !body.items.length) return c.json({ error: "items required" }, 400);
+  const items: { id: string; uid: string; editVersion: string; patch: ReturnType<typeof validateNode> }[] = [];
+  const seen = new Set<string>();
+  for (const entry of body.items) {
+    if (typeof entry?.id !== "string" || !entry.id || seen.has(entry.id) ||
+        typeof entry.uid !== "string" || typeof entry.editVersion !== "string") {
+      return c.json({ error: "unique node IDs, uid and editVersion required" }, 400);
+    }
+    seen.add(entry.id);
+    try {
+      const patch = validateNode(entry.patch, { partial: true });
+      if (Object.keys(entry.patch).some(k => !["tags", "parentId", "position", "meta"].includes(k)) ||
+          Object.keys(patch.meta ?? {}).some(k => !["manual", "orderIdx"].includes(k))) {
+        return c.json({ error: "unsupported batch field" }, 400);
+      }
+      items.push({ id: entry.id, uid: entry.uid, editVersion: entry.editVersion, patch });
+    } catch (e) {
+      if (e instanceof ValidationError) return c.json({ error: e.message }, 400);
+      throw e;
+    }
+  }
+  const ids = [...seen];
+  return nodeWrite(c, body, ids, async tx => {
+    const moving = items.some(item => item.patch.parentId !== undefined);
+    if (moving) await tx.execute(sql`LOCK TABLE inventory.nodes IN EXCLUSIVE MODE`);
+    const rows = await tx.select().from(nodes).where(and(isNull(nodes.archivedAt), inArray(nodes.id, ids)))
+      .orderBy(nodes.id).for("update");
+    const current = new Map(rows.map(n => [n.id, n]));
+    for (const item of items) {
+      const row = current.get(item.id);
+      if (!row || row.uid !== item.uid || editVersion(row) !== item.editVersion) {
+        return c.json({ error: "node changed" }, 412);
+      }
+    }
+    if (moving) {
+      const all = await tx.select({ id: nodes.id, parent: nodes.parentId }).from(nodes).where(isNull(nodes.archivedAt));
+      const parents = new Map(all.map(n => [n.id, n.parent]));
+      for (const { id, patch } of items) if (patch.parentId !== undefined) parents.set(id, patch.parentId);
+      for (const { id, patch } of items) {
+        if (patch.parentId === undefined) continue;
+        const path = new Set<string>();
+        let cursor: string | null = id;
+        while (cursor !== null) {
+          if (path.has(cursor) || !parents.has(cursor)) return c.json({ error: "invalid parentId or cycle" }, 400);
+          path.add(cursor);
+          cursor = parents.get(cursor)!;
+        }
+      }
+    }
+    const result = [];
+    for (const { id, patch: { meta, ...rest } } of items) {
+      const [row] = await tx.update(nodes).set({
+        ...rest, ...(meta && { meta: mergeNodeMeta(current.get(id)!.meta, meta) }), updatedAt: new Date(),
+      }).where(active(id)).returning();
+      if (!row) throw new Error("batch target disappeared");
+      result.push(nodeView(row));
+    }
+    return c.json(result);
   });
 });
 
@@ -98,14 +156,14 @@ nodesRoutes.patch("/:id", async (c) => {
     throw e;
   }
   const { meta, ...rest } = patch;
-  return db.transaction(async tx => {
+  return nodeWrite(c, body, rest.id ?? id, async tx => {
     const newId = rest.id && rest.id !== id ? rest.id : undefined;
     if (newId) {
       await lockTopology(tx);
       const [source] = await tx.select().from(nodes).where(active(id));
       if (!source) return c.json({ error: "not found" }, 404);
       const expected = c.req.header("If-Match");
-      if (expected && expected !== `"${source.uid}"`) return c.json({ error: "identity changed" }, 412);
+      if (!matchesNode(expected, source)) return c.json({ error: "identity changed" }, 412);
       const [taken] = await tx.select({ id: nodes.id }).from(nodes).where(eq(nodes.id, newId));
       if (taken) return c.json({ error: "id already exists" }, 409);
       if (source.meta.discovered || publicPostgresTargets([{ id }, { id: newId }]).length) {
@@ -122,23 +180,20 @@ nodesRoutes.patch("/:id", async (c) => {
     if (rest.parentId && !await validParent(tx, id, rest.parentId)) {
       return c.json({ error: "invalid parentId or cycle" }, 400);
     }
-    let metaUpdate = {};
-    if (meta) {
-      if (!await lockSoftwareLinks(tx, id, meta)) {
-        return c.json({ error: "edgeIds must reference incoming non-containment edges" }, 400);
-      }
-      // Read under the same lock used by edge cleanup, including when the
-      // patch only edits a sibling field such as the icon or manual values.
-      const [current] = await tx.select().from(nodes).where(active(id)).for("update");
-      if (!current) return c.json({ error: "not found" }, 404);
-      metaUpdate = { meta: mergeNodeMeta(current.meta, meta) };
+    if (meta && !await lockSoftwareLinks(tx, id, meta)) {
+      return c.json({ error: "edgeIds must reference incoming non-containment edges" }, 400);
     }
+    // Lock after the edge locks. The version check and write share this lock.
+    const [current] = await tx.select().from(nodes).where(active(id)).for("update");
+    if (!current) return c.json({ error: "not found" }, 404);
+    if (!matchesNode(c.req.header("If-Match"), current)) return c.json({ error: "node changed" }, 412);
+    const metaUpdate = meta ? { meta: mergeNodeMeta(current.meta, meta) } : {};
     const [row] = await tx.update(nodes)
       .set({ ...rest, ...metaUpdate, updatedAt: new Date() })
       .where(active(id)).returning();
     if (!row) return c.json({ error: "not found" }, 404);
     if (newId) await moveReferences(tx, id, newId);
-    return c.json(withMonitored(row));
+    return c.json(nodeView(row));
   });
 });
 

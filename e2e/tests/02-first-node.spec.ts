@@ -44,6 +44,20 @@ test.describe("first node", () => {
     await expect(node).toBeVisible();
     await expect(page.getByTestId("map-empty")).toBeHidden();
 
+    // Undo creation archives the exact UUID. Redo restores the same node.
+    const read = async () => (await page.request.get("/api/nodes/" + id)).json();
+    const original = await read();
+    await page.locator(".sheet-close").click();
+    const undo = page.locator('button[aria-label="Undo"]');
+    const redo = page.getByTestId("map-empty-redo");
+    await undo.click();
+    await expect(node).toHaveCount(0);
+    await expect(redo).toBeEnabled();
+    await redo.click();
+    await expect(node).toBeVisible();
+    await expect(undo).toBeEnabled();
+    expect((await read()).uid).toBe(original.uid);
+
     // It was written, not just drawn.
     await page.reload();
     await expect(node).toBeVisible();

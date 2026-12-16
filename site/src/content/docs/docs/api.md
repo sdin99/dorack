@@ -173,6 +173,27 @@ active inventory and stop being monitored. There is no automatic purge.
    `POST /api/nodes/archive/purge`. Runbook references and server-managed
    PostgreSQL targets must be removed first. A stale archive entry returns `409`.
 
+### Concurrent edits and retries
+
+Read `uid` and `editVersion` from the node or inventory response. For
+`PATCH` and `DELETE /api/nodes/:id`, send both in the quoted `If-Match`
+header, for example `If-Match: "uid:editVersion"` with the actual values.
+A different UUID or editable state returns `412`. Refresh and review the change
+before submitting again. Probe readings, status and timestamps do not change
+this version. Sending only the quoted UUID checks identity alone.
+
+Use `POST /api/nodes/batch` for a single transaction. Send an `items` array
+with a unique `id`, its `uid`, `editVersion` and a `patch` for each node.
+The supported fields are `tags`, `parentId`, `position`, `meta.orderIdx`
+and `meta.manual`. A stale item or a cycle cancels the whole batch.
+
+For node creation, update, batch, deletion and archive changes, send a fresh
+UUID in `Idempotency-Key` for each action. Reuse it only for an identical
+retry within 24 hours, including the original precondition. The response may
+include newer probe readings. A conflicting request or a changed node result
+returns `409`. Archive retries acknowledge the original action. Check the
+archive list for the current state.
+
 ## Software connections
 
 Both endpoints must exist and differ. A partial edge update is checked against
