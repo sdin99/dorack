@@ -1,10 +1,11 @@
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { useTranslation } from "react-i18next";
-import { SoftwareIcon, hasSoftwareIcon } from "@/components/icons/SoftwareIcon";
+import { createPortal } from "react-dom";
+import type { ApiNode } from "@/lib/data-source/api";
 import { SOFTWARE } from "@/features/lab/node-detail-schema";
 import { tagHue } from "@/lib/tag-color";
-import { nodeTone } from "@/lib/node-status";
+import { failureKeys, nodeTone } from "@/lib/node-status";
 import { iconForType, kindLabelForType, type IconKind } from "@/lib/icon-map";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import "./SorackNode.css";
@@ -32,7 +33,7 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
     tags = [],
     dimmed,
     maintenance,
-    extraFailures = [],
+    currentHealth,
     hasChildren,
     isCollapsed,
     hiddenCount = 0,
@@ -53,7 +54,7 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
     tags?: string[];
     dimmed?: boolean;
     maintenance?: boolean;
-    extraFailures?: string[];
+    currentHealth?: ApiNode["currentHealth"];
     hasChildren?: boolean;
     isCollapsed?: boolean;
     hiddenCount?: number;
@@ -69,10 +70,10 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
   const statusText = t(`status.${tone}`);
   const issue = tone === "err" || tone === "warn";
   const softwareNames = software.map((id) => SOFTWARE[id]?.name || id);
-  const failures = extraFailures.map(id => id === "infra" ? t("nd.aspectInfra") : SOFTWARE[id]?.name ?? id);
-  const failureText = t("health.extra", { count: failures.length, names: failures.join(", ") });
-  const compact = issue && tags.length >= 2;
-  const logoCount = compact ? 1 : 2;
+  const [tip, setTip] = useState<{ left: number; top?: number; bottom?: number } | null>(null);
+  const failed = failureKeys(currentHealth);
+  const failures = failed.map(id => id === "infra" ? t("nd.aspectInfra") : SOFTWARE[id]?.name ?? id);
+  const failureText = t(failed.includes("infra") ? "health.failedChecks" : "health.failedSoftware", { count: failed.length });
 
   const collapseTitle = isCollapsed
     ? rollupIssueCount > 0
@@ -105,24 +106,28 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
       <div className="sorack-node-copy">
         <div className="sorack-node-meta">
           <span className="sorack-node-kind">{kindLabel}</span>
-          {failures.length > 0 && <span className="sorack-extra-failure" role="img" title={failureText} aria-label={failureText}>
-            <span className="sorack-node-truncate">{failures[0]}</span>
-            {failures.length > 1 ? "+" + (failures.length - 1) : t("health.fault")}
+          {failures.length > 0 && <span className="sorack-extra-failure" role="img"
+            aria-label={failureText + " · " + failures.join(", ")}
+            onPointerEnter={e => {
+              if (e.pointerType !== "mouse" || preview) return;
+              const label = e.currentTarget;
+              const rect = (label.closest(".sorack-node-card") ?? label).getBoundingClientRect();
+              const left = Math.max(8, Math.min(label.getBoundingClientRect().left, window.innerWidth - 224));
+              setTip(rect.bottom + 212 <= window.innerHeight || rect.top < 212
+                ? { left, top: rect.bottom + 8 }
+                : { left, bottom: window.innerHeight - rect.top + 8 });
+            }}
+            onPointerLeave={() => setTip(null)} onPointerDown={() => setTip(null)}>
+            {failureText}
+            {tip && createPortal(<div className="sw-failure-tip" role="tooltip" style={tip}>
+              <strong>{failureText}</strong>{failures.slice(0, 7).map((label, i) => <div key={failed[i]}>{label}</div>)}
+              {failures.length > 7 && <div>+{failures.length - 7}</div>}
+            </div>, document.body)}
           </span>}
           {!failures.length && software.length > 0 && (
             <span className="sorack-node-software" title={softwareNames.join(", ")}>
-              {software.length === 1 && !compact ? (
-                <span className="sorack-node-truncate">{softwareNames[0]}</span>
-              ) : (
-                <>
-                  {software.slice(0, logoCount).map((id, i) => (
-                    <span key={id} title={softwareNames[i]}>
-                      {hasSoftwareIcon(id) ? <SoftwareIcon id={id} size={12} /> : softwareNames[i].charAt(0).toUpperCase()}
-                    </span>
-                  ))}
-                  {software.length > logoCount && <span>+{software.length - logoCount}</span>}
-                </>
-              )}
+              <span className="sorack-node-truncate">{software.length === 1 ? softwareNames[0]
+                : t("health.installed", { count: software.length })}</span>
             </span>
           )}
           {!failures.length && tags.length > 0 && (

@@ -13,14 +13,17 @@
 // clobber what we persist here.
 
 import { and, eq, isNull } from "drizzle-orm";
-import { primaryCheck } from "./current.js";
+import { recordChecks } from "./incidents.js";
+import { emitEvent } from "../events.js";
+import { collectorPolicy } from "../lib/node-write.js";
+import { currentHealth, primaryCheck } from "./current.js";
 import { isProbeConfig } from "../lib/monitored.js";
 import { due, softwareReading } from "./software-policy.js";
 import { db } from "../db/index.js";
 import { nodes } from "../db/schema.js";
 import { env } from "../lib/env.js";
 import { getAdapter } from "./registry.js";
-import type { DiscoveredNode, HealthRecord, ProbeConfig } from "./types.js";
+import type { DiscoveredNode, HealthRecord, HealthStatus, ProbeConfig } from "./types.js";
 import { reconcileDiscovered } from "./discovery.js";
 
 type NodeRow = typeof nodes.$inferSelect;
@@ -119,7 +122,7 @@ async function probeNode(node: NodeRow): Promise<void> {
     const probe = cfg as ProbeConfig;
     const previous = observed?.software?.[swId];
     if (previous?.health && !due(probe, previous.health, startedAt, env.HEALTH_INTERVAL_MS)) {
-      return [swId, { record: previous.health, extra: previous }] as const;
+      return [swId, { record: previous.health, extra: previous, skipped: true }] as const;
     }
     checked = true;
     const result = await runProbe(node, probe);
@@ -131,7 +134,7 @@ async function probeNode(node: NodeRow): Promise<void> {
 
   const [infra, ...swResults] = await Promise.all([infraTask, ...swTasks]);
   if (!infra && !checked) return;
-  await persist(node, infra, swResults as Array<readonly [string, { record: HealthRecord; extra?: Record<string, unknown> }]>);
+  if (!await persist(node, infra, swResults)) return;
 
   // Reconcile after persisting, and never instead of it: a discovery that
   // throws must not cost this node its health reading. Failures are logged
@@ -162,11 +165,11 @@ async function probeNode(node: NodeRow): Promise<void> {
 //   - meta.observed.software[swId] → { health, ...extras } per software probe
 //   - node.status                  → PRIMARY aspect's status (statusPrimary,
 //                                    fallback infra → first software)
-async function persist(
+export async function persist(
   node: NodeRow,
   infra: { record: HealthRecord; extra?: Record<string, unknown> } | undefined,
-  swResults: Array<readonly [string, { record: HealthRecord; extra?: Record<string, unknown> }]>,
-): Promise<void> {
+  swResults: Array<readonly [string, { record: HealthRecord; extra?: Record<string, unknown>; skipped?: boolean }]>,
+): Promise<boolean> {
   const meta = (node.meta ?? {}) as Record<string, unknown>;
   const observed = (meta.observed ?? {}) as Record<string, unknown>;
 
@@ -174,8 +177,12 @@ async function persist(
   // bag is REPLACED (not merged with current) so removing a software probe
   // is reflected here; the PATCH route already nulled it on its own path,
   // but a tick mid-removal still converges.
+  if (meta.maintenance) return false;
+  const results = new Map<string, HealthStatus>();
+  if (infra) results.set("infra", infra.record.status);
   const obsSoftware: Record<string, unknown> = {};
   for (const [swId, r] of swResults) {
+    if (!r.skipped) results.set(swId, r.record.status);
     obsSoftware[swId] = { ...(r.extra ?? {}), health: r.record };
   }
 
@@ -195,13 +202,24 @@ async function persist(
 
   const statusChanged = primaryRecord && node.status !== primaryRecord.status;
 
-  await db
-    .update(nodes)
-    .set({
+  const committed = await db.transaction(async tx => {
+    // Reject a delayed sweep before it can create a phantom alert.
+    const [saved] = await tx.update(nodes).set({
       ...(statusChanged ? { status: primaryRecord.status } : {}),
-      meta: { ...meta, observed: newObserved },
-      updatedAt: new Date(),
-    })
-    // A settings edit or removal during a slow sweep invalidates this snapshot.
-    .where(and(isNull(nodes.archivedAt), eq(nodes.uid, node.uid), eq(nodes.id, node.id), eq(nodes.name, node.name), eq(nodes.meta, node.meta)));
+      meta: { ...meta, observed: newObserved }, updatedAt: new Date(),
+    }).where(and(isNull(nodes.archivedAt), eq(nodes.uid, node.uid), eq(nodes.id, node.id),
+      eq(nodes.name, node.name), eq(nodes.meta, node.meta))).returning({ uid: nodes.uid });
+    if (!saved) return null;
+    // A slow sibling probe can outlive the validity of an earlier sample.
+    // Use the same freshness and target checks as the inventory, under lock.
+    const { checks } = currentHealth({ ...meta, observed: newObserved }, collectorPolicy, Date.now());
+    const fresh = new Map([...results].filter(([key]) => checks[key]?.reason === "result"));
+    return { incident: await recordChecks(tx, node, fresh) };
+  });
+  if (!committed) return false;
+  const previous = observed.software as Record<string, { health?: HealthRecord }> | undefined;
+  const changed = Array.from(results).some(([key, status]) =>
+    (key === "infra" ? (observed.health as HealthRecord | undefined) : previous?.[key]?.health)?.status !== status);
+  if (changed || committed.incident || observed.recheckRequestedAt) emitEvent({ type: "health.changed" });
+  return true;
 }

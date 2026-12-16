@@ -649,7 +649,7 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
           isDropTarget: n.id === dropTargetId,
           dimmed,
           maintenance: !!live?.meta?.maintenance,
-          extraFailures: live?.currentHealth?.extraFailures,
+          currentHealth: live?.currentHealth,
           hasChildren: !!rollup?.hasChildren,
           isCollapsed: !!rollup?.isCollapsed,
           hiddenCount: rollup?.badgeCount ?? rollup?.hiddenCount ?? 0,

@@ -1032,7 +1032,12 @@ function SoftwareKebab({ onConfigure, onRemove }: { onConfigure: () => void; onR
 }
 
 function SoftwareSections({ node, updateNode, showAll, onConfigureSoftware }) {
+  const checks = node.currentHealth?.checks;
   const ids = softwareIds(node);
+  const state = (id: string) => checks?.[id]?.status ?? (node.meta?.softwareProbes?.[id] ? "unknown" : "unmonitored");
+  const priority = ["err", "warn", "unknown", "ok", "maintenance", "unmonitored"];
+  ids.sort((a,b) => priority.indexOf(state(a)) - priority.indexOf(state(b)));
+  const watched = ids.filter(id => state(id) !== "unmonitored").length;
   const setManual = setManualFor(node, updateNode);
   const { t, i18n } = useTranslation();
   return (
@@ -1042,6 +1047,10 @@ function SoftwareSections({ node, updateNode, showAll, onConfigureSoftware }) {
           <GearIcon size={16} />{t('sw.title')}
         </button>
       )}
+      {!!ids.length && <div className="sw-summary-head">
+        <strong>{t("health.summary", { count: ids.length })}</strong>
+        <span>{t("health.coverage", { watched, off: ids.length - watched })}</span>
+      </div>}
       {ids.map((id) => {
         const tpl = SOFTWARE[id];
         if (!tpl) return null;
@@ -1051,16 +1060,19 @@ function SoftwareSections({ node, updateNode, showAll, onConfigureSoftware }) {
         const visible = selectable.map(def => ({ def, ...softwareField(node, id, def.key) }))
           .filter(row => row.mode !== 'unset' && isFieldSet(row.value));
         return (
-          <section key={id} className="nd-section">
+          <section key={id} className="nd-section sw-summary-item" data-state={state(id)}>
             <div className="nd-section-h">
               <button type="button" className="sw-name" onClick={() => onConfigureSoftware?.(id)}>
                 <CardIcon mode="software" id={id} size={18} />{tpl.name}
               </button>
+              <span className="sw-state">{t("status." + state(id))}</span>
               <SoftwareKebab
                 onConfigure={() => onConfigureSoftware?.(id)}
                 onRemove={() => onConfigureSoftware?.(id, 'remove')}
               />
             </div>
+            {["err", "warn"].includes(state(id)) && node.meta.observed?.software?.[id]?.health?.message &&
+              <span className="sw-reason">{node.meta.observed.software[id].health.message}</span>}
             <div className="specs">
               <FieldRows node={node} fieldDefs={defs} setManual={setManual} showAll={showAll} swId={id} />
               {visible.map(({ def, value, mode, observed }) => {
@@ -1700,9 +1712,6 @@ export function NodeDetail({ tab, onTab, onLink, onRemoveEdge, nodeId, onJumpNod
   // probe, or any not-ready k8s workload. Replaces the old always-empty stub.
   const obsHealth = node.meta?.observed?.health;
   const issues: string[] = [];
-  for (const id of node.currentHealth?.extraFailures ?? []) {
-    if (id !== "infra") issues.push((SOFTWARE[id]?.name || id) + " · " + t("health.fault"));
-  }
   const infra = node.currentHealth?.checks.infra;
   const liveInfra = !node.currentHealth || infra?.reason === "result";
   if (liveInfra && obsHealth?.status === 'err') issues.push(obsHealth.message || 'probe failed');
@@ -1737,6 +1746,8 @@ export function NodeDetail({ tab, onTab, onLink, onRemoveEdge, nodeId, onJumpNod
           }}
         />
 
+        <SoftwareSections node={node} updateNode={updateNode} showAll={showAll}
+          onConfigureSoftware={onOpenSoftwareGallery} />
         {issues.length > 0 && (
           <div className="nd-warn">
             <div className="nd-warn-h">{t('nd.activeIssues')}</div>
@@ -1813,13 +1824,7 @@ export function NodeDetail({ tab, onTab, onLink, onRemoveEdge, nodeId, onJumpNod
           </div>
         </section>
 
-        {/* Axis 2: one section per software the node runs (+ "+ software"). */}
-        <SoftwareSections
-          node={node}
-          updateNode={updateNode}
-          showAll={showAll}
-          onConfigureSoftware={onOpenSoftwareGallery}
-        />
+
 
         {/* Detailed workload list sits below the spec (point 5) — it's the long,
             drill-down view, not a glanceable summary. */}

@@ -15,14 +15,14 @@ import { DorackLogo } from "@/components/DorackLogo";
 const EDGE_TYPE_CHOICES = ["depends", "mounts", "routes", "runs_on"] as const;
 import { useIsDesktop } from "@/lib/use-is-desktop";
 import { useTheme } from "@/lib/use-theme";
-import { nodeTone, nodeToneColor } from "@/lib/node-status";
+import { failureKeys, nodeTone, nodeToneColor } from "@/lib/node-status";
 import { NodeArchive } from "@/features/node-form/NodeArchive";
 import { ActionMenu, ConfirmDialog, type ActionMenuItem } from "@/features/node-form/NodeActions";
 import { history } from "@/lib/history";
 import { TopologyFlow } from "@/features/topology-flow/TopologyFlow";
 import { clusterIdFromVirtualPlatformGroupId, effectiveNamespaceTier, isNamespaceNode, nextManualTierForToggle } from "@/lib/topology-collapse";
 import { NodeDetail, RunbookScreen, EditableHeaderName, EditableHeaderType, HeaderIcon, MonitoringSlot } from "@/features/lab/LabDetail";
-import { softwareForInfra } from "@/features/lab/node-detail-schema";
+import { softwareForInfra, SOFTWARE } from "@/features/lab/node-detail-schema";
 import { InfraTypeDialog } from "@/features/lab/InfraTypeDialog";
 import { SoftwareDialog } from "@/features/lab/SoftwareDialog";
 import { SettingsView } from "@/features/settings/SettingsView";
@@ -513,12 +513,12 @@ function TreeStatus({ node }) {
   const { t } = useTranslation();
   const tone = nodeTone(node);
   const label = t("status." + tone);
-  const failures = node.currentHealth?.extraFailures ?? [];
+  const failures = failureKeys(node.currentHealth).map(id => id === 'infra' ? t('nd.aspectInfra') : SOFTWARE[id]?.name ?? id);
   const extra = failures.length > 0 && t("health.extra", { count: failures.length, names: failures.join(", ") });
   return tone === 'maintenance'
     ? <span className="tree-dot tree-dot--maint" title={label} aria-label={label}>⏸</span>
     : <>
-        {extra && <span className="tree-failure" title={extra} aria-label={extra}>!</span>}
+        {extra && <span className="tree-failure" title={extra} aria-label={extra}>{t('health.count', { count: failures.length })}</span>}
         <span className="tree-dot" data-tone={tone} title={label} aria-label={label} style={{ background: nodeToneColor(node) }} />
       </>;
 }
@@ -1251,9 +1251,14 @@ function SearchOverlay({
 
 // ─── Full-screen Alerts ────────────────────────────────────────────
 function AlertsOverlay({ open, onClose, onPick }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { ALERTS, NODES } = useSorack();
   if (!open) return null;
+  const groups = [
+    ["open", ALERTS.filter(a => a.active)],
+    ["paused", ALERTS.filter(a => a.paused)],
+    ["history", ALERTS.filter(a => !a.active && !a.paused)],
+  ];
   return (
     <div className="fs-overlay fs-overlay--alerts">
       <header className="fs-head">
@@ -1262,19 +1267,30 @@ function AlertsOverlay({ open, onClose, onPick }) {
         <span style={{ width: 44 }} />
       </header>
       <div className="fs-body alerts-list">
-        {ALERTS.map(a => (
-          <button key={a.id} className="alert-row" onClick={() => onPick(a)}>
-            <span className={`alert-sev alert-sev--${a.severity}`}>{t(a.severity === 'err' ? 'alerts.sevErr' : 'alerts.sevWarn')}</span>
-            <div>
-              <div className="alert-title">{a.title}</div>
-              <div className="alert-detail">{a.detail}</div>
-            </div>
-            <div className="alert-meta">
-              <span className="alert-age">{a.age}</span>
-              <span className="alert-target">→ {NODES[a.nodeId]?.name || a.nodeId}</span>
-            </div>
-          </button>
-        ))}
+        {!ALERTS.length && <p className="alert-empty">{t("alerts.empty")}</p>}
+        {groups.map(([key, rows]) => rows.length > 0 && <section key={key} data-alert-group={key}>
+          <h3>{t("alerts." + key)} · {rows.length}</h3>
+          {rows.map(a => {
+            const aspect = a.checkKey === "infra" ? t("nd.aspectInfra") : SOFTWARE[a.checkKey]?.name ?? a.checkKey;
+            const kind = a.eventKind ?? (a.severity === "err" ? "sevErr" : a.severity === "ok" ? "recovered" : "sevWarn");
+            const label = a.eventKind ? aspect : a.title;
+            const tone = a.eventKind === "ended" || a.closedAt || a.paused ? "muted" : a.severity;
+            const when = new Date(a.createdAt);
+            return <button key={a.id} className="alert-row" disabled={!a.target} onClick={() => onPick(a)}>
+              <span className={`alert-sev alert-sev--${tone}`}>{t("alerts." + kind)}</span>
+              <span className="alert-content">
+                <span className="alert-title">{label}</span>
+                <span className="alert-detail">{a.eventKind ? (a.target && NODES[a.target]?.name) || (a.nodeId && !NODES[a.nodeId] && a.nodeId) || t("alerts.deleted") : a.detail}</span>
+              </span>
+              <span className="alert-meta">
+                <time className="alert-age" dateTime={a.createdAt} title={when.toLocaleString(i18n.language)}>
+                  {a.age || when.toLocaleDateString(i18n.language, { month: "short", day: "numeric" })}
+                </time>
+                <span className="alert-target">{a.eventKind ? when.toLocaleTimeString(i18n.language, { hour12: false }) : NODES[a.target]?.name || a.nodeId}</span>
+              </span>
+            </button>;
+          })}
+        </section>)}
       </div>
     </div>
   );
@@ -1612,8 +1628,8 @@ export function App() {
   const onCloseRunbook = () => navigate('/');
 
   const alertsCount = {
-    err: ALERTS.filter(a => a.severity === 'err').length,
-    warn: ALERTS.filter(a => a.severity === 'warn').length,
+    err: ALERTS.filter(a => a.active && a.severity === 'err').length,
+    warn: ALERTS.filter(a => a.active && a.severity === 'warn').length,
   };
 
   // ── Phase 3B handlers ──────────────────────────────────────────────

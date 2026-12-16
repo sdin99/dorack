@@ -1,3 +1,4 @@
+import { endMonitoring } from "../health/incidents.js";
 import { awaitRecheck } from "../health/current.js";
 import { createHash } from "node:crypto";
 import { Hono, type Context } from "hono";
@@ -109,6 +110,7 @@ async function archivedAction(c: Context, purge: boolean) {
     if ((await linkedRunbooks(tx, new Set([row.id]))).length || publicPostgresTargets([row]).length) {
       return c.json({ error: "still referenced" }, 409);
     }
+    await endMonitoring(tx, row);
     await tx.update(alerts).set({ nodeId: null }).where(eq(alerts.nodeId, row.id));
     await tx.update(nodes).set({ meta: sql`${nodes.meta} #- '{discovered,by}'`, updatedAt: new Date() })
       .where(sql`${nodes.meta} #>> '{discovered,by}' = ${row.id}`);

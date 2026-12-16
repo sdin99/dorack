@@ -38,3 +38,10 @@ export function toneColor(tone: NodeTone): string {
 export function nodeToneColor(node: { status?: string; monitored?: boolean } | null | undefined): string {
   return toneColor(nodeTone(node));
 }
+
+// Include a software primary exactly once. An infrastructure primary already
+// has its own status dot. A secondary infrastructure failure still needs a label.
+export function failureKeys(health?: import("./data-source/api").ApiNode["currentHealth"]) {
+  return Object.entries(health?.checks ?? {}).filter(([id, check]) =>
+    check.status === "err" && (id !== "infra" || health?.primary !== "infra")).map(([id]) => id);
+}

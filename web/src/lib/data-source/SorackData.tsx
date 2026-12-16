@@ -152,7 +152,7 @@ function DataInner({ children }: { children: ReactNode }) {
   // interval only governs how fast a real status CHANGE appears.
   const inv = useQuery({ queryKey: ["inventory"], queryFn: fetchInventory, refetchInterval: 5_000 });
   const rbs = useQuery({ queryKey: ["runbooks"], queryFn: fetchRunbooks });
-  const als = useQuery({ queryKey: ["alerts"], queryFn: fetchAlerts });
+  const als = useQuery({ queryKey: ["alerts"], queryFn: fetchAlerts, refetchInterval: 60_000 });
   // Git status — polled lightly so the badge picks up local dirty/clean
   // transitions from save→watcher→DB even between background fetches.
   // SSE invalidates this query whenever the server's snapshot changes.
@@ -248,6 +248,17 @@ function DataInner({ children }: { children: ReactNode }) {
       qc.invalidateQueries({ queryKey: ["inventory"] });
       qc.invalidateQueries({ queryKey: ["alerts"] });
     });
+    // Coalesce a burst of transitions from the same collector sweep.
+    let pending: number | undefined;
+    const refreshHealth = () => {
+      if (pending !== undefined) return;
+      pending = window.setTimeout(() => {
+        pending = undefined;
+        void refreshNodes();
+      }, 100);
+    };
+    es.addEventListener("health.changed", refreshHealth);
+    es.addEventListener("inventory.changed", refreshHealth);
     es.addEventListener("runbook.changed", invalidateRb);
     es.addEventListener("runbook.deleted", (e) => {
       dbg("runbook.deleted", (e as MessageEvent).data);
@@ -260,7 +271,7 @@ function DataInner({ children }: { children: ReactNode }) {
     });
     es.addEventListener("ping", () => {}); // heartbeat, ignored
     es.onerror = () => { dbg("error / reconnect", { readyState: es.readyState }); };
-    return () => es.close();
+    return () => { window.clearTimeout(pending); es.close(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -331,10 +342,15 @@ function DataInner({ children }: { children: ReactNode }) {
         if (NODES[nid]) NODES[nid].runbooks.push(r.id);
       }
     }
-    const ALERTS = (als.data ?? []).map((a) => ({
-      ...a,
-      nodeId: a.nodeId,
-    }));
+    const ALERTS = (als.data ?? []).map(a => {
+      const node = a.nodeId && NODES[a.nodeId];
+      const matches = node && (!a.nodeUid || node.uid === a.nodeUid);
+      const open = a.eventKind === "opened" && !a.closedAt;
+      const state = matches && a.checkKey && node.currentHealth?.checks[a.checkKey]?.status;
+      return { ...a, open, paused: open && state !== "err",
+        active: a.eventKind ? open && state === "err" : a.severity !== "ok",
+        target: matches ? a.nodeId : null };
+    });
     // lab mockup expects [{id, label}] for FAVORITES; legacy mock used string[]
     const FAVORITES = loadFavorites().filter(id => NODES[id]).map((id) => ({
       id,

@@ -144,3 +144,15 @@
   .sw-overlay .ic-head { min-height: 48px; padding-block: 2px; }
   .sw-tabs button { min-height: 36px; }
 }
+
+.sw-summary-head, .sw-summary-item .nd-section-h { display: flex; align-items: center; gap: 8px; }
+.sw-summary-head { justify-content: space-between; flex-wrap: wrap; }
+.sw-summary-head span, .sw-state, .sw-reason { font: 12px/18px var(--sans); color: var(--fg-3); }
+.sw-summary-item .nd-sw-kebab-wrap { margin-left: 0; }
+.sw-summary-item .sw-name { align-items: center; min-width: 0; overflow-wrap: anywhere; text-align: left; }
+.sw-state { margin-left: auto; white-space: nowrap; }
+.sw-reason { overflow-wrap: anywhere; }
+.sw-summary-item[data-state="err"] .sw-state { color: var(--err); }
+.sw-summary-item[data-state="warn"] .sw-state { color: var(--warn); }
+.sw-summary-item[data-state="ok"] .sw-state { color: var(--ok); }
+.sw-summary-item .specs:empty { display: none; }

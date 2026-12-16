@@ -104,6 +104,25 @@ API로 설정하려면 기존 `meta.probe` 또는 `meta.softwareProbes`의 해�
 `"freshnessMultiplier": 3`처럼 정수를 추가합니다. 기본값으로 돌릴 때는 이 필드를
 제외하고 검사 객체 전체를 보냅니다. 배수 변경은 검사 주기와 연속 실패 횟수에 영향을 주지 않습니다.
 
+## 검사별 장애 기록과 알림
+
+`GET /api/alerts`에서 전체 이력을 조회합니다. `?view=bell`을 붙이면 열린 장애 전체와
+이전 형식의 알림, 최근 이력 최대 100건을 받습니다. 이전 형식은 `eventKind`가 비어 있습니다.
+
+각 검사는 `nodeUid`와 `checkKey`(인프라는 `infra`, 소프트웨어는 등록 ID)로 구분합니다.
+유효한 장애 결과가 들어오면 `opened`를 한 번만 기록합니다. 해당 검사에서 정상 결과를
+받으면 발생 기록에 `closedAt`을 채우고 같은 `incidentId`로 `recovered`를 기록합니다.
+검사 해제, 대상 변경, 노드 영구 삭제 시에는 `ended`로 감시 종료를 기록합니다.
+
+`closedAt`이 없는 발생 기록 중 `currentHealth.checks[checkKey].status`가 `err`인 것만
+현재 장애로 셉니다. 점검 중, 보관, 수집 중단, 경고, 결과 만료 시에는 확인을 기다립니다.
+대표 검사 변경은 열린 장애에 영향을 주지 않습니다.
+
+`GET /api/events`에서 서버 전송 이벤트(SSE)를 구독합니다. 검사 상태나 장애 기록이
+바뀌면 `health.changed`, 노드 편집이 저장되면 `inventory.changed`를 보냅니다.
+해당 이벤트를 받거나 재접속 시 `connected`를 받으면 인벤토리와 알림을 다시 조회합니다.
+시간이 지나 결과가 만료될 수 있으므로 인벤토리를 주기적으로 갱신합니다.
+
 ## PostgreSQL 실행 버전 확인
 
 기본 TCP 검사는 포트 응답만 확인합니다. 실행 중인 PostgreSQL에 직접 접속하려면

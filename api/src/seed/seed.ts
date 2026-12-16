@@ -10,7 +10,7 @@
 // Usage:
 //   tsx src/seed/seed.ts           # idempotent insert (keeps existing rows)
 //   tsx src/seed/seed.ts --reset   # wipes nodes/edges/alerts and reseeds fresh
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { nodes, edges, runbooks, alerts } from "../db/schema.js";
 
@@ -386,8 +386,8 @@ async function main() {
   console.log("[seed] inserting runbooks…");
   await db.insert(runbooks).values(seedRunbooks).onConflictDoNothing();
 
-  console.log("[seed] replacing alerts…");
-  await db.delete(alerts);
+  console.log("[seed] replacing demo alerts…");
+  await db.delete(alerts).where(isNull(alerts.eventKind));
   await db.insert(alerts).values(seedAlerts);
   console.log(`[seed] done (${seedNodes.length} nodes, ${seedEdges.length} edges)`);
   process.exit(0);

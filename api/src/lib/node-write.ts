@@ -1,3 +1,4 @@
+import { emitEvent } from "../events.js";
 import { createHash } from "node:crypto";
 import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { Context } from "hono";
@@ -68,14 +69,19 @@ async function replay(c: Context, tx: Tx, target: Target | undefined, result: Ou
 export async function nodeWrite(c: Context, body: unknown, target: Target | undefined,
   execute: (tx: Tx) => Promise<Response>) {
   const key = c.req.header("Idempotency-Key");
-  if (key === undefined) return db.transaction(execute);
+  const notify = (response: Response) => {
+    if (response.ok) emitEvent({ type: "inventory.changed" });
+    return response;
+  };
+  if (key === undefined) return notify(await db.transaction(execute));
   if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(key)) {
     return c.json({ error: "expected UUID Idempotency-Key" }, 400);
   }
   const auth = c.get("auth");
   const fingerprint = hash([auth?.kind, auth?.user?.id ?? auth?.keyName,
     c.req.method, c.req.path, c.req.header("If-Match"), body]);
-  return db.transaction(async tx => {
+  let written = false;
+  const response = await db.transaction(async tx => {
     // Serialize just this key across workers. Both the receipt and write roll
     // back on failure, including a lost connection before COMMIT.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${key.toLowerCase()}, 0))`);
@@ -92,6 +98,8 @@ export async function nodeWrite(c: Context, body: unknown, target: Target | unde
       : { nodes: hash((Array.isArray(value) ? value : [value]).map(row => row.editVersion)) };
     await tx.insert(nodeWrites).values({ key, fingerprint, result: JSON.stringify(outcome) });
     await tx.delete(nodeWrites).where(lt(nodeWrites.createdAt, sql`now() - interval '24 hours'`));
+    written = true;
     return response;
   });
+  return written ? notify(response) : response;
 }

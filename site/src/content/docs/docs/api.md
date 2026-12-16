@@ -117,6 +117,29 @@ To override the default via the API, add an integer such as
 `meta.softwareProbes`. To inherit again, send the complete check without this
 field. Changing validity preserves the schedule and consecutive failure count.
 
+## Check incidents and notifications
+
+`GET /api/alerts` returns the full history. Add `?view=bell` to get every open
+incident, legacy alerts and up to 100 recent history entries. Legacy alerts
+have a null `eventKind`.
+
+Each check has a `nodeUid` and a `checkKey` (`infra` or the software ID).
+A current failure creates one `opened` event. The next healthy result for
+that check sets `closedAt` on the opening event and adds a `recovered` event
+with the same `incidentId`. Removing the check, changing its target or
+permanently deleting the node closes the incident with an `ended` event.
+
+Count an opening as active only while `closedAt` is null and
+`currentHealth.checks[checkKey].status` is `err`. Maintenance, archival,
+disabled collection, warnings and expired readings leave resolution pending.
+Changing the primary check preserves open incidents.
+
+Subscribe to server-sent events at `GET /api/events`. The server sends
+`health.changed` after saving a check transition or incident and
+`inventory.changed` after saving a node edit. Refresh inventory and alerts
+on either event and on `connected` after reconnecting. Refresh inventory
+periodically to catch expired results.
+
 ## PostgreSQL runtime checks
 
 TCP checks only test port availability. To query a running database, supply the

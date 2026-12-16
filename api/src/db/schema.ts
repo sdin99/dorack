@@ -12,7 +12,9 @@
 //   - parent_id: hierarchy for drill-down (also represented in edges as
 //     type='contains' once it matters)
 
+import { sql } from "drizzle-orm";
 import {
+  uniqueIndex,
   pgSchema,
   index,
   text,
@@ -137,7 +139,17 @@ export const alerts = monitoring.table("alerts", {
   nodeId: varchar("node_id", { length: 128 }),
   age: varchar("age", { length: 32 }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+  // Null on legacy alerts. UID survives renames and separates reused IDs.
+  nodeUid: uuid("node_uid"),
+  checkKey: text("check_key"),
+  incidentId: uuid("incident_id"),
+  eventKind: text("event_kind").$type<"opened" | "recovered" | "ended">(),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
+}, table => [
+  uniqueIndex("alerts_one_open_check").on(table.nodeUid, table.checkKey)
+    .where(sql`${table.eventKind} = 'opened' AND ${table.closedAt} IS NULL`),
+  index("alerts_created_idx").on(table.createdAt),
+]);
 
 // ── auth.users / auth.sessions ───────────────────────────────────────
 // Single-admin auth (grafana/argocd-style built-in login). users is

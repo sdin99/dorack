@@ -1,3 +1,4 @@
+import { endMonitoring } from "../health/incidents.js";
 import { awaitRecheck } from "../health/current.js";
 import { Hono } from "hono";
 import { isDeepStrictEqual } from "node:util";
@@ -134,10 +135,13 @@ nodesRoutes.post("/batch", async c => {
     }
     const result = [];
     for (const { id, patch: { meta, ...rest } } of items) {
+      const prior = current.get(id)!;
+      const ended: string[] = [];
       const [row] = await tx.update(nodes).set({
-        ...rest, ...(meta && { meta: mergeNodeMeta(current.get(id)!.meta, meta) }), updatedAt: new Date(),
+        ...rest, ...(meta && { meta: mergeNodeMeta(prior.meta, meta, ended) }), updatedAt: new Date(),
       }).where(active(id)).returning();
       if (!row) throw new Error("batch target disappeared");
+      if (ended.length) await endMonitoring(tx, row, ended);
       result.push(nodeView(row));
     }
     return c.json(result);
@@ -190,18 +194,20 @@ nodesRoutes.patch("/:id", async (c) => {
     if (!current) return c.json({ error: "not found" }, 404);
     if (!matchesNode(c.req.header("If-Match"), current)) return c.json({ error: "node changed" }, 412);
     const renamed = rest.name !== undefined && rest.name !== current.name;
-    const metaUpdate = meta || renamed ? { meta: mergeNodeMeta(current.meta, meta ?? {}, renamed) } : {};
+    const ended: string[] = [];
+    const metaUpdate = meta || renamed ? { meta: mergeNodeMeta(current.meta, meta ?? {}, ended, renamed) } : {};
     const [row] = await tx.update(nodes)
       .set({ ...rest, ...metaUpdate, updatedAt: new Date() })
       .where(active(id)).returning();
     if (!row) return c.json({ error: "not found" }, 404);
+    if (ended.length) await endMonitoring(tx, row, ended);
     if (newId) await moveReferences(tx, id, newId);
     return c.json(nodeView(row));
   });
 });
 
 // Merge partial edits without trusting a stale copy of collector-owned observations.
-function mergeNodeMeta(cur: Record<string, unknown>, inc: Record<string, unknown>, renamed = false) {
+function mergeNodeMeta(cur: Record<string, unknown>, inc: Record<string, unknown>, ended: string[], renamed = false) {
   const { observed: _ignored, manual: incManual, softwareProbes: incSwProbes, ...incRest } = inc;
   const curManual = (cur.manual ?? {}) as Record<string, unknown>;
   // Merge manual; a null value means "delete this key" (the UI sends null to
@@ -259,12 +265,14 @@ function mergeNodeMeta(cur: Record<string, unknown>, inc: Record<string, unknown
   };
   let mergedObserved: Record<string, unknown> = (cur.observed ?? {}) as Record<string, unknown>;
   if (changed(cur.probe, "probe" in incRest ? incRest.probe : cur.probe)) {
+    if (cur.probe) ended.push("infra");
     const sw = mergedObserved.software;
     mergedObserved = sw ? { software: sw } : {};
   }
   for (const [sid, probe] of Object.entries(mergedSwProbes)) {
     if (changed(curSwProbes[sid], probe)) removedSwIds.push(sid);
   }
+  ended.push(...removedSwIds.filter(id => curSwProbes[id]));
   // If software probes were just removed, drop their per-software
   // observed bags too so the StatusLine doesn't keep showing a stale
   // reading from a software the operator just unmonitored. Also drop the

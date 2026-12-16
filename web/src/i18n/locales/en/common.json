@@ -146,6 +146,12 @@
     "operational": "Changes saved together with monitoring changes cannot be undone."
   },
   "health": {
+    "failedSoftware": "SW faults {{count}}",
+    "failedChecks": "Faults {{count}}",
+    "installed": "SW {{count}}",
+    "count": "{{count}}",
+    "summary": "Software {{count}}",
+    "coverage": "{{watched}} monitored · {{off}} unmonitored",
     "validity": "Result validity",
     "inherit": "Default ({{multiple}}× · {{duration}})",
     "custom": "{{multiple}}× · {{duration}}",
@@ -155,7 +161,7 @@
     "stale": "Overdue check",
     "maintenance": "In maintenance",
     "last": "Last check · {{state}}",
-    "extra": "Additional failures ({{count}}) · {{names}}",
+    "extra": "Failures ({{count}}) · {{names}}",
     "fault": "failed"
   },
   "nodeWrite": {
@@ -358,6 +364,14 @@
   },
   "alerts": {
     "title": "alerts",
+    "opened": "Failure",
+    "recovered": "Recovered",
+    "ended": "Monitoring ended",
+    "open": "Open",
+    "paused": "Pending",
+    "history": "History",
+    "empty": "No alerts.",
+    "deleted": "Deleted node",
     "sevErr": "ERR",
     "sevWarn": "WARN"
   },

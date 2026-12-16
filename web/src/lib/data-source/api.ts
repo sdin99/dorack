@@ -67,6 +67,11 @@ export interface ApiRunbook {
 }
 
 export interface ApiAlert {
+  nodeUid?: string | null;
+  incidentId?: string | null;
+  eventKind?: "opened" | "recovered" | "ended" | null;
+  checkKey?: string | null;
+  closedAt?: string | null;
   id: string;
   severity: "ok" | "warn" | "err";
   title: string;
@@ -197,7 +202,7 @@ export interface ApiRunbookTemplate {
   markdown: string;
 }
 export const fetchRunbookTemplates = () => getJSON<ApiRunbookTemplate[]>("/api/runbooks/_templates");
-export const fetchAlerts = () => getJSON<ApiAlert[]>("/api/alerts");
+export const fetchAlerts = () => getJSON<ApiAlert[]>("/api/alerts?view=bell");
 
 // ── node mutations (Phase 3B) ────────────────────────────────────────
 

@@ -184,6 +184,12 @@
     "operational": "상태 검사 변경이 포함된 저장은 실행 취소할 수 없습니다."
   },
   "health": {
+    "failedSoftware": "SW 장애 {{count}}건",
+    "failedChecks": "검사 장애 {{count}}건",
+    "installed": "SW {{count}}개",
+    "count": "{{count}}건",
+    "summary": "소프트웨어 {{count}}개",
+    "coverage": "감시 {{watched}}개 · 미감시 {{off}}개",
     "validity": "결과 유효 기간",
     "inherit": "기본값 ({{multiple}}배 · {{duration}})",
     "custom": "{{multiple}}배 · {{duration}}",
@@ -193,7 +199,7 @@
     "stale": "수집 지연",
     "maintenance": "점검 중",
     "last": "마지막 검사 {{state}}",
-    "extra": "추가 장애 {{count}}건 · {{names}}",
+    "extra": "장애 {{count}}건 · {{names}}",
     "fault": "장애"
   },
   "nodeWrite": {
@@ -376,7 +382,7 @@
   "status": {
     "ok": "정상",
     "warn": "경고",
-    "err": "오류",
+    "err": "장애",
     "unknown": "상태 미확인",
     "unmonitored": "미감시",
     "maintenance": "점검 중"
@@ -395,7 +401,15 @@
   },
   "alerts": {
     "title": "알림",
-    "sevErr": "오류",
+    "opened": "장애 발생",
+    "recovered": "복구",
+    "ended": "감시 종료",
+    "open": "미복구",
+    "paused": "확인 대기",
+    "history": "기록",
+    "empty": "알림이 없습니다.",
+    "deleted": "삭제된 노드",
+    "sevErr": "장애",
     "sevWarn": "경고"
   },
   "runbook": {
