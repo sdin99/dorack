@@ -7,7 +7,8 @@ import { useSorack } from "@/lib/data-source/SorackData";
 import { testProbe, type ProbeTestResult } from "@/lib/data-source/api";
 import { CardIcon } from "./CardGallery";
 import { Glyph } from "./InfraTypeDialog";
-import { SOFTWARE, allowedProbeTypesFor, canonicalType, isWidget, loc, fieldValue, softwareForInfra, softwareIds } from "./node-detail-schema";
+import { SOFTWARE, allowedProbeTypesFor, canonicalType, isWidget, loc, fieldValue, fieldModes, resolveFieldMode,
+  softwareForInfra, softwareIds, type FieldMode } from "./node-detail-schema";
 import { endpoint, fieldsFor, makeDraft, softwarePatch, validTarget, type Draft, type SoftwareNode } from "./software-settings";
 import "./SoftwareDialog.css";
 
@@ -81,6 +82,8 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
   const preview = test && test !== "running" ? test.observed : undefined;
   const snapshot = preview ?? (!changedTarget ? node.meta.observed?.software?.[id] : undefined);
   const version = snapshot?.pgVersion;
+  const readings: Record<string, unknown> = pg && snapshot?.pgCheckedAt
+    ? { ...snapshot, pgDatabase: draft.database } : {};
   const pgFailed = test && test !== "running" ? test.status !== "ok" :
     !changedTarget && health && health.status !== "ok";
   const sweep = collector?.intervalMs || 30000;
@@ -210,29 +213,57 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
     </div>
     <div role="status" className="sw-hint">
       {!valid ? t(target ? "pg.changed" : "pg.missing") : pgFailed ? t("pg.failed") :
-        test === "running" ? t("sw.running") : preview ? t(monitor ? "pg.once" : "pg.preview") : !version ? t("pg.hint") : ""}
+        test === "running" ? t("sw.running") : preview ? t(monitor || tab === "basic" ? "pg.once" : "pg.preview") : !version ? t("pg.hint") : ""}
       {snapshot?.pgCheckedAt && <div>{t("pg.checked")} · {new Date(snapshot.pgCheckedAt).toLocaleString(i18n.language)}</div>}
     </div>
-    {version && snapshot && <>
+    {tab === "connection" && version && snapshot &&
       <div className="sw-pg-stats">
         <span>DB <b>{draft.database}</b></span>
         <span>{t("pg.size")} <b>{snapshot.dbSize}</b></span>
         <span>{t("pg.connections")} <b>{snapshot.connections}</b></span>
         {snapshot.pgRecovery && <span data-status="warn">{t("pg.recovery")}</span>}
-      </div>
-      {tab === "basic" && valid && !pgFailed && test !== "running" && version !== draft.fields.pgVersion?.trim() &&
-        <div className="sw-row">
-          <span className="sw-hint">{t("pg.keep")}</span>
-          <button className="sw-link" onClick={() => edit({ fields: { ...draft.fields, pgVersion: version } })}>
-            {t("pg.use", { version })}
-          </button>
-        </div>}
-    </>}
+      </div>}
   </section>;
+  const modeOptions = fieldModes.map(value => ({ value, label: t("sw.mode." + value) }));
+  const selectable = fieldsFor(id).filter(def => def.selectable);
+  const modeFor = (key: string) => resolveFieldMode(draft.fieldModes[key], initial.fields[key], pg);
+  const auto = selectable.some(def => modeFor(def.key) === "auto");
   const basic = <>
     {pg && runtime}
+    {!!selectable.length && <div className="sw-sources">
+      {selectable.map(def => {
+        const { key } = def;
+        const label = loc(def.hint, i18n.language) || def.label;
+        const mode = modeFor(key);
+        const manual = draft.fields[key];
+        const reading = readings[key];
+        const setValue = (value: string) => edit({ fields: { ...draft.fields, [key]: value } });
+        const different = mode === "manual" && reading != null && String(reading) !== manual.trim()
+          && valid && !pgFailed && test !== "running";
+        return <div className="sw-source" key={key} data-field={key}>
+          <span>{label}</span>
+          <Dropdown ariaLabel={t("sw.mode.label", { field: label })} value={mode} options={modeOptions}
+            onChange={v => edit({ fieldModes: { ...draft.fieldModes, [key]: v as FieldMode } })} />
+          {mode === "manual" ?
+            <input className="nf-input" aria-label={label} value={manual} placeholder={t("sw.mode.enter")}
+              onChange={e => setValue(e.target.value)} /> :
+            <span className="sw-value" data-mode={mode}>
+              {mode === "unset" ? t("sw.mode.hidden") : String(reading ?? t(pg && valid ? "sw.mode.waiting" : "sw.mode.required"))}
+            </span>}
+          {different && <div className="sw-difference">
+            <span>{t(manual.trim() ? "sw.mode.different" : "sw.mode.available")}</span>
+            <button className="sw-link" onClick={() => setValue(String(reading))}>
+              {t("sw.mode.use", { value: String(reading) })}
+            </button>
+          </div>}
+        </div>;
+      })}
+    </div>}
+    {auto && pg && valid && (paused || !monitor) && <p className="sw-hint">
+      {t(paused ? node.meta.maintenance ? "sw.maintenance" : "sw.paused" : "sw.mode.off")}
+    </p>}
     <div className="sw-grid">
-      {fieldsFor(id).map(def =>
+      {fieldsFor(id).filter(def => !def.selectable).map(def =>
         <label className="sw-field" key={def.key}>
           {def.label === "version" ? t("sw.version") : loc(def.hint, i18n.language) || def.label}
           <input className="nf-input" value={draft.fields[def.key]} onChange={e =>
@@ -248,7 +279,7 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
     <section className="sw-section">
       <h3>{t("sw.details")}</h3>
       <div className="ic-row"><span>{t("sw.location")}</span><NodeIcon node={node} size={20} />{node.name}</div>
-      {item.entries.map(def => !isWidget(def) && def.source !== "manual" && def.source !== "postgresql" ?
+      {item.entries.map(def => !isWidget(def) && def.source !== "manual" && !def.selectable ?
         <div key={def.key} className="ic-row"><span>{loc(def.hint, i18n.language) || def.label}</span>
           {String(fieldValue(node, def, id) ?? "—")}</div> : null)}
     </section>

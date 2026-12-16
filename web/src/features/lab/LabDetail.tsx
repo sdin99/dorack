@@ -11,7 +11,7 @@ import { useIsDesktop } from "@/lib/use-is-desktop";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { GearIcon } from "@/components/icons/GearIcon";
 import { ALL_ICON_KINDS, iconForNode, iconForType, kindLabelForType } from "@/lib/icon-map";
-import { SOFTWARE, isWidget, fieldValue, humanizeKey, defaultProbeType as infraProbeType, softwareProbeType, infraEntries, softwareIds, softwareForInfra, PROBE_TYPES, allowedProbeTypesFor } from "./node-detail-schema";
+import { SOFTWARE, isWidget, fieldValue, loc, softwareField, humanizeKey, defaultProbeType as infraProbeType, softwareProbeType, infraEntries, softwareIds, softwareForInfra, PROBE_TYPES, allowedProbeTypesFor } from "./node-detail-schema";
 import { Dropdown } from "@/components/Dropdown";
 import { TagsEditor } from "./TagsEditor";
 import { InfraTypeDialog } from "./InfraTypeDialog";
@@ -945,7 +945,7 @@ function TypeSpecRows({ node, updateNode, showAll }) {
   const declared = new Set(infraDefs.filter((d) => d.source === 'manual').map((d) => d.key));
   for (const id of softwareIds(node)) {
     for (const e of (SOFTWARE[id]?.entries || [])) {
-      if (!isWidget(e) && e.source === 'manual') declared.add(e.key);
+      if (!isWidget(e) && (e.source === 'manual' || e.selectable)) declared.add(e.key);
     }
   }
   const manual = node?.meta?.manual || {};
@@ -1024,8 +1024,11 @@ function SoftwareSections({ node, updateNode, showAll, onConfigureSoftware }) {
       {ids.map((id) => {
         const tpl = SOFTWARE[id];
         if (!tpl) return null;
-        const defs = tpl.entries.filter((e) => !isWidget(e) && e.source !== 'postgresql');
+        const defs = tpl.entries.filter((e) => !isWidget(e) && !e.selectable);
+        const selectable = tpl.entries.filter(e => !isWidget(e) && e.selectable);
         const pg = id === 'postgresql' && node.meta?.observed?.software?.postgresql;
+        const visible = selectable.map(def => ({ def, ...softwareField(node, id, def.key) }))
+          .filter(row => row.mode !== 'unset' && isFieldSet(row.value));
         return (
           <section key={id} className="nd-section">
             <div className="nd-section-h">
@@ -1039,13 +1042,16 @@ function SoftwareSections({ node, updateNode, showAll, onConfigureSoftware }) {
             </div>
             <div className="specs">
               <FieldRows node={node} fieldDefs={defs} setManual={setManual} showAll={showAll} swId={id} />
-              {pg?.pgVersion && <>
-                <LockedSpecRow k={t('pg.runtime')} value={pg.pgVersion} />
-                <LockedSpecRow k="DB" value={node.meta.softwareProbes?.postgresql?.database ?? '—'} />
-                <LockedSpecRow k={t('pg.size')} value={pg.dbSize} />
-                <LockedSpecRow k={t('pg.connections')} value={pg.connections} />
-                <LockedSpecRow k={t('pg.checked')} value={new Date(pg.pgCheckedAt).toLocaleString(i18n.language)} />
-              </>}
+              {visible.map(({ def, value, mode, observed }) => {
+                const label = loc(def.hint, i18n.language) || def.label;
+                if (mode === 'auto') return <LockedSpecRow key={def.key} k={label} value={value} />;
+                return <EditableSpecRow key={def.key} k={label} value={String(value)}
+                  display={<>{String(value)}{observed != null && String(value) !== String(observed) &&
+                    <small className="sw-reading">{t('sw.mode.collected', { value: observed })}</small>}</>}
+                  onSave={v => setManual(def.key, v)} onDelete={() => setManual(def.key, null)} />;
+              })}
+              {pg?.pgCheckedAt && visible.length > 0 &&
+                <LockedSpecRow k={t('pg.checked')} value={new Date(pg.pgCheckedAt).toLocaleString(i18n.language)} />}
             </div>
           </section>
         );
@@ -1853,7 +1859,8 @@ export function NodeDetail({ tab, onTab, onLink, onRemoveEdge, nodeId, onJumpNod
               {relOut.map((e) => {
                 const other = NODES[e.targetId];
                 const pg = other.meta?.softwareSettings?.postgresql?.edgeIds?.includes(e.id)
-                  && other.meta?.observed?.software?.postgresql;
+                  && softwareField(other, 'postgresql', 'pgVersion');
+                const last = other.meta?.observed?.software?.postgresql;
                 return (
                   <div key={`out-${e.id}`} className="nd-rel">
                     <span className={`nd-rel-verb nd-rel-verb--${e.type}`}>{t(`edgeActions.relation.${e.type}`, { defaultValue: e.type })}</span>
@@ -1861,8 +1868,10 @@ export function NodeDetail({ tab, onTab, onLink, onRemoveEdge, nodeId, onJumpNod
                     <button className="nd-rel-node" onClick={() => onJumpNode(e.targetId)}>
                       <span className="nd-child-icon"><NodeIcon node={other} /></span>
                       <span className="nd-child-name">{other.name}
-                        {pg?.pgVersion && <small className="sw-linked" title={new Date(pg.pgCheckedAt).toLocaleString()}>
-                          PostgreSQL {pg.pgVersion}{pg.health?.status !== 'ok' && ' · ' + t('pg.checked')}
+                        {pg?.value && <small className="sw-linked"
+                          title={pg.mode === 'auto' && last?.pgCheckedAt ? new Date(last.pgCheckedAt).toLocaleString() : undefined}>
+                          PostgreSQL {String(pg.value)} · {t(pg.mode === 'auto' && last?.health?.status !== 'ok'
+                            ? 'pg.checked' : 'sw.mode.' + pg.mode)}
                         </small>}
                       </span>
                       <StatusDot status={other.status} />

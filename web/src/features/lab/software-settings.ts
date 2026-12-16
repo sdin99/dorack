@@ -1,5 +1,5 @@
 import type { ApiNode, PostgresInfo, ProbeTestResult } from "@/lib/data-source/api";
-import { SOFTWARE, isWidget, softwareIds, softwareProbeType, type FieldDef } from "./node-detail-schema";
+import { SOFTWARE, isWidget, softwareIds, softwareProbeType, type FieldDef, type FieldMode } from "./node-detail-schema";
 
 type Probe = Record<string, unknown> & {
   type: string;
@@ -14,6 +14,7 @@ type Probe = Record<string, unknown> & {
   failureThreshold?: number;
 };
 interface Profile {
+  fieldModes?: Record<string, FieldMode>;
   memo?: string;
   edgeIds?: string[];
   endpoint?: Probe;
@@ -34,7 +35,7 @@ export type SoftwareNode = ApiNode & {
 };
 
 export function fieldsFor(id: string) {
-  return (SOFTWARE[id]?.entries ?? []).filter((e): e is FieldDef => !isWidget(e) && e.source === "manual");
+  return (SOFTWARE[id]?.entries ?? []).filter((e): e is FieldDef => !isWidget(e) && (e.source === "manual" || !!e.selectable));
 }
 
 export function makeDraft(node: SoftwareNode, id: string) {
@@ -48,6 +49,7 @@ export function makeDraft(node: SoftwareNode, id: string) {
   for (const def of fieldsFor(id)) fields[def.key] = String(manual[def.key] ?? "");
   return {
     id, fields, type, memo: profile?.memo ?? "", edgeIds: profile?.edgeIds ?? [],
+    fieldModes: profile?.fieldModes ?? {},
     database: p?.database ?? "",
     host: String(p?.host ?? ""), port: String(p?.port ?? (p ? "" : ports[id] ?? "")),
     url: p?.url ?? "", expect: String(p?.expect ?? ""), namespace: p?.namespace ?? node.name,
@@ -100,6 +102,7 @@ export function softwarePatch(node: SoftwareNode, d: Draft, initial: Draft) {
   }
   const changed = JSON.stringify(endpoint(d)) !== JSON.stringify(endpoint(initial));
   const profile: Profile = { ...settings, memo: d.memo.trim(), edgeIds: d.edgeIds };
+  if (Object.keys(d.fieldModes).length) profile.fieldModes = d.fieldModes;
   const meta: Record<string, unknown> = { softwareSettings: { [d.id]: profile } };
   if (!installed.includes(d.id)) meta.software = [...installed, d.id];
   if (Object.keys(manual).length) meta.manual = manual;

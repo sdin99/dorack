@@ -126,6 +126,24 @@ the checking session), recovery state and last successful check time under
 together because failed checks preserve the last successful values. Changing
 targets or disabling monitoring clears that history.
 
+### Field display modes
+
+Choose a mode for each field in **Basic info**. The mode changes what appears
+in details without changing the target or polling interval.
+
+- **Auto** follows the latest successful reading. Recurring updates require a PostgreSQL connection and monitoring.
+- **Manual** shows your entry. When the reading differs, you can copy it once and save.
+- **Unset** hides the field. Switching to Auto or Unset preserves previous manual entries.
+
+Modes are stored in `meta.softwareSettings.postgresql.fieldModes`. An omitted mode
+defaults to Manual for an existing entry, Auto for a configured PostgreSQL connection,
+and Unset otherwise. When updating the profile through the API, include its existing
+memo, links and other settings to retain them.
+
+```json
+{"pgVersion":"auto","pgDatabase":"manual","dbSize":"auto","connections":"unset"}
+```
+
 ## Notes for callers
 
 - Keys do not expire. To stop using one, revoke it. Check its **last used**

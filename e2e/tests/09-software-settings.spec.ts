@@ -49,8 +49,10 @@ test("software settings keep drafts, bind only explicit links and confirm data l
   const apply = panel.locator(".nf-btn--primary");
   const confirm = page.locator(".sw-overlay .ic-confirm");
   await open();
-  await expect(panel.getByLabel("버전")).toHaveValue("16.4");
-  await panel.getByLabel("데이터베이스 이름").fill("app");
+  await expect(panel.getByLabel("버전", { exact: true })).toHaveValue("16.4");
+  await panel.getByRole("combobox", { name: "데이터베이스 이름 표시 방식" }).click();
+  await page.getByRole("option", { name: "수동" }).click();
+  await panel.getByLabel("데이터베이스 이름", { exact: true }).fill("app");
   await panel.getByLabel("메모").fill("draft");
   await tab("connection");
   await expect(panel.locator(".sw-edge")).toHaveCount(1);
@@ -82,7 +84,7 @@ test("software settings keep drafts, bind only explicit links and confirm data l
   await expect(panel).toHaveCount(0);
   expect(writes[1]).toEqual({ meta: {
     manual: { pgDatabase: "app" },
-    softwareSettings: { postgresql: { memo: "draft", edgeIds: ["edge-0", "edge-1"] } },
+    softwareSettings: { postgresql: { memo: "draft", edgeIds: ["edge-0", "edge-1"], fieldModes: { pgDatabase: "manual" } } },
     softwareProbes: { postgresql: { type: "tcp", host: "192.0.2.12", port: 5433, timeoutMs: 5000, failureThreshold: 3 } },
   } });
   await open();

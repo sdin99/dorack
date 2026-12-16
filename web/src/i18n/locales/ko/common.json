@@ -12,12 +12,25 @@
     "connections": "연결 수",
     "recovery": "복구 중",
     "once": "지금 확인한 결과는 수집 기록에 저장되지 않습니다.",
-    "keep": "입력한 버전은 그대로 유지됩니다.",
-    "use": "{{version}} 적용",
     "setup": "버전 자동 확인 설정",
     "rebind": "새 접속 대상 적용"
   },
   "sw": {
+    "mode": {
+      "required": "연결 설정 필요",
+      "label": "{{field}} 표시 방식",
+      "manual": "수동",
+      "auto": "자동",
+      "unset": "미설정",
+      "enter": "직접 입력",
+      "hidden": "상세창에서 숨김",
+      "waiting": "수집 대기 중",
+      "different": "수집값과 다릅니다.",
+      "available": "수집값 사용 가능",
+      "use": "{{value}} 적용",
+      "off": "자동으로 값을 갱신하려면 모니터링을 켜고 저장하세요.",
+      "collected": "수집값 {{value}}"
+    },
     "reset": "검사 대상을 변경하면 이전 대상의 수집 기록이 삭제됩니다.",
     "history": "최근 {{count}}회 · 왼쪽부터 오래된 검사 결과",
     "profileLoss": "등록을 해제할 프로그램의 접속 설정, 메모와 연결 지정도 삭제됩니다.",

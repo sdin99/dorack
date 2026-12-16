@@ -138,6 +138,13 @@ export function validateNode(body: unknown, { partial = false } = {}): NodeInput
   for (const [id, probe] of Object.entries(out.meta?.softwareProbes ?? {})) checkPostgresProbe(probe, id);
   for (const [id, profile] of Object.entries(out.meta?.softwareSettings ?? {})) {
     checkPostgresProbe((profile as { endpoint?: unknown } | null)?.endpoint, id);
+    const modes = (profile as { fieldModes?: unknown } | null)?.fieldModes;
+    if (modes !== undefined) {
+      const values = plainObject(modes, "fieldModes");
+      if (Object.values(values ?? {}).some(mode => typeof mode !== "string" || !["auto", "manual", "unset"].includes(mode))) {
+        throw new ValidationError("Each fieldModes entry must be auto, manual or unset");
+      }
+    }
   }
   if (b.tags !== undefined) out.tags = stringArray(b.tags, "tags");
   if (b.position !== undefined) out.position = position(b.position);

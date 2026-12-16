@@ -43,6 +43,7 @@ export interface FieldDef {
   label: string; // shown verbatim
   unit?: string;
   source: FieldSource;
+  selectable?: boolean;
   hint?: Localized; // one-line description shown in the gallery picker
 }
 
@@ -63,20 +64,33 @@ export function isWidget(e: DetailEntry): e is WidgetDef {
   return (e as WidgetDef).widget !== undefined;
 }
 
-// Read a field's current value. Lookup order, regardless of source:
-//   1. meta.manual.<key>           — user-set override always wins. Lets the
-//      operator hand-type a value into an auto field (e.g. OS on a host
-//      without a system adapter yet, or correct a wrong vendor reading).
-//   2. axis-specific observed bag  — auto-sourced reading from the adapter.
-// Axis is chosen by the caller via `swId`:
-//   - omit swId (infra spec)       → meta.observed.<key>  (host-axis bag)
-//   - pass swId (software section) → meta.observed.software[swId].<key>
-// fieldValue does NOT cross axes (software bag must not pretend to fill a
-// host-axis field, and vice versa). "Manual override" is per-node, not
-// per-software — manual lives on the node and beats every observed bag.
-// Manual-source fields skip step 2 entirely (there's no observed counterpart
-// to fall back to), so an unset manual field reads as undefined.
+// A selectable field can hide a manual value without erasing it. Older
+// profiles have no modes, so preserve existing manual entries by default.
+export const fieldModes = ["auto", "manual", "unset"] as const;
+export type FieldMode = typeof fieldModes[number];
+
+export function resolveFieldMode(mode: FieldMode | undefined, manual: unknown, configured: boolean): FieldMode {
+  if (mode && fieldModes.includes(mode)) return mode;
+  return String(manual ?? "").trim() ? "manual" : configured ? "auto" : "unset";
+}
+
+export function softwareField(node: any, id: string, key: string) {
+  const meta = node?.meta ?? {};
+  const profile = meta.softwareSettings?.[id];
+  const probe = meta.softwareProbes?.[id] ?? profile?.endpoint;
+  const manual = meta.manual?.[key];
+  const mode = resolveFieldMode(profile?.fieldModes?.[key], manual, probe?.type === id);
+  const reading = meta.observed?.software?.[id];
+  // The database is pinned to the successful check's target.
+  const observed = key === "pgDatabase" && reading?.pgCheckedAt ? probe?.database : reading?.[key];
+  const value = mode === "manual" ? manual : mode === "auto" ? observed : undefined;
+  return { mode, value, observed };
+}
+
+// Fields without a mode still prefer manual overrides, then look up the
+// relevant host or software reading without crossing between those scopes.
 export function fieldValue(node: any, def: FieldDef, swId?: string): unknown {
+  if (def.selectable && swId) return softwareField(node, swId, def.key).value;
   const meta = node?.meta ?? {};
   const manualVal = meta.manual?.[def.key];
   if (manualVal !== undefined && manualVal !== null && manualVal !== '') return manualVal;
@@ -279,10 +293,10 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
     probe: "tcp",
     allowedProbeTypes: ["tcp", "postgresql"],
     entries: [
-      { key: "pgVersion", label: "version", source: "manual", hint: { en: "PostgreSQL version", ko: "PostgreSQL 버전" } },
-      { key: "pgDatabase", label: "database", source: "manual", hint: { en: "Database name", ko: "데이터베이스 이름" } },
-      { key: "dbSize", label: "DB size", source: "postgresql", hint: { en: "Database size", ko: "DB 용량" } },
-      { key: "connections", label: "connections", source: "postgresql", hint: { en: "Current connections", ko: "현재 연결 수" } },
+      { key: "pgVersion", label: "version", source: "postgresql", selectable: true, hint: { en: "Version", ko: "버전" } },
+      { key: "pgDatabase", label: "database", source: "postgresql", selectable: true, hint: { en: "Database name", ko: "데이터베이스 이름" } },
+      { key: "dbSize", label: "DB size", source: "postgresql", selectable: true, hint: { en: "Database size", ko: "DB 용량" } },
+      { key: "connections", label: "connections", source: "postgresql", selectable: true, hint: { en: "Current connections", ko: "현재 연결 수" } },
     ],
   },
   jellyfin: {

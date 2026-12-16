@@ -12,12 +12,25 @@
     "connections": "Connections",
     "recovery": "In recovery",
     "once": "One-time checks are not saved to the monitoring history.",
-    "keep": "Your entry stays unchanged.",
-    "use": "Use {{version}}",
     "setup": "Set up version checks",
     "rebind": "Apply new target"
   },
   "sw": {
+    "mode": {
+      "required": "Connection required",
+      "label": "{{field}} display mode",
+      "manual": "Manual",
+      "auto": "Auto",
+      "unset": "Unset",
+      "enter": "Enter a value",
+      "hidden": "Hidden in details",
+      "waiting": "Awaiting data",
+      "different": "Differs from reading",
+      "available": "Reading available",
+      "use": "Use {{value}}",
+      "off": "Enable monitoring and save to update automatic values.",
+      "collected": "Observed {{value}}"
+    },
     "reset": "Changing the check target clears readings from the previous target.",
     "history_one": "Last check",
     "history_other": "Last {{count}} checks, oldest first",

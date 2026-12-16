@@ -29,6 +29,13 @@ const rejects = (name, fn, expect) => {
   }
 };
 
+const patchModes = fieldModes => validateNode({
+  meta: { softwareSettings: { postgresql: { fieldModes } } },
+}, { partial: true });
+accepts("mixed field modes", () => patchModes({ pgVersion: "manual", pgDatabase: "auto", dbSize: "unset" }));
+rejects("unrecognized mode", () => patchModes({ pgVersion: "automatic" }), "fieldModes");
+rejects("invalid mode map", () => patchModes(["auto"]), "fieldModes");
+
 const pg = { type: "postgresql", host: "db.example.com", port: 5432, database: "app" };
 const patchPg = (probe) => validateNode({ meta: { softwareProbes: { postgresql: probe } } }, { partial: true });
 accepts("PostgreSQL public endpoint", () => patchPg({ ...pg, intervalMs: 30000, failureThreshold: 3 }));

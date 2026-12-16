@@ -35,6 +35,11 @@ for (const registered of [true, false]) {
     if (mobile) await page.locator(".sheet-expand").click();
     await page.locator(".sw-name").filter({ hasText: "PostgreSQL" }).click();
     const panel = page.locator(".sw-overlay .ic-panel");
+    if (!registered) {
+      await panel.getByRole("combobox", { name: "버전 표시 방식" }).click();
+      await page.getByRole("option", { name: "자동" }).click();
+      await expect(panel.locator('[data-field="pgVersion"] .sw-value')).toHaveText("연결 설정 필요");
+    }
     await panel.getByText("버전 자동 확인 설정").click();
     await panel.getByRole("combobox", { name: "프로토콜" }).click();
     await page.getByRole("option", { name: "PostgreSQL" }).click();
@@ -55,7 +60,8 @@ for (const registered of [true, false]) {
     const version = panel.getByLabel("버전", { exact: true });
     await expect(version).toHaveValue("16.4");
     expect(await panel.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-    await expect(panel.locator(".sw-pg-stats")).toContainText("app");
+    await expect(panel.locator('[data-field="pgDatabase"] .sw-value')).toHaveText("app");
+    await expect(panel.locator('[data-field="pgVersion"]')).toContainText("수집값과 다릅니다.");
     await panel.getByText("17.11 적용").click();
     await expect(version).toHaveValue("17.11");
     expect(writes).toEqual([]);
