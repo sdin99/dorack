@@ -98,6 +98,24 @@ try {
   assert.notEqual((await open()).find(a => a.checkKey === "postgresql").incidentId, pg[0].incidentId);
   await patch({ softwareProbes: { postgresql: null } });
   assert.deepEqual((await open()).map(a => a.checkKey), ["infra"]);
+  // A renamed custom application keeps its check identity and the label
+  // recorded at the beginning of the incident, even after unregistration.
+  const key = "custom-" + randomUUID().replaceAll("-", "");
+  const profile = name => ({ custom: { name, icon: "code", version: "1" }, memo: "private data" });
+  await patch({ software: ["postgresql", "redis", key], softwareSettings: { [key]: profile("Pulse API") },
+    softwareProbes: { [key]: { ...probe, port: 8080 } } });
+  const fault = async () => persist(await current(), reading("err"), [[key, reading("err")], ["redis", reading("ok")]]);
+  await fault();
+  await patch({ softwareSettings: { [key]: profile("Pulse API v2") } });
+  await fault();
+  assert.equal((await open()).filter(a => a.checkKey === key).length, 1);
+  await patch({ software: ["postgresql", "redis"] });
+  const events = (await history()).filter(a => a.checkKey === key);
+  assert.equal(events.length, 2);
+  assert.equal(events[0].incidentId, events[1].incidentId);
+  assert.ok(events.every(a => a.detail === "Pulse API"));
+  assert.doesNotMatch(JSON.stringify(events), /private data|192\.0\.2\.8/);
+  console.log("ok: custom check history survives rename and unregistration");
   // Active incidents remain visible even when the recent event page is full.
   const renamed = id + "-moved";
   await request(nodesRoutes, "/" + id, "PATCH", { id: renamed });

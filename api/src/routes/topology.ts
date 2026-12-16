@@ -77,7 +77,10 @@ async function append(tx: Tx, plan: Append, payload: unknown, prior?: ChangeRece
   const { id, parentId, siblings } = plan;
   const undo = prior?.undoNext === true;
   const input = prior ? undefined : validateNode(payload);
-  if (input && (input.id !== id || (input.parentId ?? null) !== parentId || input.meta?.softwareSettings != null)) {
+  // Duplicating a node may carry custom definitions, never links or targets.
+  const definitions = input?.meta?.softwareSettings;
+  if (input && (input.id !== id || (input.parentId ?? null) !== parentId ||
+      definitions != null && Object.values(definitions).some(p => !p?.custom || Object.keys(p).length !== 1))) {
     invalid("node does not match append plan");
   }
   await tx.execute(sql`LOCK TABLE inventory.edges, inventory.nodes IN EXCLUSIVE MODE`);

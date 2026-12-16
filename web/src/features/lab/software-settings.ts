@@ -1,4 +1,5 @@
 import type { ApiNode, PostgresInfo, ProbeTestResult } from "@/lib/data-source/api";
+import { customId, customOf, type CustomSoftware } from "../../../../api/src/lib/custom-software";
 import { SOFTWARE, isWidget, softwareIds, softwareProbeType, type FieldDef, type FieldMode } from "./node-detail-schema";
 
 type Probe = Record<string, unknown> & {
@@ -15,6 +16,7 @@ type Probe = Record<string, unknown> & {
   failureThreshold?: number;
 };
 interface Profile {
+  custom?: CustomSoftware;
   fieldModes?: Record<string, FieldMode>;
   memo?: string;
   edgeIds?: string[];
@@ -49,6 +51,7 @@ export function makeDraft(node: SoftwareNode, id: string) {
   const fields: Record<string, string> = {};
   for (const def of fieldsFor(id)) fields[def.key] = String(manual[def.key] ?? "");
   return {
+    custom: customId(id) ? customOf(node.meta, id) ?? { name: "", version: "", icon: "code" as const } : undefined,
     id, fields, type, memo: profile?.memo ?? "", edgeIds: profile?.edgeIds ?? [],
     fieldModes: profile?.fieldModes ?? {},
     database: p?.database ?? "",
@@ -106,6 +109,7 @@ export function softwarePatch(node: SoftwareNode, d: Draft, initial: Draft) {
   }
   const changed = JSON.stringify(endpoint(d)) !== JSON.stringify(endpoint(initial));
   const profile: Profile = { ...settings, memo: d.memo.trim(), edgeIds: d.edgeIds };
+  if (d.custom) profile.custom = { ...d.custom, name: d.custom.name.trim(), version: d.custom.version.trim() };
   if (Object.keys(d.fieldModes).length) profile.fieldModes = d.fieldModes;
   const meta: Record<string, unknown> = { softwareSettings: { [d.id]: profile } };
   if (!installed.includes(d.id)) meta.software = [...installed, d.id];
@@ -128,7 +132,8 @@ export function softwarePatch(node: SoftwareNode, d: Draft, initial: Draft) {
     }
   } else {
     // Keep the address available independently of the collector.
-    profile.endpoint = probe;
+    if (d.custom && !validTarget(d, String(node.meta.manual?.ip ?? ""))) delete profile.endpoint;
+    else profile.endpoint = probe;
     if (saved) meta.softwareProbes = { [d.id]: null };
   }
   return { meta };

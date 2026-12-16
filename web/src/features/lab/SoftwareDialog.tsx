@@ -7,13 +7,14 @@ import { useSorack } from "@/lib/data-source/SorackData";
 import { removalHint, settingsHint } from "@/lib/history";
 import { testProbe, type ProbeTestResult } from "@/lib/data-source/api";
 import { FreshnessField } from "./FreshnessField";
-import { CardIcon } from "./CardGallery";
+import { CardIcon, ProgramIcon } from "./CardGallery";
 import { Glyph } from "./InfraTypeDialog";
-import { SOFTWARE, allowedProbeTypesFor, canonicalType, isWidget, loc, fieldValue, fieldModes, resolveFieldMode,
+import { program, newProgramId, allowedProbeTypesFor, canonicalType, isWidget, loc, fieldValue, fieldModes, resolveFieldMode,
   softwareForInfra, softwareIds, type FieldMode } from "./node-detail-schema";
 import { endpoint, fieldsFor, makeDraft, softwarePatch, validTarget, type Draft, type SoftwareNode } from "./software-settings";
 import "./SoftwareDialog.css";
 import { newDuplicate, serviceType } from "../../../../api/src/lib/service-software";
+import { customAllowed, customId, customIcons, nameKey, validCustom } from "../../../../api/src/lib/custom-software";
 
 const tabs = ["basic", "connection", "monitor"] as const;
 type Tab = typeof tabs[number];
@@ -52,7 +53,7 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
   const { NODES, EDGES, updateNode, collector } = useSorack();
   const installed = softwareIds(node);
   const catalog = softwareForInfra(canonicalType(node.type) || node.type).map(it => it.id);
-  const first = initialId && SOFTWARE[initialId] ? initialId : installed.find(id => SOFTWARE[id]) ?? catalog[0];
+  const first = initialId && program(node, initialId) ? initialId : installed.find(id => program(node, id)) ?? catalog[0];
   const [draft, setDraft] = useState(() => makeDraft(node, first));
   const [initial, setInitial] = useState(draft);
   const [registered, setRegistered] = useState(installed.includes(first));
@@ -71,7 +72,14 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
   const search = useRef<HTMLInputElement>(null);
   const pending = useRef<() => void>(onClose);
   const { id, type, monitor } = draft;
-  const item = SOFTWARE[id];
+  const custom = draft.custom;
+  const creating = !!custom && !registered;
+  const item = program(node, id) ?? (creating ? { name: t("sw.direct"), entries: [] } : undefined);
+  const byName = (key: string) => program(node, key)?.name ?? key;
+  const duplicateName = installed.find(key => key !== id && (custom || customId(key)) &&
+    nameKey(byName(key)) === nameKey(custom?.name ?? byName(id)));
+  const invalidName = !!duplicateName || (custom && !validCustom({ ...custom, name: custom.name.trim() }));
+  const exact = query.trim() && [...installed, ...catalog].find(k => nameKey(byName(k)) === nameKey(query));
   const ip = String(node.meta.manual?.ip ?? "");
   const pg = id === "postgresql" && type === "postgresql";
   const protocol = pg ? "PostgreSQL" : type.toUpperCase();
@@ -81,15 +89,16 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
   const changed = JSON.stringify(initial) !== JSON.stringify(draft);
   const patch = softwarePatch(node, draft, initial);
   const service = serviceType(node.type);
-  const duplicates = service && monitor && patch.meta.softwareProbes
+  const duplicates = (service || custom || installed.some(customId)) && monitor && patch.meta.softwareProbes
     ? newDuplicate(node.meta, { ...node.meta, softwareProbes: {
         ...node.meta.softwareProbes, ...patch.meta.softwareProbes as Record<string, unknown>,
       } }) : undefined;
   const conflict = duplicates?.find(key => key !== id);
   const historyHint = settingsHint(node, patch, id);
   const changedTarget = JSON.stringify(endpoint(initial)) !== JSON.stringify(endpoint(draft));
-  const needsFix = !valid && (monitor || (changedTarget && !!(pg || draft.url || draft.port || draft.host || draft.expect)));
-  const stale = !busy && (installed.includes(id) !== registered || !catalog.includes(id) && !registered ||
+  const hasTarget = type === "http" ? draft.url.trim() || draft.expect.trim() : draft.port || draft.host.trim();
+  const needsFix = !valid && (monitor || (changedTarget && !!(pg || hasTarget)));
+  const stale = !busy && (installed.includes(id) !== registered || !catalog.includes(id) && !registered && !(creating && customAllowed(node.type)) ||
     JSON.stringify(makeDraft(node, id)) !== JSON.stringify(initial));
   const assessment = node.currentHealth?.checks[id];
   const health = node.meta.observed?.software?.[id]?.health;
@@ -113,14 +122,17 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
   const linked = incoming.filter(e => draft.edgeIds.includes(e.id));
   const groups = new Map<string, string[]>();
   for (const key of new Set([...installed, ...catalog])) {
-    const tpl = SOFTWARE[key];
+    const tpl = program(node, key);
     if (!tpl) continue;
     const group = installed.includes(key) ? "registered" : tpl.category;
     const label = t("sw.groups." + group, { defaultValue: group });
-    if (![key, tpl.name, label, tpl.category, tpl.description].join(" ").toLowerCase().includes(query.trim().toLowerCase())) continue;
+    if (!nameKey([customId(key) ? "" : key, tpl.name, label, tpl.category, tpl.description].join(" ")).includes(nameKey(query))) continue;
     const list = groups.get(label) ?? [];
     groups.set(label, [...list, key]);
   }
+
+  const empty = !groups.size && !!query.trim();
+  if (empty && installed.length) groups.set(t("sw.onNode", { name: node.name }), installed.filter(key => program(node, key)));
 
   useLayoutEffect(() => {
     const root = document.getElementById("root");
@@ -158,7 +170,9 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
       const next = makeDraft(node, key);
       seq.current++;
       setTest(null);
-      setDraft(next);
+      setDraft(next.custom && !installed.includes(key) ?
+        { ...next, custom: { ...next.custom, name: query.trim().slice(0, 80) } } : next);
+      setQuery("");
       setInitial(next);
       setRegistered(installed.includes(key));
       setFailed(false);
@@ -187,6 +201,7 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
   }
   async function save(remove = false) {
     if (busy || stale) { setPrompt(null); return; }
+    if (!remove && invalidName) { setTab("basic"); return; }
     if (!remove && (needsFix || conflict)) { setTab("connection"); return; }
     if (!remove && initial.monitor && !monitor && prompt !== "stop") return setPrompt("stop");
     setBusy(true);
@@ -208,7 +223,9 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
         placeholder={key === "host" ? ip : key === "expect" ? "2xx" : undefined}
         onChange={e => edit({ [key]: e.target.value }, true)} />
     </label>;
-  const icon = (key: string, size = 20) => <CardIcon mode="software" id={key} size={size} />;
+  const icon = (key: string, size = 20) => key === id && custom
+    ? <ProgramIcon icon={custom.icon} size={size} />
+    : <CardIcon mode="software" softwareNode={node} id={key} size={size} />;
   const protocols = Array.from(new Set([...allowedProbeTypesFor(node, id), initial.type]));
   const title = t("sw.title");
   if (!item) return null;
@@ -265,6 +282,32 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
     });
   }
   const basic = <>
+    {duplicateName && <div role="alert" className="nf-error">{t("sw.duplicateName")}
+      <button type="button" className="sw-link" onClick={() => choose(duplicateName)}>
+        {t("sw.openExisting", { name: byName(duplicateName) })}
+      </button>
+    </div>}
+    {custom && <>
+      <div className="sw-grid sw-identity">
+        <label className="sw-field">{t("sw.programName")}
+          <input className="nf-input" value={custom.name} required maxLength={80}
+            aria-invalid={!!duplicateName} onChange={e => edit({ custom: { ...custom, name: e.target.value } })} />
+        </label>
+        <label className="sw-field">{t("sw.version")}
+          <input className="nf-input" value={custom.version} maxLength={64}
+            onChange={e => edit({ custom: { ...custom, version: e.target.value } })} />
+        </label>
+      </div>
+      <div className="sw-field">{t("sw.icon")}
+        <div className="sw-icons" role="group" aria-label={t("sw.icon")}>
+          {customIcons.map(key => <button type="button" key={key} title={t("sw.icons." + key)}
+            aria-label={t("sw.icons." + key)} aria-pressed={key === custom.icon}
+            onClick={() => edit({ custom: { ...custom, icon: key } })}>
+            <ProgramIcon icon={key} size={20} />
+          </button>)}
+        </div>
+      </div>
+    </>}
     {!!selectable.length && <>
       {(!service || pg) && <section className="sw-collection">
         <div className="sw-row">
@@ -343,14 +386,19 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
     <label className="sw-field">{t("sw.memo")}
       <textarea className="nf-input" rows={3} value={draft.memo} onChange={e => edit({ memo: e.target.value })} />
     </label>
-    <section className="sw-section">
+    {creating ? <div className="sw-new-summary">
+      <span>{t("sw.providedBy")}<b>{node.name}</b></span>
+      <button type="button" className="sw-link" onClick={() => setTab("monitor")}>
+        {t(monitor ? "sw.monitor" : "sw.off")}<Glyph name="next" />
+      </button>
+    </div> : <section className="sw-section">
       <h3>{t("sw.details")}</h3>
       <div className="ic-row"><span>{t(service ? "sw.providedBy" : "sw.location")}</span><NodeIcon node={node} size={20} />{node.name}</div>
-      {service && !registered && !monitor && <p className="sw-hint">{t("sw.manualService")}</p>}
+      {(service || custom) && !registered && !monitor && <p className="sw-hint">{t("sw.manualService")}</p>}
       {item.entries.map(def => !isWidget(def) && def.source !== "manual" && !def.selectable ?
         <div key={def.key} className="ic-row"><span>{loc(def.hint, i18n.language) || def.label}</span>
           {String(fieldValue(node, def, id) ?? "—")}</div> : null)}
-    </section>
+    </section>}
   </>;
   const connection = <>
     {protocols.length > 1 && <div className="sw-field">{t("sw.protocol")}
@@ -473,13 +521,24 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
               <input type="search" aria-label={t("sw.search")} placeholder={t("sw.search")} ref={search} value={query}
                 onChange={e => setQuery(e.target.value)} />
             </label>
-            <div className="ic-options">
-              {!groups.size && <p>{t("nd.galleryNoMatch")}</p>}
+            <div className="ic-options" data-empty={empty}>
+              {empty && <div className="sw-no-match">
+                <strong>{t("sw.notFound")}</strong>
+                <span>{t("sw.suggest", { name: node.name })}</span>
+              </div>}
+              {customAllowed(node.type) && !exact && <button type="button" className="sw-direct" disabled={busy}
+                aria-pressed={creating && !query.trim()} onClick={() => choose(creating && !query.trim() ? id : newProgramId())}>
+                <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
+                  <path d="M3 10h14M10 3v14" stroke="currentColor" strokeWidth="1.6" />
+                </svg>
+                <span>{query.trim() ? t("sw.directQuery", { name: query.trim() }) : t("sw.direct")}</span>
+                <Glyph name="next" />
+              </button>}
               {[...groups].map(([label, keys]) => <section key={label}>
                 <h3>{label} · {keys.length}</h3>
                 {keys.map(key => <button type="button" key={key} disabled={busy} data-software={key}
                   aria-pressed={key === id} onClick={() => choose(key)}>
-                  {icon(key)}<span>{SOFTWARE[key].name}</span>
+                  {icon(key)}<span>{byName(key)}</span>
                   {key === id && changed && <small>{t("sw.unsaved")}</small>}
                   {key === id ? <Glyph name="check" /> : <span className="ic-mobile"><Glyph name="next" /></span>}
                 </button>)}
@@ -488,7 +547,8 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
           </section>
           <section className="ic-review">
             <div className="sw-product">
-              {icon(id, 34)}<h3>{item.name}</h3>
+              {icon(id, 30)}<h3 title={item.name}>{creating && tab !== "basic" && custom.name.trim() || item.name}</h3>
+              {custom && <small>{t("sw.custom")}</small>}
               {registered && <><small>{t("sw.groups.registered")}</small>
                 <button type="button" className="ic-icon" title={t("sw.remove")} aria-label={t("sw.remove")}
                   disabled={busy || stale} onClick={() => setPrompt("remove")}>
@@ -513,8 +573,10 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
             </div>
             {initial.monitor && monitor && changedTarget && <p className="sw-hint sw-reset">{t("sw.reset")}</p>}
             {historyHint && <p className="sw-hint">{t(historyHint)}</p>}
+            {invalidName && tab !== "basic" && <p className="nf-error" role="alert">
+              {t(duplicateName ? "sw.duplicateName" : "sw.requireName")}</p>}
             {conflict && <p className="nf-error" role="alert">{t("sw.duplicateCheck", {
-              name: conflict === "infra" ? t("sw.baseCheck") : SOFTWARE[conflict]?.name ?? conflict,
+              name: conflict === "infra" ? t("sw.baseCheck") : byName(conflict),
             })}</p>}
             {(failed || stale) && <p className="nf-error" role="alert">{t(stale ? "sw.stale" : "sw.failed")}</p>}
           </section>
@@ -523,8 +585,8 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
           <span className="ic-desktop">{monitor ? protocol + " · " + (paused ? t("sw.idle") : periodLabel(interval)) : t("sw.off")}</span>
           <button className="nf-btn" disabled={busy} onClick={() => leave(onClose)}>{t("action.cancel")}</button>
           <button className="nf-btn nf-btn--primary" onClick={() => save()}
-            disabled={busy || stale || (registered && !changed) || (!!conflict || needsFix) && tab === "connection"}>
-            {t(busy ? "action.saving" : needsFix || conflict ? "sw.edit" : registered ? "sw.save" : "sw.add")}
+            disabled={busy || stale || (registered && !changed) || (invalidName ? tab === "basic" : (!!conflict || needsFix) && tab === "connection")}>
+            {t(busy ? "action.saving" : invalidName && tab !== "basic" ? "sw.basic" : needsFix || conflict ? "sw.edit" : registered ? "sw.save" : "sw.add")}
           </button>
         </footer>
       </div>

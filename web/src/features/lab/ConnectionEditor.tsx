@@ -7,7 +7,7 @@ import { useSorack } from "@/lib/data-source/SorackData";
 import type { ApiEdge, ApiNode } from "@/lib/data-source/api";
 import { kindLabelForType } from "@/lib/icon-map";
 import { CardIcon } from "./CardGallery";
-import { SOFTWARE, softwareIds } from "./node-detail-schema";
+import { program, softwareIds } from "./node-detail-schema";
 import "./ConnectionEditor.css";
 
 const paths = {
@@ -20,7 +20,7 @@ function Icon({ name }: { name: keyof typeof paths }) {
   return <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none"
     stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
 }
-const swName = (id: string) => SOFTWARE[id]?.name ?? id;
+const swName = (target: ApiNode) => (id: string) => program(target, id)?.name ?? id;
 
 export function BindingLoss({ ids, target }: { ids: string[]; target: ApiNode }) {
   const { t } = useTranslation();
@@ -28,8 +28,8 @@ export function BindingLoss({ ids, target }: { ids: string[]; target: ApiNode })
   return <div className="cx-loss">
     <strong>{t("connection.loss", { count: ids.length })}</strong>
     {ids.map(key => <div key={key}>
-      <CardIcon mode="software" id={key} size={21} />
-      <span>{swName(key)}<small>{target.name}</small></span>
+      <CardIcon mode="software" softwareNode={target} id={key} size={21} />
+      <span>{swName(target)(key)}<small>{target.name}</small></span>
       <small>{t("connection.detach")}</small>
     </div>)}
   </div>;
@@ -49,7 +49,7 @@ export function ConnectionList({ outgoing, incoming, onEdit, onDelete, onJump }:
     <h4>{t(out ? "topology.outgoing" : "topology.incoming")} <span>{edges.length}</span></h4>
     {edges.map(edge => {
       const other = NODES[out ? edge.targetId : edge.sourceId];
-      const programs = assigned(NODES[edge.targetId], edge.id).map(swName);
+      const programs = assigned(NODES[edge.targetId], edge.id).map(swName(NODES[edge.targetId]));
       const detail = programs.length ? programs.join(", ") : kindLabelForType(other.type);
       return <div className="nd-rel cx-row" key={edge.id} data-edge={edge.id}>
         <button className="cx-edit" onClick={() => onEdit(edge)} title={t("connection.edit")}>
@@ -195,8 +195,8 @@ export function ConnectionEditor({ session, onEdit, onDelete, onClose }: Actions
             <span>{t("connection.software")}</span>
             <button className="cx-select" disabled={busy || !options.length}
               onClick={() => { select(software); show("programs"); }}>
-              {!!software.length && <CardIcon mode="software" id={software[0]} size={20} />}
-              <span>{software.length ? software.map(swName).join(", ") : t("connection.nodeOnly")}</span>
+              {!!software.length && <CardIcon mode="software" softwareNode={target} id={software[0]} size={20} />}
+              <span>{software.length ? software.map(swName(target)).join(", ") : t("connection.nodeOnly")}</span>
               {options.length > 0 && <Icon name="next" />}
             </button>
           </div>
@@ -210,8 +210,8 @@ export function ConnectionEditor({ session, onEdit, onDelete, onClose }: Actions
         {options.map(key => <label className="cx-option" key={key}>
           <input type="checkbox" checked={selection.includes(key)} onChange={e =>
             select(e.target.checked ? [...selection, key] : selection.filter(id => id !== key))} />
-          <CardIcon mode="software" id={key} size={20} />
-          <span className="cx-name">{swName(key)}</span>
+          <CardIcon mode="software" softwareNode={target} id={key} size={20} />
+          <span className="cx-name">{swName(target)(key)}</span>
           <small>{!moved && original.includes(key) ? t("connection.existing")
             : selection.includes(key) ? t("connection.pending") : ""}</small>
         </label>)}
@@ -223,7 +223,7 @@ export function ConnectionEditor({ session, onEdit, onDelete, onClose }: Actions
         <p>{edge.type === type ? explanation : relation(edge.type) + " → " + relation(type)}</p>
         <BindingLoss ids={lost} target={nodes[edge.targetId]} />
         {lost.length > 0 && <p>{t("connection.safe")}</p>}
-        {software.length > 0 && <p>{t("connection.selected", { name: target.name, list: software.map(swName).join(", ") })}</p>}
+        {software.length > 0 && <p>{t("connection.selected", { name: target.name, list: software.map(swName(target)).join(", ") })}</p>}
         <p>{t("connection.undo")}</p>
       </>}
     </div>

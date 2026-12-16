@@ -4,6 +4,7 @@ import {
   changeTopology, type TopologyPlan, updateBatch, updateNode, writeKey, WriteError,
   type NodeUpdatePayload, type ApiNode,
 } from "./data-source/api";
+import { customOf, validCustom } from "../../../api/src/lib/custom-software";
 
 type Target = Pick<ApiNode, "id" | "uid" | "editVersion">;
 type Edit = Target & { checksRemoved?: boolean; before: NodeUpdatePayload; after: NodeUpdatePayload };
@@ -69,7 +70,8 @@ function address(value: unknown) {
 function supported(profile: unknown): boolean {
   if (profile == null) return true;
   if (typeof profile !== "object" || Array.isArray(profile)) return false;
-  const { memo, edgeIds, fieldModes, endpoint, ...extra } = bag(profile);
+  const { memo, edgeIds, fieldModes, endpoint, custom, ...extra } = bag(profile);
+  if (custom != null && !validCustom(custom)) return false;
   if (fieldModes != null && (typeof fieldModes !== "object" || Array.isArray(fieldModes))) return false;
   return !Object.keys(extra).length && (memo == null || typeof memo === "string") &&
     (edgeIds == null || (Array.isArray(edgeIds) && edgeIds.every(id => typeof id === "string"))) &&
@@ -158,7 +160,8 @@ function describe(op: Op, direction: Direction) {
     after.meta?.manual ? "fields" : "move";
   return {
     kind, targets: op.edits.map(e => e.id),
-    software: removed.length ? removed : added.length ? added : Object.keys(bag(after.meta?.softwareSettings)),
+    software: (removed.length ? removed : added.length ? added : Object.keys(bag(after.meta?.softwareSettings)))
+      .map(id => customOf((removed.length ? before : after).meta, id)?.name ?? id),
     destination: (undo ? before : after).type, checksOff: undo && checksRemoved,
   };
 }

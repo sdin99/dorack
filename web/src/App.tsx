@@ -20,7 +20,9 @@ import { history } from "@/lib/history";
 import { TopologyFlow } from "@/features/topology-flow/TopologyFlow";
 import { clusterIdFromVirtualPlatformGroupId, effectiveNamespaceTier, isNamespaceNode, nextManualTierForToggle } from "@/lib/topology-collapse";
 import { NodeDetail, RunbookScreen, EditableHeaderName, EditableHeaderType, HeaderIcon, MonitoringSlot } from "@/features/lab/LabDetail";
-import { softwareForInfra, SOFTWARE } from "@/features/lab/node-detail-schema";
+import { softwareForInfra, program, newProgramId, softwareIds } from "@/features/lab/node-detail-schema";
+import { customOf, customId } from "../../api/src/lib/custom-software";
+import { ProgramIcon } from "@/features/lab/CardGallery";
 import { InfraTypeDialog } from "@/features/lab/InfraTypeDialog";
 import { SoftwareDialog } from "@/features/lab/SoftwareDialog";
 import { SettingsView } from "@/features/settings/SettingsView";
@@ -511,11 +513,14 @@ function TreeStatus({ node }) {
   const { t } = useTranslation();
   const tone = nodeTone(node);
   const label = t("status." + tone);
-  const failures = failureKeys(node.currentHealth).map(id => id === 'infra' ? t('nd.aspectInfra') : SOFTWARE[id]?.name ?? id);
+  const failures = failureKeys(node.currentHealth).map(id => id === 'infra' ? t('nd.aspectInfra') : program(node, id)?.name ?? id);
+  const ids = softwareIds(node);
+  const single = ids.length === 1 && customOf(node.meta, ids[0]);
   const extra = failures.length > 0 && t("health.extra", { count: failures.length, names: failures.join(", ") });
   return tone === 'maintenance'
     ? <span className="tree-dot tree-dot--maint" title={label} aria-label={label}>⏸</span>
     : <>
+        {single && <span className="tree-program" title={single.name}><ProgramIcon icon={single.icon} size={14} /></span>}
         {extra && <span className="tree-failure" title={extra} aria-label={extra}>{t('health.count', { count: failures.length })}</span>}
         <span className="tree-dot" data-tone={tone} title={label} aria-label={label} style={{ background: nodeToneColor(node) }} />
       </>;
@@ -1273,7 +1278,9 @@ function AlertsOverlay({ open, onClose, onPick }) {
         {groups.map(([key, rows]) => rows.length > 0 && <section key={key} data-alert-group={key}>
           <h3>{t("alerts." + key)} · {rows.length}</h3>
           {rows.map(a => {
-            const aspect = a.checkKey === "infra" ? t("nd.aspectInfra") : SOFTWARE[a.checkKey]?.name ?? a.checkKey;
+            const aspect = a.checkKey === "infra" ? t("nd.aspectInfra") :
+              customId(a.checkKey) ? a.detail || program(NODES[a.target], a.checkKey)?.name || t("sw.custom")
+              : program(NODES[a.target], a.checkKey)?.name ?? a.checkKey;
             const kind = a.eventKind ?? (a.severity === "err" ? "sevErr" : a.severity === "ok" ? "recovered" : "sevWarn");
             const label = a.eventKind ? aspect : a.title;
             const tone = a.eventKind === "ended" || a.closedAt || a.paused ? "muted" : a.severity;
@@ -1717,6 +1724,18 @@ export function App() {
       : srcMeta.software;
     if (srcMeta.iconKind) meta.iconKind = srcMeta.iconKind;
     if (srcMeta.statusPrimary) meta.statusPrimary = srcMeta.statusPrimary;
+    const definitions = {};
+    if (softwareIds(src).some(customId)) {
+      meta.software = softwareIds(src).map(id => {
+        const custom = customOf(srcMeta, id);
+        if (!custom) return id;
+        const copy = newProgramId();
+        definitions[copy] = { custom };
+        if (meta.statusPrimary === id) meta.statusPrimary = copy;
+        return copy;
+      });
+      meta.softwareSettings = definitions;
+    }
     const newName = `${src.name} (copy)`;
     const taken = new Set([...Object.keys(NODES), ...archivedNodes.map(n => n.id)]);
     const slug = slugify(newName) || `${src.id}-copy`;

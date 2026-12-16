@@ -15,7 +15,8 @@ import { SOFTWARE, isWidget, fieldValue, loc, softwareField, humanizeKey, defaul
 import { ConnectionEditor, ConnectionList } from "./ConnectionEditor";
 import { FreshnessField } from "./FreshnessField";
 import { inventoryTone, toneColor } from "@/lib/node-status";
-import { canonicalType } from "./node-detail-schema";
+import { canonicalType, program } from "./node-detail-schema";
+import { customId, customOf } from "../../../../api/src/lib/custom-software";
 import { newDuplicate, serviceType } from "../../../../api/src/lib/service-software";
 import { Dropdown } from "@/components/Dropdown";
 import { TagsEditor } from "./TagsEditor";
@@ -744,7 +745,7 @@ function NewNodeSetup({ node, updateNode, renameNode, allNodes, onIdChange }) {
             {selectedSwIds.length > 0 && (
               <div className="nd-setup-chips">
                 {selectedSwIds.map((swId) => (
-                  <span key={swId} className="nd-setup-chip">{SOFTWARE[swId]?.name || swId}</span>
+                  <span key={swId} className="nd-setup-chip">{program(node, swId)?.name || swId}</span>
                 ))}
               </div>
             )}
@@ -1064,7 +1065,7 @@ function NamespaceServices({ services, onJumpNode }) {
       const checks = s.currentHealth?.checks;
       const apps = softwareIds(s);
       const faults = apps.filter(id => checks?.[id]?.status === "err");
-      const names = (faults.length ? faults : apps).map(id => SOFTWARE[id]?.name ?? id);
+      const names = (faults.length ? faults : apps).map(id => program(s, id)?.name ?? id);
       const first = faults[0];
       const reason = faults.length === 1 ? s.meta.observed?.software?.[first]?.health?.message : "";
       const summary = checks?.infra?.status === "err"
@@ -1106,13 +1107,14 @@ function SoftwareSections({ node, updateNode, showAll, onConfigureSoftware }) {
         <span>{t("health.coverage", { watched, off: ids.length - watched })}</span>
       </div>}
       {ids.map((id) => {
-        const tpl = SOFTWARE[id];
+        const tpl = program(node, id);
+        const custom = customOf(node.meta, id);
         if (!tpl) return null;
         const defs = tpl.entries.filter((e) => !isWidget(e) && !e.selectable);
         const selectable = tpl.entries.filter(e => !isWidget(e) && e.selectable);
         const pg = id === 'postgresql' && node.meta?.observed?.software?.postgresql;
         const reading = node.meta?.observed?.software?.[id]?.health;
-        const detail = serviceType(node.type)
+        const detail = serviceType(node.type) || custom
           ? checkDetail(node.meta?.softwareProbes?.[id], reading, checks?.[id], t)
           : ["err", "warn"].includes(state(id)) && reading?.message;
         const visible = selectable.map(def => ({ def, ...softwareField(node, id, def.key) }))
@@ -1121,7 +1123,7 @@ function SoftwareSections({ node, updateNode, showAll, onConfigureSoftware }) {
           <section key={id} className="nd-section sw-summary-item" data-state={state(id)}>
             <div className="nd-section-h">
               <button type="button" className="sw-name" onClick={() => onConfigureSoftware?.(id)}>
-                <CardIcon mode="software" id={id} size={18} />{tpl.name}
+                <CardIcon mode="software" softwareNode={node} id={id} size={18} />{tpl.name}
               </button>
               <span className="sw-state">{t("status." + state(id))}</span>
               <SoftwareKebab
@@ -1131,6 +1133,8 @@ function SoftwareSections({ node, updateNode, showAll, onConfigureSoftware }) {
             </div>
             {detail && <span className="sw-reason">{detail}</span>}
             <div className="specs">
+              {custom?.version && <div className="spec"><span className="spec-k">{t("sw.version")}</span>
+                <span className="spec-v">{custom.version}</span></div>}
               <FieldRows node={node} fieldDefs={defs} setManual={setManual} showAll={showAll} swId={id} />
               {visible.map(({ def, value, mode, observed }) => {
                 const label = loc(def.hint, i18n.language) || def.label;
@@ -1220,7 +1224,7 @@ function StatusLine({ node, updateNode, onOpenSettings }: { node: any; updateNod
     [...(node.meta?.probe ? ['infra'] : []), ...softwareIds(node).filter(id => swProbes[id])];
   const aspects = keys.map(key => ({
     key,
-    label: key === 'infra' ? t(serviceType(node.type) ? 'sw.baseCheck' : 'nd.aspectInfra') : SOFTWARE[key]?.name || key,
+    label: key === 'infra' ? t(serviceType(node.type) ? 'sw.baseCheck' : 'nd.aspectInfra') : program(node, key)?.name || key,
     health: key === 'infra' ? node.meta?.observed?.health : node.meta?.observed?.software?.[key]?.health,
     pendingType: key === 'infra' ? node.meta?.probe?.type : swProbes[key]?.type,
     check: current?.checks[key],
@@ -1550,9 +1554,9 @@ function ProbeControl({ node, updateNode, aspect = 'infra' }: { node: any; updat
   // merges sibling software-probe entries). Null removes either.
   const save = async () => {
     if (!valid()) { setMsg(validationMsg()); return; }
-    if (isInfra && serviceType(node.type)) {
+    if (isInfra && (serviceType(node.type) || softwareIds(node).some(customId))) {
       const match = newDuplicate(node.meta, { ...node.meta, probe: currentBuilt() })?.find(id => id !== "infra");
-      if (match) { setMsg(t("sw.duplicateCheck", { name: SOFTWARE[match]?.name ?? match })); return; }
+      if (match) { setMsg(t("sw.duplicateCheck", { name: program(node, match)?.name ?? match })); return; }
     }
     setMsg(''); setBusy(true);
     const patch = isInfra

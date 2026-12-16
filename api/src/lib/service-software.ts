@@ -1,3 +1,5 @@
+import { customAllowed, customId, customOf, nameKey, softwareLabel } from "./custom-software.js";
+
 // Shared by the node writer and web editors. A Service exposes these
 // programs, but does not imply anything about the host running them.
 export const servicePrograms = new Set([
@@ -10,6 +12,7 @@ export function serviceType(type?: string) {
 }
 
 export function serviceProtocols(id: string) {
+  if (customId(id)) return ["http", "tcp"];
   if (!servicePrograms.has(id)) return [];
   return id === "postgresql" || id === "redis" ? ["tcp"] : ["http", "tcp"];
 }
@@ -76,16 +79,32 @@ function programs(meta: Bag) {
 
 export function serviceSoftwareError(type: string, after: Bag, before: Bag = {}) {
   const service = serviceType(type);
-  if (!service && !["ns", "k8s_namespace", "external_service"].includes(type)) return;
+  const restricted = service || ["ns", "k8s_namespace", "external_service"].includes(type);
   const ids = programs(after);
   const previous = programs(before);
-  if (after.software !== before.software && new Set(ids).size !== ids.length) return "duplicate software registration";
-  const allowed = (id: string) => service && servicePrograms.has(id);
+  const custom = ids.filter(id => typeof id === "string" && id.startsWith("custom-"));
+  const hasCustom = custom.length > 0;
+  if (hasCustom) {
+    if (!customAllowed(type) || custom.some(id => !customOf(after, id))) return "invalid custom software";
+    const names = new Set<string>();
+    for (const id of ids) {
+      if (typeof id !== "string" || !id) return "invalid software id";
+      const name = nameKey(softwareLabel(after, id));
+      if (names.has(name)) return "duplicate software name";
+      names.add(name);
+    }
+  }
+  if (restricted && after.software !== before.software && new Set(ids).size !== ids.length) return "duplicate software registration";
+  const allowed = (id: string) => customId(id) ? customAllowed(type) : !restricted || (service && servicePrograms.has(id));
   if (ids.some(id => !previous.includes(id) && !allowed(id))) return "unsupported software for this node type";
   for (const group of ["softwareProbes", "softwareSettings"]) {
     const old = bag(before[group]);
     for (const [id, value] of Object.entries(bag(after[group]))) {
-      if (value == null || value === old[id]) continue;
+      if (value == null) continue;
+      if (!customId(id) && (id.startsWith("custom-") || group === "softwareSettings" && "custom" in bag(value))) {
+        return "invalid custom software id";
+      }
+      if (!customId(id) && (!restricted || value === old[id])) continue;
       if (!allowed(id) || !ids.includes(id)) return "software must be registered on this node";
       const probe = group === "softwareProbes" ? value : bag(value).endpoint;
       if (probe == null) continue;
@@ -93,10 +112,18 @@ export function serviceSoftwareError(type: string, after: Bag, before: Bag = {})
       if (typeof protocol !== "string" || !serviceProtocols(id).includes(protocol)) {
         return "unsupported software probe for this node type";
       }
-      if (group === "softwareProbes" && !signature(probe, bag(after.manual).ip)) {
+      if (customId(id)) {
+        const allowedKeys = ["type", "intervalMs", "failureThreshold", "freshnessMultiplier", "timeoutMs",
+          ...(protocol === "http" ? ["url", "expect"] : ["host", "port"])];
+        if (Object.keys(bag(probe)).some(k => !allowedKeys.includes(k))) return "invalid custom check options";
+        for (const k of ["intervalMs", "failureThreshold", "timeoutMs"]) {
+          if (k in bag(probe) && (!Number.isSafeInteger(bag(probe)[k]) || Number(bag(probe)[k]) < 1)) return "invalid check policy";
+        }
+      }
+      if ((group === "softwareProbes" || customId(id)) && !signature(probe, bag(after.manual).ip)) {
         return "invalid software check target";
       }
     }
   }
-  if (service && newDuplicate(before, after)) return "duplicate software or base check";
+  if ((service || hasCustom) && newDuplicate(before, after)) return "duplicate software or base check";
 }

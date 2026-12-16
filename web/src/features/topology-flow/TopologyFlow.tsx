@@ -515,6 +515,7 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
           isLeaf: !sourceIds.has(n.id) && !hasKids,
           iconKind: iconForNode(n),
           software: isVirtual ? [] : softwareIds(n),
+          meta: isVirtual ? undefined : n.meta,
         },
         position: dagrePos.get(n.id) ?? { x: 0, y: 0 },
       };
@@ -648,6 +649,7 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
           kind: live?.kind ?? live?.type ?? n.data.kind,
           iconKind: live ? iconForNode(live) : n.data.iconKind,
           software: live && !isVirtual ? softwareIds(live) : [],
+          meta: isVirtual ? undefined : live?.meta,
           tags: (live?.tags as string[] | undefined) ?? n.data.tags ?? [],
           isDropTarget: n.id === dropTargetId,
           dimmed,

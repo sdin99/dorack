@@ -1,4 +1,5 @@
 import { servicePrograms, serviceProtocols, serviceType } from "../../../../api/src/lib/service-software";
+import { customAllowed, customId, customOf } from "../../../../api/src/lib/custom-software";
 
 // Per-type detail body schema.
 //
@@ -498,7 +499,20 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
 // card, mirror of defaultProbeType() for infra). Returns 'tcp' as a safe fallback
 // for unknown / unprobed software so the form still renders.
 export function softwareProbeType(swId: string): string {
+  if (customId(swId)) return "http";
   return SOFTWARE[swId]?.probe || 'tcp';
+}
+
+export function program(node: { meta?: Record<string, unknown> } | undefined, id: string): SoftwareTemplate | undefined {
+  const custom = customOf(node?.meta, id);
+  return custom ? { name: custom.name, category: "Custom", entries: [], probe: "http", allowedProbeTypes: ["http", "tcp"] }
+    : SOFTWARE[id];
+}
+
+export function newProgramId() {
+  // getRandomValues also works when a local installation uses plain HTTP.
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return "custom-" + Array.from(bytes, n => n.toString(16).padStart(2, "0")).join("");
 }
 
 // Software offered for a given infra type (empty for router/storage/etc.).
@@ -512,6 +526,7 @@ export function softwareForInfra(infraType: string): Array<{ id: string; tpl: So
 export function softwareFitsInfra(softwareId: string | undefined | null, infraType: string): boolean {
   if (!softwareId) return true;
   const type = canonicalType(infraType) ?? infraType;
+  if (customId(softwareId)) return customAllowed(type);
   if (serviceType(type)) return servicePrograms.has(softwareId);
   const s = SOFTWARE[softwareId];
   return !s || !s.appliesTo || s.appliesTo.includes(type);
@@ -566,7 +581,7 @@ export function allowedProbeTypesFor(node: any, aspect: string): string[] {
   if (aspect === "infra") {
     return INFRA_META[canonicalType(node?.type) ?? ""]?.allowedProbeTypes ?? PROBE_TYPES;
   }
-  if (serviceType(node?.type)) return serviceProtocols(aspect);
+  if (customId(aspect) || serviceType(node?.type)) return serviceProtocols(aspect);
   return SOFTWARE[aspect]?.allowedProbeTypes ?? PROBE_TYPES;
 }
 

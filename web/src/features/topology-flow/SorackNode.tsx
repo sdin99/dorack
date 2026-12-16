@@ -3,7 +3,9 @@ import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { useTranslation } from "react-i18next";
 import { createPortal } from "react-dom";
 import type { ApiNode } from "@/lib/data-source/api";
-import { SOFTWARE } from "@/features/lab/node-detail-schema";
+import { program } from "@/features/lab/node-detail-schema";
+import { ProgramIcon } from "@/features/lab/CardGallery";
+import { customOf } from "../../../../api/src/lib/custom-software";
 import { tagHue } from "@/lib/tag-color";
 import { failureKeys, nodeTone } from "@/lib/node-status";
 import { iconForType, kindLabelForType, type IconKind } from "@/lib/icon-map";
@@ -30,6 +32,7 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
     isVirtual,
     iconKind: iconKindOverride,
     software = [],
+    meta,
     tags = [],
     dimmed,
     maintenance,
@@ -51,6 +54,7 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
     isVirtual?: boolean;
     iconKind?: IconKind;
     software?: string[];
+    meta?: ApiNode["meta"];
     tags?: string[];
     dimmed?: boolean;
     maintenance?: boolean;
@@ -69,10 +73,11 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
   const tone = maintenance ? "maintenance" : nodeTone({ status, monitored });
   const statusText = t(`status.${tone}`);
   const issue = tone === "err" || tone === "warn";
-  const softwareNames = software.map((id) => SOFTWARE[id]?.name || id);
+  const softwareNames = software.map((id) => program({ meta }, id)?.name || id);
+  const single = software.length === 1 && customOf(meta, software[0]);
   const [tip, setTip] = useState<{ left: number; top?: number; bottom?: number } | null>(null);
   const failed = failureKeys(currentHealth);
-  const failures = failed.map(id => id === "infra" ? t("nd.aspectInfra") : SOFTWARE[id]?.name ?? id);
+  const failures = failed.map(id => id === "infra" ? t("nd.aspectInfra") : program({ meta }, id)?.name ?? id);
   const failureText = t(failed.includes("infra") ? "health.failedChecks" : "health.failedSoftware", { count: failed.length });
 
   const collapseTitle = isCollapsed
@@ -126,6 +131,7 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
           </span>}
           {!failures.length && software.length > 0 && (
             <span className="sorack-node-software" title={softwareNames.join(", ")}>
+              {single && <ProgramIcon icon={single.icon} size={13} />}
               <span className="sorack-node-truncate">{software.length === 1 ? softwareNames[0]
                 : t("health.installed", { count: software.length })}</span>
             </span>

@@ -3,8 +3,9 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { alerts } from "../db/schema.js";
 import type { Tx } from "../lib/software-links.js";
 import type { HealthStatus } from "./types.js";
+import { customOf } from "../lib/custom-software.js";
 
-type Target = { uid: string; id: string };
+type Target = { uid: string; id: string; meta?: Record<string, unknown> };
 
 // All transitions run under the same node row lock as the measurement or
 // configuration edit. Only the open record is mutable, and only to close it.
@@ -14,7 +15,7 @@ async function close(tx: Tx, node: Target, keys: string[] | undefined,
   const rows = await tx.update(alerts).set({ closedAt: at }).where(and(
     eq(alerts.nodeUid, node.uid), eq(alerts.eventKind, "opened"), isNull(alerts.closedAt),
     keys && inArray(alerts.checkKey, keys),
-  )).returning({ incidentId: alerts.incidentId, checkKey: alerts.checkKey });
+  )).returning({ incidentId: alerts.incidentId, checkKey: alerts.checkKey, detail: alerts.detail });
   if (!rows.length) return false;
   await tx.insert(alerts).values(rows.map(row => ({
     ...row, nodeUid: node.uid, nodeId: node.id, eventKind, createdAt: at,
@@ -39,6 +40,8 @@ export async function recordChecks(tx: Tx, node: Target, results: Map<string, He
     const id = randomUUID();
     failures.push({
       id, incidentId: id, nodeUid: node.uid, nodeId: node.id, checkKey,
+      // Keep the name at opening across rename, recovery and unregistration.
+      detail: customOf(node.meta, checkKey)?.name,
       severity: "err" as const, title: "Check failed", eventKind: "opened" as const, createdAt: at,
     });
   }

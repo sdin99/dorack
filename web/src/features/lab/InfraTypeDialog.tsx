@@ -9,7 +9,7 @@ import { NodeIcon } from "@/components/icons/NodeIcon";
 import { SorackNode } from "@/features/topology-flow/SorackNode";
 import { CardIcon } from "./CardGallery";
 import {
-  INFRA_META, SOFTWARE, TYPE_DETAIL, TYPE_ALIAS, canonicalType, isWidget,
+  INFRA_META, program, TYPE_DETAIL, TYPE_ALIAS, canonicalType, isWidget,
   keepCompatibleSoftware, loc, softwareIds, type FieldDef,
 } from "./node-detail-schema";
 import "./InfraTypeDialog.css";
@@ -72,7 +72,7 @@ export function InfraTypeDialog({ node, onClose, showMonitoring = false, childre
   const installed = softwareIds(node);
   const kept = same ? installed : keepCompatibleSoftware(node, pick);
   const removed = installed.filter(id => !kept.includes(id));
-  const programs = (ids: string[]) => ids.map(id => SOFTWARE[id]?.name ?? id).join(", ");
+  const programs = (ids: string[]) => ids.map(id => program(node, id)?.name ?? id).join(", ");
   const probes = node.meta.softwareProbes ?? {};
   // Preview the same pruning as mergeNodeMeta. A credentialed check cannot
   // silently become a TCP check or be carried over to an unsupported type.
@@ -244,7 +244,7 @@ export function InfraTypeDialog({ node, onClose, showMonitoring = false, childre
             </details>}
             <div className="ic-preview">
               <SorackNode preview selected={false} data={{
-                kind: pick, name: node.name, software: kept, iconKind: same ? iconForNode(node) : undefined,
+                kind: pick, name: node.name, software: kept, meta: node.meta, iconKind: same ? iconForNode(node) : undefined,
                 currentHealth: same ? node.currentHealth : undefined,
                 tags: node.tags, status: node.status, monitored: node.monitored, maintenance: !!node.meta.maintenance,
               }} />
