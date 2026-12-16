@@ -20,6 +20,7 @@ test("topology modes keep selection and aligned controls across panels", async (
   await page.route("**/api/inventory", route => route.fulfill({ json: { nodes, edges } }));
   await page.route("**/api/runbooks", route => route.fulfill({ json: [] }));
   let writes = 0;
+  await page.route("**/api/topology/changes", route => { writes++; return route.abort(); });
   await page.route("**/api/edges/**", route => { writes++; return route.abort(); });
   await login(page);
   const toggle = page.locator(".map-switch");
@@ -45,11 +46,12 @@ test("topology modes keep selection and aligned controls across panels", async (
   await tabs.nth(1).click();
   await expect(page.locator(".nd-rel")).toHaveCount(4);
   await page.locator(".nd-link-action").click();
-  await page.locator(".nd-target [role=combobox]").click();
-  await page.getByRole("option", { name: /postgres/ }).click();
-  await expect(page.getByRole("menu")).toBeVisible();
+  await page.locator(".cx-select").first().click();
+  await page.getByRole("searchbox").fill("postg");
+  await page.locator(".cx-option").filter({ hasText: "postgres" }).click();
+  await expect(page.locator(".cx-warning")).toContainText("이미 있습니다");
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(page.locator(".cx-editor")).toHaveCount(0);
   await expect(page.locator(".sheet-head-name")).toHaveText("core-api");
   await page.locator(".nd-rel-del").first().click();
   await expect(page.getByRole("dialog")).toBeVisible();

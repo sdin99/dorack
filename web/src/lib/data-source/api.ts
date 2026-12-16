@@ -243,21 +243,15 @@ export const testProbe = (id: string, config: Record<string, unknown>) =>
 
 // ── edge mutations (Phase 3D) ────────────────────────────────────────
 
-export interface EdgeCreatePayload {
-  sourceId: string;
-  targetId: string;
-  type?: string;
-  meta?: Record<string, unknown>;
-}
-export type EdgeUpdatePayload = Partial<Pick<EdgeCreatePayload, "type" | "meta">>;
-
+export type EdgeEndpoints = { sourceId: string; targetId: string; sourceUid: string; targetUid: string };
 type End = Pick<ApiEdge, "type" | "meta">;
 export type TopologyPlan =
   | { kind: "append"; id: string; parentId: string | null; parentUid: string | null;
       siblings: Array<{ uid: string; order: number | null }> }
-  | { kind: "edge"; sourceId: string; targetId: string; sourceUid: string; targetUid: string;
+  | (EdgeEndpoints & { kind: "edge";
+      next?: EdgeEndpoints & { software: Record<string, string[] | null | false> };
       before: (End & Pick<ApiEdge, "id" | "createdAt">) | null; after: End | null;
-      bindings: Record<string, string[]> };
+      bindings: Record<string, string[]> });
 
 export async function changeTopology(plan: TopologyPlan, node?: NodeCreatePayload, prior?: string, key = writeKey()) {
   await nodeRequest("POST", "/api/topology/changes", { plan, node, prior }, undefined, key);

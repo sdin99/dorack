@@ -43,7 +43,7 @@
 .nd-child-name .sw-linked { display: block; color: var(--fg-3); font-size: 12px; }
 .sw-name { display: inline-flex; gap: 8px; min-height: 28px; color: var(--fg-1); }
 .sw-name:hover { color: var(--accent); }
-:root[data-theme="dark"] :is(.sw-name, .sw-overlay) svg[aria-label="PostgreSQL"] path {
+:root[data-theme="dark"] :is(.sw-name, .sw-overlay, .cx-editor, .cx-loss) svg[aria-label="PostgreSQL"] path {
   fill: #8ab7e2;
 }
 .sw-overlay .ic-head b { display: flex; align-items: center; gap: 8px; }

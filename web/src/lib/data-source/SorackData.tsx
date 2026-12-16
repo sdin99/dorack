@@ -25,8 +25,6 @@ import {
   deleteRunbook,
   type NodeCreatePayload,
   type NodeUpdatePayload,
-  type EdgeCreatePayload,
-  type EdgeUpdatePayload,
   type RunbookCreatePayload,
   type RunbookUpdatePayload,
   type ApiEdge,
@@ -88,9 +86,7 @@ interface SorackData {
   bulkUpdate: (items: Array<{ id: string; patch: NodeUpdatePayload }>) => Promise<void>;
 
   // Explicit edge changes share the node history.
-  createEdge: (payload: EdgeCreatePayload) => Promise<void>;
-  updateEdge: (id: string, patch: EdgeUpdatePayload) => Promise<void>;
-  deleteEdge: (id: string) => Promise<void>;
+  saveConnection: (plan: Extract<TopologyPlan, { kind: "edge" }>) => Promise<void>;
   // Runbook mutations (Epic 5 Phase 1b). File is the source of truth on disk;
   // these endpoints write the file + cache row, then react-query refetches.
   createRunbook: (payload: RunbookCreatePayload) => Promise<ApiRunbook>;
@@ -413,25 +409,6 @@ function DataInner({ children }: { children: ReactNode }) {
         receipt => ({ type: "topology", plan, receipt }),
       );
     };
-    const edgeChange = async (id: string | null, patch: EdgeUpdatePayload | null, create?: EdgeCreatePayload) => {
-      const old = EDGES.find(e => e.id === id);
-      const pair = old ?? create;
-      if (!pair) throw new Error("Connection no longer exists");
-      const { sourceId, targetId } = pair;
-      const target = current(targetId);
-      const profiles = (target.meta.softwareSettings ?? {}) as Record<string, { edgeIds?: string[] }>;
-      // Edge history needs only the ordered IDs for each affected profile.
-      const bindings = Object.fromEntries(Object.entries(profiles)
-        .filter(([, p]) => id && Array.isArray(p?.edgeIds) && p.edgeIds.includes(id))
-        .map(([name, p]) => [name, [...p.edgeIds!]]));
-      await commit({
-        kind: "edge", sourceId, targetId, sourceUid: current(sourceId).uid, targetUid: target.uid,
-        before: old ? { id: old.id, type: old.type, createdAt: old.createdAt, meta: old.meta } : null,
-        after: patch ? { type: patch.type ?? old?.type ?? "depends", meta: patch.meta ?? old?.meta ?? {} } : null,
-        bindings,
-      });
-    };
-
     return {
       NODES,
       EDGES,
@@ -470,9 +447,7 @@ function DataInner({ children }: { children: ReactNode }) {
           }),
         );
       },
-      createEdge: payload => edgeChange(null, payload, payload),
-      updateEdge: (id, patch) => edgeChange(id, patch),
-      deleteEdge: id => edgeChange(id, null),
+      saveConnection: commit,
       createRunbook: (payload: RunbookCreatePayload) => createRunbookM.mutateAsync(payload),
       updateRunbook: (id: string, patch: RunbookUpdatePayload) => updateRunbookM.mutateAsync({ id, patch }),
       deleteRunbook: (id: string) => deleteRunbookM.mutateAsync(id),

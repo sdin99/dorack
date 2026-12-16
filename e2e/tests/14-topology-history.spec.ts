@@ -105,9 +105,10 @@ test("create and retype a connection, then walk back and forward", async ({page}
   if (info.project.name === "mobile") await page.locator(".sheet-expand").click();
   await page.locator(".sheet-tabs button").nth(1).click();
   await page.locator(".nd-link-action").click();
-  await page.locator(".nd-target [role=combobox]").click();
-  await page.getByRole("option", { name: new RegExp(b) }).click();
-  await page.getByRole("menuitem", {name:/depends on/}).click();
+  await page.locator(".cx-select").first().click();
+  await page.getByRole("searchbox").fill(b);
+  await page.locator(".cx-option").click();
+  await page.locator(".cx-footer .nf-btn--primary").click();
   await expect(page.locator(".nd-rel")).toHaveCount(1);
   await page.locator(".sheet-close").click();
   const [original] = await links();
@@ -116,7 +117,12 @@ test("create and retype a connection, then walk back and forward", async ({page}
   const redo = page.getByTestId("map-redo");
   const edge = page.locator(`.react-flow__edge[data-id="db-${original.id}"]`);
   await edge.dispatchEvent("contextmenu", {button:2, clientX:150, clientY:240});
-  await page.getByRole("menuitem",{name:"mounts로 변경"}).click();
+  await page.getByRole("menuitem",{name:"연결 편집"}).click();
+  await page.locator(".cx-editor [role=combobox]").click();
+  await page.getByRole("option", { name: "마운트" }).click();
+  await page.locator(".cx-footer .nf-btn--primary").click();
+  await expect(page.locator(".cx-editor")).toHaveCount(0);
+  await page.locator(".sheet-close").click();
   await expect.poll(async () => (await links())[0]?.type).toBe("mounts");
   await undo.click();
   await expect(redo).toBeEnabled();

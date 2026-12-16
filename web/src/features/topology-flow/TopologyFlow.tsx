@@ -161,6 +161,8 @@ interface Props {
   onNodeContextMenu?: (e: React.MouseEvent, nodeId: string) => void;
   onPaneContextMenu?: (e: React.MouseEvent) => void;
   onConnect?: (conn: { source: string; target: string }, position: { x: number; y: number }) => void;
+  onEditEdge?: (id: string) => void;
+  editingEdge?: string;
   onEdgeContextMenu?: (e: React.MouseEvent, edge: { id: string; sourceId: string; targetId: string; type: string }) => void;
   isDimmed?: (id: string) => boolean;
   selectedIds?: Set<string>;
@@ -362,7 +364,7 @@ function MapViewport({ selectedId, connections, layoutKey }) {
     onClick={() => rf.fitView({ padding: 0.14, maxZoom: 1 })}>{Math.round(zoom * 100)}%</button>;
 }
 
-export function TopologyFlow({ connections = false, linkedIds, selectedId = null, onSelect, onNodeContextMenu, onPaneContextMenu, onConnect, onEdgeContextMenu, isDimmed, selectedIds, onSelectedIdsChange, onUndo, onRedo, canUndo, canRedo, undoIcon, redoIcon, onCreateFirstNode }: Props = {}) {
+export function TopologyFlow({ connections = false, linkedIds, selectedId = null, onSelect, onNodeContextMenu, onPaneContextMenu, onConnect, onEditEdge, editingEdge, onEdgeContextMenu, isDimmed, selectedIds, onSelectedIdsChange, onUndo, onRedo, canUndo, canRedo, undoIcon, redoIcon, onCreateFirstNode }: Props = {}) {
   const { t } = useTranslation();
   const { NODES, EDGES, loading, updateNode, bulkUpdate } = useSorack();
   const isDesktop = useIsDesktop();
@@ -527,7 +529,7 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
   const activeFocusId = focusedVirtualId ?? selectedId;
   const dbEdges = useMemo<RFEdge[]>(() => {
     return visTopo.proxiedEdges.map((pe) => {
-      const focused =
+      const focused = editingEdge ? pe.dbId === editingEdge :
         !!activeFocusId &&
         (pe.sourceId === activeFocusId ||
           pe.targetId === activeFocusId ||
@@ -553,6 +555,7 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
         data: {
           sorackType: pe.type,
           dbId: pe.dbId,
+          edit: pe.dbId && onEditEdge ? () => onEditEdge(pe.dbId) : undefined,
           sourceId: pe.sourceId,
           targetId: pe.targetId,
           label: t(`edgeActions.relation.${pe.type}`, { defaultValue: pe.type }) + pe.label.slice(pe.type.length),
@@ -565,7 +568,7 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
         },
       };
     });
-  }, [visTopo.proxiedEdges, activeFocusId, connections, t]);
+  }, [visTopo.proxiedEdges, activeFocusId, connections, t, editingEdge, onEditEdge]);
 
   const edges = useMemo(() => [...treeEdges, ...dbEdges], [treeEdges, dbEdges]);
 
@@ -748,7 +751,7 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
     const d = (edge.data || {}) as any;
     if (!d.dbId) return;
     onEdgeContextMenu?.(e, {
-      id: edge.id,
+      id: d.dbId,
       sourceId: edge.source,
       targetId: edge.target,
       type: d.sorackType ?? "depends",
@@ -887,6 +890,10 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
         onNodesChange={onNodesChange}
         onNodeContextMenu={(e, node) => onNodeContextMenu?.(e, node.id)}
         onPaneContextMenu={(e) => onPaneContextMenu?.(e as any)}
+        onEdgeClick={(_, edge) => {
+          const id = edge.data?.dbId;
+          if (typeof id === "string") onEditEdge?.(id);
+        }}
         onEdgeContextMenu={onEdgeContextMenuHandler}
         onConnect={onConnectHandler}
         onNodeDragStart={onNodeDragStart}

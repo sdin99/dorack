@@ -135,4 +135,75 @@ const receipts=await sql`select result from inventory.node_writes where key in (
 assert.equal(receipts.length,4);
 assert.ok(!JSON.stringify(receipts).includes("history-meta-test"));
 console.log("ok: create/retype/delete replay, stale IDs and assignments, edge/profile rollback, binding order and independent edits");
+// A change owns its endpoints and ordered memberships, not the rest of each profile.
+const c = await create(prefix+"-c", null, {software:["postgresql","redis"],
+  softwareSettings:{postgresql:{memo:"preserve"}}});
+const newTarget = {sourceId:a.id,sourceUid:a.uid,targetId:c.id,targetUid:c.uid};
+const move = {...retype,after:{type:"depends",meta:original.meta},
+  next:{...newTarget,software:{postgresql:null,redis:false}}};
+const cProfiles = async () => (await get(c.id)).meta.softwareSettings;
+await change({...move,next:{...move.next,software:{unknown:false}}},undefined,undefined,409);
+await change({...move,next:{...move.next,software:{redis:[keep.id]}}},undefined,undefined,409);
+await change({...move,next:{...move.next,targetUid:randomUUID()}},undefined,undefined,409);
+await change({...move,next:{...move.next,targetId:a.id}},undefined,undefined,400);
+await change({...move,next:{...move.next,software:{redis:"invalid"}}},undefined,undefined,400);
+assert.deepEqual(await find(original.id),original);
+assert.deepEqual(await profiles(),settings);
+await sql`alter table inventory.nodes add constraint reject_move check (id not like 'history-%-c') not valid`;
+try {
+  await change(move,undefined,undefined,500);
+  assert.deepEqual(await find(original.id),original);
+  assert.deepEqual(await profiles(),settings);
+} finally { await sql`alter table inventory.nodes drop constraint reject_move`; }
+const key = randomUUID();
+await Promise.all([1,2].map(()=>change(move,undefined,undefined,200,key)));
+assert.deepEqual(await find(original.id),{...original,targetId:c.id});
+assert.deepEqual((await profiles()).postgresql.edgeIds,[keep.id,tail.id]);
+assert.deepEqual((await profiles()).redis.edgeIds,[]);
+const lists={postgresql:{edgeIds:[original.id],memo:"preserve"},redis:{edgeIds:[original.id]}};
+assert.deepEqual(await cProfiles(),lists);
+await patch(c.id,{softwareSettings:{redis:{edgeIds:[]}}});
+await change(move,key,undefined,409);
+assert.equal((await find(original.id)).targetId,c.id);
+await patch(c.id,{softwareSettings:{redis:lists.redis}});
+const reverted = await change(move,key);
+assert.deepEqual(await find(original.id),original);
+assert.deepEqual(await profiles(),settings);
+assert.deepEqual(await cProfiles(),{postgresql:{memo:"preserve"}});
+const moved = await change(move,reverted);
+assert.deepEqual(await cProfiles(),lists);
+await change(move,moved);
+
+const reverse = {...move,next:{sourceId:b.id,targetId:a.id,sourceUid:b.uid,targetUid:a.uid,software:{}}};
+const backwards=await change(reverse);
+assert.deepEqual(await find(original.id),{...original,sourceId:b.id,targetId:a.id});
+assert.deepEqual((await profiles()).redis.edgeIds,[]);
+await change(reverse,backwards);
+assert.deepEqual(await profiles(),settings);
+const select = {...move,next:{...endpoints,software:{postgresql:bindings.postgresql}}};
+const selected = await change(select);
+assert.deepEqual((await profiles()).redis.edgeIds,[]);
+assert.deepEqual((await profiles()).postgresql,settings.postgresql);
+await change(select,selected);
+assert.deepEqual(await profiles(),settings);
+const createBound = {...newEdge,...newTarget,next:move.next};
+const created = await change(createBound);
+const bound = (await cProfiles()).redis.edgeIds[0];
+assert.equal((await find(bound)).targetId,c.id);
+await change(createBound,undefined,undefined,409);
+const removed = await change(createBound,created);
+assert.equal(await find(bound),undefined);
+assert.deepEqual(await cProfiles(),{postgresql:{memo:"preserve"}});
+await change(createBound,removed);
+assert.deepEqual((await cProfiles()).postgresql.edgeIds,[bound]);
+const clean = await create(prefix+"-empty", null, {software:["redis"]});
+const emptyTarget = {...newTarget,targetId:clean.id,targetUid:clean.uid};
+const first = {...newEdge,...emptyTarget,next:{...emptyTarget,software:{redis:false}}};
+const firstKey = await change(first);
+assert.equal((await get(clean.id)).meta.softwareSettings.redis.edgeIds.length,1);
+await change(first, firstKey);
+const cleared = await get(clean.id);
+assert.equal(cleared.meta.softwareSettings, undefined);
+assert.equal(cleared.editVersion, clean.editVersion);
+console.log("ok: reverse, retarget, multi-assign, exact order, stale plans, rollback and bound creation replay");
 await sql.end();

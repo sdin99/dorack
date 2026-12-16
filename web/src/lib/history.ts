@@ -144,7 +144,8 @@ function describe(op: Op, direction: Direction) {
     if (p.kind === "append") return { kind: "add", targets: [p.id] };
     return {
       kind: !p.before ? "link" : !p.after ? "unlink" : "connection",
-      targets: [p.sourceId, p.targetId], software: Object.keys(p.bindings),
+      targets: [...new Set([p.sourceId, p.targetId, ...(p.next ? [p.next.sourceId, p.next.targetId] : [])])],
+      software: [...new Set([...Object.keys(p.bindings), ...Object.keys(p.next?.software ?? {})])],
     };
   }
   const { before, after, checksRemoved } = op.edits[0];

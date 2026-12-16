@@ -259,6 +259,16 @@ or switching between other relationship types keeps the selection. If a stale
 editor sends an invalid reference, the server returns `400`. Reload the inventory
 and check your selection before saving again.
 
+Open an edge on the map or select it in a node’s **Connections** tab. If the
+same direction and relationship already exist, choose **Open existing**.
+In **Target software**, select any number of programs registered on the target.
+Clearing all selections keeps the node connection.
+
+Reversing direction or changing the other node resets the selection. Select
+programs for the new connection and review the assignments being removed.
+**Done** updates the draft. Saving commits the edge and its assignments together
+and leaves installations and health checks intact.
+
 ## Undoing topology changes
 
 In the map, adding or duplicating a node and reordering its siblings is one
@@ -266,8 +276,8 @@ action. Undo archives the new node and puts the siblings back in order. Redo
 restores the same UUID under the original parent. A restore from the archive
 list still places the node at the top level.
 
-Creating, changing the type of, or deleting an explicit connection also takes
-one history entry. Undoing a deletion restores the same connection ID and its
+Creating, deleting, retyping, reversing or retargeting a connection uses one
+history entry including any software assignments saved with it. Undoing a deletion restores the same connection ID and its
 position in each software profile's connection list. Other settings stay intact.
 The map keeps up to 100 actions in the current tab. Reloading, signing out or
 using the archive explicitly clears that history.
@@ -279,6 +289,12 @@ The tab keeps the original `plan` and sends it with the last successful key in
 checks the previous receipt, endpoint UUIDs and affected order or software
 assignments. The receipt is valid for one reversal within 24 hours. A conflict
 or expired receipt returns `409` without changing the topology.
+
+For connection edits, `plan.next` supplies both resulting endpoint IDs and UUIDs.
+Each selected program in `next.software` carries its pre-edit `edgeIds` list,
+`null` for an existing profile with no list or `false` for an absent profile.
+The server checks those snapshots and the old memberships (`bindings`) before
+adding or removing only the affected edge ID.
 
 ## Restoring node types and software settings
 

@@ -72,19 +72,19 @@ export function SorackEdge({ id, source, target, data, style, markerEnd }: EdgeP
     targetX: tgt.x, targetY: tgt.y, targetPosition: tgt.pos,
   });
 
-  const d = (data || {}) as { label?: string; focused?: boolean; sorackType?: string };
+  const d = (data || {}) as { label?: string; edit?: () => void; focused?: boolean; sorackType?: string };
 
   return (
     <>
       <BaseEdge id={id} path={path} style={style} markerEnd={markerEnd} />
       {d.focused && d.label && (
         <EdgeLabelRenderer>
-          <div
-            className={`sorack-edge-label sorack-edge-label--${d.sorackType ?? "default"}`}
+          <button type="button" disabled={!d.edit} onClick={d.edit}
+            className={`nodrag nopan sorack-edge-label sorack-edge-label--${d.sorackType ?? "default"}`}
             style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
           >
             {d.label}
-          </div>
+          </button>
         </EdgeLabelRenderer>
       )}
     </>

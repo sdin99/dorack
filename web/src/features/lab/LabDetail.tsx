@@ -12,6 +12,7 @@ import { NodeIcon } from "@/components/icons/NodeIcon";
 import { GearIcon } from "@/components/icons/GearIcon";
 import { ALL_ICON_KINDS, iconForNode, iconForType, kindLabelForType } from "@/lib/icon-map";
 import { SOFTWARE, isWidget, fieldValue, loc, softwareField, humanizeKey, defaultProbeType as infraProbeType, softwareProbeType, infraEntries, softwareIds, softwareForInfra, PROBE_TYPES, allowedProbeTypesFor } from "./node-detail-schema";
+import { ConnectionEditor, ConnectionList } from "./ConnectionEditor";
 import { FreshnessField } from "./FreshnessField";
 import { toneColor } from "@/lib/node-status";
 import { Dropdown } from "@/components/Dropdown";
@@ -1642,7 +1643,7 @@ export function MonitoringSlot({ node, updateNode, aspect = 'infra' }: { node: a
   );
 }
 
-export function NodeDetail({ tab, onTab, onLink, onRemoveEdge, nodeId, onJumpNode, onOpenRunbook, onIdChange, onOpenInfraGallery, onOpenSoftwareGallery }) {
+export function NodeDetail({ tab, onTab, editor, closeEditor, onLink, onRemoveEdge, nodeId, onJumpNode, onOpenRunbook, onIdChange, onOpenInfraGallery, onOpenSoftwareGallery }) {
   const { t } = useTranslation();
   const { NODES, RUNBOOKS, EDGES, archivedNodes, getOverride, setOverride, updateNode, renameNode } = useSorack();
   const node = NODES[nodeId];
@@ -1669,9 +1670,6 @@ export function NodeDetail({ tab, onTab, onLink, onRemoveEdge, nodeId, onJumpNod
   }, [nodeId, noteId, node?.description]);
   // Keep the overview short. The toggle exposes empty fields for editing.
   const [showAll, setShowAll] = useStateD(false);
-  const [adding, setAdding] = useStateD(false);
-  const addRef = useRefD<HTMLDivElement>(null);
-  useEffectD(() => setAdding(false), [nodeId, tab]);
   if (!node) return null;
   // Fresh placeholder (meta.idAuto) — take the user through a 4-field setup
   // (name / id / type / software). The normal detail body returns once
@@ -1862,30 +1860,17 @@ export function NodeDetail({ tab, onTab, onLink, onRemoveEdge, nodeId, onJumpNod
         </section>
       </>}
 
-      {tab !== 'docs' && <>
-        {(tab === 'links' || linkCount > 0) && (
+      {tab === 'links' && (editor
+        ? <ConnectionEditor key={editor.edge?.id ?? JSON.stringify([editor.nodeId, editor.targetId, editor.type])} session={editor} onClose={closeEditor}
+            onEdit={onLink} onDelete={onRemoveEdge} />
+        : <ConnectionList outgoing={relOut} incoming={relIn} onEdit={onLink} onDelete={onRemoveEdge} onJump={onJumpNode} />)}
+      {tab !== 'docs' && !editor && <>
+        {tab === 'summary' && linkCount > 0 && (
           <section className="nd-section">
             <div className="nd-section-h">
               <span>{t('topology.links')} <span className="nd-section-c">{linkCount}</span></span>
-              {tab === 'summary'
-                ? <button className="nd-link-action" onClick={() => onTab('links')}>{t('topology.showAll')} ›</button>
-                : <button className="nd-link-action" aria-expanded={adding} disabled={Object.keys(NODES).length < 2}
-                    onClick={() => setAdding(!adding)}>+ {t('topology.add')}</button>}
+              <button className="nd-link-action" onClick={() => onTab('links')}>{t('topology.showAll')} ›</button>
             </div>
-            {tab === 'links' && adding && (
-              <div className="nd-target" ref={addRef}>
-                <Dropdown value="" placeholder={t('topology.target')} ariaLabel={t('topology.target')}
-                  options={Object.values(NODES).filter(n => n.id !== nodeId).map(n => ({
-                    value: n.id, label: n.name, description: n.id, icon: <NodeIcon node={n} />
-                  }))}
-                  onChange={(id) => {
-                    const r = addRef.current.getBoundingClientRect();
-                    onLink(id, { x: r.left, y: r.bottom + 4 });
-                    setAdding(false);
-                  }} />
-              </div>
-            )}
-            {!linkCount && <p className="nd-empty">{t('topology.emptyLinks')}</p>}
             <div className="nd-rels">
               {relOut.map((e) => {
                 const other = NODES[e.targetId];
@@ -1907,7 +1892,6 @@ export function NodeDetail({ tab, onTab, onLink, onRemoveEdge, nodeId, onJumpNod
                       </span>
                       <StatusDot status={other.status} />
                     </button>
-                    {tab === 'links' && <button className="nd-rel-del" onClick={() => onRemoveEdge(e.id)} aria-label={t('edgeActions.delete')}>✕</button>}
                   </div>
                 );
               })}
@@ -1922,7 +1906,6 @@ export function NodeDetail({ tab, onTab, onLink, onRemoveEdge, nodeId, onJumpNod
                     </button>
                     <span title={t('topology.incoming')}>←</span>
                     <span className={`nd-rel-verb nd-rel-verb--${e.type}`}>{t(`edgeActions.relation.${e.type}`, { defaultValue: e.type })}</span>
-                    {tab === 'links' && <button className="nd-rel-del" onClick={() => onRemoveEdge(e.id)} aria-label={t('edgeActions.delete')}>✕</button>}
                   </div>
                 );
               })}

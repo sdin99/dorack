@@ -9,10 +9,8 @@ import { useTranslation } from "react-i18next";
 import { Routes, Route, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useSorack } from "@/lib/data-source/SorackData";
 import { DorackLogo } from "@/components/DorackLogo";
-// Edge types the operator can pick from the connect/edit menus. Keep in
-// sync with TopologyFlow's EDGE_STYLES; new keys here automatically get
-// a fallback dashed style if they don't have one yet.
-const EDGE_TYPE_CHOICES = ["depends", "mounts", "routes", "runs_on"] as const;
+import { assigned, connectionPlan, relationTypes as EDGE_TYPE_CHOICES, type EditSession } from "@/lib/connection";
+import { BindingLoss } from "@/features/lab/ConnectionEditor";
 import { useIsDesktop } from "@/lib/use-is-desktop";
 import { useTheme } from "@/lib/use-theme";
 import { failureKeys, nodeTone, nodeToneColor } from "@/lib/node-status";
@@ -950,7 +948,7 @@ function Drawer({ onArchive, open, onClose, onJumpNode, currentId, settingsActiv
 const TAP_THRESHOLD = 8;   // px — below this, treat as tap (toggle), not drag
 const SNAP_THRESHOLD = 50; // px — over this, snap to next state
 
-function BottomSheet({ onRemoveEdge, onLink, nodeId, onClose, onJumpNode, onOpenRunbook, onOpenActions, onIdChange, onOpenInfraGallery, onOpenSoftwareGallery }) {
+function BottomSheet({ editor, closeEditor, onRemoveEdge, onLink, nodeId, onClose, onJumpNode, onOpenRunbook, onOpenActions, onIdChange, onOpenInfraGallery, onOpenSoftwareGallery }) {
   const { t } = useTranslation();
   const { NODES } = useSorack();
   const isDesktop = useIsDesktop();
@@ -961,15 +959,18 @@ function BottomSheet({ onRemoveEdge, onLink, nodeId, onClose, onJumpNode, onOpen
   const bodyRef = useRefA(null);
 
   useEffectA(() => { setSnap('peek'); setTab('summary'); }, [nodeId]);
-  useEffectA(() => { bodyRef.current?.scrollTo(0, 0); }, [nodeId, tab]);
+  useEffectA(() => {
+    if (editor) { setTab("links"); setSnap("expand"); }
+  }, [editor]);
+  useEffectA(() => { bodyRef.current?.scrollTo(0, 0); }, [nodeId, tab, editor]);
   useEffectA(() => {
     if (!nodeId) return;
     // Esc closes the sheet — but when editing a field, Esc should cancel the
     // edit (the input handles it), not close the panel. Skip if typing.
-    const h = (e) => { if (isTypingEl(e.target) || e.defaultPrevented || document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) return; if (e.key === 'Escape') onClose(); };
+    const h = (e) => { if (editor || isTypingEl(e.target) || e.defaultPrevented || document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) return; if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
-  }, [nodeId, onClose]);
+  }, [nodeId, onClose, editor]);
 
   const node = nodeId ? NODES[nodeId] : null;
   if (!node) return null;
@@ -1089,7 +1090,8 @@ function BottomSheet({ onRemoveEdge, onLink, nodeId, onClose, onJumpNode, onOpen
           </div>
         </header>
         <div className="sheet-body" ref={bodyRef} inert={!isDesktop && snap === 'peek' ? true : undefined}>
-          <NodeDetail tab={tab} onTab={setTab} onRemoveEdge={onRemoveEdge} onLink={onLink} nodeId={nodeId} onJumpNode={onJumpNode} onOpenRunbook={onOpenRunbook} onIdChange={onIdChange} onOpenInfraGallery={onOpenInfraGallery} onOpenSoftwareGallery={onOpenSoftwareGallery} />
+          <NodeDetail tab={tab} onTab={key => { closeEditor(); setTab(key); }}
+            editor={editor} closeEditor={closeEditor} onRemoveEdge={onRemoveEdge} onLink={onLink} nodeId={nodeId} onJumpNode={onJumpNode} onOpenRunbook={onOpenRunbook} onIdChange={onIdChange} onOpenInfraGallery={onOpenInfraGallery} onOpenSoftwareGallery={onOpenSoftwareGallery} />
         </div>
       </aside>
     </>
@@ -1406,7 +1408,7 @@ function RunbookRoute({ onJumpNode, onClose }: { onJumpNode: (id: string) => voi
 export function App() {
   const { t } = useTranslation();
   const { NODES, EDGES, RUNBOOKS, ALERTS, getPath, createNode, updateNode, archivedNodes, refreshNodes,
-          createEdge, updateEdge, deleteEdge, searchAll, bulkUpdate } = useSorack();
+          saveConnection, searchAll, bulkUpdate } = useSorack();
   const isDesktop = useIsDesktop();
   const navigate = useNavigate();
   const location = useLocation();
@@ -1555,16 +1557,29 @@ export function App() {
   //                 | 'edge_picker' (post-drag type chooser)
   const [actionsCtx, setActionsCtx] = useStateA(null);
   const [archiveIds, setArchiveIds] = useStateA<string[] | null>(null);
+  const [editor, setEditor] = useStateA<EditSession | null>(null);
+  // Router navigation can commit after the editor request. Only clear the
+  // previous session when the selected node actually changes.
+  useEffectA(() => {
+    setEditor(current => current?.nodeId === selectedId ? current : null);
+  }, [selectedId]);
+  const editLink = (nodeId, edge = undefined, targetId = undefined, type = undefined) => {
+    if (nodeId !== selectedId || mapWide) openView(nodeId);
+    setEditor({ nodeId, nodes: NODES, edge, targetId, type });
+  };
+  const editMapEdge = (id: string) => {
+    const edge = EDGES.find(e => e.id === id);
+    if (edge && edge.type !== "contains") editLink(selectedId === edge.targetId ? selectedId : edge.sourceId, edge);
+  };
   // Keep the inventory reviewed when the dialog opened. A poll must not
   // replace the expected bindings with someone else's edit before confirmation.
   const [pendingRemoval, setPendingRemoval] = useStateA(null);
   const pendingEdge = pendingRemoval?.edge;
-  const requestEdgeRemoval = (id: string) => {
-    const edge = EDGES.find(edge => edge.id === id);
+  const requestEdgeRemoval = (edge, nodes = NODES) => {
     if (!edge) return;
-    const profiles = NODES[edge.targetId]?.meta?.softwareSettings ?? {};
-    const count = Object.values(profiles).filter((p: any) => Array.isArray(p?.edgeIds) && p.edgeIds.includes(id)).length;
-    setPendingRemoval({ edge, count, apply: () => deleteEdge(id) });
+    const ids = assigned(nodes[edge.targetId], edge.id);
+    const plan = connectionPlan(nodes, edge, null);
+    setPendingRemoval({ edge, nodes, ids, apply: () => saveConnection(plan) });
   };
   const [softwareDialog, setSoftwareDialog] = useStateA(null);
   const openSoftwareGallery = useCallbackA((nodeId, id = null, view = "basic") => {
@@ -1911,19 +1926,12 @@ export function App() {
     if (actionsCtx.kind === 'edge_picker') {
       const { source, target } = actionsCtx;
       const items: ActionMenuItem[] = EDGE_TYPE_CHOICES.map(type => {
-        // Don't let the same relationship be drawn twice. A (source,
-        // target, type) that already exists is shown disabled so the
-        // operator sees why nothing happened, rather than silently no-op.
-        const exists = EDGES.some((e: any) => e.sourceId === source && e.targetId === target && e.type === type);
         return {
           key: `connect-${type}`,
           label: t(`edgeActions.create.${type}`, { defaultValue: type }),
-          hint: exists ? '✓' : undefined,
-          disabled: exists,
           onClick: () => {
             closeActions();
-            if (exists) return;
-            createEdge({ sourceId: source, targetId: target, type }).catch((e: any) => console.error('createEdge failed:', e));
+            editLink(source, undefined, target, type);
           },
         };
       });
@@ -1941,9 +1949,9 @@ export function App() {
       });
       return items;
     }
-    // Existing edge ctx menu: change type or delete.
+    // Open the same editor used by the connections tab.
     if (actionsCtx.kind === 'edge') {
-      const { dbId, type, targetId } = actionsCtx;
+      const { dbId, targetId } = actionsCtx;
       // Tree edges (dbId=null) are derived from the child's parentId — they
       // have no row to retype/delete. Instead of an empty menu, offer to
       // detach the connection (make the child a root).
@@ -1954,19 +1962,14 @@ export function App() {
           onClick: () => { closeActions(); updateNode(targetId, { parentId: null }).catch((e: any) => console.error(e)); },
         }];
       }
-      const items: ActionMenuItem[] = [];
-      for (const t2 of EDGE_TYPE_CHOICES) {
-        if (t2 === type) continue;
-        items.push({
-          key: `retype-${t2}`,
-          label: t(`edgeActions.changeTo.${t2}`, { defaultValue: `change to ${t2}` }),
-          onClick: () => { closeActions(); updateEdge(dbId, { type: t2 }).catch((e: any) => console.error(e)); },
-        });
-      }
+      const items: ActionMenuItem[] = [{
+        key: "edit-edge", label: t("connection.edit"),
+        onClick: () => { closeActions(); editMapEdge(dbId); },
+      }];
       items.push({
         key: 'edge-delete', label: t('edgeActions.delete', { defaultValue: 'delete edge' }),
         icon: Ic.trash, danger: true, divider: true,
-        onClick: () => { closeActions(); requestEdgeRemoval(dbId); },
+        onClick: () => { closeActions(); requestEdgeRemoval(EDGES.find(e => e.id === dbId)); },
       });
       return items;
     }
@@ -2026,10 +2029,12 @@ export function App() {
             onConnect={(conn, position) => {
               openActions('edge_picker', { source: conn.source, target: conn.target, position });
             }}
+            onEditEdge={editMapEdge}
+            editingEdge={editor?.edge?.id}
             onEdgeContextMenu={(e, edge) => {
               openActions('edge', {
                 edgeId: edge.id,
-                dbId: edge.id.startsWith('db-') ? edge.id.slice(3) : null,
+                dbId: edge.id,
                 sourceId: edge.sourceId,
                 targetId: edge.targetId,
                 type: edge.type,
@@ -2067,8 +2072,10 @@ export function App() {
       {showDetail && isDesktop && <Splitter side="right" value={colR} onChange={setColR} />}
       {showDetail && (
         <BottomSheet
-          onRemoveEdge={requestEdgeRemoval}
-          onLink={(target, position) => openActions('edge_picker', { source: selectedId, target, position })}
+          editor={editor?.nodeId === selectedId ? editor : null}
+          closeEditor={() => setEditor(null)}
+          onRemoveEdge={edge => requestEdgeRemoval(edge, editor?.nodes)}
+          onLink={edge => editLink(selectedId, edge)}
           nodeId={selectedId}
           onClose={closeSheet}
           onJumpNode={onJumpNode}
@@ -2220,33 +2227,36 @@ export function App() {
       <ConfirmDialog
         open={!!pendingEdge}
         title={t('edgeActions.deleteTitle', { defaultValue: 'Delete edge?' })}
-        message={t(pendingRemoval?.count ? 'edgeActions.deleteBound' : 'edgeActions.deleteMessage', {
-          count: pendingRemoval?.count ?? 0,
+        message={t(pendingRemoval?.ids.length ? 'edgeActions.deleteBound' : 'edgeActions.deleteMessage', {
+          count: pendingRemoval?.ids.length ?? 0,
           relation: pendingEdge ? t(`edgeActions.relation.${pendingEdge.type}`, { defaultValue: pendingEdge.type }) : '',
         })}
         confirmLabel={t('edgeActions.delete', { defaultValue: 'delete edge' })}
         danger
         onCancel={() => setPendingRemoval(null)}
         onConfirm={async () => {
-          try { await pendingRemoval?.apply(); } catch { /* shared history notice */ }
+          try { await pendingRemoval?.apply(); setEditor(null); } catch { /* shared history notice */ }
           setPendingRemoval(null);
         }}
       >
         {pendingEdge && (
-          <div className="confirm-relation">
-            <span className="confirm-endpoint">
-              <NodeIcon node={NODES[pendingEdge.sourceId]} size={22} />
-              <span>{NODES[pendingEdge.sourceId]?.name || pendingEdge.sourceId}</span>
-            </span>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-              strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M4 12h16m-6-6 6 6-6 6" />
-            </svg>
-            <span className="confirm-endpoint">
-              <NodeIcon node={NODES[pendingEdge.targetId]} size={22} />
-              <span>{NODES[pendingEdge.targetId]?.name || pendingEdge.targetId}</span>
-            </span>
-          </div>
+          <>
+            <div className="confirm-relation">
+              <span className="confirm-endpoint">
+                <NodeIcon node={pendingRemoval.nodes[pendingEdge.sourceId]} size={22} />
+                <span>{pendingRemoval.nodes[pendingEdge.sourceId]?.name || pendingEdge.sourceId}</span>
+              </span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4 12h16m-6-6 6 6-6 6" />
+              </svg>
+              <span className="confirm-endpoint">
+                <NodeIcon node={pendingRemoval.nodes[pendingEdge.targetId]} size={22} />
+                <span>{pendingRemoval.nodes[pendingEdge.targetId]?.name || pendingEdge.targetId}</span>
+              </span>
+            </div>
+            <BindingLoss ids={pendingRemoval.ids} target={pendingRemoval.nodes[pendingEdge.targetId]} />
+          </>
         )}
       </ConfirmDialog>
     </div>

@@ -91,6 +91,8 @@ test("connection menu fits the viewport and confirmation centers both endpoints"
   const left = await bounds(endpoints.first());
   const right = await bounds(endpoints.last());
   const arrow = await bounds(dialog.locator(".confirm-relation > svg"));
+  const area = await bounds(dialog.locator(".confirm-relation"));
+  expect(Math.max(left.y + left.height, right.y + right.height)).toBeLessThanOrEqual(area.y + area.height + 1);
   expect(Math.abs(left.width - right.width)).toBeLessThan(1);
   expect(Math.abs(left.x + right.x + right.width - (2 * arrow.x + arrow.width))).toBeLessThan(1);
   const cancel = dialog.getByRole("button", { name: /cancel|취소/i });

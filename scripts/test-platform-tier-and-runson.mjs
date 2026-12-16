@@ -237,7 +237,10 @@ export function runSuite(impl, sources) {
       "clusterIdFromVirtualPlatformGroupId must extract cluster id only from virtual platform group ids",
     );
     assert(
-      sources.appTsx.includes('"runs_on"') &&
+      sources.connections.includes('"runs_on"') &&
+        sources.appTsx.includes("relationTypes as EDGE_TYPE_CHOICES") &&
+        sources.appTsx.includes("EDGE_TYPE_CHOICES.map") &&
+        sources.editor.includes("...relationTypes") &&
         sources.appTsx.includes("toggle-platform-tier") &&
         sources.appTsx.includes("add-platform-ns") &&
         sources.appTsx.includes("open-parent-cluster") &&
@@ -309,6 +312,8 @@ const realImpl = {
 const sources = {
   enJson: readFileSync(resolve(root, "web/src/i18n/locales/en/common.json"), "utf8"),
   koJson: readFileSync(resolve(root, "web/src/i18n/locales/ko/common.json"), "utf8"),
+  connections: readFileSync(resolve(root, "web/src/lib/connection.ts"), "utf8"),
+  editor: readFileSync(resolve(root, "web/src/features/lab/ConnectionEditor.tsx"), "utf8"),
   appTsx: readFileSync(resolve(root, "web/src/App.tsx"), "utf8"),
   topologyFlowTsx: readFileSync(resolve(root, "web/src/features/topology-flow/TopologyFlow.tsx"), "utf8"),
   themeCss: readFileSync(resolve(root, "web/src/styles/theme.css"), "utf8"),
@@ -367,11 +372,11 @@ if (process.argv.includes("--self-test")) {
         }),
     },
     {
-      name: "runs_on omitted from App.tsx EDGE_TYPE_CHOICES",
+      name: "runs_on omitted from shared relationTypes",
       fn: () =>
         runSuite(realImpl, {
           ...sources,
-          appTsx: sources.appTsx.replace(', "runs_on"', ""),
+          connections: sources.connections.replace(', "runs_on"', ""),
         }),
     },
     {
