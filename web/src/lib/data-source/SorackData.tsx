@@ -32,7 +32,7 @@ import {
   type ApiEdge,
   type ApiRunbook,
 } from "./api";
-import { history, inverse, identity, reversible } from "@/lib/history";
+import { history, inverse, identity, recordEdit } from "@/lib/history";
 import { siblingSort } from "@/lib/sort";
 import { slugify, uniqueSlug } from "@/lib/slug";
 import { getOverride, setOverride } from "@/lib/data";
@@ -276,9 +276,7 @@ function DataInner({ children }: { children: ReactNode }) {
       const node = current(id);
       return history.write(
         () => updateNodeM.mutateAsync({ node, patch }),
-        row => reversible(patch) ? {
-          type: "edit", edits: [{ ...identity(row), before: inverse(node, patch), after: patch }],
-        } : undefined,
+        row => recordEdit(node, row, patch),
       );
     };
     // Convert api arrays to the {id: node} record shape the design code uses.
@@ -403,7 +401,7 @@ function DataInner({ children }: { children: ReactNode }) {
       const { sourceId, targetId } = pair;
       const target = current(targetId);
       const profiles = (target.meta.softwareSettings ?? {}) as Record<string, { edgeIds?: string[] }>;
-      // Capture only the ordered IDs. Never put a software configuration in history.
+      // Edge history needs only the ordered IDs for each affected profile.
       const bindings = Object.fromEntries(Object.entries(profiles)
         .filter(([, p]) => id && Array.isArray(p?.edgeIds) && p.edgeIds.includes(id))
         .map(([name, p]) => [name, [...p.edgeIds!]]));

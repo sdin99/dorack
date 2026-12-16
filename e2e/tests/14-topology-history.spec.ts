@@ -34,8 +34,8 @@ test("duplicate and automatic sibling order form one reversible change", async (
   expect((await get(a)).meta.orderIdx).toBe(1000);
   expect((await get(b)).meta.orderIdx).toBe(2000);
   await page.locator(".sheet-close").click();
-  const undo = page.locator('button[aria-label="Undo"]');
-  const redo = page.locator('button[aria-label="Redo"]');
+  const undo = page.getByTestId("map-undo");
+  const redo = page.getByTestId("map-redo");
   await undo.click();
   await expect(redo).toBeEnabled();
   await expect(undo).toBeDisabled();
@@ -81,8 +81,8 @@ test("deletion restores edge UUID and both software assignments after a lost rep
   expect(await find()).toBeUndefined();
   expect((await read()).postgresql.edgeIds).toEqual([]);
   await page.locator(".sheet-close").click();
-  const undo = page.locator('button[aria-label="Undo"]');
-  const redo = page.locator('button[aria-label="Redo"]');
+  const undo = page.getByTestId("map-undo");
+  const redo = page.getByTestId("map-redo");
   await undo.click();
   await expect(redo).toBeEnabled();
   expect(keys).toHaveLength(3);
@@ -112,8 +112,8 @@ test("create and retype a connection, then walk back and forward", async ({page}
   await page.locator(".sheet-close").click();
   const [original] = await links();
   expect(original.type).toBe("depends");
-  const undo = page.locator('button[aria-label="Undo"]');
-  const redo = page.locator('button[aria-label="Redo"]');
+  const undo = page.getByTestId("map-undo");
+  const redo = page.getByTestId("map-redo");
   const edge = page.locator(`.react-flow__edge[data-id="db-${original.id}"]`);
   await edge.dispatchEvent("contextmenu", {button:2, clientX:150, clientY:240});
   await page.getByRole("menuitem",{name:"mounts로 변경"}).click();

@@ -231,6 +231,19 @@ checks the previous receipt, endpoint UUIDs and affected order or software
 assignments. The receipt is valid for one reversal within 24 hours. A conflict
 or expired receipt returns `409` without changing the topology.
 
+## Restoring node types and software settings
+
+Hover over or press and hold Undo or Redo on the map to see the affected items.
+For type changes, software registration, removal and settings edits, the web
+client sends the node UUID and edit version in `If-Match` with
+`PATCH /api/nodes/:id`. If another edit conflicts or an assigned connection
+is missing, the change fails and the history entry stays in place.
+
+Undo restores notes, connection assignments, field input modes and endpoints
+removed by a type change or software removal. Checks stay off and collected
+readings are not restored. Saves that explicitly change monitoring or include
+settings that cannot be safely kept in history are excluded from undo.
+
 ## Notes for callers
 
 - Keys do not expire. To stop using one, revoke it. Check its **last used**

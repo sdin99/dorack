@@ -26,8 +26,8 @@ test("lost replies, failed undo, repeated keys and stale edits preserve the corr
     return route.continue();
   });
   await page.goto("/?node=" + id);
-  const undo = page.locator('button[aria-label="Undo"]');
-  const redo = page.locator('button[aria-label="Redo"]');
+  const undo = page.getByTestId("map-undo");
+  const redo = page.getByTestId("map-redo");
   const notice = page.locator(".node-write-notice");
   await page.locator(".sheet-head-name").dblclick();
   const editor = page.locator(".sheet-head-name-input");
@@ -107,8 +107,8 @@ test("one undo for a multi-selection, no partial changes after a conflict", asyn
   }
   await page.locator(".bulk-bar [role=combobox]").first().click();
   await page.getByRole("option", { name: "team:infra" }).click();
-  const undo = page.locator('button[aria-label="Undo"]');
-  const redo = page.locator('button[aria-label="Redo"]');
+  const undo = page.getByTestId("map-undo");
+  const redo = page.getByTestId("map-redo");
   await expect(undo).toBeEnabled();
   expect(await read()).toEqual([["team:infra"], ["team:infra"]]);
   await page.locator(".bulk-bar-clear").click();

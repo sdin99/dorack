@@ -98,6 +98,18 @@
 .map-canvas .react-flow__controls-fitview { order: 2; }
 .map-canvas .map-mini-toggle { order: 3; }
 .map-canvas .sorack-ctrl-stroke:not(.map-mini-toggle) { order: -2; }
+.map-canvas .history-button { position: static; touch-action: manipulation; -webkit-touch-callout: none; }
+.history-tip {
+  position: absolute; right: 0; bottom: calc(100% + 8px); pointer-events: none;
+  width: max-content; max-width: min(320px, 100%); padding: 8px 12px;
+  border: 1px solid var(--border-strong); border-radius: var(--radius);
+  background: var(--surface-1); box-shadow: var(--shadow-sm);
+  color: var(--fg-2); font: 12px/1.5 var(--sans, sans-serif); text-align: left;
+  white-space: normal; overflow-wrap: anywhere; word-break: keep-all;
+}
+.history-tip strong { display: flex; gap: 16px; justify-content: space-between; color: var(--fg-1); }
+.history-tip kbd { font: 11px/18px var(--mono); color: var(--fg-2); }
+.tf-empty-redo { max-width: 100%; overflow-wrap: anywhere; }
 @container (width < 550px) { .map-count { display: none; } }
 
 .sheet .sheet-head { padding: 0 12px 0 var(--panel-inset); min-height: 80px; border-bottom: none; gap: 12px; }

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Dropdown } from "@/components/Dropdown";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { useSorack } from "@/lib/data-source/SorackData";
+import { removalHint, settingsHint } from "@/lib/history";
 import { testProbe, type ProbeTestResult } from "@/lib/data-source/api";
 import { CardIcon } from "./CardGallery";
 import { Glyph } from "./InfraTypeDialog";
@@ -76,6 +77,8 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
   const valid = pg ? !!target && draft.host === target.host && Number(draft.port) === target.port &&
     draft.database === target.database : validTarget(draft, ip);
   const changed = JSON.stringify(initial) !== JSON.stringify(draft);
+  const patch = softwarePatch(node, draft, initial);
+  const historyHint = settingsHint(node, patch, id);
   const changedTarget = JSON.stringify(endpoint(initial)) !== JSON.stringify(endpoint(draft));
   const needsFix = !valid && (monitor || (changedTarget && !!(pg || draft.url || draft.port || draft.host || draft.expect)));
   const stale = !busy && (installed.includes(id) !== registered || !catalog.includes(id) && !registered ||
@@ -182,7 +185,7 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
     const rest = installed.filter(k => k !== id);
     try {
       await updateNode(node.id, remove ? { meta: { software: rest.length ? rest : null } }
-        : softwarePatch(node, draft, initial));
+        : patch);
       onClose();
     } catch {
       setBusy(false);
@@ -495,6 +498,7 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
               {tab === "basic" ? basic : tab === "connection" ? connection : monitoring}
             </div>
             {initial.monitor && monitor && changedTarget && <p className="sw-hint sw-reset">{t("sw.reset")}</p>}
+            {historyHint && <p className="sw-hint">{t(historyHint)}</p>}
             {(failed || stale) && <p className="nf-error" role="alert">{t(stale ? "sw.stale" : "sw.failed")}</p>}
           </section>
         </div>
@@ -507,7 +511,8 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
           </button>
         </footer>
       </div>
-      {prompt && <Confirm title={t("sw." + prompt)} message={t("sw." + prompt + "Hint", { name: item.name })}
+      {prompt && <Confirm title={t("sw." + prompt)} message={t("sw." + prompt + "Hint", { name: item.name }) +
+        (prompt === "remove" ? " " + t(removalHint(node, [id])) : "")}
         busy={busy} cancel={() => setPrompt(null)} accept={() => {
           if (prompt === "discard") {
             setPrompt(null);

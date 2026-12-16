@@ -125,6 +125,26 @@
       "vm": "Virtual machine"
     }
   },
+  "history": {
+    "nodes": "{{count}} nodes",
+    "add": "Add node",
+    "link": "Add connection",
+    "unlink": "Delete connection",
+    "connection": "Edit connection",
+    "type": "Change type",
+    "remove": "Unregister software",
+    "register": "Register software",
+    "settings": "Edit software settings",
+    "rename": "Change name or ID",
+    "tags": "Change tags",
+    "icon": "Change icon",
+    "fields": "Edit fields",
+    "move": "Move",
+    "recover": "Undo in this tab restores registration and settings.",
+    "off": "Undo restores registration and settings. Checks stay off and collected readings are not restored.",
+    "unsupported": "This change cannot be undone because some settings cannot be safely kept in history.",
+    "operational": "Changes saved together with monitoring changes cannot be undone."
+  },
   "nodeWrite": {
     "conflict": "The node, connection or settings changed, or the undo record expired.",
     "failed": "Could not confirm the result. Check the latest state before trying again.",

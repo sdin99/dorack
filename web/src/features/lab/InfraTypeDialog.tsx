@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useSorack } from "@/lib/data-source/SorackData";
+import { removalHint } from "@/lib/history";
 import type { ApiNode } from "@/lib/data-source/api";
 import { iconForNode, kindLabelForType } from "@/lib/icon-map";
 import { NodeIcon } from "@/components/icons/NodeIcon";
@@ -81,7 +82,7 @@ export function InfraTypeDialog({ node, onClose, showMonitoring = false, childre
   const removedChecks = Object.keys(probes).filter(id => !kept.includes(id));
   const loss = !same && (removed.length > 0 || removedChecks.length > 0);
   // A live inventory refresh must never silently expand an open confirmation.
-  const change = JSON.stringify([current, pick, removed, removedChecks, checks(removedChecks)]);
+  const change = JSON.stringify([node.editVersion, current, pick, removed, removedChecks, checks(removedChecks)]);
   const confirm = confirming === change;
   const name = (id: string) => t(`infraChange.names.${id}`, { defaultValue: INFRA_META[id]?.name ?? id });
   const category = (key: string) => t(`infraChange.groups.${key}`, { defaultValue: key });
@@ -276,7 +277,9 @@ export function InfraTypeDialog({ node, onClose, showMonitoring = false, childre
           <h2 id="ic-confirm-title">{t("infraChange.confirm")}</h2>
           <button type="button" className="ic-icon" disabled={saving} aria-label={t("action.close")} onClick={() => setConfirming(null)}><Glyph name="close" /></button>
         </header>
-        <div className="ic-confirm-body"><b>{node.name}</b>{pair}{warning}</div>
+        <div className="ic-confirm-body"><b>{node.name}</b>{pair}{warning}
+          <span>{t(removalHint(node, [...removed, ...removedChecks]))}</span>
+        </div>
         <footer className="ic-foot">
           <button type="button" className="nf-btn" disabled={saving} onClick={() => setConfirming(null)}>{t("infraChange.back")}</button>
           <button type="button" className="nf-btn nf-btn--danger" disabled={saving} onClick={apply}>

@@ -46,6 +46,8 @@ import {
 } from "@/lib/topology-collapse";
 import { SorackNode } from "./SorackNode";
 import { SorackEdge } from "./SorackEdge";
+import { history } from "@/lib/history";
+import { HistoryButton } from "./HistoryButton";
 import { softwareIds } from "@/features/lab/node-detail-schema";
 
 const NODE_W = 200;
@@ -817,7 +819,7 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
           )}
           {canRedo && onRedo && (
             <button className="tf-empty-redo" data-testid="map-empty-redo" onClick={onRedo}>
-              {redoIcon}{t("action.redo")}
+              {redoIcon}{t("action.redo")} · {history.preview("redo")?.targets[0]}
             </button>
           )}
           <p className="tf-empty-hint">
@@ -914,8 +916,8 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
           </button>
           {(onUndo || onRedo) && (
             <>
-              <button className="react-flow__controls-button sorack-ctrl-stroke" onClick={() => onUndo?.()} disabled={!canUndo} title="Undo (⌘Z)" aria-label="Undo">{undoIcon}</button>
-              <button className="react-flow__controls-button sorack-ctrl-stroke" onClick={() => onRedo?.()} disabled={!canRedo} title="Redo (⌘⇧Z)" aria-label="Redo">{redoIcon}</button>
+              <HistoryButton direction="undo" enabled={canUndo} perform={onUndo} nodes={NODES}>{undoIcon}</HistoryButton>
+              <HistoryButton direction="redo" enabled={canRedo} perform={onRedo} nodes={NODES}>{redoIcon}</HistoryButton>
             </>
           )}
         </Controls>

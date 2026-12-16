@@ -48,7 +48,7 @@ test.describe("first node", () => {
     const read = async () => (await page.request.get("/api/nodes/" + id)).json();
     const original = await read();
     await page.locator(".sheet-close").click();
-    const undo = page.locator('button[aria-label="Undo"]');
+    const undo = page.getByTestId("map-undo");
     const redo = page.getByTestId("map-empty-redo");
     await undo.click();
     await expect(node).toHaveCount(0);
