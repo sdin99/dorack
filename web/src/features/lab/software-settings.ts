@@ -1,0 +1,123 @@
+import type { ApiNode, ProbeTestResult } from "@/lib/data-source/api";
+import { SOFTWARE, isWidget, softwareIds, softwareProbeType, type FieldDef } from "./node-detail-schema";
+
+type Probe = Record<string, unknown> & {
+  type: string;
+  host?: string;
+  port?: number;
+  url?: string;
+  expect?: number | number[];
+  node?: string;
+  namespace?: string;
+  intervalMs?: number;
+  failureThreshold?: number;
+};
+interface Profile {
+  memo?: string;
+  edgeIds?: string[];
+  endpoint?: Probe;
+}
+interface Health extends ProbeTestResult {
+  lastCheckedAt: string;
+  samples?: { at: string; status: ProbeTestResult["status"] }[];
+  consecutiveFailures?: number;
+}
+export type SoftwareNode = ApiNode & {
+  meta: {
+    iconKind?: string | null;
+    manual?: Record<string, string | number>;
+    softwareProbes?: Record<string, Probe>;
+    softwareSettings?: Record<string, Profile>;
+    observed?: { software?: Record<string, { health?: Health }> };
+  };
+};
+
+export function fieldsFor(id: string) {
+  return (SOFTWARE[id]?.entries ?? []).filter((e): e is FieldDef => !isWidget(e) && e.source === "manual");
+}
+
+export function makeDraft(node: SoftwareNode, id: string) {
+  const profile = node.meta.softwareSettings?.[id];
+  const active = node.meta.softwareProbes?.[id];
+  const p = active ?? profile?.endpoint;
+  const type = p?.type ?? softwareProbeType(id);
+  const ports: Record<string, number> = { postgresql: 5432, redis: 6379 };
+  const manual = node.meta.manual ?? {};
+  const fields: Record<string, string> = {};
+  for (const def of fieldsFor(id)) fields[def.key] = String(manual[def.key] ?? "");
+  return {
+    id, fields, type, memo: profile?.memo ?? "", edgeIds: profile?.edgeIds ?? [],
+    host: String(p?.host ?? ""), port: String(p?.port ?? (p ? "" : ports[id] ?? "")),
+    url: p?.url ?? "", expect: String(p?.expect ?? ""), namespace: p?.namespace ?? node.name,
+    pve: String(p?.node ?? manual.hostname ?? ""), monitor: !!active,
+    interval: p?.intervalMs ?? 0, threshold: p?.failureThreshold ?? 1,
+  };
+}
+export type Draft = ReturnType<typeof makeDraft>;
+
+export function endpoint(d: Draft): Probe {
+  const host = d.host.trim();
+  const target: Probe = { type: d.type };
+  if (["tcp", "system", "proxmox"].includes(d.type) && host) target.host = host;
+  if (["tcp", "system"].includes(d.type) && d.port) target.port = Number(d.port);
+  if (d.type === "http") {
+    target.url = d.url.trim();
+    if (d.expect.trim()) {
+      const codes = d.expect.split(",").map(Number);
+      target.expect = codes.length === 1 ? codes[0] : codes;
+    }
+  }
+  if (d.type === "proxmox") target.node = d.pve.trim();
+  if (d.type === "k8s") target.namespace = d.namespace.trim();
+  return target;
+}
+
+export function validTarget(d: Draft, ip: string) {
+  if (d.type === "http") {
+    try {
+      const u = new URL(d.url);
+      return ["https:", "http:"].includes(u.protocol) && !u.username && !u.password &&
+        (!d.expect.trim() || d.expect.split(",").every(c => /^[1-5]\d\d$/.test(c.trim())));
+    } catch { return false; }
+  }
+  if (d.type === "k8s") return !!d.namespace.trim();
+  if (d.type === "proxmox") return !!d.pve.trim();
+  if (d.type !== "tcp" && d.type !== "system") return false;
+  return !!(d.host.trim() || ip) && ((d.type === "system" && !d.port) ||
+    (/^\d+$/.test(d.port) && Number(d.port) > 0 && Number(d.port) <= 65535));
+}
+
+export function softwarePatch(node: SoftwareNode, d: Draft, initial: Draft) {
+  const installed = softwareIds(node);
+  const settings = node.meta.softwareSettings?.[d.id];
+  const saved = node.meta.softwareProbes?.[d.id];
+  const manual: Record<string, string | null> = {};
+  for (const [key, value] of Object.entries(d.fields)) {
+    if (value !== initial.fields[key]) manual[key] = value.trim() || null;
+  }
+  const changed = JSON.stringify(endpoint(d)) !== JSON.stringify(endpoint(initial));
+  const profile: Profile = { ...settings, memo: d.memo.trim(), edgeIds: d.edgeIds };
+  const meta: Record<string, unknown> = { softwareSettings: { [d.id]: profile } };
+  if (!installed.includes(d.id)) meta.software = [...installed, d.id];
+  if (Object.keys(manual).length) meta.manual = manual;
+  const previous = saved ?? settings?.endpoint;
+  const probe: Probe = previous?.type === d.type ? { ...previous } : { type: d.type };
+  if (changed || !previous) {
+    for (const k of ["host", "port", "node", "namespace", "url", "expect"]) delete probe[k];
+    Object.assign(probe, endpoint(d));
+  }
+  if (d.interval) probe.intervalMs = d.interval;
+  else delete probe.intervalMs;
+  probe.failureThreshold = d.threshold;
+  if (d.monitor) {
+    delete profile.endpoint;
+    if (!saved || changed || d.interval !== initial.interval || d.threshold !== initial.threshold) {
+      meta.softwareProbes = { [d.id]: probe };
+    }
+  } else {
+    // Keep the address available independently of the collector.
+    profile.endpoint = probe;
+    if (saved) meta.softwareProbes = { [d.id]: null };
+  }
+  return { meta };
+}

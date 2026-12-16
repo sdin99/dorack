@@ -58,6 +58,7 @@ interface SorackData {
   // Parent→child 'contains' edges are NOT here — they're derived from
   // node.parentId. See TopologyFlow for the merge.
   EDGES: ApiEdge[];
+  collector?: { enabled: boolean; intervalMs: number };
   RUNBOOKS: Record<string, any>;
   ALERTS: any[];
   FAVORITES: string[];
@@ -122,15 +123,15 @@ function applyNodePatch(node: any, patch: any): any {
     const merged: Record<string, any> = { ...curMeta };
     for (const [k, v] of Object.entries(incMeta)) {
       if (k === "observed") continue; // collector-owned; UI never writes it
-      if (k === "manual") {
-        const curManual = (curMeta.manual ?? {}) as Record<string, any>;
+      if (k === "manual" || k === "softwareSettings" || k === "softwareProbes") {
+        const curManual = (curMeta[k] ?? {}) as Record<string, any>;
         const incManual = (v ?? {}) as Record<string, any>;
         const m: Record<string, any> = { ...curManual };
         for (const [mk, mv] of Object.entries(incManual)) {
           if (mv === null || mv === undefined) delete m[mk];
           else m[mk] = mv;
         }
-        merged.manual = m;
+        merged[k] = m;
         continue;
       }
       if (v === null || v === undefined) delete merged[k];
@@ -382,6 +383,7 @@ function DataInner({ children }: { children: ReactNode }) {
     return {
       NODES,
       EDGES,
+      collector: inv.data?.collector,
       RUNBOOKS,
       ALERTS,
       FAVORITES,

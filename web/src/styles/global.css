@@ -2619,11 +2619,7 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 }
 .rb-sidebar-toggle:hover { color: var(--fg-1); background: var(--hover-bg); }
 
-/* ───── Card gallery (infra / software picker) ─────────────────────── */
-/* Modal-style picker: backdrop + centered panel with a search field and
-   category-grouped card grid. Reused by the header type label (infra mode,
-   single-select, auto-closes on pick) and the kebab "software" entry
-   (multi-toggle, stays open — P1b-2). */
+/* Shared backdrop for type and software dialogs. */
 .gallery-overlay {
   position: fixed; inset: 0;
   background: var(--scrim);
@@ -2632,172 +2628,6 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
   padding: 16px;
   padding-bottom: calc(16px + var(--safe-b));
 }
-.gallery-panel {
-  /* Panel-scoped aliases to the global primary tokens (kept as separate names
-     so existing .probe-* / .gallery-* rules stay readable). */
-  --g-accent: var(--primary);
-  --g-accent-soft: var(--primary-soft);
-  --g-on-fg: var(--on-primary);
-  width: min(640px, 100%);
-  max-height: min(80vh, 720px);
-  background: var(--surface-1);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
-  display: flex; flex-direction: column;
-  overflow: hidden;
-}
-.gallery-head {
-  display: flex; align-items: center; gap: 8px;
-  padding: 14px 16px 10px;
-  border-bottom: 1px solid var(--border);
-}
-.gallery-back {
-  width: 28px; height: 28px; flex-shrink: 0;
-  display: inline-flex; align-items: center; justify-content: center;
-  color: var(--fg-2); font-size: 22px; line-height: 1;
-  background: transparent; border: none; border-radius: 4px;
-  cursor: pointer;
-}
-.gallery-back:hover { background: var(--hover-bg); color: var(--fg-1); }
-.gallery-title {
-  flex: 1; min-width: 0;
-  font-size: 15px; font-weight: 600; color: var(--fg-1);
-}
-.gallery-close {
-  width: 28px; height: 28px;
-  display: inline-flex; align-items: center; justify-content: center;
-  color: var(--fg-3); font-size: 14px;
-  background: transparent; border: none; border-radius: 4px;
-  cursor: pointer;
-}
-.gallery-close:hover { background: var(--hover-bg); color: var(--fg-1); }
-.gallery-search-wrap { padding: 10px 14px; border-bottom: 1px solid var(--border); }
-.gallery-search {
-  width: 100%;
-  font-size: 13px; color: var(--fg-1);
-  background: var(--surface-2); border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 8px 10px;
-  min-height: var(--touch);
-}
-.gallery-search:focus { outline: none; border-color: var(--accent); background: var(--surface-1); }
-.gallery-cats {
-  flex: 1; min-height: 0;
-  overflow-y: auto;
-  padding: 6px 14px 14px;
-}
-.gallery-cat { padding: 10px 0 4px; }
-.gallery-cat-h {
-  font-family: var(--mono);
-  font-size: 10.5px; color: var(--fg-3);
-  letter-spacing: 0.1em; text-transform: uppercase;
-  padding: 4px 2px 8px;
-}
-.gallery-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  gap: 8px;
-}
-.gallery-card {
-  position: relative;
-  display: flex; flex-direction: column;
-  align-items: center; justify-content: center;
-  gap: 6px;
-  padding: 16px 10px 14px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  color: var(--fg-1);
-  cursor: pointer;
-  text-align: center;
-  min-height: 92px;
-}
-/* B-2 v3: card body click = select (primary action). Top-right ⚙ drills
-   into the detail view (secondary affordance: browse description / fields /
-   monitoring settings without committing to a pick). */
-.gallery-detail-btn {
-  position: absolute; top: 6px; right: 6px;
-  width: 28px; height: 28px;
-  min-width: 0; min-height: 0;
-  padding: 0;
-  display: inline-flex; align-items: center; justify-content: center;
-  font-size: 17px; line-height: 1;
-  color: var(--fg-3);
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: color 0.1s, background 0.1s, border-color 0.1s;
-}
-.gallery-card:hover .gallery-detail-btn { color: var(--fg-2); border-color: var(--border); }
-.gallery-detail-btn:hover { color: var(--g-accent) !important; border-color: var(--g-accent) !important; background: var(--g-accent-soft); }
-.gallery-card:hover { background: var(--hover-bg); border-color: var(--border-strong); }
-/* Selected wins over hover — :hover selector has higher specificity than a
-   plain class, so without this an already-selected card under the cursor
-   would flash to the hover bg right after the click. Most visible in
-   software (multi-toggle) mode where the gallery stays open after pick. */
-.gallery-card--selected,
-.gallery-card--selected:hover {
-  background: var(--g-accent-soft);
-  border-color: var(--g-accent);
-}
-.gallery-card-check {
-  position: absolute; top: 6px; left: 6px;
-  width: 16px; height: 16px; border-radius: 50%;
-  display: inline-flex; align-items: center; justify-content: center;
-  background: var(--g-accent); color: var(--on-primary);
-  pointer-events: none;
-}
-.gallery-card-icon { display: inline-flex; color: var(--fg-2); }
-.gallery-card--selected .gallery-card-icon { color: var(--g-accent); }
-.gallery-card-name {
-  font-size: 12.5px; line-height: 1.3;
-  word-break: break-word;
-}
-/* Select / toggle pill on a card (and a larger one in the detail view).
-   click is stop-propagation'd so it doesn't trigger the card's drill-down. */
-.gallery-pick {
-  font-family: var(--mono); font-size: 10.5px;
-  color: var(--fg-2);
-  background: var(--surface-1); border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 3px 12px;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background 0.1s, border-color 0.1s, color 0.1s;
-}
-/* unselected hover: soft accent fill so the accent text reads. */
-.gallery-pick:hover { border-color: var(--g-accent); background: var(--g-accent-soft); color: var(--g-accent); }
-.gallery-pick--on,
-.gallery-pick--on:hover {
-  background: var(--g-accent); border-color: var(--g-accent);
-  color: var(--g-on-fg);
-}
-.gallery-pick--lg { font-size: 12px; padding: 6px 16px; }
-
-/* ── Detail (drill-down) view ── */
-.gallery-detail {
-  flex: 1; min-height: 0;
-  overflow-y: auto;
-  padding: 16px 18px 20px;
-}
-.gallery-detail-head {
-  display: flex; align-items: center; gap: 14px;
-}
-.gallery-detail-icon { display: inline-flex; color: var(--fg-2); flex-shrink: 0; }
-.gallery-detail-meta { flex: 1; min-width: 0; }
-.gallery-detail-name { font-size: 17px; font-weight: 600; color: var(--fg-1); }
-.gallery-detail-cat {
-  font-family: var(--mono); font-size: 10.5px; color: var(--fg-3);
-  letter-spacing: 0.08em; text-transform: uppercase;
-}
-.gallery-detail-desc {
-  margin: 14px 0 0; font-size: 13.5px; line-height: 1.55; color: var(--fg-2);
-}
-/* B-2 v3 / B-3: Monitoring section inside a card's detail view. Sits below
-   the field preview (callers control order). Header reuses the small-caps
-   "Fields" style for consistency. */
 .gallery-detail-monitoring { margin-top: 18px; }
 .gallery-detail-monitoring .probe-form { margin-top: 6px; }
 .gallery-detail-fields { margin-top: 18px; }
@@ -2895,27 +2725,6 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
   border-bottom: 1px solid var(--border);
   gap: 12px; flex-wrap: wrap;
 }
-.gallery-field-label { font-size: 13px; color: var(--fg-1); flex-shrink: 0; }
-.gallery-field-src {
-  font-family: var(--mono); font-size: 10px; color: var(--fg-4);
-  letter-spacing: 0.04em;
-}
-.gallery-field-hint {
-  font-size: 12px; color: var(--fg-3);
-  text-align: right; min-width: 0;
-}
-.gallery-empty {
-  padding: 28px 12px;
-  text-align: center;
-  font-size: 13px; color: var(--fg-3);
-}
-
-@media (max-width: 600px) {
-  .gallery-panel { max-height: calc(100dvh - 32px); }
-  .gallery-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
-  .gallery-card { min-height: 80px; padding: 12px 8px; }
-}
-
 /* ─── React Flow overrides ─────────────────────────────────────────── */
 /* Default Controls panel ships light — match the dark token surface. */
 .react-flow__controls {

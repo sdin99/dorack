@@ -15,7 +15,8 @@ import { SOFTWARE, isWidget, fieldValue, humanizeKey, defaultProbeType as infraP
 import { Dropdown } from "@/components/Dropdown";
 import { TagsEditor } from "./TagsEditor";
 import { InfraTypeDialog } from "./InfraTypeDialog";
-import { CardGallery, type CardItem } from "./CardGallery";
+import { CardIcon } from "./CardGallery";
+import { SoftwareDialog } from "./SoftwareDialog";
 import { RunbookEditor } from "./RunbookEditor";
 import { RunbookList, CategoryIcon } from "./RunbookList";
 import { GitInline } from "@/features/git/GitInline";
@@ -636,10 +637,7 @@ function NewNodeSetup({ node, updateNode, renameNode, allNodes, onIdChange }) {
   const [infraGalleryOpen, setInfraGalleryOpen] = useStateD(false);
   const [swGalleryOpen, setSwGalleryOpen] = useStateD(false);
 
-  const swItems = useMemoD(
-    () => softwareForInfra(node.type).map(({ id, tpl }) => ({ id, name: tpl.name, category: tpl.category, description: tpl.description, entries: tpl.entries } satisfies CardItem)),
-    [node.type]
-  );
+  const swItems = softwareForInfra(node.type);
   const selectedSwIds = softwareIds(node);
 
   // Validation. Done is enabled only when name is non-empty, an infra type
@@ -742,18 +740,7 @@ function NewNodeSetup({ node, updateNode, renameNode, allNodes, onIdChange }) {
       {infraGalleryOpen && (
         <InfraTypeDialog node={node} onClose={() => setInfraGalleryOpen(false)} />
       )}
-      <CardGallery
-        open={swGalleryOpen}
-        title={t('nd.galleryPickSoftware', { defaultValue: 'Pick software' })}
-        items={swItems}
-        selectedIds={selectedSwIds}
-        onSelect={(swId) => {
-          const cur = softwareIds(node);
-          const next = cur.includes(swId) ? cur.filter((x) => x !== swId) : [...cur, swId];
-          updateNode(node.id, { meta: { software: next.length ? next : null } }).catch((e: any) => console.error(e));
-        }}
-        onClose={() => setSwGalleryOpen(false)}
-      />
+      {swGalleryOpen && <SoftwareDialog node={node} onClose={() => setSwGalleryOpen(false)} />}
     </>
   );
 }
@@ -974,14 +961,7 @@ function TypeSpecRows({ node, updateNode, showAll }) {
   );
 }
 
-// Axis 2: one section per software the node runs (always sectioned, even a
-// single one, so its identity is labeled). Header infra-only means this is
-// where software shows. Each section = name + remove + its fields. Adding
-// software is done from the node kebab menu (App.tsx), not a body button.
-// Small two-item popover triggered by the software-section kebab. Replaces
-// the old ✕-only button so "configure" (jump to the software's gallery
-// detail) and "remove" both live in one menu — the section header stays
-// uncluttered and the actions group correctly.
+// Both actions open the software dialog. Removing requires confirmation.
 function SoftwareKebab({ onConfigure, onRemove }: { onConfigure: () => void; onRemove: () => void }) {
   const { t } = useTranslation();
   const [open, setOpen] = useStateD(false);
@@ -1033,9 +1013,14 @@ function SoftwareKebab({ onConfigure, onRemove }: { onConfigure: () => void; onR
 function SoftwareSections({ node, updateNode, showAll, onConfigureSoftware }) {
   const ids = softwareIds(node);
   const setManual = setManualFor(node, updateNode);
-  const setSoftware = (next) => updateNode(node.id, { meta: { software: next.length ? next : null } }).catch((err) => console.error(err));
+  const { t } = useTranslation();
   return (
     <>
+      {softwareForInfra(node.type).length > 0 && (
+        <button type="button" className="sw-open nf-btn" onClick={() => onConfigureSoftware?.()}>
+          <GearIcon size={16} />{t('sw.title')}
+        </button>
+      )}
       {ids.map((id) => {
         const tpl = SOFTWARE[id];
         if (!tpl) return null;
@@ -1043,10 +1028,12 @@ function SoftwareSections({ node, updateNode, showAll, onConfigureSoftware }) {
         return (
           <section key={id} className="nd-section">
             <div className="nd-section-h">
-              <span>{tpl.name}</span>
+              <button type="button" className="sw-name" onClick={() => onConfigureSoftware?.(id)}>
+                <CardIcon mode="software" id={id} size={18} />{tpl.name}
+              </button>
               <SoftwareKebab
                 onConfigure={() => onConfigureSoftware?.(id)}
-                onRemove={() => setSoftware(ids.filter((x) => x !== id))}
+                onRemove={() => onConfigureSoftware?.(id, 'remove')}
               />
             </div>
             <div className="specs">
@@ -1611,10 +1598,7 @@ function ProbeControl({ node, updateNode, aspect = 'infra' }: { node: any; updat
   );
 }
 
-// Wrap ProbeControl with a gallery-detail section header so it reads as a
-// distinct "Monitoring" block inside the card detail view. Exported so the
-// single CardGallery instance owned by App.tsx can pass it as
-// renderDetailExtra for the CURRENT type's card.
+// Probe controls inside the current infrastructure type’s detail panel.
 export function MonitoringSlot({ node, updateNode, aspect = 'infra' }: { node: any; updateNode: any; aspect?: string }) {
   const { t } = useTranslation();
   return (
@@ -1715,7 +1699,7 @@ export function NodeDetail({ tab, onTab, onLink, onRemoveEdge, nodeId, onJumpNod
           updateNode={updateNode}
           onOpenSettings={(aspect) => {
             if (aspect === 'infra') onOpenInfraGallery?.(node.kind || node.type);
-            else onOpenSoftwareGallery?.(aspect);
+            else onOpenSoftwareGallery?.(aspect, 'monitor');
           }}
         />
 
@@ -1794,7 +1778,7 @@ export function NodeDetail({ tab, onTab, onLink, onRemoveEdge, nodeId, onJumpNod
           node={node}
           updateNode={updateNode}
           showAll={showAll}
-          onConfigureSoftware={(swId) => onOpenSoftwareGallery?.(swId)}
+          onConfigureSoftware={onOpenSoftwareGallery}
         />
 
         {/* Detailed workload list sits below the spec (point 5) — it's the long,

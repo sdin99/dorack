@@ -21,9 +21,9 @@ import { history } from "@/lib/history";
 import { TopologyFlow } from "@/features/topology-flow/TopologyFlow";
 import { clusterIdFromVirtualPlatformGroupId, effectiveNamespaceTier, isNamespaceNode, nextManualTierForToggle } from "@/lib/topology-collapse";
 import { NodeDetail, RunbookScreen, EditableHeaderName, EditableHeaderType, HeaderIcon, MonitoringSlot } from "@/features/lab/LabDetail";
-import { softwareForInfra, softwareIds } from "@/features/lab/node-detail-schema";
+import { softwareForInfra } from "@/features/lab/node-detail-schema";
 import { InfraTypeDialog } from "@/features/lab/InfraTypeDialog";
-import { CardGallery, type CardItem } from "@/features/lab/CardGallery";
+import { SoftwareDialog } from "@/features/lab/SoftwareDialog";
 import { SettingsView } from "@/features/settings/SettingsView";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { tagHue } from "@/lib/tag-color";
@@ -1534,15 +1534,9 @@ export function App() {
   const [confirmDeleteId, setConfirmDeleteId] = useStateA(null);   // node id pending confirm
   const [confirmDeleteEdgeId, setConfirmDeleteEdgeId] = useStateA(null); // db edge id pending confirm
   const pendingEdge = confirmDeleteEdgeId == null ? null : EDGES.find((edge) => edge.id === confirmDeleteEdgeId);
-  // Software gallery (P1b-2) — kebab "configure software" opens this in
-  // grid mode (detailId = null). B-3: StatusLine ⚙ on a software-primary
-  // node opens it straight into that software's detail (detailId = swId)
-  // so monitoring settings are one click away.
-  const [softwareGalleryNodeId, setSoftwareGalleryNodeId] = useStateA<string | null>(null);
-  const [softwareGalleryDetailId, setSoftwareGalleryDetailId] = useStateA<string | null>(null);
-  const openSoftwareGallery = useCallbackA((nodeId: string, detailId?: string | null) => {
-    setSoftwareGalleryNodeId(nodeId);
-    setSoftwareGalleryDetailId(detailId ?? null);
+  const [softwareDialog, setSoftwareDialog] = useStateA(null);
+  const openSoftwareGallery = useCallbackA((nodeId, id = null, view = "basic") => {
+    setSoftwareDialog({ nodeId, id, view });
   }, []);
   // Open the same type dialog from the header, action menu and monitoring row.
   // Only the monitoring row opens the current type with probe controls expanded.
@@ -2117,7 +2111,7 @@ export function App() {
           onOpenActions={(id, position) => openActions('node', { nodeId: id, position })}
           onIdChange={(newId) => setSelectedId(newId)}
           onOpenInfraGallery={(detailId) => openInfraGallery(selectedId, detailId)}
-          onOpenSoftwareGallery={(detailId) => openSoftwareGallery(selectedId, detailId)}
+          onOpenSoftwareGallery={(id, view) => openSoftwareGallery(selectedId, id, view)}
         />
       )}
     </>
@@ -2250,35 +2244,14 @@ export function App() {
         onConfirm={doBulkDelete}
       />
 
-      <CardGallery
-        open={softwareGalleryNodeId !== null}
-        title={t('nd.galleryPickSoftware', { defaultValue: 'Pick software' })}
-        items={softwareGalleryNodeId
-          ? softwareForInfra(NODES[softwareGalleryNodeId]?.type).map(({ id, tpl }) => ({
-              id, name: tpl.name, category: tpl.category, description: tpl.description, entries: tpl.entries,
-            } satisfies CardItem))
-          : []}
-        selectedIds={softwareGalleryNodeId ? softwareIds(NODES[softwareGalleryNodeId]) : []}
-        onSelect={(swId) => {
-          const nid = softwareGalleryNodeId; if (!nid) return;
-          const cur = softwareIds(NODES[nid]);
-          const next = cur.includes(swId) ? cur.filter((x) => x !== swId) : [...cur, swId];
-          updateNode(nid, { meta: { software: next.length ? next : null } }).catch((e: any) => console.error(e));
-        }}
-        onClose={() => { setSoftwareGalleryNodeId(null); setSoftwareGalleryDetailId(null); }}
-        openDetailId={softwareGalleryDetailId ?? undefined}
-        renderDetailExtra={(swId) => {
-          // B-3: each software card's detail shows its own MonitoringSlot —
-          // probe target lives in meta.softwareProbes[swId], observed under
-          // meta.observed.software[swId]. Only render when the software is
-          // actually attached to the node (drilling into a card you haven't
-          // added shouldn't offer to monitor it yet).
-          const n = softwareGalleryNodeId ? NODES[softwareGalleryNodeId] : null;
-          if (!n) return null;
-          if (!softwareIds(n).includes(swId)) return null;
-          return <MonitoringSlot node={n} updateNode={updateNode} aspect={swId} />;
-        }}
-      />
+      {softwareDialog && NODES[softwareDialog.nodeId] && (
+        <SoftwareDialog
+          node={NODES[softwareDialog.nodeId]}
+          initialId={softwareDialog.id}
+          view={softwareDialog.view}
+          onClose={() => setSoftwareDialog(null)}
+        />
+      )}
 
       {infraGalleryNodeId && NODES[infraGalleryNodeId] && (
         <InfraTypeDialog

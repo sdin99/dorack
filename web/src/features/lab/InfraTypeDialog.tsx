@@ -24,7 +24,7 @@ const paths = {
   warning: "M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3zM12 9v5m0 3v.1",
 };
 
-function Glyph({ name }: { name: keyof typeof paths }) {
+export function Glyph({ name }: { name: keyof typeof paths }) {
   return <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
     strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>;
 }
@@ -35,6 +35,7 @@ type InfraNode = ApiNode & {
     iconKind?: string;
     probe?: { type?: string };
     softwareProbes?: Record<string, { type?: string }>;
+    softwareSettings?: Record<string, unknown>;
   };
 };
 
@@ -166,6 +167,7 @@ export function InfraTypeDialog({ node, onClose, showMonitoring = false, childre
         <p>{removedChecks.length
           ? t("infraChange.deleteChecks", { checks: checks(removedChecks).join(", ") || programs(removedChecks) })
           : t("infraChange.unregister")}</p>
+          {removed.some(id => node.meta.softwareSettings?.[id]) && <p>{t("sw.profileLoss")}</p>}
       </div>
     </div>
   );

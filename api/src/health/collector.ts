@@ -12,7 +12,8 @@
 // PATCH route strips incoming meta.observed so a stale UI write can never
 // clobber what we persist here.
 
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
+import { due, softwareReading } from "./software-policy.js";
 import { db } from "../db/index.js";
 import { nodes } from "../db/schema.js";
 import { env } from "../lib/env.js";
@@ -112,11 +113,23 @@ async function probeNode(node: NodeRow): Promise<void> {
     ? runProbe(node, meta.probe as ProbeConfig)
     : Promise.resolve(undefined);
   const swEntries = Object.entries(swProbes).filter(([, cfg]) => isProbeConfig(cfg));
-  const swTasks = swEntries.map(([swId, cfg]) =>
-    runProbe(node, cfg as ProbeConfig).then((r) => [swId, r] as const),
-  );
+  const observed = meta.observed as { software?: Record<string, { health?: HealthRecord }> } | undefined;
+  const startedAt = Date.now();
+  let checked = false;
+  const swTasks = swEntries.map(async ([swId, cfg]) => {
+    const probe = cfg as ProbeConfig;
+    const previous = observed?.software?.[swId];
+    if (previous?.health && !due(probe, previous.health, startedAt, env.HEALTH_INTERVAL_MS)) {
+      return [swId, { record: previous.health, extra: previous }] as const;
+    }
+    checked = true;
+    const result = await runProbe(node, probe);
+    const record = softwareReading(probe, previous?.health, result.record, startedAt);
+    return [swId, { ...result, record }] as const;
+  });
 
   const [infra, ...swResults] = await Promise.all([infraTask, ...swTasks]);
+  if (!infra && !checked) return;
   await persist(node, infra, swResults as Array<readonly [string, { record: HealthRecord; extra?: Record<string, unknown> }]>);
 
   // Reconcile after persisting, and never instead of it: a discovery that
@@ -194,5 +207,6 @@ async function persist(
       meta: { ...meta, observed: newObserved },
       updatedAt: new Date(),
     })
-    .where(eq(nodes.id, node.id));
+    // A settings edit or removal during a slow sweep invalidates this snapshot.
+    .where(and(eq(nodes.id, node.id), eq(nodes.meta, node.meta)));
 }

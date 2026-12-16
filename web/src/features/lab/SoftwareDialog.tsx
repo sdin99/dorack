@@ -1,0 +1,378 @@
+import { useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
+import { Dropdown } from "@/components/Dropdown";
+import { NodeIcon } from "@/components/icons/NodeIcon";
+import { useSorack } from "@/lib/data-source/SorackData";
+import { testProbe, type ProbeTestResult } from "@/lib/data-source/api";
+import { CardIcon } from "./CardGallery";
+import { Glyph } from "./InfraTypeDialog";
+import { SOFTWARE, allowedProbeTypesFor, canonicalType, isWidget, loc, fieldValue, softwareForInfra, softwareIds } from "./node-detail-schema";
+import { endpoint, fieldsFor, makeDraft, softwarePatch, validTarget, type Draft, type SoftwareNode } from "./software-settings";
+import "./SoftwareDialog.css";
+
+const tabs = ["basic", "connection", "monitor"] as const;
+type Tab = typeof tabs[number];
+type Prompt = "remove" | "stop" | "discard";
+type Props = {
+  node: SoftwareNode;
+  initialId?: string;
+  view?: Tab | "remove";
+  onClose: () => void;
+};
+const small = () => window.matchMedia("(max-width: 759px)").matches;
+
+function Confirm({ title, message, busy, cancel, accept }: {
+  title: string; message: string; busy: boolean; cancel: () => void; accept: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const { t } = useTranslation();
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    el.showModal();
+    return () => el.close();
+  }, []);
+  return <dialog ref={ref} className="ic-confirm" aria-labelledby="sw-question"
+    onCancel={e => { e.preventDefault(); if (!busy) cancel(); }}>
+    <header className="ic-head"><h2 id="sw-question">{title}</h2></header>
+    <div className="ic-confirm-body">{message}</div>
+    <footer className="ic-foot">
+      <button className="nf-btn" disabled={busy} onClick={cancel}>{t("action.cancel")}</button>
+      <button className="nf-btn nf-btn--danger" disabled={busy} onClick={accept}>{busy ? t("action.saving") : title}</button>
+    </footer>
+  </dialog>;
+}
+
+export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Props) {
+  const { t, i18n } = useTranslation();
+  const { NODES, EDGES, updateNode, collector } = useSorack();
+  const installed = softwareIds(node);
+  const catalog = softwareForInfra(canonicalType(node.type) || node.type).map(it => it.id);
+  const first = initialId && SOFTWARE[initialId] ? initialId : installed.find(id => SOFTWARE[id]) ?? catalog[0];
+  const [draft, setDraft] = useState(() => makeDraft(node, first));
+  const [initial, setInitial] = useState(draft);
+  const [registered, setRegistered] = useState(installed.includes(first));
+  const [query, setQuery] = useState("");
+  const [review, setReview] = useState(!!initialId);
+  const [tab, setTab] = useState<Tab>(view === "remove" ? "basic" : view);
+  const [manage, setManage] = useState(false);
+  const [prompt, setPrompt] = useState<Prompt | null>(view === "remove" ? "remove" : null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [test, setTest] = useState<ProbeTestResult | "running" | null>(null);
+  const seq = useRef(0);
+  const panel = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const pending = useRef<() => void>(onClose);
+  const { id, type, monitor } = draft;
+  const item = SOFTWARE[id];
+  const ip = String(node.meta.manual?.ip ?? "");
+  const valid = validTarget(draft, ip);
+  const changed = JSON.stringify(initial) !== JSON.stringify(draft);
+  const changedTarget = JSON.stringify(endpoint(initial)) !== JSON.stringify(endpoint(draft));
+  const needsFix = !valid && (monitor || (changedTarget && !!(draft.url || draft.port || draft.host || draft.expect)));
+  const stale = !busy && (installed.includes(id) !== registered || !catalog.includes(id) && !registered ||
+    JSON.stringify(makeDraft(node, id)) !== JSON.stringify(initial));
+  const health = node.meta.observed?.software?.[id]?.health;
+  const sweep = collector?.intervalMs || 30000;
+  const paused = collector?.enabled === false || !!node.meta.maintenance;
+  const interval = draft.interval || sweep;
+  const periodLabel = (ms: number) => t("sw.seconds", { count: ms / 1000 });
+  const resultLabel = (r: ProbeTestResult) => t("status." + r.status) +
+    (r.latencyMs != null ? " · " + r.latencyMs + " ms" : "");
+  const address = type === "http" ? draft.url : type === "k8s" ? draft.namespace : type === "proxmox"
+    ? draft.pve : [draft.host || ip, draft.port || (type === "system" ? "9100" : "")].filter(Boolean).join(":");
+  const incoming = EDGES.filter(e => e.targetId === node.id && e.type !== "contains" && NODES[e.sourceId]);
+  const linked = incoming.filter(e => draft.edgeIds.includes(e.id));
+  const groups = new Map<string, string[]>();
+  for (const key of new Set([...installed, ...catalog])) {
+    const tpl = SOFTWARE[key];
+    if (!tpl) continue;
+    const group = installed.includes(key) ? "registered" : tpl.category;
+    const label = t("sw.groups." + group, { defaultValue: group });
+    if (![key, tpl.name, label, tpl.category, tpl.description].join(" ").toLowerCase().includes(query.trim().toLowerCase())) continue;
+    const list = groups.get(label) ?? [];
+    groups.set(label, [...list, key]);
+  }
+
+  useLayoutEffect(() => {
+    const root = document.getElementById("root");
+    const trigger = document.activeElement as HTMLElement | null;
+    const inert = root?.inert;
+    if (!panel.current) return;
+    if (root) root.inert = true;
+    if (!small() && !initialId) search.current?.focus();
+    else panel.current?.focus();
+    panel.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest" });
+    return () => {
+      if (root) root.inert = !!inert;
+      trigger?.focus({ preventScroll: true });
+    };
+  }, [initialId]);
+
+  function edit(values: Partial<Draft>, connection = false) {
+    setDraft(prev => ({ ...prev, ...values }));
+    setFailed(false);
+    if (connection) { seq.current++; setTest(null); }
+  }
+  function leave(action: () => void) {
+    if (busy) return;
+    if (!changed) return action();
+    pending.current = action;
+    setPrompt("discard");
+  }
+  function choose(key: string) {
+    if (key === id) {
+      setReview(true);
+      if (small()) panel.current?.focus();
+      return;
+    }
+    leave(() => {
+      const next = makeDraft(node, key);
+      seq.current++;
+      setTest(null);
+      setDraft(next);
+      setInitial(next);
+      setRegistered(installed.includes(key));
+      setFailed(false);
+      setManage(false);
+      setTab("basic");
+      setReview(true);
+      if (small()) panel.current?.focus();
+    });
+  }
+  function back() {
+    setReview(false);
+    requestAnimationFrame(() => panel.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus());
+  }
+  async function tryConnection() {
+    if (!valid || test === "running") return;
+    const request = ++seq.current;
+    setTest("running");
+    try {
+      const result = await testProbe(node.id, endpoint(draft));
+      if (request === seq.current) setTest(result);
+    } catch {
+      if (request === seq.current) setTest({ status: "err", message: t("sw.testError") });
+    }
+  }
+  async function save(remove = false) {
+    if (busy || stale) { setPrompt(null); return; }
+    if (!remove && needsFix) { setTab("connection"); return; }
+    if (!remove && initial.monitor && !monitor && prompt !== "stop") return setPrompt("stop");
+    setBusy(true);
+    setFailed(false);
+    const rest = installed.filter(k => k !== id);
+    try {
+      await updateNode(node.id, remove ? { meta: { software: rest.length ? rest : null } }
+        : softwarePatch(node, draft, initial));
+      onClose();
+    } catch {
+      setBusy(false);
+      setPrompt(null);
+      setFailed(true);
+    }
+  }
+  const field = (label: string, key: "host" | "port" | "url" | "expect" | "namespace" | "pve") =>
+    <label className="sw-field">{label}
+      <input className="nf-input" value={draft[key]} inputMode={key === "port" ? "numeric" : undefined}
+        placeholder={key === "host" ? ip : key === "expect" ? "2xx" : undefined}
+        onChange={e => edit({ [key]: e.target.value }, true)} />
+    </label>;
+  const icon = (key: string, size = 20) => <CardIcon mode="software" id={key} size={size} />;
+  const protocols = Array.from(new Set([...allowedProbeTypesFor(node, id), initial.type]));
+  const title = t("sw.title");
+  if (!item) return null;
+  const basic = <>
+    <div className="sw-grid">
+      {fieldsFor(id).map(def =>
+        <label className="sw-field" key={def.key}>
+          {def.label === "version" ? t("sw.version") : loc(def.hint, i18n.language) || def.label}
+          <input className="nf-input" value={draft.fields[def.key]} onChange={e =>
+            edit({ fields: { ...draft.fields, [def.key]: e.target.value } })} />
+        </label>)}
+    </div>
+    <label className="sw-field">{t("sw.memo")}
+      <textarea className="nf-input" rows={3} value={draft.memo} onChange={e => edit({ memo: e.target.value })} />
+    </label>
+    <section className="sw-section">
+      <h3>{t("sw.details")}</h3>
+      <div className="ic-row"><span>{t("sw.location")}</span><NodeIcon node={node} size={20} />{node.name}</div>
+      {item.entries.map(def => !isWidget(def) && def.source !== "manual" ?
+        <div key={def.key} className="ic-row"><span>{loc(def.hint, i18n.language) || def.label}</span>
+          {String(fieldValue(node, def, id) ?? "—")}</div> : null)}
+    </section>
+  </>;
+  const connection = <>
+    {protocols.length > 1 && <div className="sw-field">{t("sw.protocol")}
+      <Dropdown value={type} ariaLabel={t("sw.protocol")} options={protocols.map(value => ({ value, label: value.toUpperCase() }))}
+        onChange={value => edit({ type: value }, true)} />
+    </div>}
+    {type === "http" ? <>{field("URL", "url")}{field(t("sw.expect"), "expect")}</> :
+      type === "k8s" ? field(t("infraChange.names.k8s_namespace", { defaultValue: "Namespace" }), "namespace") :
+      type === "proxmox" ? <>{field(t("sw.pve"), "pve")}{field(t("sw.host"), "host")}</> :
+      <div className="sw-host">{field(t("sw.host"), "host")}{field(t("sw.port"), "port")}</div>}
+    <div className="sw-test">
+      <button type="button" className="nf-btn" disabled={!valid || test === "running"} onClick={tryConnection}>
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M4 2l9 6-9 6Z"/></svg>
+        {t("sw.test", { type: type.toUpperCase() })}
+      </button>
+      <span role="status" data-status={test && test !== "running" ? test.status : ""}>
+        {test === "running" ? t("sw.running") : test ? resultLabel(test) + (test.message ? " · " + test.message : "") : ""}
+      </span>
+    </div>
+    {!valid && (monitor || changedTarget) && <p className="sw-hint">{t("sw.invalid")}</p>}
+    <section className="sw-section">
+      <div className="sw-row">
+        <h3>{t(id === "postgresql" ? "sw.clientsDb" : "sw.clients")}</h3>
+        <button type="button" className="sw-link" aria-expanded={manage} onClick={() => setManage(!manage)}>
+          {t(manage ? "sw.done" : "sw.manage")}<Glyph name={manage ? "check" : "next"} />
+        </button>
+      </div>
+      {(manage ? incoming : linked).map(edge => {
+        const source = NODES[edge.sourceId];
+        const selected = draft.edgeIds.includes(edge.id);
+        return <label key={edge.id} className="sw-edge">
+          {manage && <input type="checkbox" checked={selected} aria-label={source.name} onChange={() => edit({
+            edgeIds: selected ? draft.edgeIds.filter(e => e !== edge.id) : [...draft.edgeIds, edge.id],
+          })} />}
+          <span><NodeIcon node={source} size={21} /><span>{source.name}
+            <small>{t("infraChange.names." + source.type, { defaultValue: String(source.type) })} · {t("edgeActions.relation." + edge.type, { defaultValue: edge.type })}</small>
+          </span></span>
+          <Glyph name="arrow" /><span>{icon(id, 18)}{item.name}</span>
+        </label>;
+      })}
+      {!(manage ? incoming : linked).length && <p className="sw-empty">{t(incoming.length ? "sw.noLinks" : "sw.noEdges")}</p>}
+      <p className="sw-hint">{t(manage ? "sw.assign" : "sw.access")}</p>
+    </section>
+  </>;
+  const monitoring = <>
+    <div className="sw-row"><h3>{t("sw.check", { type: type.toUpperCase() })}</h3>
+      <button type="button" className="sw-switch" role="switch" aria-checked={monitor} aria-label={t("sw.monitor")}
+        onClick={() => edit({ monitor: !monitor })}><span /></button>
+    </div>
+    <div className="sw-row sw-address">
+      <code>{address || t("sw.noTarget")}</code>
+      <button type="button" className="sw-link" onClick={() => setTab("connection")}>{t("sw.edit")}<Glyph name="next" /></button>
+    </div>
+    {monitor && <>
+      <div className="sw-grid">
+        <div className="sw-field">{t("sw.interval")}
+          <Dropdown ariaLabel={t("sw.interval")} value={String(draft.interval)}
+            options={Array.from(new Set([0, sweep * 2, sweep * 5, sweep * 10, draft.interval])).map(ms =>
+              ({ value: String(ms), label: periodLabel(ms || sweep) }))}
+            onChange={v => edit({ interval: Number(v) })} />
+        </div>
+        <div className="sw-field">{t("sw.threshold")}
+          <Dropdown ariaLabel={t("sw.threshold")} value={String(draft.threshold)}
+            options={Array.from(new Set([1, 2, 3, 5, draft.threshold])).map(n =>
+              ({ value: String(n), label: t("sw.attempts", { count: n }) }))}
+            onChange={v => edit({ threshold: Number(v) })} />
+        </div>
+      </div>
+      {type === "tcp" && <p className="sw-hint">{t("sw.tcp")}</p>}
+      {paused && <p className="sw-hint">{t(node.meta.maintenance ? "sw.maintenance" : "sw.paused")}</p>}
+      <section className="sw-section">
+        <div className="sw-row"><h3>{t("sw.latest")}</h3>
+          {health && !changedTarget && <span data-status={health.status}>{resultLabel(health)}</span>}
+        </div>
+        {health && !changedTarget ? <>
+          <p className="sw-hint">{new Date(health.lastCheckedAt).toLocaleString(i18n.language)} {health.message}</p>
+          {!!health.samples?.length && <><div className="sw-samples">
+            {health.samples.map(s => {
+              const label = new Date(s.at).toLocaleString(i18n.language) + " · " + t("status." + s.status);
+              return <span key={s.at} role="img" aria-label={label} title={label} data-status={s.status} />;
+            })}
+          </div><p className="sw-history">{t("sw.history", { count: health.samples.length })}</p></>}
+        </> : <p className="sw-hint">{t("sw.noSamples")}</p>}
+      </section>
+    </>}
+    {!monitor && <p className="sw-hint">{t(initial.monitor ? "sw.stopHint" : "sw.off")}</p>}
+  </>;
+
+  return createPortal(
+    <div className="gallery-overlay ic-overlay sw-overlay" onClick={e => {
+      if (e.target === e.currentTarget && !prompt) leave(onClose);
+    }} onKeyDown={e => {
+      if (e.key !== "Escape" || e.defaultPrevented || e.nativeEvent.isComposing || prompt) return;
+      e.stopPropagation();
+      e.preventDefault();
+      if (busy) return;
+      if (manage && tab === "connection") setManage(false);
+      else if (review && small()) back();
+      else if (query) setQuery("");
+      else leave(onClose);
+    }}>
+      <div className="ic-panel" role="dialog" aria-modal="true" aria-label={title} data-review={review} tabIndex={-1} ref={panel}>
+        <header className="ic-head">
+          {review && <button className="ic-icon ic-mobile" aria-label={t("action.back")} disabled={busy} onClick={back}><Glyph name="back" /></button>}
+          <h2>{title}</h2><b><NodeIcon node={node} size={22} />{node.name}</b>
+          <button className="ic-icon" disabled={busy} aria-label={t("action.close")} onClick={() => leave(onClose)}><Glyph name="close" /></button>
+        </header>
+        <div className="ic-body">
+          <section className="ic-list">
+            <label className="ic-search"><Glyph name="search" />
+              <input type="search" aria-label={t("sw.search")} placeholder={t("sw.search")} ref={search} value={query}
+                onChange={e => setQuery(e.target.value)} />
+            </label>
+            <div className="ic-options">
+              {!groups.size && <p>{t("nd.galleryNoMatch")}</p>}
+              {[...groups].map(([label, keys]) => <section key={label}>
+                <h3>{label} · {keys.length}</h3>
+                {keys.map(key => <button type="button" key={key} disabled={busy} data-software={key}
+                  aria-pressed={key === id} onClick={() => choose(key)}>
+                  {icon(key)}<span>{SOFTWARE[key].name}</span>
+                  {key === id && changed && <small>{t("sw.unsaved")}</small>}
+                  {key === id ? <Glyph name="check" /> : <span className="ic-mobile"><Glyph name="next" /></span>}
+                </button>)}
+              </section>)}
+            </div>
+          </section>
+          <section className="ic-review">
+            <div className="sw-product">
+              {icon(id, 34)}<h3>{item.name}</h3>
+              {registered && <><small>{t("sw.groups.registered")}</small>
+                <button type="button" className="ic-icon" title={t("sw.remove")} aria-label={t("sw.remove")}
+                  disabled={busy || stale} onClick={() => setPrompt("remove")}>
+                  <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                    <path d="M3 5h14M8 5V3h4v2M5 5l1 12h8l1-12M8.5 8v6m3-6v6" />
+                  </svg>
+                </button></>}
+            </div>
+            <div role="tablist" className="sw-tabs" aria-label={item.name}>
+              {tabs.map((k, i) => <button type="button" role="tab" id={"sw-tab-" + k} key={k} aria-selected={tab === k}
+                aria-controls="sw-content" tabIndex={tab === k ? 0 : -1} onClick={() => setTab(k)}
+                onKeyDown={e => {
+                  if (!["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+                  e.preventDefault();
+                  const next = tabs[(i + (e.key === "ArrowRight" ? 1 : 2)) % 3];
+                  setTab(next);
+                  document.getElementById("sw-tab-" + next)?.focus();
+                }}>{t("sw." + k)}</button>)}
+            </div>
+            <div className="sw-content" id="sw-content" role="tabpanel" key={tab + id} inert={busy} aria-labelledby={"sw-tab-" + tab}>
+              {tab === "basic" ? basic : tab === "connection" ? connection : monitoring}
+            </div>
+            {initial.monitor && monitor && changedTarget && <p className="sw-hint sw-reset">{t("sw.reset")}</p>}
+            {(failed || stale) && <p className="nf-error" role="alert">{t(stale ? "sw.stale" : "sw.failed")}</p>}
+          </section>
+        </div>
+        <footer className="ic-foot">
+          <span className="ic-desktop">{monitor ? type.toUpperCase() + " · " + (paused ? t("sw.idle") : periodLabel(interval)) : t("sw.off")}</span>
+          <button className="nf-btn" disabled={busy} onClick={() => leave(onClose)}>{t("action.cancel")}</button>
+          <button className="nf-btn nf-btn--primary" onClick={() => save()}
+            disabled={busy || stale || (registered && !changed) || (needsFix && tab === "connection")}>
+            {t(busy ? "action.saving" : needsFix ? "sw.edit" : registered ? "sw.save" : "sw.add")}
+          </button>
+        </footer>
+      </div>
+      {prompt && <Confirm title={t("sw." + prompt)} message={t("sw." + prompt + "Hint", { name: item.name })}
+        busy={busy} cancel={() => setPrompt(null)} accept={() => {
+          if (prompt === "discard") {
+            setPrompt(null);
+            pending.current();
+          } else void save(prompt === "remove");
+        }} />}
+    </div>, document.body,
+  );
+}

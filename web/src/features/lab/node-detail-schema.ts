@@ -281,6 +281,7 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
     allowedProbeTypes: ["tcp"],
     entries: [
       { key: "pgVersion", label: "version", source: "manual", hint: { en: "PostgreSQL version", ko: "PostgreSQL 버전" } },
+      { key: "pgDatabase", label: "database", source: "manual", hint: { en: "Database name", ko: "데이터베이스 이름" } },
       { key: "dbSize", label: "DB size", source: "prom", hint: { en: "Total database size", ko: "전체 데이터베이스 크기" } },
       { key: "connections", label: "connections", source: "prom", hint: { en: "Active client connections", ko: "활성 클라이언트 연결 수" } },
     ],

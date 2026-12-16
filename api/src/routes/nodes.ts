@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { isDeepStrictEqual } from "node:util";
 import { eq } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { nodes } from "../db/schema.js";
@@ -88,6 +89,11 @@ nodesRoutes.patch("/:id", async (c) => {
     // is merged into the current bag, with null entries removed (the UI sends
     // null to drop one software's monitoring). Same shape as manual.
     const curSwProbes = (cur.softwareProbes ?? {}) as Record<string, unknown>;
+    // Patch one application's settings without replacing its siblings.
+    const settings = stripNulls({
+      ...(cur.softwareSettings as Record<string, unknown>),
+      ...(inc.softwareSettings as Record<string, unknown>),
+    });
     const mergedSwProbes = { ...curSwProbes, ...((incSwProbes as Record<string, unknown>) ?? {}) };
     const removedSwIds: string[] = [];
     for (const key of Object.keys(mergedSwProbes)) {
@@ -106,6 +112,7 @@ nodesRoutes.patch("/:id", async (c) => {
       const activeSet = new Set<string>();
       const list: unknown[] = Array.isArray(raw) ? raw : (typeof raw === "string" ? [raw] : []);
       for (const v of list) if (typeof v === "string" && v) activeSet.add(v);
+      for (const sid of Object.keys(settings)) if (!activeSet.has(sid)) delete settings[sid];
       for (const sid of Object.keys(mergedSwProbes)) {
         if (!activeSet.has(sid) && !removedSwIds.includes(sid)) {
           delete mergedSwProbes[sid];
@@ -125,7 +132,15 @@ nodesRoutes.patch("/:id", async (c) => {
       const sw = mergedObserved.software;
       mergedObserved = sw ? { software: sw } : {};
     }
-    // B-3: if software probes were just removed, drop their per-software
+    // A different target should never inherit the old endpoint's history.
+    for (const sid of Object.keys((incSwProbes ?? {}) as object)) {
+      const before = curSwProbes[sid] as Record<string, unknown> | undefined;
+      const after = mergedSwProbes[sid] as Record<string, unknown> | undefined;
+      if (!before || !after) continue;
+      const target = ({ intervalMs, failureThreshold, ...rest }: Record<string, unknown>) => rest;
+      if (!isDeepStrictEqual(target(before), target(after))) removedSwIds.push(sid);
+    }
+    // If software probes were just removed, drop their per-software
     // observed bags too so the StatusLine doesn't keep showing a stale
     // reading from a software the operator just unmonitored. Also drop the
     // empty `observed.software` key if no software bag survives.
@@ -144,6 +159,7 @@ nodesRoutes.patch("/:id", async (c) => {
       ...incRest, // root config keys: probe / iconKind / idAuto / statusPrimary
       manual: mergedManual,
       softwareProbes: mergedSwProbes,
+      softwareSettings: Object.keys(settings).length ? settings : null,
       observed: mergedObserved, // collector-owned — never taken from the body
     };
     // softwareProbes: drop empty bag so meta stays tidy on nodes that never

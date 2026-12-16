@@ -173,7 +173,7 @@ accepts("a short-form type", () => validateNode({ id: "a", type: "svc", name: "x
   }
 
   // ── the same list again, from the third place that holds it ──────────────
-  // INFRA_META is what the type picker is built from (buildInfraGalleryItems
+  // INFRA_META is what the type picker is built from (InfraTypeDialog
   // maps over it). NODE_TYPES vs TYPE_DETAIL above says a type has a detail
   // schema; it says nothing about whether anyone can choose it. All three of
   // k8s_cronjob, external_service and hosted_app shipped accepted by the api,
@@ -205,20 +205,20 @@ accepts("a short-form type", () => validateNode({ id: "a", type: "svc", name: "x
         pass++;
       }
 
-      // A category the order list doesn't know sinks to the end of the
-      // gallery. That looks like a layout decision, so nobody reports it.
+      // A category missing from the order list is omitted from the
+      // picker, so check every declared category.
       const detailSrc = readFileSync(
-        new URL("../web/src/features/lab/LabDetail.tsx", import.meta.url), "utf8");
-      const orderLine = detailSrc.match(/const CATEGORY_ORDER = \[([^\]]*)\]/);
+        new URL("../web/src/features/lab/InfraTypeDialog.tsx", import.meta.url), "utf8");
+      const orderLine = detailSrc.match(/const categories = \[([^\]]*)\]/);
       if (!orderLine) {
-        failures.push("picker drift: CATEGORY_ORDER not found in LabDetail.tsx — cannot check category order");
+        failures.push("picker drift: categories not found in InfraTypeDialog.tsx — cannot check category order");
       } else {
         const known = [...orderLine[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
         const cats = [...new Set([...metaBlock.slice(0, metaBlock.indexOf("\n};"))
           .matchAll(/category:\s*"([^"]+)"/g)].map((m) => m[1]))];
         const unordered = cats.filter((c) => !known.includes(c));
         if (unordered.length) {
-          failures.push(`picker drift: category ${unordered.join(", ")} is not in CATEGORY_ORDER — those cards sink to the end of the gallery`);
+          failures.push(`picker drift: category ${unordered.join(", ")} is not in categories — those options are missing from the picker`);
         } else {
           pass++;
         }

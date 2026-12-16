@@ -5,6 +5,7 @@ import { Hono } from "hono";
 import { db } from "../db/index.js";
 import { nodes, edges } from "../db/schema.js";
 import { withMonitored } from "../lib/monitored.js";
+import { env } from "../lib/env.js";
 
 export const inventoryRoutes = new Hono();
 
@@ -16,5 +17,8 @@ inventoryRoutes.get("/", async (c) => {
   // Same shape as /api/nodes — the web loads the map from here, and a node
   // that looked monitored on one endpoint and not the other would be a
   // difference nobody would think to check.
-  return c.json({ nodes: nodesRows.map(withMonitored), edges: edgesRows });
+  return c.json({
+    nodes: nodesRows.map(withMonitored), edges: edgesRows,
+    collector: { enabled: env.HEALTH_ENABLED, intervalMs: env.HEALTH_INTERVAL_MS },
+  });
 });

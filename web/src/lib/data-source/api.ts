@@ -98,7 +98,7 @@ async function sendJSON<T>(method: "POST" | "PATCH" | "DELETE", url: string, bod
 }
 
 export const fetchInventory = () =>
-  getJSON<{ nodes: ApiNode[]; edges: ApiEdge[] }>("/api/inventory");
+  getJSON<{ nodes: ApiNode[]; edges: ApiEdge[]; collector?: { enabled: boolean; intervalMs: number } }>("/api/inventory");
 export const fetchRunbooks = () => getJSON<ApiRunbook[]>("/api/runbooks");
 
 export interface RunbookCreatePayload {
