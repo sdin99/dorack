@@ -11,6 +11,8 @@ import {
 import {
   fetchInventory,
   type CollectorInfo,
+  type ArchivedNode,
+  changeArchive,
   fetchRunbooks,
   fetchAlerts,
   fetchGitStatus,
@@ -59,6 +61,8 @@ interface SorackData {
   // Parent→child 'contains' edges are NOT here — they're derived from
   // node.parentId. See TopologyFlow for the merge.
   EDGES: ApiEdge[];
+  archivedNodes: ArchivedNode[];
+  restoreCreated: (id: string, uid: string) => Promise<void>;
   collector?: CollectorInfo;
   RUNBOOKS: Record<string, any>;
   ALERTS: any[];
@@ -83,11 +87,10 @@ interface SorackData {
   // and invalidates the inventory query so the topology refreshes.
   createNode: (payload: NodeCreatePayload) => Promise<any>;
   updateNode: (id: string, patch: NodeUpdatePayload) => Promise<any>;
-  deleteNode: (id: string) => Promise<any>;
+  deleteNode: (id: string, uid: string) => Promise<any>;
   // Bulk variants for multi-select actions. Suspend per-op history.push and
   // emit a single batch entry at the end so one ⌘Z reverts the whole set.
   bulkUpdate: (items: Array<{ id: string; patch: NodeUpdatePayload }>) => Promise<void>;
-  bulkDelete: (ids: string[]) => Promise<void>;
 
   // Edge mutations (Phase 3D). Same shape as the node ones.
   createEdge: (payload: EdgeCreatePayload) => Promise<ApiEdge>;
@@ -188,7 +191,10 @@ function DataInner({ children }: { children: ReactNode }) {
     },
     onSettled: invalidateInventory,
   });
-  const deleteNodeM = useMutation({ mutationFn: deleteNode, onSuccess: invalidateInventory });
+  const deleteNodeM = useMutation({
+    mutationFn: ({ id, uid }: { id: string; uid: string }) => deleteNode(id, uid),
+    onSuccess: invalidateInventory,
+  });
 
   const createEdgeM = useMutation({ mutationFn: createEdge, onSuccess: invalidateInventory });
   const updateEdgeM = useMutation({
@@ -325,7 +331,7 @@ function DataInner({ children }: { children: ReactNode }) {
       nodeId: a.nodeId,
     }));
     // lab mockup expects [{id, label}] for FAVORITES; legacy mock used string[]
-    const FAVORITES = loadFavorites().map((id) => ({
+    const FAVORITES = loadFavorites().filter(id => NODES[id]).map((id) => ({
       id,
       label: (NODES[id] as any)?.name ?? id,
     }));
@@ -384,6 +390,13 @@ function DataInner({ children }: { children: ReactNode }) {
     return {
       NODES,
       EDGES,
+      archivedNodes: inv.data?.archivedNodes ?? [],
+      restoreCreated: async (id, uid) => {
+        const archived = inv.data?.archivedNodes?.find(n => n.uid === uid && n.id === id);
+        if (!archived) throw new Error("archive changed");
+        await changeArchive("restore", archived);
+        await invalidateInventory();
+      },
       collector: inv.data?.collector,
       RUNBOOKS,
       ALERTS,
@@ -397,7 +410,7 @@ function DataInner({ children }: { children: ReactNode }) {
       setOverride,
       createNode: async (payload: NodeCreatePayload) => {
         const res = await createNodeM.mutateAsync(payload);
-        history.push({ type: "create", payload });
+        history.push({ type: "create", payload, uid: res.uid });
         return res;
       },
       updateNode: async (id: string, patch: NodeUpdatePayload) => {
@@ -415,12 +428,7 @@ function DataInner({ children }: { children: ReactNode }) {
         history.push({ type: "update", id, before, after: patch });
         return res;
       },
-      deleteNode: async (id: string) => {
-        const node = apiNodesRef.current.find((n) => n.id === id);
-        const res = await deleteNodeM.mutateAsync(id);
-        if (node) history.push({ type: "delete", node });
-        return res;
-      },
+      deleteNode: (id, uid) => deleteNodeM.mutateAsync({ id, uid }),
       bulkUpdate: async (items) => {
         const ops: any[] = [];
         await history.suppress(async () => {
@@ -436,20 +444,6 @@ function DataInner({ children }: { children: ReactNode }) {
               await updateNodeM.mutateAsync({ id, patch });
               ops.push({ type: "update", id, before, after: patch });
             } catch (e) { console.error("bulkUpdate", id, e); }
-          }
-        });
-        if (ops.length > 0) history.pushBatch(ops);
-      },
-      bulkDelete: async (ids: string[]) => {
-        const ops: any[] = [];
-        await history.suppress(async () => {
-          for (const id of ids) {
-            const node = apiNodesRef.current.find((n) => n.id === id);
-            if (!node) continue;
-            try {
-              await deleteNodeM.mutateAsync(id);
-              ops.push({ type: "delete", node });
-            } catch (e) { console.error("bulkDelete", id, e); }
           }
         });
         if (ops.length > 0) history.pushBatch(ops);
@@ -478,41 +472,15 @@ function DataInner({ children }: { children: ReactNode }) {
           return id;
         }
 
-        // Rekey path. Either: (a) idAuto node getting its first real name
-        // and auto-slugged into a stable id, or (b) caller passed nextId
-        // override (new-node setup form). We push individual history entries
-        // for each step so Cmd+Z can step the rename apart — coarse but
-        // functional.
-        const taken = new Set(apiNodesRef.current.map((n) => n.id));
-        taken.delete(id); // the row we're about to delete shouldn't block its own rekey target
-        const newId = overrideId
-          ? overrideId   // caller already validated, but if it collides createNode will error
-          : uniqueSlug(slugify(name) || "node", taken);
-        const newMeta = { ...(node.meta || {}) } as Record<string, unknown>;
-        delete newMeta.idAuto;
-
-        // 1. create the new node with the same fields under the new id
-        await createNodeM.mutateAsync({
-          id: newId, type: node.type, name,
-          parentId: node.parentId, status: node.status, meta: newMeta,
-        });
-        history.push({ type: "create", payload: {
-          id: newId, type: node.type, name,
-          parentId: node.parentId, status: node.status, meta: newMeta,
-        } });
-
-        // 2. reparent any children that pointed at the old id
-        const children = apiNodesRef.current.filter((n) => n.parentId === id);
-        for (const c of children) {
-          await updateNodeM.mutateAsync({ id: c.id, patch: { parentId: newId } });
-          history.push({ type: "update", id: c.id,
-            before: { parentId: id }, after: { parentId: newId } });
-        }
-
-        // 3. drop the old row
-        await deleteNodeM.mutateAsync(id);
-        history.push({ type: "delete", node });
-
+        // Rekey in place. The server rewrites relationships atomically.
+        const taken = new Set([...apiNodesRef.current, ...(inv.data?.archivedNodes ?? [])].map(n => n.id));
+        taken.delete(id);
+        const newId = overrideId || uniqueSlug(slugify(name) || id, taken);
+        const after = { id: newId, name, ...(auto ? { meta: { idAuto: null } } : {}) };
+        const before = { id, name: node.name, ...(auto ? { meta: { idAuto: true } } : {}) };
+        await updateNode(id, after, node.uid);
+        await Promise.all([invalidateInventory(), qc.invalidateQueries({ queryKey: ["alerts"] })]);
+        history.push({ type: "update", id, before, after });
         return newId;
       },
       loading: inv.isLoading || rbs.isLoading || als.isLoading,

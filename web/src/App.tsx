@@ -16,6 +16,7 @@ const EDGE_TYPE_CHOICES = ["depends", "mounts", "routes", "runs_on"] as const;
 import { useIsDesktop } from "@/lib/use-is-desktop";
 import { useTheme } from "@/lib/use-theme";
 import { nodeToneColor } from "@/lib/node-status";
+import { NodeArchive } from "@/features/node-form/NodeArchive";
 import { ActionMenu, ConfirmDialog, type ActionMenuItem } from "@/features/node-form/NodeActions";
 import { history } from "@/lib/history";
 import { TopologyFlow } from "@/features/topology-flow/TopologyFlow";
@@ -92,6 +93,7 @@ const Ic = {
       <path d="M12 5.5l1.5-1.5 1.5 1.5L13.5 7" />
     </svg>
   ),
+  archive: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="M3 4h18v5H3zM5 9v11h14V9M9 13h6"/></svg>,
   trash: (
     <svg width="14" height="14" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
       <path d="M4 5h10M7 5V3.5h4V5M5.5 5l.6 9a1 1 0 0 0 1 .9h3.8a1 1 0 0 0 1-.9l.6-9" />
@@ -444,10 +446,10 @@ function BulkBar({
       />
       <button
         type="button"
-        className="bulk-bar-btn bulk-bar-btn--danger"
+        className="bulk-bar-btn"
         onClick={onDelete}
       >
-        {t('bulk.delete', { defaultValue: 'delete' })}
+        {t('archive.action')}
       </button>
     </div>
   );
@@ -739,7 +741,7 @@ function FlatTreeRow({ node, currentId, onJump, onNodeContextMenu, selectedIds, 
   );
 }
 
-function Drawer({ open, onClose, onJumpNode, currentId, settingsActive, onOpenSettings, onNodeContextMenu, isDimmed, searchQuery, queryMatchesNode, selectedIds, onSelectedIdsChange, onCreateNode }) {
+function Drawer({ onArchive, open, onClose, onJumpNode, currentId, settingsActive, onOpenSettings, onNodeContextMenu, isDimmed, searchQuery, queryMatchesNode, selectedIds, onSelectedIdsChange, onCreateNode }) {
   const { t } = useTranslation();
   const { NODES, getChildren, bulkUpdate } = useSorack();
   const isDesktop = useIsDesktop();
@@ -927,6 +929,9 @@ function Drawer({ open, onClose, onJumpNode, currentId, settingsActive, onOpenSe
           })()}
         </div>
 
+        <button className="drawer-settings" onClick={onArchive} data-testid="open-archive">
+          <span className="drawer-settings-icon">{Ic.archive}</span>{t('archive.title')}
+        </button>
         <button
           className={`drawer-settings ${settingsActive ? 'drawer-settings--on' : ''}`}
           onClick={onOpenSettings}
@@ -1382,8 +1387,8 @@ function RunbookRoute({ onJumpNode, onClose }: { onJumpNode: (id: string) => voi
 // ─── Main App ──────────────────────────────────────────────────────
 export function App() {
   const { t } = useTranslation();
-  const { NODES, EDGES, RUNBOOKS, ALERTS, getPath, deleteNode, createNode, updateNode,
-          createEdge, updateEdge, deleteEdge, searchAll, bulkUpdate, bulkDelete } = useSorack();
+  const { NODES, EDGES, RUNBOOKS, ALERTS, getPath, deleteNode, createNode, updateNode, archivedNodes, restoreCreated,
+          createEdge, updateEdge, deleteEdge, searchAll, bulkUpdate } = useSorack();
   const isDesktop = useIsDesktop();
   const navigate = useNavigate();
   const location = useLocation();
@@ -1531,7 +1536,7 @@ export function App() {
   // actionsCtx kinds: 'node' | 'pane' | 'edge' (existing edge ctx menu)
   //                 | 'edge_picker' (post-drag type chooser)
   const [actionsCtx, setActionsCtx] = useStateA(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useStateA(null);   // node id pending confirm
+  const [archiveIds, setArchiveIds] = useStateA<string[] | null>(null);
   const [confirmDeleteEdgeId, setConfirmDeleteEdgeId] = useStateA(null); // db edge id pending confirm
   const pendingEdge = confirmDeleteEdgeId == null ? null : EDGES.find((edge) => edge.id === confirmDeleteEdgeId);
   const [softwareDialog, setSoftwareDialog] = useStateA(null);
@@ -1564,17 +1569,12 @@ export function App() {
   // Apply the inverse of one atomic op. Used for plain undo, and as the
   // per-sub-op step inside a batch undo.
   const undoAtomic = async (op: any) => {
-    if (op.type === 'update') await updateNode(op.id, op.before);
-    else if (op.type === 'create') await deleteNode(op.payload.id);
-    else if (op.type === 'delete') await createNode({
-      id: op.node.id, type: op.node.type, name: op.node.name,
-      parentId: op.node.parentId, status: op.node.status, meta: op.node.meta,
-    });
+    if (op.type === 'update') await updateNode(op.after.id ?? op.id, op.before);
+    else if (op.type === 'create') await deleteNode(op.payload.id, op.uid);
   };
   const redoAtomic = async (op: any) => {
     if (op.type === 'update') await updateNode(op.id, op.after);
-    else if (op.type === 'create') await createNode(op.payload);
-    else if (op.type === 'delete') await deleteNode(op.node.id);
+    else if (op.type === 'create') await restoreCreated(op.payload.id, op.uid);
   };
 
   const doUndo = useCallbackA(async () => {
@@ -1592,7 +1592,7 @@ export function App() {
       } catch (err) { console.error('undo failed:', err); return; }
     });
     history.pushRedo(op);
-  }, [updateNode, createNode, deleteNode]);
+  }, [updateNode, deleteNode, restoreCreated]);
 
   const doRedo = useCallbackA(async () => {
     const op = history.popRedo();
@@ -1607,7 +1607,7 @@ export function App() {
       } catch (err) { console.error('redo failed:', err); return; }
     });
     history.pushUndo(op);
-  }, [updateNode, createNode, deleteNode]);
+  }, [updateNode, deleteNode, restoreCreated]);
 
   // Live undo/redo availability for the buttons' disabled state.
   const [histAvail, setHistAvail] = useStateA(() => ({ undo: history.canUndo(), redo: history.canRedo() }));
@@ -1665,7 +1665,7 @@ export function App() {
     while (true) {
       name = i === 0 ? 'New' : `New ${i}`;
       id   = i === 0 ? 'new'  : `new-${i}`;
-      if (!NODES[id]) break;
+      if (!NODES[id] && !archivedNodes.some(n => n.id === id)) break;
       i++;
     }
     // Append below existing siblings. If any sibling lacks orderIdx, reflow
@@ -1724,7 +1724,7 @@ export function App() {
     if (dupResult.newOrderIdx !== undefined) meta.orderIdx = dupResult.newOrderIdx;
 
     const newName = `${src.name} (copy)`;
-    const taken = new Set(Object.keys(NODES));
+    const taken = new Set([...Object.keys(NODES), ...archivedNodes.map(n => n.id)]);
     const slug = slugify(newName) || `${src.id}-copy`;
     const newId = uniqueSlug(slug, taken);
 
@@ -1742,17 +1742,7 @@ export function App() {
     } catch (e) { console.error('duplicate failed:', e); }
   };
 
-  const requestDelete = (nodeId) => { setConfirmDeleteId(nodeId); };
-  const doDelete = async () => {
-    const id = confirmDeleteId; if (!id) return;
-    try { await deleteNode(id); } catch (e) { console.error(e); }
-    setConfirmDeleteId(null);
-    if (selectedId === id) closeSheet();
-  };
-
-  // Bulk actions for the multi-selected set. Each delegates to SorackData's
-  // bulkUpdate / bulkDelete, which wraps the per-node loop in a single
-  // history.pushBatch — so one ⌘Z undoes the whole bulk action atomically.
+  const requestDelete = (id: string) => setArchiveIds([id]);
   const bulkClear = () => setSelectedIds(new Set());
   const bulkAddTag = async (tag: string) => {
     const items: Array<{ id: string; patch: any }> = [];
@@ -1769,15 +1759,6 @@ export function App() {
     const items = Array.from(selectedIds).map((id) => ({ id, patch: { parentId } }));
     if (items.length > 0) await bulkUpdate(items);
   };
-  const [confirmBulkDelete, setConfirmBulkDelete] = useStateA(false);
-  const doBulkDelete = async () => {
-    const ids = Array.from(selectedIds);
-    setConfirmBulkDelete(false);
-    await bulkDelete(ids);
-    setSelectedIds(new Set());
-    if (selectedId && ids.includes(selectedId)) closeSheet();
-  };
-
   // Reparent picker targets — every node minus the selected set and any
   // descendant of a selected node (would create a cycle). The "(make root)"
   // option is appended by BulkBar. Short-circuit when BulkBar isn't visible
@@ -1817,7 +1798,7 @@ export function App() {
     // 'delete' item). Backspace intentionally skipped — too easy to hit by
     // accident on macOS where it's also the back-nav key.
     { key: 'Delete', when: () => !!selectedId,
-      handler: () => setConfirmDeleteId(selectedId) },
+      handler: () => requestDelete(selectedId) },
     // New node — child of the current selection if any, otherwise root.
     { key: 'n', cmd: false,
       handler: () => openCreate(selectedId ?? null) },
@@ -1935,7 +1916,7 @@ export function App() {
         divider: true,
         onClick: () => { const id = actionsCtx.nodeId; closeActions(); duplicateNode(id); },
       });
-      items.push({ key: 'delete', label: t('nodeActions.delete'), icon: Ic.trash, danger: true, divider: true,
+      items.push({ key: 'delete', label: t('archive.action'), icon: Ic.archive, divider: true,
         onClick: () => { const id = actionsCtx.nodeId; closeActions(); requestDelete(id); } });
       return items;
     }
@@ -2096,7 +2077,7 @@ export function App() {
           onClear={bulkClear}
           onAddTag={bulkAddTag}
           onReparent={bulkReparent}
-          onDelete={() => setConfirmBulkDelete(true)}
+          onDelete={() => setArchiveIds(Array.from(selectedIds))}
         />
       )}
       {showDetail && isDesktop && <Splitter side="right" value={colR} onChange={setColR} />}
@@ -2162,6 +2143,7 @@ export function App() {
             grid-template then matches exactly the items present. */}
         {!hideDrawer && (
           <Drawer
+            onArchive={() => { setArchiveIds([]); if (!isDesktop) setDrawerOpen(false); }}
             open={drawerOpen}
             onClose={() => setDrawerOpen(false)}
             onJumpNode={onJumpNode}
@@ -2224,25 +2206,12 @@ export function App() {
         title={actionsCtx?.kind === 'node' ? NODES[actionsCtx.nodeId]?.name : undefined}
       />
 
-      <ConfirmDialog
-        open={confirmDeleteId !== null}
-        title={t('nodeActions.deleteTitle')}
-        message={t('nodeActions.deleteMessage', { name: NODES[confirmDeleteId]?.name || confirmDeleteId })}
-        confirmLabel={t('nodeActions.delete')}
-        danger
-        onCancel={() => setConfirmDeleteId(null)}
-        onConfirm={doDelete}
-      />
-
-      <ConfirmDialog
-        open={confirmBulkDelete}
-        title={t('bulk.deleteTitle', { defaultValue: 'Delete selected nodes?' })}
-        message={t('bulk.deleteMessage', { count: selectedIds.size, defaultValue: `Delete ${selectedIds.size} selected nodes? This cannot be undone here (use undo).` })}
-        confirmLabel={t('bulk.delete', { defaultValue: 'delete' })}
-        danger
-        onCancel={() => setConfirmBulkDelete(false)}
-        onConfirm={doBulkDelete}
-      />
+      {archiveIds && <NodeArchive ids={archiveIds} onClose={() => setArchiveIds(null)}
+        onArchived={ids => {
+          setArchiveIds(null);
+          setSelectedIds(new Set());
+          if (ids.includes(selectedId)) closeSheet();
+        }} />}
 
       {softwareDialog && NODES[softwareDialog.nodeId] && (
         <SoftwareDialog

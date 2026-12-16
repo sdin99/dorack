@@ -39,7 +39,7 @@ import rehypeRawLib from "rehype-raw";
 import { MermaidBlock } from "@/components/MermaidBlock";
 
 function preprocessMentions(md: string): string {
-  return md.replace(/\[\[(?:(node|runbook):)?([\w-]+)\]\]/g, (_, kind: string, id: string) => {
+  return md.replace(/\[\[(?:(node|runbook):)?([\w/-]+)\]\]/g, (_, kind: string, id: string) => {
     const k = kind || (id.startsWith("rb-") ? "runbook" : "node"); // legacy inference
     return `[${id}](sorack-${k}:${id})`;
   });
@@ -145,6 +145,7 @@ function renderMarkdown(
   NODES: any,
   RUNBOOKS: any,
   onToggleTask?: (lineNumber: number, nextChecked: boolean) => void,
+  archivedLabels?: Map<string, string>,
 ) {
   return (
     <ReactMarkdownLib
@@ -282,6 +283,7 @@ function renderMarkdown(
           if (typeof href === "string" && href.startsWith("sorack-node:")) {
             const id = href.slice("sorack-node:".length);
             const target = NODES[id];
+            if (!target && archivedLabels?.has(id)) return <span className="md-mention">{archivedLabels.get(id)}</span>;
             if (!target) return <span className="md-mention">[[node:{id}]]</span>;
             return (
               <button className="md-mention md-mention--node" onClick={() => onNodeJump(id)} type="button">
@@ -435,7 +437,7 @@ function EditableSpecRow({
           value={draft ?? ''}
           autoFocus
           onChange={(e) => setDraft(e.target.value)}
-          onBlur={commit}
+          onBlur={() => commit()}
           onKeyDown={(e) => {
             if (e.key === 'Enter')  { e.preventDefault(); commit(); }
             if (e.key === 'Escape') { e.preventDefault(); cancel(); }
@@ -652,19 +654,18 @@ function NewNodeSetup({ node, updateNode, renameNode, allNodes, onIdChange }) {
   const idShapeOk = idClean.length > 0 && /^[a-z0-9][a-z0-9-]*$/.test(idClean);
   const idCollision = takenIds.has(idClean);
   const canFinish = nameOk && typeOk && idShapeOk && !idCollision;
+  const [saveFailed, setSaveFailed] = useStateD(false);
 
   const onFinish = async () => {
     if (!canFinish) return;
+    setSaveFailed(false);
     try {
-      // nextId override only when the user picked a non-default id; otherwise
-      // let renameNode do its normal slug-from-name path.
-      const nextId = idClean && idClean !== slugify(name) ? idClean : undefined;
-      const newId = await renameNode(node.id, name.trim(), nextId ? { nextId } : undefined);
+      const newId = await renameNode(node.id, name.trim(), { nextId: idClean });
       // Rekey changed the id; tell the parent so its selectedId follows.
       // Otherwise the detail panel would point at the now-deleted old id and
       // briefly blank out (NODES[oldId] = undefined → NodeDetail returns null).
       if (onIdChange && newId !== node.id) onIdChange(newId);
-    } catch (e) { console.error(e); }
+    } catch { setSaveFailed(true); }
   };
 
   return (
@@ -694,6 +695,7 @@ function NewNodeSetup({ node, updateNode, renameNode, allNodes, onIdChange }) {
             {!idManual && <span className="nd-setup-tag">{t('nd.autoField', { defaultValue: '(auto)' })}</span>}
           </span>
         </label>
+        {saveFailed && <div role="alert" className="nd-setup-err">{t("archive.idError")}</div>}
         {idCollision && <div className="nd-setup-err">{t('nd.setupIdTaken', { defaultValue: 'id already in use' })}</div>}
         {!idCollision && idClean && !idShapeOk && (
           <div className="nd-setup-err">{t('nd.setupIdInvalid', { defaultValue: 'use a-z, 0-9, and -' })}</div>
@@ -1625,21 +1627,29 @@ export function MonitoringSlot({ node, updateNode, aspect = 'infra' }: { node: a
 
 export function NodeDetail({ tab, onTab, onLink, onRemoveEdge, nodeId, onJumpNode, onOpenRunbook, onIdChange, onOpenInfraGallery, onOpenSoftwareGallery }) {
   const { t } = useTranslation();
-  const { NODES, RUNBOOKS, EDGES, getOverride, setOverride, updateNode, renameNode } = useSorack();
+  const { NODES, RUNBOOKS, EDGES, archivedNodes, getOverride, setOverride, updateNode, renameNode } = useSorack();
   const node = NODES[nodeId];
 
   // ★ All hooks must run unconditionally before any early return — otherwise
   // a node transition (idAuto ↔ normal, or missing → present) changes the
   // hook count between renders and React throws "Rendered fewer hooks…",
   // which blanks the whole panel. Keep the hooks block above ALL returns.
-  const [override, setOv] = useStateD(() => getOverride(nodeId, 'description'));
+  const [idError, setIdError] = useStateD(false);
+  const noteId = node?.uid ? "uid:" + node.uid : nodeId;
+  const [override, setOv] = useStateD(() => getOverride(noteId, 'description'));
   const [editing, setEditing] = useStateD(false);
   const [draft, setDraft] = useStateD(override ?? node?.description ?? '');
   useEffectD(() => {
-    setOv(getOverride(nodeId, 'description'));
-    setDraft(getOverride(nodeId, 'description') ?? node?.description ?? '');
+    setIdError(false);
+    const existing = getOverride(noteId, 'description') ?? getOverride(nodeId, 'description');
+    if (node?.uid && existing != null && getOverride(nodeId, 'description') != null) {
+      setOverride(noteId, 'description', existing);
+      setOverride(nodeId, 'description', null);
+    }
+    setOv(existing);
+    setDraft(existing ?? node?.description ?? '');
     setEditing(false);
-  }, [nodeId, node?.description]);
+  }, [nodeId, noteId, node?.description]);
   // Keep the overview short. The toggle exposes empty fields for editing.
   const [showAll, setShowAll] = useStateD(false);
   const [adding, setAdding] = useStateD(false);
@@ -1650,7 +1660,7 @@ export function NodeDetail({ tab, onTab, onLink, onRemoveEdge, nodeId, onJumpNod
   // (name / id / type / software). The normal detail body returns once
   // renameNode commits and idAuto drops.
   if (node.meta?.idAuto) {
-    return <NewNodeSetup node={node} updateNode={updateNode} renameNode={renameNode} allNodes={Object.values(NODES)} onIdChange={onIdChange} />;
+    return <NewNodeSetup node={node} updateNode={updateNode} renameNode={renameNode} allNodes={[...Object.values(NODES), ...archivedNodes]} onIdChange={onIdChange} />;
   }
   const children = (node.children || []).map(id => NODES[id]).filter(Boolean);
 
@@ -1776,9 +1786,15 @@ export function NodeDetail({ tab, onTab, onLink, onRemoveEdge, nodeId, onJumpNod
                 );
               }}
             />
-            {/* id is auto-generated and immutable — hide from the panel
-                entirely. The system uses it for refs; the user doesn't
-                need to see it. */}
+            <EditableSpecRow k={t("archive.id")} value={node.id} onSave={async v => {
+              try {
+                if (!v.trim()) throw new Error("missing id");
+                const id = await renameNode(node.id, node.name, { nextId: v.trim() });
+                setIdError(false);
+                onIdChange?.(id);
+              } catch (e) { setIdError(true); throw e; }
+            }} />
+            {idError && <p role="alert" className="nd-setup-err">{t("archive.idError")}</p>}
 
             {/* Type-specific spec rows merged in right after parent, driven by
                 the schema in node-detail-schema.ts. showAll renders the full
@@ -1820,7 +1836,7 @@ export function NodeDetail({ tab, onTab, onLink, onRemoveEdge, nodeId, onJumpNod
               />
               <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 8 }}>
                 <button style={{ padding: '6px 12px', fontFamily: 'var(--mono)', fontSize: 12, color: 'var(--fg-3)', border: '1px solid var(--border)', borderRadius: 3, minWidth: 0, minHeight: 0 }} onClick={() => { setDraft(value); setEditing(false); }}>{t('action.cancel')}</button>
-                <button style={{ padding: '6px 12px', fontFamily: 'var(--mono)', fontSize: 12, fontWeight: 600, background: 'var(--primary)', color: 'var(--on-primary)', borderRadius: 3, minWidth: 0, minHeight: 0 }} onClick={() => { setOverride(nodeId, 'description', draft); setOv(draft); setEditing(false); }}>{t('action.save')}</button>
+                <button style={{ padding: '6px 12px', fontFamily: 'var(--mono)', fontSize: 12, fontWeight: 600, background: 'var(--primary)', color: 'var(--on-primary)', borderRadius: 3, minWidth: 0, minHeight: 0 }} onClick={() => { setOverride(noteId, 'description', draft); setOv(draft); setEditing(false); }}>{t('action.save')}</button>
               </div>
             </div>
           ) : (
@@ -2075,7 +2091,8 @@ function RelatedDecisions({ node }: { node: any }) {
 export function RunbookScreen({ runbookId, onClose, onJumpNode, onJumpRunbook }) {
   const { t } = useTranslation();
   const isDesktop = useIsDesktop();
-  const { NODES, RUNBOOKS, createRunbook, updateRunbook, deleteRunbook } = useSorack();
+  const { NODES, RUNBOOKS, archivedNodes, createRunbook, updateRunbook, deleteRunbook } = useSorack();
+  const archivedLabels = new Map<string, string>(archivedNodes.map(n => [n.id, n.name + " · " + t("archive.archived")]));
   const [showTree, setShowTree] = useStateD(!runbookId);
   const [editingTitle, setEditingTitle] = useStateD(false);
   const [deleteOpen, setDeleteOpen] = useStateD(false);
@@ -2337,7 +2354,7 @@ export function RunbookScreen({ runbookId, onClose, onJumpNode, onJumpRunbook })
             )}
             <RefsRow
               label={t('runbook.refs.nodes', { defaultValue: 'nodes' })}
-              items={((rb.nodeRefs ?? []) as string[]).map((id) => ({ id, label: NODES[id]?.name ?? id }))}
+              items={((rb.nodeRefs ?? []) as string[]).map((id) => ({ id, label: NODES[id]?.name ?? archivedLabels.get(id) ?? id }))}
               options={Object.values(NODES).map((n: any) => ({ id: n.id, label: n.name ?? n.id }))}
               onAdd={(id) => updateRunbook(rb.id, { nodeRefs: [...((rb.nodeRefs ?? []) as string[]), id] })}
               onRemove={(id) => updateRunbook(rb.id, { nodeRefs: ((rb.nodeRefs ?? []) as string[]).filter((x) => x !== id) })}
@@ -2356,7 +2373,7 @@ export function RunbookScreen({ runbookId, onClose, onJumpNode, onJumpRunbook })
           <RunbookEditor
             runbookId={rb.id}
             initialContent={rb.md ?? ''}
-            previewRender={(md, onToggleTask) => renderMarkdown(md, (id) => { onJumpNode(id); }, onJumpRunbook, NODES, RUNBOOKS, onToggleTask)}
+            previewRender={(md, onToggleTask) => renderMarkdown(md, (id) => { onJumpNode(id); }, onJumpRunbook, NODES, RUNBOOKS, onToggleTask, archivedLabels)}
             onSave={(md) => updateRunbook(rb.id, { markdown: md })}
             mentions={{
               nodes: Object.values(NODES).map((n: any) => ({ id: n.id, label: n.name ?? n.id })),

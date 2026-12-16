@@ -1,6 +1,8 @@
 import { Hono } from "hono";
 import { isDeepStrictEqual } from "node:util";
-import { and, eq, inArray, ne } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { linkedRunbooks, lockTopology, moveReferences, validParent } from "../lib/node-lifecycle.js";
+import { publicPostgresTargets } from "../health/adapters/postgresql.js";
 import { db } from "../db/index.js";
 import { edges, nodes } from "../db/schema.js";
 import { getAdapter } from "../health/registry.js";
@@ -9,16 +11,20 @@ import { validateNode, ValidationError } from "../lib/validate.js";
 import { withMonitored } from "../lib/monitored.js";
 import { normalizeIncomingMeta, stripNulls } from "../lib/meta.js";
 
+import { archive, archiveRoutes } from "./archive.js";
+
 export const nodesRoutes = new Hono();
+nodesRoutes.route("/archive", archiveRoutes);
+const active = (id: string) => and(eq(nodes.id, id), isNull(nodes.archivedAt));
 
 nodesRoutes.get("/", async (c) => {
-  const rows = await db.select().from(nodes);
+  const rows = await db.select().from(nodes).where(isNull(nodes.archivedAt));
   return c.json(rows.map(withMonitored));
 });
 
 nodesRoutes.get("/:id", async (c) => {
   const id = c.req.param("id");
-  const [row] = await db.select().from(nodes).where(eq(nodes.id, id));
+  const [row] = await db.select().from(nodes).where(active(id));
   if (!row) return c.json({ error: "not found" }, 404);
   return c.json(withMonitored(row));
 });
@@ -67,7 +73,13 @@ nodesRoutes.post("/", async (c) => {
     if (!await lockSoftwareLinks(tx, created.id!, created.meta)) {
       return c.json({ error: "edgeIds must reference incoming non-containment edges" }, 400);
     }
-    const [row] = await tx.insert(nodes).values(created as never).returning();
+    if (created.parentId) {
+      const [parent] = await tx.select({ id: nodes.id }).from(nodes)
+        .where(active(created.parentId)).for("key share");
+      if (!parent) return c.json({ error: "parentId does not exist" }, 400);
+    }
+    const [row] = await tx.insert(nodes).values(created as never).onConflictDoNothing().returning();
+    if (!row) return c.json({ error: "id already exists" }, 409);
     return c.json(withMonitored(row), 201);
   });
 });
@@ -87,21 +99,45 @@ nodesRoutes.patch("/:id", async (c) => {
   }
   const { meta, ...rest } = patch;
   return db.transaction(async tx => {
+    const newId = rest.id && rest.id !== id ? rest.id : undefined;
+    if (newId) {
+      await lockTopology(tx);
+      const [source] = await tx.select().from(nodes).where(active(id));
+      if (!source) return c.json({ error: "not found" }, 404);
+      const expected = c.req.header("If-Match");
+      if (expected && expected !== `"${source.uid}"`) return c.json({ error: "identity changed" }, 412);
+      const [taken] = await tx.select({ id: nodes.id }).from(nodes).where(eq(nodes.id, newId));
+      if (taken) return c.json({ error: "id already exists" }, 409);
+      if (source.meta.discovered || publicPostgresTargets([{ id }, { id: newId }]).length) {
+        return c.json({ error: "managed node id" }, 409);
+      }
+      if ((await linkedRunbooks(tx, new Set([id, newId]))).length) {
+        return c.json({ error: "runbook reference" }, 409);
+      }
+    } else if (rest.parentId && meta) {
+      await lockTopology(tx);
+    } else if (rest.parentId) {
+      await tx.execute(sql`LOCK TABLE inventory.nodes IN EXCLUSIVE MODE`);
+    }
+    if (rest.parentId && !await validParent(tx, id, rest.parentId)) {
+      return c.json({ error: "invalid parentId or cycle" }, 400);
+    }
     let metaUpdate = {};
     if (meta) {
-      if (!await lockSoftwareLinks(tx, rest.id ?? id, meta)) {
+      if (!await lockSoftwareLinks(tx, id, meta)) {
         return c.json({ error: "edgeIds must reference incoming non-containment edges" }, 400);
       }
       // Read under the same lock used by edge cleanup, including when the
       // patch only edits a sibling field such as the icon or manual values.
-      const [current] = await tx.select().from(nodes).where(eq(nodes.id, id)).for("update");
+      const [current] = await tx.select().from(nodes).where(active(id)).for("update");
       if (!current) return c.json({ error: "not found" }, 404);
       metaUpdate = { meta: mergeNodeMeta(current.meta, meta) };
     }
     const [row] = await tx.update(nodes)
       .set({ ...rest, ...metaUpdate, updatedAt: new Date() })
-      .where(eq(nodes.id, id)).returning();
+      .where(active(id)).returning();
     if (!row) return c.json({ error: "not found" }, 404);
+    if (newId) await moveReferences(tx, id, newId);
     return c.json(withMonitored(row));
   });
 });
@@ -214,7 +250,7 @@ nodesRoutes.post("/:id/probe/test", async (c) => {
   // Now that the type is a string, the body satisfies the ProbeConfig shape
   // (`type: string` + extra adapter-specific keys validated by the adapter).
   const config = body as { type: string; [k: string]: unknown };
-  const [node] = await db.select().from(nodes).where(eq(nodes.id, id));
+  const [node] = await db.select().from(nodes).where(active(id));
   if (!node) return c.json({ error: "not found" }, 404);
   const adapter = getAdapter(config.type);
   if (!adapter) return c.json({ status: "unknown", message: `no adapter for "${config.type}"` });
@@ -234,9 +270,5 @@ nodesRoutes.post("/:id/probe/test", async (c) => {
   }
 });
 
-nodesRoutes.delete("/:id", async (c) => {
-  const id = c.req.param("id");
-  const result = await db.delete(nodes).where(eq(nodes.id, id)).returning();
-  if (result.length === 0) return c.json({ error: "not found" }, 404);
-  return c.json({ ok: true });
-});
+// Compatible for unreferenced nodes. Relationships require explicit review.
+nodesRoutes.delete("/:id", c => archive(c, "single"));

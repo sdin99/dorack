@@ -137,6 +137,31 @@ API에서 한 번 확인하려면 `POST /api/nodes/worker-02/probe/test`에 다�
 {"pgVersion":"auto","pgDatabase":"manual","dbSize":"auto","connections":"unset"}
 ```
 
+## 노드 식별과 보관
+
+ID를 변경해도 같은 노드인지 확인하려면 서버가 발급한 UUID인 `uid`를 사용하세요.
+`uid`와 `archivedAt`은 읽기 전용입니다. `name`만 바꾸면 ID는 유지됩니다.
+`PATCH /api/nodes/:id`로 새 `id`를 보내면 기존 노드와 연결 관계를 함께 변경합니다.
+기존 ID나 새 ID를 런북에서 참조하거나 자동 탐지한 노드 또는 서버에서 관리하는
+PostgreSQL 대상인 경우에는 ID 변경이 제한됩니다.
+
+모든 노드는 먼저 보관합니다. 보관 중에도 ID는 유지되고 운영 목록과 모니터링에서
+제외됩니다. 자동으로 영구 삭제되는 시점은 없습니다.
+
+1. `POST /api/nodes/archive/preview`에 `{"ids":["worker-02"]}`를 보내
+   하위 노드와 연결, 런북을 확인하세요. 같은 ID 목록과 응답의 `token`을
+   `POST /api/nodes/archive/apply`에 보냅니다. 하위 노드가 있으면 `children`을
+   `parent`(남는 상위 노드 중 가장 가까운 곳) 또는 `root`(최상위)로 지정합니다.
+   연결과 소프트웨어 지정을 해제하려면 `detach: true`가 필요합니다.
+   `409`가 오면 다시 확인하세요. 하위 노드와 연결이 모두 없으면
+   `DELETE /api/nodes/:id`로도 보관할 수 있습니다.
+2. `GET /api/nodes/archive/list`에서 `id`, `uid`, `archivedAt`을 확인하세요.
+   세 값을 `POST /api/nodes/archive/restore`에 보내면 같은 노드가 최상위로 복원됩니다.
+   해제한 연결과 이동한 하위 노드는 이전 상태로 돌아가지 않습니다.
+3. 영구 삭제하려면 같은 세 값을 `POST /api/nodes/archive/purge`에 보냅니다.
+   런북 참조와 서버의 PostgreSQL 대상 설정을 먼저 해제해야 합니다.
+   보관 상태가 달라졌으면 `409`를 반환합니다.
+
 ## 소프트웨어 연결
 
 연결의 출발지와 도착지는 서로 다른 두 노드여야 하며 둘 다 등록되어 있어야 합니다.
@@ -156,7 +181,7 @@ PostgreSQL에 들어오는 연결은 `meta.softwareSettings.postgresql.edgeIds`�
 
 - 키는 만료되지 않습니다. 더 쓰지 않을 키는 폐기합니다. 폐기하기 전에 마지막 사용 시각을
   확인합니다.
-- 검증 오류는 `400`을 돌려주며 필드 이름을 알려 줍니다. `409`는 중복을 뜻합니다. 노드는
-  id, 엣지는 `(source, target, type)` 조합이 중복된 경우입니다.
+- 검증 오류는 `400`을 돌려주며 필드 이름을 알려 줍니다. 노드 ID나 엣지의
+  `(source, target, type)` 조합이 중복되는 등 충돌이 발생하면 `409`를 돌려줍니다.
 - 이 기능의 이름이 "API tokens"였을 때 만든 키는 `sorack_pat_`로 시작합니다. 새 키는
   `sorack_key_`로 시작하며, 둘 다 사용할 수 있습니다.

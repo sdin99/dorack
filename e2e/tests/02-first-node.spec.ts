@@ -36,15 +36,16 @@ test.describe("first node", () => {
     // one that was broken.
     await cta.click();
 
-    // openCreate() names the first node "new". Assert the node is on the
-    // canvas, not merely that the empty state went away — those are different
-    // claims and only one of them is "it worked".
-    const node = page.locator('.react-flow__node[data-id="new"]');
+    // Archived placeholders reserve their IDs across test projects.
+    const archived = await (await page.request.get("/api/nodes/archive/list")).json();
+    let id = "new";
+    for (let suffix = 1; archived.some((n: { id: string }) => n.id === id); suffix++) id = "new-" + suffix;
+    const node = page.locator(`.react-flow__node[data-id="${id}"]`);
     await expect(node).toBeVisible();
     await expect(page.getByTestId("map-empty")).toBeHidden();
 
     // It was written, not just drawn.
     await page.reload();
-    await expect(page.locator('.react-flow__node[data-id="new"]')).toBeVisible();
+    await expect(node).toBeVisible();
   });
 });

@@ -149,6 +149,30 @@ memo, links and other settings to retain them.
 {"pgVersion":"auto","pgDatabase":"manual","dbSize":"auto","connections":"unset"}
 ```
 
+## Node identity and archive
+
+Use the server-assigned UUID (`uid`) to follow a node across ID changes.
+Both `uid` and `archivedAt` are read-only. Changing only `name` keeps the ID.
+`PATCH /api/nodes/:id` with a new `id` moves the existing node and its
+relationships together. A runbook referencing either ID, an automatically
+discovered node or a server-managed PostgreSQL target can prevent this change.
+
+All removals go through the archive. Archived nodes keep their IDs, leave the
+active inventory and stop being monitored. There is no automatic purge.
+
+1. Send `{"ids":["worker-02"]}` to `POST /api/nodes/archive/preview`.
+   Review the children, links and runbooks. Send the same IDs and the returned
+   `token` to `POST /api/nodes/archive/apply`. For children, set `children`
+   to `parent` (nearest surviving ancestor) or `root`. Removing links and
+   their software assignments requires `detach: true`. Review again on `409`.
+   For a node without children or links, `DELETE /api/nodes/:id` also archives it.
+2. Get `id`, `uid` and `archivedAt` from `GET /api/nodes/archive/list`.
+   Send these three fields to `POST /api/nodes/archive/restore` to restore the
+   same node at the top level. Detached links and moved children stay as they are.
+3. For permanent removal, send the same three fields to
+   `POST /api/nodes/archive/purge`. Runbook references and server-managed
+   PostgreSQL targets must be removed first. A stale archive entry returns `409`.
+
 ## Software connections
 
 Both endpoints must exist and differ. A partial edge update is checked against
@@ -169,7 +193,7 @@ and check your selection before saving again.
 
 - Keys do not expire. To stop using one, revoke it. Check its **last used**
   time before you revoke it.
-- Validation errors return `400` and name the field. `409` means a duplicate:
-  the id for nodes, or the `(source, target, type)` combination for edges.
+- Validation errors return `400` and name the field. Conflicts return `409`,
+  including duplicate node IDs or duplicate `(source, target, type)` combinations.
 - Keys created before this feature was renamed from "API tokens" start with
   `sorack_pat_`. New keys start with `sorack_key_`. Both are accepted.

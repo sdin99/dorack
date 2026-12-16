@@ -1,19 +1,16 @@
 // In-memory undo/redo stack for node mutations.
 //
-// Wrapped around the create/update/delete mutation calls in SorackData
-// so every write the user makes pushes an inverse op onto the stack.
+// Records creates and updates. Explicit archive operations clear the stack.
 // Cmd/Ctrl+Z applies the inverse; Cmd+Shift+Z or Cmd/Ctrl+Y replays.
 // State lives at module scope (single-user dashboard) so the history
 // survives component remounts but resets on full page reload.
 
-import type { ApiNode, NodeCreatePayload, NodeUpdatePayload } from "./data-source/api";
+import type { NodeCreatePayload, NodeUpdatePayload } from "./data-source/api";
 
 // Single mutation captured for inverse application.
 export type AtomicOp =
   | { type: "update"; id: string; before: NodeUpdatePayload; after: NodeUpdatePayload }
-  | { type: "create"; payload: NodeCreatePayload }
-  // Full node snapshot so we can recreate it on undo with the same fields.
-  | { type: "delete"; node: ApiNode };
+  | { type: "create"; payload: NodeCreatePayload; uid: string };
 
 // Either an atomic op or a batch (bulk action) that should undo/redo as one
 // logical step. Batches don't nest — `ops` is always atomic.
@@ -33,6 +30,11 @@ function trim(stack: Op[]) {
 }
 
 export const history = {
+  clear() {
+    undoStack.length = 0;
+    redoStack.length = 0;
+    notify();
+  },
   push(op: Op) {
     if (suppressed > 0) return;
     undoStack.push(op);

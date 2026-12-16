@@ -63,6 +63,9 @@ export const alertSeverityEnum = monitoring.enum("alert_severity", [
 
 export const nodes = inventory.table("nodes", {
   id: varchar("id", { length: 128 }).primaryKey(),
+  // The human-readable id can change. Future grants and approvals bind to uid.
+  uid: uuid("uid").notNull().defaultRandom().unique(),
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
   // node kind — router/host/vm/container/k8s_cluster/k8s_namespace/k8s_service/k8s_pvc/...
   type: varchar("type", { length: 64 }).notNull(),
   parentId: varchar("parent_id", { length: 128 }),

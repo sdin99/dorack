@@ -98,6 +98,8 @@ export function validateNode(body: unknown, { partial = false } = {}): NodeInput
   if (!b) throw new ValidationError("body must be a JSON object");
 
   const out: NodeInput = {};
+  if ("uid" in b) throw new ValidationError("uid is read-only");
+  if ("archivedAt" in b) throw new ValidationError("archivedAt is read-only");
 
   if (!partial || b.id !== undefined) {
     const id = str(b.id, "id", 128);

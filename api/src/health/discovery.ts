@@ -29,7 +29,7 @@
 //
 //                 And a node that comes back clears its own mark, so a bad
 //                 afternoon heals when it ends without anyone undoing it.
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { nodes } from "../db/schema.js";
 import type { DiscoveredNode } from "./types.js";
@@ -47,6 +47,7 @@ export async function reconcileDiscovered(
   parentId: string,
   found: DiscoveredNode[],
   kindsRead: string[],
+  parentUid?: string,
 ): Promise<ReconcileResult> {
   const out: ReconcileResult = { created: [], equipped: [], returned: [], gone: [], claimed: [] };
   const all = await db.select().from(nodes);
@@ -66,29 +67,38 @@ export async function reconcileDiscovered(
     }
 
     const existing = byId.get(id);
+    if (existing?.archivedAt) continue;
     if (!existing) {
-      await db.insert(nodes).values({
-        id,
-        type: d.type,
-        name: d.name,
-        parentId,
-        status: "unknown",
-        meta: {
-          probe: probeForCoordinate(d.coordinate),
-          discovered: {
-            by: parentId,
-            coordinate: d.coordinate,
-            firstSeenAt: new Date().toISOString(),
-            // Marks that discovery put the probe there. Used only to decide
-            // whether an existing node without one is a node created before
-            // probes were attached, or one whose probe an operator removed
-            // on purpose — the two look identical otherwise, and re-adding a
-            // probe someone deliberately took off is its own annoyance.
-            probeAttached: true,
+      const created = await db.transaction(async tx => {
+        if (parentUid) {
+          const [owner] = await tx.select({ id: nodes.id }).from(nodes)
+            .where(and(eq(nodes.id, parentId), eq(nodes.uid, parentUid), isNull(nodes.archivedAt))).for("key share");
+          if (!owner) return false;
+        }
+        const [inserted] = await tx.insert(nodes).values({
+          id,
+          type: d.type,
+          name: d.name,
+          parentId,
+          status: "unknown",
+          meta: {
+            probe: probeForCoordinate(d.coordinate),
+            discovered: {
+              by: parentId,
+              coordinate: d.coordinate,
+              firstSeenAt: new Date().toISOString(),
+              // Marks that discovery put the probe there. Used only to decide
+              // whether an existing node without one is a node created before
+              // probes were attached, or one whose probe an operator removed
+              // on purpose — the two look identical otherwise, and re-adding a
+              // probe someone deliberately took off is its own annoyance.
+              probeAttached: true,
+            },
           },
-        },
-      } as never).onConflictDoNothing();
-      out.created.push(id);
+        }).onConflictDoNothing().returning({ id: nodes.id });
+        return !!inserted;
+      });
+      if (created) out.created.push(id);
       continue;
     }
 
@@ -114,7 +124,7 @@ export async function reconcileDiscovered(
           },
           updatedAt: new Date(),
         })
-        .where(and(eq(nodes.id, id), eq(nodes.meta, meta)))
+        .where(and(eq(nodes.uid, existing.uid), isNull(nodes.archivedAt), eq(nodes.id, id), eq(nodes.meta, meta)))
         .returning({ id: nodes.id });
       if (updated && equip) out.equipped.push(id);
       if (updated && disc.goneAt) out.returned.push(id);
@@ -127,13 +137,13 @@ export async function reconcileDiscovered(
   for (const row of all) {
     const meta = (row.meta ?? {}) as Record<string, unknown>;
     const disc = meta.discovered as Record<string, unknown> | undefined;
-    if (!disc || disc.by !== parentId || disc.goneAt) continue;
+    if (row.archivedAt || !disc || disc.by !== parentId || disc.goneAt) continue;
     const coord = disc.coordinate as DiscoveredNode["coordinate"] | undefined;
     if (!coord || !readable.has(coord.kind)) continue;
     if (seen.has(row.id)) continue;
     const [updated] = await db.update(nodes)
       .set({ meta: { ...meta, discovered: { ...disc, goneAt: new Date().toISOString() } }, updatedAt: new Date() })
-      .where(and(eq(nodes.id, row.id), eq(nodes.meta, meta)))
+      .where(and(eq(nodes.uid, row.uid), isNull(nodes.archivedAt), eq(nodes.id, row.id), eq(nodes.meta, meta)))
       .returning({ id: nodes.id });
     if (updated) out.gone.push(row.id);
   }

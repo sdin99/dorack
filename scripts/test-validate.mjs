@@ -29,6 +29,8 @@ const rejects = (name, fn, expect) => {
   }
 };
 
+rejects("node identity is server assigned", () => validateNode({ uid: "override" }, { partial: true }), "uid");
+rejects("archive only via lifecycle routes", () => validateNode({ archivedAt: null }, { partial: true }), "archivedAt");
 const patchModes = fieldModes => validateNode({
   meta: { softwareSettings: { postgresql: { fieldModes } } },
 }, { partial: true });

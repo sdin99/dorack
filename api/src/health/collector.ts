@@ -12,7 +12,7 @@
 // PATCH route strips incoming meta.observed so a stale UI write can never
 // clobber what we persist here.
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { due, softwareReading } from "./software-policy.js";
 import { db } from "../db/index.js";
 import { nodes } from "../db/schema.js";
@@ -46,7 +46,7 @@ async function tick(): Promise<void> {
   if (running) return; // previous sweep still going → skip this beat
   running = true;
   try {
-    const rows = await db.select().from(nodes);
+    const rows = await db.select().from(nodes).where(isNull(nodes.archivedAt));
     // A node is a target if it has EITHER an infra probe or any software
     // probe set. Both are polled in the same sweep.
     const targets = rows.filter((n) => {
@@ -140,7 +140,7 @@ async function probeNode(node: NodeRow): Promise<void> {
   // construction, since ids come from coordinates.
   if (infra?.discovered?.nodes) {
     try {
-      const r = await reconcileDiscovered(node.id, infra.discovered.nodes, infra.discovered.kindsRead ?? []);
+      const r = await reconcileDiscovered(node.id, infra.discovered.nodes, infra.discovered.kindsRead ?? [], node.uid);
       const changed = r.created.length + r.equipped.length + r.returned.length + r.gone.length;
       if (changed > 0) {
         // eslint-disable-next-line no-console
@@ -210,5 +210,5 @@ async function persist(
       updatedAt: new Date(),
     })
     // A settings edit or removal during a slow sweep invalidates this snapshot.
-    .where(and(eq(nodes.id, node.id), eq(nodes.meta, node.meta)));
+    .where(and(isNull(nodes.archivedAt), eq(nodes.uid, node.uid), eq(nodes.id, node.id), eq(nodes.meta, node.meta)));
 }

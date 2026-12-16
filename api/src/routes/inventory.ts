@@ -11,15 +11,18 @@ import { publicPostgresTargets } from "../health/adapters/postgresql.js";
 export const inventoryRoutes = new Hono();
 
 inventoryRoutes.get("/", async (c) => {
-  const [nodesRows, edgesRows] = await Promise.all([
-    db.select().from(nodes),
-    db.select().from(edges),
-  ]);
+  // Do not mix pre-archive nodes and post-archive edges across two reads.
+  const [all, edgesRows] = await db.transaction(async tx => [
+    await tx.select().from(nodes), await tx.select().from(edges),
+  ] as const, { isolationLevel: "repeatable read", accessMode: "read only" });
+  const nodesRows = all.filter(n => !n.archivedAt);
   // Same shape as /api/nodes — the web loads the map from here, and a node
   // that looked monitored on one endpoint and not the other would be a
   // difference nobody would think to check.
   return c.json({
     nodes: nodesRows.map(withMonitored), edges: edgesRows,
+    archivedNodes: all.filter(n => n.archivedAt).map(({ id, uid, type, name, archivedAt }) =>
+      ({ id, uid, type, name, archivedAt })),
     collector: {
       enabled: env.HEALTH_ENABLED, intervalMs: env.HEALTH_INTERVAL_MS,
       postgresTargets: publicPostgresTargets(nodesRows),

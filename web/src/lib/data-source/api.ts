@@ -3,6 +3,7 @@
 
 export interface ApiNode {
   id: string;
+  uid: string;
   type: string;
   parentId: string | null;
   name: string;
@@ -81,11 +82,12 @@ async function getJSON<T>(url: string): Promise<T> {
   return r.json();
 }
 
-async function sendJSON<T>(method: "POST" | "PATCH" | "DELETE", url: string, body?: unknown): Promise<T> {
+async function sendJSON<T>(method: "POST" | "PATCH" | "DELETE", url: string, body?: unknown, uid?: string): Promise<T> {
   const r = await fetch(url, {
     method,
     credentials: "include",
-    headers: body !== undefined ? { "content-type": "application/json" } : undefined,
+    headers: { ...(body !== undefined ? { "content-type": "application/json" } : {}),
+      ...(uid ? { "If-Match": `"${uid}"` } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   if (r.status === 401) { onUnauthorized?.(); throw new UnauthorizedError(); }
@@ -104,7 +106,27 @@ export interface CollectorInfo {
 }
 
 export const fetchInventory = () =>
-  getJSON<{ nodes: ApiNode[]; edges: ApiEdge[]; collector?: CollectorInfo }>("/api/inventory");
+  getJSON<{ nodes: ApiNode[]; archivedNodes?: ArchivedNode[]; edges: ApiEdge[]; collector?: CollectorInfo }>("/api/inventory");
+
+type Identity = Pick<ApiNode, "id" | "uid" | "name">;
+export type ArchivedNode = Identity & { archivedAt: string };
+export type ArchiveEntry = ArchivedNode & { books: string[]; managed: boolean };
+export interface ArchivePlan {
+  token: string;
+  targets: Identity[];
+  children: (Identity & { destination: Identity | null })[];
+  links: Pick<ApiEdge, "id" | "sourceId" | "targetId" | "type">[];
+  books: { id: string; title: string; nodeIds: string[] }[];
+}
+export const previewArchive = (ids: string[]) =>
+  sendJSON<ArchivePlan>("POST", "/api/nodes/archive/preview", { ids });
+export const applyArchive = (plan: ArchivePlan, children: "parent" | "root", detach: boolean) =>
+  sendJSON("POST", "/api/nodes/archive/apply", {
+    ids: plan.targets.map(n => n.id), token: plan.token, children, detach,
+  });
+export const fetchArchives = () => getJSON<ArchiveEntry[]>("/api/nodes/archive/list");
+export const changeArchive = (action: "restore" | "purge", { id, uid, archivedAt }: ArchivedNode) =>
+  sendJSON("POST", "/api/nodes/archive/" + action, { id, uid, archivedAt });
 export const fetchRunbooks = () => getJSON<ApiRunbook[]>("/api/runbooks");
 
 export interface RunbookCreatePayload {
@@ -148,14 +170,14 @@ export interface NodeCreatePayload {
   tags?: string[];
   position?: { x: number; y: number } | null;
 }
-export type NodeUpdatePayload = Partial<Omit<NodeCreatePayload, "id">>;
+export type NodeUpdatePayload = Partial<NodeCreatePayload>;
 
 export const createNode = (payload: NodeCreatePayload) =>
   sendJSON<ApiNode>("POST", "/api/nodes", payload);
-export const updateNode = (id: string, patch: NodeUpdatePayload) =>
-  sendJSON<ApiNode>("PATCH", `/api/nodes/${encodeURIComponent(id)}`, patch);
-export const deleteNode = (id: string) =>
-  sendJSON<{ ok: true }>("DELETE", `/api/nodes/${encodeURIComponent(id)}`);
+export const updateNode = (id: string, patch: NodeUpdatePayload, uid?: string) =>
+  sendJSON<ApiNode>("PATCH", `/api/nodes/${encodeURIComponent(id)}`, patch, uid);
+export const deleteNode = (id: string, uid?: string) =>
+  sendJSON<{ ok: true }>("DELETE", `/api/nodes/${encodeURIComponent(id)}`, undefined, uid);
 
 // Run a probe config once without saving — for the "test connection" button.
 export interface PostgresInfo {
