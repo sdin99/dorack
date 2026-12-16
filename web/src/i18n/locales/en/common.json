@@ -16,6 +16,12 @@
     "rebind": "Apply new target"
   },
   "sw": {
+    "collect": "Automatic collection",
+    "advanced": "Advanced settings",
+    "connectionSettings": "Connection settings",
+    "override": "Edit {{field}} manually",
+    "revert": "Restore auto",
+    "revertField": "Restore automatic {{field}}",
     "mode": {
       "required": "Connection required",
       "label": "{{field}} display mode",

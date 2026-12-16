@@ -50,8 +50,7 @@ test("software settings keep drafts, bind only explicit links and confirm data l
   const confirm = page.locator(".sw-overlay .ic-confirm");
   await open();
   await expect(panel.getByLabel("버전", { exact: true })).toHaveValue("16.4");
-  await panel.getByRole("combobox", { name: "데이터베이스 이름 표시 방식" }).click();
-  await page.getByRole("option", { name: "수동" }).click();
+  await expect(panel.getByRole("combobox")).toHaveCount(0);
   await panel.getByLabel("데이터베이스 이름", { exact: true }).fill("app");
   await panel.getByLabel("메모").fill("draft");
   await tab("connection");

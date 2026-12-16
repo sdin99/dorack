@@ -47,9 +47,14 @@ test("software display modes preserve manual values and follow new readings inde
   await open();
   await expect(row("pgVersion").getByRole("textbox")).toHaveValue("16.4");
   await expect(row("connections").locator(".sw-value")).toHaveText("0");
-  await select("pgVersion", "자동");
+  await expect(panel.getByRole("combobox")).toHaveCount(0);
+  await row("pgVersion").getByRole("button", { name: "버전 자동으로 복원" }).click();
+  await panel.getByText("세부 설정").click();
   await select("pgDatabase", "미설정");
-  await select("dbSize", "수동");
+  await panel.getByText("세부 설정").click();
+  await expect(row("pgDatabase")).toHaveCount(0);
+  await row("dbSize").getByRole("button", { name: "DB 용량 직접 수정" }).click();
+  await expect(row("dbSize").getByRole("textbox")).toHaveValue("824 MB");
   await row("dbSize").getByRole("textbox").fill("800 MB");
   await expect(row("dbSize")).toContainText("824 MB 적용");
   await expect(row("pgVersion").locator(".sw-value")).toHaveText("17.11");
@@ -73,6 +78,7 @@ test("software display modes preserve manual values and follow new readings inde
   await expect(row("pgVersion").locator(".sw-value")).toHaveText("17.12", { timeout: 9000 });
   await expect(row("dbSize").getByRole("textbox")).toHaveValue("800 MB");
   await expect(row("dbSize")).toContainText("830 MB 적용");
+  await panel.getByText("세부 설정").click();
   await select("pgVersion", "수동");
   await expect(row("pgVersion").getByRole("textbox")).toHaveValue("16.4");
   await select("pgDatabase", "수동");

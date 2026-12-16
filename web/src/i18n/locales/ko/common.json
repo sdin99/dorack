@@ -16,6 +16,12 @@
     "rebind": "새 접속 대상 적용"
   },
   "sw": {
+    "collect": "자동 수집",
+    "advanced": "세부 설정",
+    "connectionSettings": "연결 설정",
+    "override": "{{field}} 직접 수정",
+    "revert": "자동으로 복원",
+    "revertField": "{{field}} 자동으로 복원",
     "mode": {
       "required": "연결 설정 필요",
       "label": "{{field}} 표시 방식",

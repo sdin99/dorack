@@ -35,14 +35,20 @@ for (const registered of [true, false]) {
     if (mobile) await page.locator(".sheet-expand").click();
     await page.locator(".sw-name").filter({ hasText: "PostgreSQL" }).click();
     const panel = page.locator(".sw-overlay .ic-panel");
+    const toggle = panel.getByRole("switch", { name: "자동 수집" });
+    await expect(toggle).not.toBeChecked();
+    await toggle.click();
     if (!registered) {
-      await panel.getByRole("combobox", { name: "버전 표시 방식" }).click();
-      await page.getByRole("option", { name: "자동" }).click();
-      await expect(panel.locator('[data-field="pgVersion"] .sw-value')).toHaveText("연결 설정 필요");
+      await expect(toggle).not.toBeChecked();
+      await expect(panel.getByRole("status")).toContainText("SORACK_PG_TARGETS");
+      await panel.getByText("연결 설정", { exact: true }).click();
+      await expect(panel.getByRole("combobox", { name: "프로토콜" })).toContainText("TCP");
+      await panel.getByRole("combobox", { name: "프로토콜" }).click();
+      await page.getByRole("option", { name: "PostgreSQL" }).click();
+    } else {
+      await expect(toggle).toBeChecked();
+      await panel.locator("#sw-tab-connection").click();
     }
-    await panel.getByText("버전 자동 확인 설정").click();
-    await panel.getByRole("combobox", { name: "프로토콜" }).click();
-    await page.getByRole("option", { name: "PostgreSQL" }).click();
     const check = panel.getByRole("button", { name: "지금 확인" });
     const save = panel.locator(".nf-btn--primary");
     if (!registered) {
@@ -61,12 +67,12 @@ for (const registered of [true, false]) {
     await expect(version).toHaveValue("16.4");
     expect(await panel.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     await expect(panel.locator('[data-field="pgDatabase"] .sw-value')).toHaveText("app");
-    await expect(panel.locator('[data-field="pgVersion"]')).toContainText("수집값과 다릅니다.");
+    await expect(panel.getByRole("combobox")).toHaveCount(0);
     await panel.getByText("17.11 적용").click();
     await expect(version).toHaveValue("17.11");
     expect(writes).toEqual([]);
     await panel.locator("#sw-tab-monitor").click();
-    await panel.getByRole("switch").click();
+    await expect(panel.getByRole("switch")).toBeChecked();
     await save.click();
     await expect(panel).toHaveCount(0);
     expect(writes).toEqual([{ meta: {

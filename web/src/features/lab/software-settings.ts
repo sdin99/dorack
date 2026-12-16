@@ -98,6 +98,8 @@ export function softwarePatch(node: SoftwareNode, d: Draft, initial: Draft) {
   const saved = node.meta.softwareProbes?.[d.id];
   const manual: Record<string, string | null> = {};
   for (const [key, value] of Object.entries(d.fields)) {
+    // Returning to automatic collection should not persist a transient edit.
+    if (d.fieldModes[key] === "auto") continue;
     if (value !== initial.fields[key]) manual[key] = value.trim() || null;
   }
   const changed = JSON.stringify(endpoint(d)) !== JSON.stringify(endpoint(initial));

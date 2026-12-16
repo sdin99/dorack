@@ -128,8 +128,13 @@ targets or disabling monitoring clears that history.
 
 ### Field display modes
 
-Choose a mode for each field in **Basic info**. The mode changes what appears
-in details without changing the target or polling interval.
+Enable **Automatic collection** in **Basic info** and save to monitor the registered
+PostgreSQL target. Manual entries and hidden fields are preserved. Switching from
+TCP changes the check target and clears its previous history. With collection off,
+enter values directly. With it on, select a reading to override it or use **Restore auto**.
+
+**Advanced settings** lets you choose individual display modes. Changing display
+modes alone does not change the target or polling interval.
 
 - **Auto** follows the latest successful reading. Recurring updates require a PostgreSQL connection and monitoring.
 - **Manual** shows your entry. When the reading differs, you can copy it once and save.

@@ -57,6 +57,8 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
   const [review, setReview] = useState(!!initialId);
   const [tab, setTab] = useState<Tab>(view === "remove" ? "basic" : view);
   const [manage, setManage] = useState(false);
+  const [advanced, setAdvanced] = useState(false);
+  const [needsProfile, setNeedsProfile] = useState(false);
   const [prompt, setPrompt] = useState<Prompt | null>(view === "remove" ? "remove" : null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -149,6 +151,8 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
       setRegistered(installed.includes(key));
       setFailed(false);
       setManage(false);
+      setAdvanced(false);
+      setNeedsProfile(false);
       setTab("basic");
       setReview(true);
       if (small()) panel.current?.focus();
@@ -197,6 +201,7 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
   const title = t("sw.title");
   if (!item) return null;
   function selectProtocol(value: string) {
+    setNeedsProfile(false);
     if (value === type && valid) return;
     if (value === "postgresql") {
       edit({ type: value, host: target?.host ?? "", port: String(target?.port ?? ""), database: target?.database ?? "" }, true);
@@ -227,41 +232,94 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
   const modeOptions = fieldModes.map(value => ({ value, label: t("sw.mode." + value) }));
   const selectable = fieldsFor(id).filter(def => def.selectable);
   const modeFor = (key: string) => resolveFieldMode(draft.fieldModes[key], initial.fields[key], pg);
-  const auto = selectable.some(def => modeFor(def.key) === "auto");
+  const collecting = pg && monitor;
+  function toggleCollection() {
+    if (collecting) return edit({ monitor: false });
+    if (!target) return setNeedsProfile(true);
+    if (pg && !valid) return setTab("connection");
+    if (!pg) selectProtocol("postgresql");
+    edit({ monitor: true });
+  }
+  function changeMode(key: string, mode: FieldMode) {
+    edit({ fieldModes: { ...draft.fieldModes, [key]: mode } });
+  }
+  function override(key: string) {
+    const value = draft.fields[key] || String(readings[key] ?? "");
+    edit({ fields: { ...draft.fields, [key]: value }, fieldModes: { ...draft.fieldModes, [key]: "manual" } });
+    requestAnimationFrame(() => {
+      const input = panel.current?.querySelector<HTMLInputElement>('[data-field="' + key + '"] input');
+      input?.focus();
+      input?.select();
+    });
+  }
   const basic = <>
-    {pg && runtime}
-    {!!selectable.length && <div className="sw-sources">
+    {!!selectable.length && <>
+      <section className="sw-collection">
+        <div className="sw-row">
+          <h3>{t("sw.collect")}</h3>
+          <button type="button" className="sw-switch" role="switch" aria-checked={collecting}
+            aria-label={t("sw.collect")} onClick={toggleCollection}><span /></button>
+        </div>
+        <div className="sw-row">
+          <button className="sw-link" onClick={() => setTab("connection")}>
+            {pg && address ? address : t("sw.connectionSettings")}<Glyph name="next" />
+          </button>
+          {pg && valid && <button className="sw-link" disabled={test === "running"} onClick={tryConnection}>
+            {t(test === "running" ? "sw.running" : "pg.now")}
+          </button>}
+        </div>
+        <div className="sw-hint" role="status">
+          {(needsProfile && !target || pg && !valid) && <div>{t(target ? "pg.changed" : "pg.missing")}</div>}
+          {collecting && paused && <div>{t(node.meta.maintenance ? "sw.maintenance" : "sw.paused")}</div>}
+          {pg && valid && pgFailed && <div>{t("pg.failed")}</div>}
+          {pg && preview && <div>{t("pg.once")}</div>}
+          {pg && snapshot?.pgCheckedAt && <div>{t("pg.checked")} · {new Date(snapshot.pgCheckedAt).toLocaleString(i18n.language)}</div>}
+        </div>
+      </section>
+      <div className="sw-sources" data-advanced={advanced}>
       {selectable.map(def => {
         const { key } = def;
         const label = loc(def.hint, i18n.language) || def.label;
         const mode = modeFor(key);
-        const manual = draft.fields[key];
+        if (!advanced && draft.fieldModes[key] === "unset") return null;
+        const manual = mode === "auto" ? "" : draft.fields[key];
         const reading = readings[key];
-        const setValue = (value: string) => edit({ fields: { ...draft.fields, [key]: value } });
-        const different = mode === "manual" && reading != null && String(reading) !== manual.trim()
+        const editable = mode === "manual" || (!advanced && !collecting);
+        const setValue = (value: string) => edit({
+          fields: { ...draft.fields, [key]: value },
+          ...(mode === "manual" ? {} : { fieldModes: { ...draft.fieldModes, [key]: "manual" as const } }),
+        });
+        const different = editable && reading != null && String(reading) !== manual.trim()
           && valid && !pgFailed && test !== "running";
         return <div className="sw-source" key={key} data-field={key}>
           <span>{label}</span>
-          <Dropdown ariaLabel={t("sw.mode.label", { field: label })} value={mode} options={modeOptions}
-            onChange={v => edit({ fieldModes: { ...draft.fieldModes, [key]: v as FieldMode } })} />
-          {mode === "manual" ?
-            <input className="nf-input" aria-label={label} value={manual} placeholder={t("sw.mode.enter")}
+          {advanced && <Dropdown ariaLabel={t("sw.mode.label", { field: label })} value={mode} options={modeOptions}
+            onChange={v => changeMode(key, v as FieldMode)} />}
+          {editable ?
+            <input className="nf-input" aria-label={label} value={manual} placeholder={String(reading ?? t("sw.mode.enter"))}
               onChange={e => setValue(e.target.value)} /> :
+            !advanced ? <button className="sw-automatic" aria-label={t("sw.override", { field: label })} onClick={() => override(key)}>
+              <span className="sw-value">{String(reading ?? t(valid ? "sw.mode.waiting" : "sw.mode.required"))}</span>
+              <small>{t("sw.mode.auto")}</small>
+            </button> :
             <span className="sw-value" data-mode={mode}>
               {mode === "unset" ? t("sw.mode.hidden") : String(reading ?? t(pg && valid ? "sw.mode.waiting" : "sw.mode.required"))}
             </span>}
-          {different && <div className="sw-difference">
-            <span>{t(manual.trim() ? "sw.mode.different" : "sw.mode.available")}</span>
-            <button className="sw-link" onClick={() => setValue(String(reading))}>
+          {(different || !advanced && collecting && editable) && <div className="sw-difference">
+            {different && <button className="sw-link" onClick={() => setValue(String(reading))}>
               {t("sw.mode.use", { value: String(reading) })}
-            </button>
+            </button>}
+            {!advanced && collecting && editable &&
+              <button className="sw-link sw-revert" aria-label={t("sw.revertField", { field: label })}
+                onClick={() => changeMode(key, "auto")}>{t("sw.revert")}</button>}
           </div>}
         </div>;
       })}
-    </div>}
-    {auto && pg && valid && (paused || !monitor) && <p className="sw-hint">
-      {t(paused ? node.meta.maintenance ? "sw.maintenance" : "sw.paused" : "sw.mode.off")}
-    </p>}
+      </div>
+      <button className="sw-link sw-advanced" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}>
+        {t("sw.advanced")}<Glyph name="next" />
+      </button>
+    </>}
     <div className="sw-grid">
       {fieldsFor(id).filter(def => !def.selectable).map(def =>
         <label className="sw-field" key={def.key}>
@@ -270,9 +328,6 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
             edit({ fields: { ...draft.fields, [def.key]: e.target.value } })} />
         </label>)}
     </div>
-    {id === "postgresql" && !pg && <button className="sw-link sw-open" onClick={() => setTab("connection")}>
-      {t("pg.setup")}<Glyph name="next" />
-    </button>}
     <label className="sw-field">{t("sw.memo")}
       <textarea className="nf-input" rows={3} value={draft.memo} onChange={e => edit({ memo: e.target.value })} />
     </label>
