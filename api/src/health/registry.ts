@@ -6,6 +6,7 @@
 import type { ProbeAdapter } from "./types.js";
 import { httpAdapter } from "./adapters/http.js";
 import { tcpAdapter } from "./adapters/tcp.js";
+import { postgresqlAdapter } from "./adapters/postgresql.js";
 import { k8sAdapter } from "./adapters/k8s.js";
 import { proxmoxAdapter } from "./adapters/proxmox.js";
 import { systemAdapter } from "./adapters/system.js";
@@ -18,6 +19,7 @@ function register(a: ProbeAdapter): void {
 
 register(httpAdapter);
 register(tcpAdapter);
+register(postgresqlAdapter);
 register(k8sAdapter);
 register(proxmoxAdapter);
 register(systemAdapter); // first transport: node_exporter scrape

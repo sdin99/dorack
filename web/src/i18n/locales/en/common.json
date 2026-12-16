@@ -1,4 +1,22 @@
 {
+  "pg": {
+    "runtime": "Running version",
+    "now": "Check now",
+    "changed": "The server target changed. Apply the new target to continue.",
+    "missing": "Register a read-only connection for this node in SORACK_PG_TARGETS on the Dorack server.",
+    "failed": "The latest check failed.",
+    "preview": "One-time result. Enable monitoring and save for recurring checks.",
+    "hint": "Check the registered database version and status using a read-only connection.",
+    "checked": "Last successful check",
+    "size": "DB size",
+    "connections": "Connections",
+    "recovery": "In recovery",
+    "once": "One-time checks are not saved to the monitoring history.",
+    "keep": "Your entry stays unchanged.",
+    "use": "Use {{version}}",
+    "setup": "Set up version checks",
+    "rebind": "Apply new target"
+  },
   "sw": {
     "reset": "Changing the check target clears readings from the previous target.",
     "history_one": "Last check",

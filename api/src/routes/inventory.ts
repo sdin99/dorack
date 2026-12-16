@@ -6,6 +6,7 @@ import { db } from "../db/index.js";
 import { nodes, edges } from "../db/schema.js";
 import { withMonitored } from "../lib/monitored.js";
 import { env } from "../lib/env.js";
+import { publicPostgresTargets } from "../health/adapters/postgresql.js";
 
 export const inventoryRoutes = new Hono();
 
@@ -19,6 +20,9 @@ inventoryRoutes.get("/", async (c) => {
   // difference nobody would think to check.
   return c.json({
     nodes: nodesRows.map(withMonitored), edges: edgesRows,
-    collector: { enabled: env.HEALTH_ENABLED, intervalMs: env.HEALTH_INTERVAL_MS },
+    collector: {
+      enabled: env.HEALTH_ENABLED, intervalMs: env.HEALTH_INTERVAL_MS,
+      postgresTargets: publicPostgresTargets(nodesRows),
+    },
   });
 });

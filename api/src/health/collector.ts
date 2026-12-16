@@ -125,7 +125,9 @@ async function probeNode(node: NodeRow): Promise<void> {
     checked = true;
     const result = await runProbe(node, probe);
     const record = softwareReading(probe, previous?.health, result.record, startedAt);
-    return [swId, { ...result, record }] as const;
+    // Keep the last successful snapshot (and its original timestamp) during an outage.
+    const extra = result.extra ?? (probe.type === "postgresql" ? previous : undefined);
+    return [swId, { extra, record }] as const;
   });
 
   const [infra, ...swResults] = await Promise.all([infraTask, ...swTasks]);

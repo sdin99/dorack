@@ -23,7 +23,7 @@
 // Kept separate from "proxmox" on purpose: proxmox is a SOFTWARE that happens
 // to know the host, but host identity (os/kernel/uptime/metrics) belongs on
 // the infra axis so it doesn't disappear when you swap software around.
-export type FieldSource = "manual" | "system" | "k8s" | "proxmox" | "prom" | "router";
+export type FieldSource = "manual" | "system" | "k8s" | "proxmox" | "prom" | "router" | "postgresql";
 
 // Localized text — either a bare string (same for all langs, e.g. tech terms)
 // or an inline { en, ko } object. Kept inline in this schema (rather than i18n
@@ -252,8 +252,7 @@ export interface SoftwareTemplate {
   // Probe types the operator may pick for this software in the monitoring
   // dropdown. Restricts ProbeControl's options to transports that make sense
   // for the card — e.g. proxmox-ve allows proxmox/tcp/http but not k8s or
-  // system; postgresql allows only tcp (a TCP-port check is the right alive
-  // signal). Omitted = all PROBE_TYPES allowed (no restriction).
+  // system. Omitted = all PROBE_TYPES allowed (no restriction).
   allowedProbeTypes?: string[];
 }
 // Software runs on a "compute-ish" substrate. (pod will join when added.)
@@ -278,12 +277,12 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
     description: "Relational database server.",
     appliesTo: COMPUTE,
     probe: "tcp",
-    allowedProbeTypes: ["tcp"],
+    allowedProbeTypes: ["tcp", "postgresql"],
     entries: [
       { key: "pgVersion", label: "version", source: "manual", hint: { en: "PostgreSQL version", ko: "PostgreSQL 버전" } },
       { key: "pgDatabase", label: "database", source: "manual", hint: { en: "Database name", ko: "데이터베이스 이름" } },
-      { key: "dbSize", label: "DB size", source: "prom", hint: { en: "Total database size", ko: "전체 데이터베이스 크기" } },
-      { key: "connections", label: "connections", source: "prom", hint: { en: "Active client connections", ko: "활성 클라이언트 연결 수" } },
+      { key: "dbSize", label: "DB size", source: "postgresql", hint: { en: "Database size", ko: "DB 용량" } },
+      { key: "connections", label: "connections", source: "postgresql", hint: { en: "Current connections", ko: "현재 연결 수" } },
     ],
   },
   jellyfin: {

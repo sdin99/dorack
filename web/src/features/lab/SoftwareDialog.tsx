@@ -67,20 +67,30 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
   const { id, type, monitor } = draft;
   const item = SOFTWARE[id];
   const ip = String(node.meta.manual?.ip ?? "");
-  const valid = validTarget(draft, ip);
+  const pg = id === "postgresql" && type === "postgresql";
+  const protocol = pg ? "PostgreSQL" : type.toUpperCase();
+  const target = collector?.postgresTargets?.find(p => p.nodeId === node.id);
+  const valid = pg ? !!target && draft.host === target.host && Number(draft.port) === target.port &&
+    draft.database === target.database : validTarget(draft, ip);
   const changed = JSON.stringify(initial) !== JSON.stringify(draft);
   const changedTarget = JSON.stringify(endpoint(initial)) !== JSON.stringify(endpoint(draft));
-  const needsFix = !valid && (monitor || (changedTarget && !!(draft.url || draft.port || draft.host || draft.expect)));
+  const needsFix = !valid && (monitor || (changedTarget && !!(pg || draft.url || draft.port || draft.host || draft.expect)));
   const stale = !busy && (installed.includes(id) !== registered || !catalog.includes(id) && !registered ||
     JSON.stringify(makeDraft(node, id)) !== JSON.stringify(initial));
   const health = node.meta.observed?.software?.[id]?.health;
+  const preview = test && test !== "running" ? test.observed : undefined;
+  const snapshot = preview ?? (!changedTarget ? node.meta.observed?.software?.[id] : undefined);
+  const version = snapshot?.pgVersion;
+  const pgFailed = test && test !== "running" ? test.status !== "ok" :
+    !changedTarget && health && health.status !== "ok";
   const sweep = collector?.intervalMs || 30000;
   const paused = collector?.enabled === false || !!node.meta.maintenance;
   const interval = draft.interval || sweep;
   const periodLabel = (ms: number) => t("sw.seconds", { count: ms / 1000 });
   const resultLabel = (r: ProbeTestResult) => t("status." + r.status) +
     (r.latencyMs != null ? " · " + r.latencyMs + " ms" : "");
-  const address = type === "http" ? draft.url : type === "k8s" ? draft.namespace : type === "proxmox"
+  const address = pg ? (draft.host ? draft.host + ":" + draft.port + " / " + draft.database : "") :
+    type === "http" ? draft.url : type === "k8s" ? draft.namespace : type === "proxmox"
     ? draft.pve : [draft.host || ip, draft.port || (type === "system" ? "9100" : "")].filter(Boolean).join(":");
   const incoming = EDGES.filter(e => e.targetId === node.id && e.type !== "contains" && NODES[e.sourceId]);
   const linked = incoming.filter(e => draft.edgeIds.includes(e.id));
@@ -183,7 +193,44 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
   const protocols = Array.from(new Set([...allowedProbeTypesFor(node, id), initial.type]));
   const title = t("sw.title");
   if (!item) return null;
+  function selectProtocol(value: string) {
+    if (value === type && valid) return;
+    if (value === "postgresql") {
+      edit({ type: value, host: target?.host ?? "", port: String(target?.port ?? ""), database: target?.database ?? "" }, true);
+    } else if (pg) {
+      edit({ type: value, host: initial.host, port: initial.port, database: "" }, true);
+    } else edit({ type: value }, true);
+  }
+  const runtime = <section className="sw-pg">
+    <div className="sw-row">
+      <h3>{t("pg.runtime")} <strong>{version ?? "—"}</strong></h3>
+      <button className="sw-link" disabled={!valid || test === "running"} onClick={tryConnection}>
+        {t(test === "running" ? "sw.running" : "pg.now")}
+      </button>
+    </div>
+    <div role="status" className="sw-hint">
+      {!valid ? t(target ? "pg.changed" : "pg.missing") : pgFailed ? t("pg.failed") :
+        test === "running" ? t("sw.running") : preview ? t(monitor ? "pg.once" : "pg.preview") : !version ? t("pg.hint") : ""}
+      {snapshot?.pgCheckedAt && <div>{t("pg.checked")} · {new Date(snapshot.pgCheckedAt).toLocaleString(i18n.language)}</div>}
+    </div>
+    {version && snapshot && <>
+      <div className="sw-pg-stats">
+        <span>DB <b>{draft.database}</b></span>
+        <span>{t("pg.size")} <b>{snapshot.dbSize}</b></span>
+        <span>{t("pg.connections")} <b>{snapshot.connections}</b></span>
+        {snapshot.pgRecovery && <span data-status="warn">{t("pg.recovery")}</span>}
+      </div>
+      {tab === "basic" && valid && !pgFailed && test !== "running" && version !== draft.fields.pgVersion?.trim() &&
+        <div className="sw-row">
+          <span className="sw-hint">{t("pg.keep")}</span>
+          <button className="sw-link" onClick={() => edit({ fields: { ...draft.fields, pgVersion: version } })}>
+            {t("pg.use", { version })}
+          </button>
+        </div>}
+    </>}
+  </section>;
   const basic = <>
+    {pg && runtime}
     <div className="sw-grid">
       {fieldsFor(id).map(def =>
         <label className="sw-field" key={def.key}>
@@ -192,27 +239,35 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
             edit({ fields: { ...draft.fields, [def.key]: e.target.value } })} />
         </label>)}
     </div>
+    {id === "postgresql" && !pg && <button className="sw-link sw-open" onClick={() => setTab("connection")}>
+      {t("pg.setup")}<Glyph name="next" />
+    </button>}
     <label className="sw-field">{t("sw.memo")}
       <textarea className="nf-input" rows={3} value={draft.memo} onChange={e => edit({ memo: e.target.value })} />
     </label>
     <section className="sw-section">
       <h3>{t("sw.details")}</h3>
       <div className="ic-row"><span>{t("sw.location")}</span><NodeIcon node={node} size={20} />{node.name}</div>
-      {item.entries.map(def => !isWidget(def) && def.source !== "manual" ?
+      {item.entries.map(def => !isWidget(def) && def.source !== "manual" && def.source !== "postgresql" ?
         <div key={def.key} className="ic-row"><span>{loc(def.hint, i18n.language) || def.label}</span>
           {String(fieldValue(node, def, id) ?? "—")}</div> : null)}
     </section>
   </>;
   const connection = <>
     {protocols.length > 1 && <div className="sw-field">{t("sw.protocol")}
-      <Dropdown value={type} ariaLabel={t("sw.protocol")} options={protocols.map(value => ({ value, label: value.toUpperCase() }))}
-        onChange={value => edit({ type: value }, true)} />
+      <Dropdown value={type} ariaLabel={t("sw.protocol")} options={protocols.map(value =>
+        ({ value, label: value === "postgresql" ? "PostgreSQL" : value.toUpperCase() }))}
+        onChange={selectProtocol} />
     </div>}
-    {type === "http" ? <>{field("URL", "url")}{field(t("sw.expect"), "expect")}</> :
+    {pg ? <>
+      {address && <div className="sw-row sw-address"><code>{address}</code></div>}
+      {runtime}
+      {!valid && target && <button className="sw-link sw-open" onClick={() => selectProtocol("postgresql")}>{t("pg.rebind")}</button>}
+    </> : type === "http" ? <>{field("URL", "url")}{field(t("sw.expect"), "expect")}</> :
       type === "k8s" ? field(t("infraChange.names.k8s_namespace", { defaultValue: "Namespace" }), "namespace") :
       type === "proxmox" ? <>{field(t("sw.pve"), "pve")}{field(t("sw.host"), "host")}</> :
       <div className="sw-host">{field(t("sw.host"), "host")}{field(t("sw.port"), "port")}</div>}
-    <div className="sw-test">
+    {!pg && <div className="sw-test">
       <button type="button" className="nf-btn" disabled={!valid || test === "running"} onClick={tryConnection}>
         <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M4 2l9 6-9 6Z"/></svg>
         {t("sw.test", { type: type.toUpperCase() })}
@@ -220,8 +275,8 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
       <span role="status" data-status={test && test !== "running" ? test.status : ""}>
         {test === "running" ? t("sw.running") : test ? resultLabel(test) + (test.message ? " · " + test.message : "") : ""}
       </span>
-    </div>
-    {!valid && (monitor || changedTarget) && <p className="sw-hint">{t("sw.invalid")}</p>}
+    </div>}
+    {!pg && !valid && (monitor || changedTarget) && <p className="sw-hint">{t("sw.invalid")}</p>}
     <section className="sw-section">
       <div className="sw-row">
         <h3>{t(id === "postgresql" ? "sw.clientsDb" : "sw.clients")}</h3>
@@ -247,7 +302,7 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
     </section>
   </>;
   const monitoring = <>
-    <div className="sw-row"><h3>{t("sw.check", { type: type.toUpperCase() })}</h3>
+    <div className="sw-row"><h3>{t("sw.check", { type: protocol })}</h3>
       <button type="button" className="sw-switch" role="switch" aria-checked={monitor} aria-label={t("sw.monitor")}
         onClick={() => edit({ monitor: !monitor })}><span /></button>
     </div>
@@ -358,7 +413,7 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
           </section>
         </div>
         <footer className="ic-foot">
-          <span className="ic-desktop">{monitor ? type.toUpperCase() + " · " + (paused ? t("sw.idle") : periodLabel(interval)) : t("sw.off")}</span>
+          <span className="ic-desktop">{monitor ? protocol + " · " + (paused ? t("sw.idle") : periodLabel(interval)) : t("sw.off")}</span>
           <button className="nf-btn" disabled={busy} onClick={() => leave(onClose)}>{t("action.cancel")}</button>
           <button className="nf-btn nf-btn--primary" onClick={() => save()}
             disabled={busy || stale || (registered && !changed) || (needsFix && tab === "connection")}>

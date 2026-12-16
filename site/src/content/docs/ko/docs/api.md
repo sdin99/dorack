@@ -82,6 +82,38 @@ curl -X PATCH .../api/nodes/k8s-master -H 'content-type: application/json' -d '{
 `meta.observed.*` 값은 보낼 필요가 없습니다. 수집기가 관리하며, sorack은 쓰기 요청마다
 저장된 값을 유지합니다.
 
+## PostgreSQL 실행 버전 확인
+
+기본 TCP 검사는 포트 응답만 확인합니다. 실행 중인 PostgreSQL에 직접 접속하려면
+서버의 `SORACK_PG_TARGETS` 환경 변수에 아래 형식의 JSON 배열을 설정하고 API 서버를 다시 시작하세요.
+이 기능은 등록된 DB만 조회하며 호스트에 설치된 패키지를 검색하지 않습니다.
+
+```json
+[{"nodeId":"worker-02","host":"db.example.com","port":5432,"database":"app","username":"db_observer","password":"REPLACE_ME"}]
+```
+
+- 전용 읽기 계정에 대상 DB의 접속 권한을 부여하세요. 사용자 테이블을 조회하지 않습니다.
+  실제 값은 서버의 비밀 저장소나 저장소 밖의 보호된 환경 파일에만 보관하세요.
+  Compose 환경 파일에서는 JSON 전체를 작은따옴표로 감쌉니다.
+- 노드 ID당 대상은 하나입니다. 중복 ID나 잘못된 항목이 있으면 전체 목록을 사용하지 않습니다.
+  기본값은 인증서를 검증하는 TLS 연결입니다. 격리된 로컬 테스트에서만 `"tls":false`를 사용하세요.
+- **소프트웨어 설정 → PostgreSQL → 연결**에서 프로토콜을 **PostgreSQL**로 바꾸고
+  **지금 확인**을 누릅니다. 이 결과는 미리보기입니다. 직접 입력한 버전은 적용 후 저장해야 바뀝니다.
+- 정기 수집에는 서버의 `SORACK_HEALTH_ENABLED=true`와 해당 소프트웨어의 모니터링 설정이 모두 필요합니다.
+  서버 설정은 다른 노드의 검사에도 영향을 줍니다. 테스트 환경에서는 기본적으로 꺼져 있습니다.
+
+API에서 한 번 확인하려면 `POST /api/nodes/worker-02/probe/test`에 다음 본문을 보냅니다.
+정기 수집은 같은 객체를 `meta.softwareProbes.postgresql`에 설정합니다. 계정 정보는 보내지 않습니다.
+
+```json
+{"type":"postgresql","host":"db.example.com","port":5432,"database":"app"}
+```
+
+수집기는 `meta.observed.software.postgresql`에 실행 버전, DB 용량, 현재 연결 수,
+복구 여부와 마지막 성공 시각을 기록합니다. 연결 수에는 조회 세션도 포함될 수 있습니다.
+확인 실패 시 마지막 성공 값이 남으므로 `health.status`와 `pgCheckedAt`을 함께 확인하세요.
+대상을 바꾸거나 모니터링을 끄면 기존 기록이 삭제됩니다.
+
 ## 참고
 
 - 키는 만료되지 않습니다. 더 쓰지 않을 키는 폐기합니다. 폐기하기 전에 마지막 사용 시각을

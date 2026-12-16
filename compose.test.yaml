@@ -72,6 +72,7 @@ services:
       SORACK_ADMIN_PASSWORD: ${SORACK_ADMIN_PASSWORD:?set SORACK_ADMIN_PASSWORD in .env}
       SORACK_COOKIE_SECURE: ${SORACK_COOKIE_SECURE:-false}
       SORACK_HEALTH_ENABLED: ${SORACK_HEALTH_ENABLED:-false}
+      SORACK_PG_TARGETS: ${SORACK_PG_TARGETS:-}
       SORACK_RUNBOOKS_DIR: /runbooks
     volumes:
       - sorack_test_runbooks:/runbooks

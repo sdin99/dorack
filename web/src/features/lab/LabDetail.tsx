@@ -1013,7 +1013,7 @@ function SoftwareKebab({ onConfigure, onRemove }: { onConfigure: () => void; onR
 function SoftwareSections({ node, updateNode, showAll, onConfigureSoftware }) {
   const ids = softwareIds(node);
   const setManual = setManualFor(node, updateNode);
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   return (
     <>
       {softwareForInfra(node.type).length > 0 && (
@@ -1024,7 +1024,8 @@ function SoftwareSections({ node, updateNode, showAll, onConfigureSoftware }) {
       {ids.map((id) => {
         const tpl = SOFTWARE[id];
         if (!tpl) return null;
-        const defs = tpl.entries.filter((e) => !isWidget(e));
+        const defs = tpl.entries.filter((e) => !isWidget(e) && e.source !== 'postgresql');
+        const pg = id === 'postgresql' && node.meta?.observed?.software?.postgresql;
         return (
           <section key={id} className="nd-section">
             <div className="nd-section-h">
@@ -1038,6 +1039,13 @@ function SoftwareSections({ node, updateNode, showAll, onConfigureSoftware }) {
             </div>
             <div className="specs">
               <FieldRows node={node} fieldDefs={defs} setManual={setManual} showAll={showAll} swId={id} />
+              {pg?.pgVersion && <>
+                <LockedSpecRow k={t('pg.runtime')} value={pg.pgVersion} />
+                <LockedSpecRow k="DB" value={node.meta.softwareProbes?.postgresql?.database ?? '—'} />
+                <LockedSpecRow k={t('pg.size')} value={pg.dbSize} />
+                <LockedSpecRow k={t('pg.connections')} value={pg.connections} />
+                <LockedSpecRow k={t('pg.checked')} value={new Date(pg.pgCheckedAt).toLocaleString(i18n.language)} />
+              </>}
             </div>
           </section>
         );
@@ -1487,7 +1495,7 @@ function ProbeControl({ node, updateNode, aspect = 'infra' }: { node: any; updat
   const useNodeIp = (key: 'host') => () => { if (manualIp) setF({ ...f, [key]: manualIp }); };
 
   // Restrict the type dropdown to what makes sense for this card (e.g. host
-  // → system/tcp/http, postgresql → tcp only). If a saved probe happens to
+  // → system/tcp/http). If a saved probe happens to
   // use a type that's no longer allowed (schema tightened, hand-edited DB
   // row), keep that type in the list so the operator can see and change it
   // rather than silently dropping it.
@@ -1844,13 +1852,19 @@ export function NodeDetail({ tab, onTab, onLink, onRemoveEdge, nodeId, onJumpNod
             <div className="nd-rels">
               {relOut.map((e) => {
                 const other = NODES[e.targetId];
+                const pg = other.meta?.softwareSettings?.postgresql?.edgeIds?.includes(e.id)
+                  && other.meta?.observed?.software?.postgresql;
                 return (
                   <div key={`out-${e.id}`} className="nd-rel">
                     <span className={`nd-rel-verb nd-rel-verb--${e.type}`}>{t(`edgeActions.relation.${e.type}`, { defaultValue: e.type })}</span>
                     <span title={t('topology.outgoing')}>→</span>
                     <button className="nd-rel-node" onClick={() => onJumpNode(e.targetId)}>
                       <span className="nd-child-icon"><NodeIcon node={other} /></span>
-                      <span className="nd-child-name">{other.name}</span>
+                      <span className="nd-child-name">{other.name}
+                        {pg?.pgVersion && <small className="sw-linked" title={new Date(pg.pgCheckedAt).toLocaleString()}>
+                          PostgreSQL {pg.pgVersion}{pg.health?.status !== 'ok' && ' · ' + t('pg.checked')}
+                        </small>}
+                      </span>
                       <StatusDot status={other.status} />
                     </button>
                     {tab === 'links' && <button className="nd-rel-del" onClick={() => onRemoveEdge(e.id)} aria-label={t('edgeActions.delete')}>✕</button>}

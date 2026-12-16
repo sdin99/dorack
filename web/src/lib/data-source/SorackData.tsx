@@ -10,6 +10,7 @@ import {
 } from "@tanstack/react-query";
 import {
   fetchInventory,
+  type CollectorInfo,
   fetchRunbooks,
   fetchAlerts,
   fetchGitStatus,
@@ -58,7 +59,7 @@ interface SorackData {
   // Parent→child 'contains' edges are NOT here — they're derived from
   // node.parentId. See TopologyFlow for the merge.
   EDGES: ApiEdge[];
-  collector?: { enabled: boolean; intervalMs: number };
+  collector?: CollectorInfo;
   RUNBOOKS: Record<string, any>;
   ALERTS: any[];
   FAVORITES: string[];

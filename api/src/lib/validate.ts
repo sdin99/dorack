@@ -78,8 +78,21 @@ export interface NodeInput {
   position?: { x: number; y: number } | null;
 }
 
-// `partial` is the PATCH case: absent fields mean "leave alone", so only what
-// is present gets checked.
+// Only a public endpoint and scheduling options belong in inventory.
+function checkPostgresProbe(value: unknown, key?: string) {
+  const probe = value as Record<string, unknown> | undefined;
+  if (probe?.type !== "postgresql") return;
+  const allowed = ["type", "host", "port", "database", "intervalMs", "failureThreshold", "timeoutMs"];
+  if (key !== "postgresql" || Object.keys(probe).some(k => !allowed.includes(k)) ||
+    typeof probe.host !== "string" || !probe.host || /[@/,\s]/.test(probe.host) ||
+    typeof probe.database !== "string" || !probe.database || probe.database.includes("://") ||
+    typeof probe.port !== "number" || !Number.isInteger(probe.port) || probe.port < 1 || probe.port > 65535 ||
+    allowed.slice(4).some(k => k in probe && (!Number.isSafeInteger(probe[k]) || Number(probe[k]) < 1))) {
+    throw new ValidationError("Invalid PostgreSQL endpoint. Configure credentials on the server only.");
+  }
+}
+
+// In a partial PATCH only the supplied fields need validation.
 export function validateNode(body: unknown, { partial = false } = {}): NodeInput {
   const b = plainObject(body, "body");
   if (!b) throw new ValidationError("body must be a JSON object");
@@ -121,6 +134,11 @@ export function validateNode(body: unknown, { partial = false } = {}): NodeInput
     out.status = b.status as NodeInput["status"];
   }
   if (b.meta !== undefined) out.meta = plainObject(b.meta, "meta");
+  checkPostgresProbe(out.meta?.probe);
+  for (const [id, probe] of Object.entries(out.meta?.softwareProbes ?? {})) checkPostgresProbe(probe, id);
+  for (const [id, profile] of Object.entries(out.meta?.softwareSettings ?? {})) {
+    checkPostgresProbe((profile as { endpoint?: unknown } | null)?.endpoint, id);
+  }
   if (b.tags !== undefined) out.tags = stringArray(b.tags, "tags");
   if (b.position !== undefined) out.position = position(b.position);
 

@@ -1,4 +1,13 @@
 .sw-open { align-self: flex-start; }
+.sw-pg { display: grid; gap: 8px; padding: 12px 14px; background: var(--bg); border-radius: var(--radius); overflow-wrap: anywhere; }
+.sw-pg .sw-row, .sw-pg-stats { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.sw-pg h3, .sw-pg-stats { font-size: var(--text-sm); color: var(--fg-2); font-weight: 500; }
+.sw-pg strong { color: var(--fg-1); font-size: 17px; margin-left: 4px; }
+.sw-pg-stats b { color: var(--fg-1); margin-left: 3px; }
+.sw-pg .sw-link { min-height: 28px; }
+.sw-pg .sw-link:disabled { color: var(--fg-3); }
+.sw-address code { overflow-wrap: anywhere; }
+.nd-child-name .sw-linked { display: block; color: var(--fg-3); font-size: 12px; }
 .sw-name { display: inline-flex; gap: 8px; min-height: 28px; color: var(--fg-1); }
 .sw-name:hover { color: var(--accent); }
 :root[data-theme="dark"] :is(.sw-name, .sw-overlay) svg[aria-label="PostgreSQL"] path {

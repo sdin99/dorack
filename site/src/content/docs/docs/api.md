@@ -91,6 +91,41 @@ single `PATCH`.
 You do not need to send `meta.observed.*`. The collector owns it, and sorack
 keeps the stored value on every write.
 
+## PostgreSQL runtime checks
+
+TCP checks only test port availability. To query a running database, supply the
+following JSON array in the API server's `SORACK_PG_TARGETS` environment variable
+and restart the API server. This checks registered databases only. It does not scan installed packages.
+
+```json
+[{"nodeId":"worker-02","host":"db.example.com","port":5432,"database":"app","username":"db_observer","password":"REPLACE_ME"}]
+```
+
+- Use a dedicated read-only login with permission to connect to the target database.
+  The check does not read application tables. Keep credentials in a secret store or a
+  protected environment file outside the repository. In a Compose environment file,
+  single-quote the entire JSON value.
+- Register one target per node ID. Duplicate IDs or invalid entries disable the entire list.
+  Certificate verification is on by default. Reserve `"tls":false` for isolated local tests.
+- Under **Software settings → PostgreSQL → Connection**, select **PostgreSQL** and
+  run **Check now**. The preview leaves your manual version unchanged until you apply and save it.
+- Scheduled collection requires both `SORACK_HEALTH_ENABLED=true` and monitoring
+  for the software. The server setting affects other monitored nodes too and defaults
+  to off in the test stack.
+
+For a preview, send this body to `POST /api/nodes/worker-02/probe/test`.
+For monitoring, set `meta.softwareProbes.postgresql` to the same object. Omit credentials.
+
+```json
+{"type":"postgresql","host":"db.example.com","port":5432,"database":"app"}
+```
+
+The collector stores version, database size, current connections (which may include
+the checking session), recovery state and last successful check time under
+`meta.observed.software.postgresql`. Check `health.status` and `pgCheckedAt`
+together because failed checks preserve the last successful values. Changing
+targets or disabling monitoring clears that history.
+
 ## Notes for callers
 
 - Keys do not expire. To stop using one, revoke it. Check its **last used**

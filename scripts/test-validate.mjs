@@ -29,6 +29,18 @@ const rejects = (name, fn, expect) => {
   }
 };
 
+const pg = { type: "postgresql", host: "db.example.com", port: 5432, database: "app" };
+const patchPg = (probe) => validateNode({ meta: { softwareProbes: { postgresql: probe } } }, { partial: true });
+accepts("PostgreSQL public endpoint", () => patchPg({ ...pg, intervalMs: 30000, failureThreshold: 3 }));
+accepts("remove PostgreSQL monitoring", () => patchPg(null));
+rejects("no PostgreSQL password", () => patchPg({ ...pg, password: "sample" }), "PostgreSQL");
+rejects("no PostgreSQL URL", () => patchPg({ ...pg, host: "postgresql://db.example.com" }), "PostgreSQL");
+rejects("no PostgreSQL SQL override", () => patchPg({ ...pg, query: "SELECT 1" }), "PostgreSQL");
+rejects("no PostgreSQL invalid port", () => patchPg({ ...pg, port: 65536 }), "PostgreSQL");
+rejects("no login on inactive profile", () => validateNode({
+  meta: { softwareSettings: { postgresql: { endpoint: { ...pg, username: "sample" } } } },
+}, { partial: true }), "PostgreSQL");
+
 accepts("minimal node", () => validateNode({ id: "k8s-master", type: "host", name: "k8s-master" }));
 accepts("full node", () => validateNode({
   id: "ns-app", type: "k8s_namespace", name: "app", parentId: "k8s-cluster",

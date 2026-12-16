@@ -1,9 +1,10 @@
-import type { ApiNode, ProbeTestResult } from "@/lib/data-source/api";
+import type { ApiNode, PostgresInfo, ProbeTestResult } from "@/lib/data-source/api";
 import { SOFTWARE, isWidget, softwareIds, softwareProbeType, type FieldDef } from "./node-detail-schema";
 
 type Probe = Record<string, unknown> & {
   type: string;
   host?: string;
+  database?: string;
   port?: number;
   url?: string;
   expect?: number | number[];
@@ -28,7 +29,7 @@ export type SoftwareNode = ApiNode & {
     manual?: Record<string, string | number>;
     softwareProbes?: Record<string, Probe>;
     softwareSettings?: Record<string, Profile>;
-    observed?: { software?: Record<string, { health?: Health }> };
+    observed?: { software?: Record<string, Partial<PostgresInfo> & { health?: Health }> };
   };
 };
 
@@ -47,6 +48,7 @@ export function makeDraft(node: SoftwareNode, id: string) {
   for (const def of fieldsFor(id)) fields[def.key] = String(manual[def.key] ?? "");
   return {
     id, fields, type, memo: profile?.memo ?? "", edgeIds: profile?.edgeIds ?? [],
+    database: p?.database ?? "",
     host: String(p?.host ?? ""), port: String(p?.port ?? (p ? "" : ports[id] ?? "")),
     url: p?.url ?? "", expect: String(p?.expect ?? ""), namespace: p?.namespace ?? node.name,
     pve: String(p?.node ?? manual.hostname ?? ""), monitor: !!active,
@@ -57,6 +59,7 @@ export type Draft = ReturnType<typeof makeDraft>;
 
 export function endpoint(d: Draft): Probe {
   const host = d.host.trim();
+  if (d.type === "postgresql") return { type: d.type, host, port: Number(d.port), database: d.database };
   const target: Probe = { type: d.type };
   if (["tcp", "system", "proxmox"].includes(d.type) && host) target.host = host;
   if (["tcp", "system"].includes(d.type) && d.port) target.port = Number(d.port);
@@ -103,7 +106,7 @@ export function softwarePatch(node: SoftwareNode, d: Draft, initial: Draft) {
   const previous = saved ?? settings?.endpoint;
   const probe: Probe = previous?.type === d.type ? { ...previous } : { type: d.type };
   if (changed || !previous) {
-    for (const k of ["host", "port", "node", "namespace", "url", "expect"]) delete probe[k];
+    for (const k of ["host", "port", "node", "namespace", "url", "expect", "database"]) delete probe[k];
     Object.assign(probe, endpoint(d));
   }
   if (d.interval) probe.intervalMs = d.interval;

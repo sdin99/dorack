@@ -97,8 +97,14 @@ async function sendJSON<T>(method: "POST" | "PATCH" | "DELETE", url: string, bod
   return r.json();
 }
 
+export interface CollectorInfo {
+  enabled: boolean;
+  intervalMs: number;
+  postgresTargets?: { nodeId: string; host: string; port: number; database: string }[];
+}
+
 export const fetchInventory = () =>
-  getJSON<{ nodes: ApiNode[]; edges: ApiEdge[]; collector?: { enabled: boolean; intervalMs: number } }>("/api/inventory");
+  getJSON<{ nodes: ApiNode[]; edges: ApiEdge[]; collector?: CollectorInfo }>("/api/inventory");
 export const fetchRunbooks = () => getJSON<ApiRunbook[]>("/api/runbooks");
 
 export interface RunbookCreatePayload {
@@ -152,7 +158,16 @@ export const deleteNode = (id: string) =>
   sendJSON<{ ok: true }>("DELETE", `/api/nodes/${encodeURIComponent(id)}`);
 
 // Run a probe config once without saving — for the "test connection" button.
+export interface PostgresInfo {
+  pgVersion: string;
+  pgCheckedAt: string;
+  pgRecovery: boolean;
+  dbSize: string;
+  connections: number;
+}
+
 export interface ProbeTestResult {
+  observed?: PostgresInfo;
   status: "ok" | "warn" | "err" | "unknown";
   latencyMs?: number;
   message?: string;
