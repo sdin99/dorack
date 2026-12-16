@@ -1,8 +1,8 @@
 import { Hono, type Context } from "hono";
-import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
-import { detach, type Tx } from "../lib/software-links.js";
+import { and, eq, ne } from "drizzle-orm";
+import { detach, lockNodes } from "../lib/software-links.js";
 import { db } from "../db/index.js";
-import { edges, nodes } from "../db/schema.js";
+import { edges } from "../db/schema.js";
 import { isEdgeId, validateEdge, ValidationError } from "../lib/validate.js";
 
 export const edgesRoutes = new Hono();
@@ -11,19 +11,6 @@ edgesRoutes.get("/", async (c) => {
   const rows = await db.select().from(edges);
   return c.json(rows);
 });
-
-// Lock endpoints and any existing references in one stable order. Concurrent
-// writers of the same (source, target, type) serialize before the duplicate
-// check. Include legacy references even when they are on the wrong node.
-async function lockNodes(tx: Tx, endpoints: string[], detachId?: string) {
-  return tx.select({ id: nodes.id, meta: nodes.meta, archivedAt: nodes.archivedAt }).from(nodes)
-    .where(or(
-      endpoints.length ? and(inArray(nodes.id, endpoints), isNull(nodes.archivedAt)) : undefined,
-      detachId ? sql`jsonb_path_exists(${nodes.meta}, '$.softwareSettings.*.edgeIds[*] ? (@ == $id)',
-        jsonb_build_object('id', ${detachId}::text))` : undefined,
-    ))
-    .orderBy(nodes.id).for("update");
-}
 
 async function saveEdge(c: Context, id?: string) {
   if (id && !isEdgeId(id)) return c.json({ error: "invalid edge id" }, 400);

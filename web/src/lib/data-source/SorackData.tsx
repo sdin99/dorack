@@ -16,12 +16,10 @@ import {
   fetchRunbooks,
   fetchAlerts,
   fetchGitStatus,
-  createNode,
+  changeTopology,
+  type TopologyPlan,
   updateNode,
   updateBatch,
-  createEdge,
-  updateEdge,
-  deleteEdge,
   createRunbook,
   updateRunbook,
   deleteRunbook,
@@ -35,6 +33,7 @@ import {
   type ApiRunbook,
 } from "./api";
 import { history, inverse, identity, reversible } from "@/lib/history";
+import { siblingSort } from "@/lib/sort";
 import { slugify, uniqueSlug } from "@/lib/slug";
 import { getOverride, setOverride } from "@/lib/data";
 
@@ -83,16 +82,15 @@ interface SorackData {
   getOverride: typeof getOverride;
   setOverride: typeof setOverride;
 
-  // node mutations (Phase 3B) — each resolves to the server's view of the row
-  // and invalidates the inventory query so the topology refreshes.
-  createNode: (payload: NodeCreatePayload) => Promise<any>;
+  // Compound changes resolve after refreshing the inventory and recording the receipt.
+  createNode: (payload: NodeCreatePayload) => Promise<void>;
   updateNode: (id: string, patch: NodeUpdatePayload) => Promise<any>;
   bulkUpdate: (items: Array<{ id: string; patch: NodeUpdatePayload }>) => Promise<void>;
 
-  // Edge mutations (Phase 3D). Same shape as the node ones.
-  createEdge: (payload: EdgeCreatePayload) => Promise<ApiEdge>;
-  updateEdge: (id: string, patch: EdgeUpdatePayload) => Promise<ApiEdge>;
-  deleteEdge: (id: string) => Promise<any>;
+  // Explicit edge changes share the node history.
+  createEdge: (payload: EdgeCreatePayload) => Promise<void>;
+  updateEdge: (id: string, patch: EdgeUpdatePayload) => Promise<void>;
+  deleteEdge: (id: string) => Promise<void>;
   // Runbook mutations (Epic 5 Phase 1b). File is the source of truth on disk;
   // these endpoints write the file + cache row, then react-query refetches.
   createRunbook: (payload: RunbookCreatePayload) => Promise<ApiRunbook>;
@@ -163,7 +161,10 @@ function DataInner({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
   const invalidateInventory = () => qc.invalidateQueries({ queryKey: ["inventory"] });
   const refreshNodes = () => Promise.all([invalidateInventory(), qc.invalidateQueries({ queryKey: ["alerts"] })]);
-  const createNodeM = useMutation({ mutationFn: createNode, onSettled: invalidateInventory });
+  const topologyM = useMutation({
+    mutationFn: ({ plan, node }: { plan: TopologyPlan; node?: NodeCreatePayload }) => changeTopology(plan, node),
+    onSettled: invalidateInventory,
+  });
   const batchM = useMutation({
     mutationFn: (items: Parameters<typeof updateBatch>[0]) => updateBatch(items),
     onSettled: invalidateInventory,
@@ -194,13 +195,6 @@ function DataInner({ children }: { children: ReactNode }) {
     },
     onSettled: (_row, _error, { patch }) => patch.id ? refreshNodes() : invalidateInventory(),
   });
-
-  const createEdgeM = useMutation({ mutationFn: createEdge, onSuccess: invalidateInventory });
-  const updateEdgeM = useMutation({
-    mutationFn: ({ id, patch }: { id: string; patch: EdgeUpdatePayload }) => updateEdge(id, patch),
-    onSuccess: invalidateInventory,
-  });
-  const deleteEdgeM = useMutation({ mutationFn: deleteEdge, onSuccess: invalidateInventory });
 
   const invalidateRunbooks = () => qc.invalidateQueries({ queryKey: ["runbooks"] });
   const createRunbookM = useMutation({ mutationFn: createRunbook, onSuccess: invalidateRunbooks });
@@ -396,6 +390,30 @@ function DataInner({ children }: { children: ReactNode }) {
     };
 
     const EDGES = inv.data?.edges ?? [];
+    const commit = async (plan: TopologyPlan, node?: NodeCreatePayload) => {
+      await history.write(
+        () => topologyM.mutateAsync({ plan, node }),
+        receipt => ({ type: "topology", plan, receipt }),
+      );
+    };
+    const edgeChange = async (id: string | null, patch: EdgeUpdatePayload | null, create?: EdgeCreatePayload) => {
+      const old = EDGES.find(e => e.id === id);
+      const pair = old ?? create;
+      if (!pair) throw new Error("Connection no longer exists");
+      const { sourceId, targetId } = pair;
+      const target = current(targetId);
+      const profiles = (target.meta.softwareSettings ?? {}) as Record<string, { edgeIds?: string[] }>;
+      // Capture only the ordered IDs. Never put a software configuration in history.
+      const bindings = Object.fromEntries(Object.entries(profiles)
+        .filter(([, p]) => id && Array.isArray(p?.edgeIds) && p.edgeIds.includes(id))
+        .map(([name, p]) => [name, [...p.edgeIds!]]));
+      await commit({
+        kind: "edge", sourceId, targetId, sourceUid: current(sourceId).uid, targetUid: target.uid,
+        before: old ? { id: old.id, type: old.type, createdAt: old.createdAt, meta: old.meta } : null,
+        after: patch ? { type: patch.type ?? old?.type ?? "depends", meta: patch.meta ?? old?.meta ?? {} } : null,
+        bindings,
+      });
+    };
 
     return {
       NODES,
@@ -413,10 +431,14 @@ function DataInner({ children }: { children: ReactNode }) {
       searchAll,
       getOverride,
       setOverride,
-      createNode: payload => history.write(
-        () => createNodeM.mutateAsync(payload),
-        row => ({ type: "create", ...identity(row) }),
-      ),
+      createNode: async payload => {
+        const parentId = payload.parentId ?? null;
+        const siblings = (inv.data?.nodes ?? []).filter(n => n.parentId === parentId).sort(siblingSort);
+        await commit({
+          kind: "append", id: payload.id, parentId, parentUid: parentId ? current(parentId).uid : null,
+          siblings: siblings.map(n => ({ uid: n.uid, order: typeof n.meta.orderIdx === "number" ? n.meta.orderIdx : null })),
+        }, payload);
+      },
       updateNode: edit,
       bulkUpdate: async items => {
         if (!items.length) return;
@@ -431,9 +453,9 @@ function DataInner({ children }: { children: ReactNode }) {
           }),
         );
       },
-      createEdge: (payload: EdgeCreatePayload) => createEdgeM.mutateAsync(payload),
-      updateEdge: (id: string, patch: EdgeUpdatePayload) => updateEdgeM.mutateAsync({ id, patch }),
-      deleteEdge: (id: string) => deleteEdgeM.mutateAsync(id),
+      createEdge: payload => edgeChange(null, payload, payload),
+      updateEdge: (id, patch) => edgeChange(id, patch),
+      deleteEdge: id => edgeChange(id, null),
       createRunbook: (payload: RunbookCreatePayload) => createRunbookM.mutateAsync(payload),
       updateRunbook: (id: string, patch: RunbookUpdatePayload) => updateRunbookM.mutateAsync({ id, patch }),
       deleteRunbook: (id: string) => deleteRunbookM.mutateAsync(id),
@@ -465,8 +487,7 @@ function DataInner({ children }: { children: ReactNode }) {
       loading: inv.isLoading || rbs.isLoading || als.isLoading,
     };
   }, [inv.data, rbs.data, als.data, inv.isLoading, rbs.isLoading, als.isLoading,
-      createNodeM, updateNodeM, batchM,
-      createEdgeM, updateEdgeM, deleteEdgeM,
+      topologyM, updateNodeM, batchM,
       createRunbookM, updateRunbookM, deleteRunbookM]);
 
   return <SorackCtx.Provider value={value}>{children}</SorackCtx.Provider>;

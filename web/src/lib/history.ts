@@ -1,7 +1,7 @@
 // One in-memory stack per signed-in tab. Replay goes straight to the guarded
 // API, never through the recording path. Failed commands stay on their stack.
 import {
-  changeArchive, deleteNode, updateBatch, updateNode, writeKey, WriteError,
+  changeTopology, type TopologyPlan, updateBatch, updateNode, writeKey, WriteError,
   type NodeUpdatePayload, type ApiNode,
 } from "./data-source/api";
 
@@ -9,7 +9,7 @@ type Target = Pick<ApiNode, "id" | "uid" | "editVersion">;
 type Edit = Target & { before: NodeUpdatePayload; after: NodeUpdatePayload };
 type Op =
   | { type: "edit"; edits: Edit[] }
-  | ({ type: "create"; archivedAt?: string } & Target);
+  | { type: "topology"; plan: TopologyPlan; receipt: string };
 type Entry = { op: Op; key?: string };
 export type Direction = "undo" | "redo";
 type Notice = "conflict" | "failed" | "busy" | null;
@@ -45,15 +45,9 @@ export function reversible(patch: NodeUpdatePayload) {
 
 async function replay(op: Op, direction: Direction, key: string): Promise<Op> {
   const undo = direction === "undo";
-  if (op.type === "create") {
-    if (undo) {
-      const { archivedAt } = await deleteNode(op.id, op, key);
-      return { ...op, archivedAt };
-    }
-    if (!op.archivedAt) throw new Error("Missing archive identity");
-    const result = await changeArchive("restore", { id: op.id, uid: op.uid, archivedAt: op.archivedAt }, key);
-    if (!result.editVersion) throw new Error("Missing restored version");
-    return { ...op, archivedAt: undefined, editVersion: result.editVersion };
+  if (op.type === "topology") {
+    const receipt = await changeTopology(op.plan, undefined, op.receipt, key);
+    return { ...op, receipt };
   }
   const items = op.edits.map(({ id, uid, editVersion, before, after }) => ({
     id, uid, editVersion, patch: undo ? before : after,

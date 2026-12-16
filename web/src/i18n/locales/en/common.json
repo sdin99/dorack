@@ -126,7 +126,7 @@
     }
   },
   "nodeWrite": {
-    "conflict": "The node or a related setting changed. This action could not be applied.",
+    "conflict": "The node, connection or settings changed, or the undo record expired.",
     "failed": "Could not confirm the result. Check the latest state before trying again.",
     "busy": "A change is still being saved. Try again when it finishes.",
     "refresh": "Refresh"
@@ -247,6 +247,7 @@
     "id": "Node ID"
   },
   "nodeActions": {
+    "duplicate": "Duplicate node",
     "edit": "edit",
     "addChild": "add child node",
     "addRoot": "add node here",
@@ -265,6 +266,8 @@
     "ungroupPlatformAll": "ungroup all Platform namespaces"
   },
   "edgeActions": {
+    "deleteBound_one": "Removing this {{relation}} connection also clears one software assignment. Undo restores both.",
+    "deleteBound_other": "Removing this {{relation}} connection also clears {{count}} software assignments. Undo restores them together.",
     "create": {
       "depends": "depends on",
       "mounts": "mounts",

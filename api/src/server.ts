@@ -11,6 +11,7 @@ import { initialScan, startWatcher, stopWatcher } from "./runbooks/sync.js";
 import { requireAuth, requireWrite } from "./middleware/auth.js";
 import { authRoutes } from "./routes/auth.js";
 import { nodesRoutes } from "./routes/nodes.js";
+import { topologyRoutes } from "./routes/topology.js";
 import { edgesRoutes } from "./routes/edges.js";
 import { runbooksRoutes } from "./routes/runbooks.js";
 import { alertsRoutes } from "./routes/alerts.js";
@@ -63,6 +64,7 @@ app.use("/api/*", requireWrite);
 
 app.route("/api/nodes", nodesRoutes);
 app.route("/api/edges", edgesRoutes);
+app.route("/api/topology", topologyRoutes);
 app.route("/api/runbooks", runbooksRoutes);
 app.route("/api/alerts", alertsRoutes);
 app.route("/api/inventory", inventoryRoutes);

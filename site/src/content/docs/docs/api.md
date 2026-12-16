@@ -210,6 +210,27 @@ or switching between other relationship types keeps the selection. If a stale
 editor sends an invalid reference, the server returns `400`. Reload the inventory
 and check your selection before saving again.
 
+## Undoing topology changes
+
+In the map, adding or duplicating a node and reordering its siblings is one
+action. Undo archives the new node and puts the siblings back in order. Redo
+restores the same UUID under the original parent. A restore from the archive
+list still places the node at the top level.
+
+Creating, changing the type of, or deleting an explicit connection also takes
+one history entry. Undoing a deletion restores the same connection ID and its
+position in each software profile's connection list. Other settings stay intact.
+The map keeps up to 100 actions in the current tab. Reloading, signing out or
+using the archive explicitly clears that history.
+
+The web client sends these actions to `POST /api/topology/changes`. Each action
+uses a fresh UUID in `Idempotency-Key`. An identical retry uses the same key.
+The tab keeps the original `plan` and sends it with the last successful key in
+`prior` to reverse an action. Each reversal has its own new key. The server
+checks the previous receipt, endpoint UUIDs and affected order or software
+assignments. The receipt is valid for one reversal within 24 hours. A conflict
+or expired receipt returns `409` without changing the topology.
+
 ## Notes for callers
 
 - Keys do not expire. To stop using one, revoke it. Check its **last used**

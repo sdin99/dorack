@@ -1536,8 +1536,17 @@ export function App() {
   //                 | 'edge_picker' (post-drag type chooser)
   const [actionsCtx, setActionsCtx] = useStateA(null);
   const [archiveIds, setArchiveIds] = useStateA<string[] | null>(null);
-  const [confirmDeleteEdgeId, setConfirmDeleteEdgeId] = useStateA(null); // db edge id pending confirm
-  const pendingEdge = confirmDeleteEdgeId == null ? null : EDGES.find((edge) => edge.id === confirmDeleteEdgeId);
+  // Keep the inventory reviewed when the dialog opened. A poll must not
+  // replace the expected bindings with someone else's edit before confirmation.
+  const [pendingRemoval, setPendingRemoval] = useStateA(null);
+  const pendingEdge = pendingRemoval?.edge;
+  const requestEdgeRemoval = (id: string) => {
+    const edge = EDGES.find(edge => edge.id === id);
+    if (!edge) return;
+    const profiles = NODES[edge.targetId]?.meta?.softwareSettings ?? {};
+    const count = Object.values(profiles).filter((p: any) => Array.isArray(p?.edgeIds) && p.edgeIds.includes(id)).length;
+    setPendingRemoval({ edge, count, apply: () => deleteEdge(id) });
+  };
   const [softwareDialog, setSoftwareDialog] = useStateA(null);
   const openSoftwareGallery = useCallbackA((nodeId, id = null, view = "basic") => {
     setSoftwareDialog({ nodeId, id, view });
@@ -1573,7 +1582,8 @@ export function App() {
     if (previous.type === 'edit' && current.type === 'edit') {
       const index = previous.edits.findIndex(edit => edit.id === selectedId);
       if (index >= 0 && current.edits[index].id !== selectedId) setSelectedId(current.edits[index].id);
-    } else if (previous.type === 'create' && direction === 'undo' && previous.id === selectedId) {
+    } else if (previous.type === 'topology' && previous.plan.kind === 'append' &&
+               direction === 'undo' && previous.plan.id === selectedId) {
       setSelectedId(null);
       setSelectedIds(new Set());
     }
@@ -1636,14 +1646,7 @@ export function App() {
       if (!NODES[id] && !archivedNodes.some(n => n.id === id)) break;
       i++;
     }
-    // Append below existing siblings. If any sibling lacks orderIdx, reflow
-    // them first to multiples of 1000 in their current sorted order so the
-    // new node (max + 1000) cleanly lands at the bottom of the visible list.
-    const siblings = (Object.values(NODES) as any[])
-      .filter((n) => (n.parentId ?? null) === (parentId ?? null));
-    const { reflowItems, newOrderIdx } = appendToSiblings(siblings);
     try {
-      if (reflowItems.length > 0) await bulkUpdate(reflowItems);
       await createNode({
         id,
         type: opts?.type || 'host',
@@ -1653,7 +1656,6 @@ export function App() {
         meta: {
           idAuto: true,
           ...(opts?.manual ? { manual: opts.manual } : {}),
-          ...(newOrderIdx !== undefined ? { orderIdx: newOrderIdx } : {}),
         },
       });
       openView(id);
@@ -1681,16 +1683,6 @@ export function App() {
       : srcMeta.software;
     if (srcMeta.iconKind) meta.iconKind = srcMeta.iconKind;
     if (srcMeta.statusPrimary) meta.statusPrimary = srcMeta.statusPrimary;
-    // Append the copy after existing siblings; auto-reflow if mixed state.
-    const siblings = (Object.values(NODES) as any[])
-      .filter((n: any) => (n.parentId ?? null) === (src.parentId ?? null));
-    const dupResult = appendToSiblings(siblings);
-    if (dupResult.reflowItems.length > 0) {
-      try { await bulkUpdate(dupResult.reflowItems); }
-      catch (e) { console.error('reflow before duplicate failed:', e); return; }
-    }
-    if (dupResult.newOrderIdx !== undefined) meta.orderIdx = dupResult.newOrderIdx;
-
     const newName = `${src.name} (copy)`;
     const taken = new Set([...Object.keys(NODES), ...archivedNodes.map(n => n.id)]);
     const slug = slugify(newName) || `${src.id}-copy`;
@@ -1955,7 +1947,7 @@ export function App() {
       items.push({
         key: 'edge-delete', label: t('edgeActions.delete', { defaultValue: 'delete edge' }),
         icon: Ic.trash, danger: true, divider: true,
-        onClick: () => { closeActions(); setConfirmDeleteEdgeId(dbId); },
+        onClick: () => { closeActions(); requestEdgeRemoval(dbId); },
       });
       return items;
     }
@@ -2056,7 +2048,7 @@ export function App() {
       {showDetail && isDesktop && <Splitter side="right" value={colR} onChange={setColR} />}
       {showDetail && (
         <BottomSheet
-          onRemoveEdge={setConfirmDeleteEdgeId}
+          onRemoveEdge={requestEdgeRemoval}
           onLink={(target, position) => openActions('edge_picker', { source: selectedId, target, position })}
           nodeId={selectedId}
           onClose={closeSheet}
@@ -2209,16 +2201,16 @@ export function App() {
       <ConfirmDialog
         open={!!pendingEdge}
         title={t('edgeActions.deleteTitle', { defaultValue: 'Delete edge?' })}
-        message={t('edgeActions.deleteMessage', {
+        message={t(pendingRemoval?.count ? 'edgeActions.deleteBound' : 'edgeActions.deleteMessage', {
+          count: pendingRemoval?.count ?? 0,
           relation: pendingEdge ? t(`edgeActions.relation.${pendingEdge.type}`, { defaultValue: pendingEdge.type }) : '',
         })}
         confirmLabel={t('edgeActions.delete', { defaultValue: 'delete edge' })}
         danger
-        onCancel={() => setConfirmDeleteEdgeId(null)}
+        onCancel={() => setPendingRemoval(null)}
         onConfirm={async () => {
-          const id = confirmDeleteEdgeId; if (!id) return;
-          try { await deleteEdge(id); } catch (e) { console.error(e); }
-          setConfirmDeleteEdgeId(null);
+          try { await pendingRemoval?.apply(); } catch { /* shared history notice */ }
+          setPendingRemoval(null);
         }}
       >
         {pendingEdge && (

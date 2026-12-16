@@ -7,7 +7,7 @@ import { withMonitored } from "./monitored.js";
 import type { Tx } from "./software-links.js";
 
 type Row = typeof nodes.$inferSelect;
-function hash(value: unknown) {
+export function hash(value: unknown) {
   const json = JSON.stringify(value, (_key, v) =>
     v && typeof v === "object" && !Array.isArray(v)
       ? Object.fromEntries(Object.keys(v).sort().map(k => [k, v[k]])) : v);
@@ -30,12 +30,22 @@ export function matchesNode(expected: string | undefined, row: Row) {
   return !expected || expected === `"${row.uid}"` || expected === `"${row.uid}:${editVersion(row)}"`;
 }
 
-type Outcome = { nodes?: string; archivedAt?: string; editVersion?: string };
+// A topology receipt binds the inverse held by the tab to one committed
+// command. Never write the original edge metadata or software profiles here.
+export type ChangeReceipt = {
+  proof: string;
+  uid: string;
+  undoNext: boolean;
+  version?: string;
+  stamp?: string;
+};
+type Outcome = { nodes?: string; archivedAt?: string; editVersion?: string; change?: ChangeReceipt; consumed?: boolean };
 type Target = string | string[];
 
 // Store only a digest of the response's editable state. On replay re-read the
 // rows, never return a later edit as the result of the earlier request.
 async function replay(c: Context, tx: Tx, target: Target | undefined, result: Outcome) {
+  if (result.consumed) return c.json({ error: "command already reversed" }, 409);
   if (target === undefined) return c.json({ ok: true, ...result });
   const ids = Array.isArray(target) ? target : [target];
   const rows = await tx.select().from(nodes).where(and(isNull(nodes.archivedAt), inArray(nodes.id, ids)));
@@ -71,7 +81,7 @@ export async function nodeWrite(c: Context, body: unknown, target: Target | unde
     if (!response.ok) return response;
     const value = await response.clone().json() as Outcome | Outcome[];
     const outcome: Outcome = target === undefined && !Array.isArray(value)
-      ? { archivedAt: value.archivedAt, editVersion: value.editVersion }
+      ? { archivedAt: value.archivedAt, editVersion: value.editVersion, change: value.change }
       : { nodes: hash((Array.isArray(value) ? value : [value]).map(row => row.editVersion)) };
     await tx.insert(nodeWrites).values({ key, fingerprint, result: JSON.stringify(outcome) });
     await tx.delete(nodeWrites).where(lt(nodeWrites.createdAt, sql`now() - interval '24 hours'`));

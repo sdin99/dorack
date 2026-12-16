@@ -164,7 +164,7 @@
     }
   },
   "nodeWrite": {
-    "conflict": "노드나 관련 설정이 변경되어 요청을 적용할 수 없습니다.",
+    "conflict": "노드, 연결 또는 설정이 변경됐거나 실행 취소 기록이 만료됐습니다.",
     "failed": "저장 결과를 확인하지 못했습니다. 최신 상태를 확인한 뒤 다시 시도하세요.",
     "busy": "이전 변경을 저장하고 있습니다. 완료 후 다시 시도하세요.",
     "refresh": "최신 상태 확인"
@@ -285,6 +285,7 @@
     "id": "노드 ID"
   },
   "nodeActions": {
+    "duplicate": "노드 복제",
     "edit": "수정",
     "addChild": "하위 노드 추가",
     "addRoot": "여기에 노드 추가",
@@ -303,6 +304,7 @@
     "ungroupPlatformAll": "Platform 묶음 전체 해제"
   },
   "edgeActions": {
+    "deleteBound": "{{relation}} 연결과 소프트웨어 {{count}}개의 지정을 해제합니다. 실행 취소하면 함께 복구됩니다.",
     "create": {
       "depends": "depends on (의존)",
       "mounts": "mounts (마운트)",

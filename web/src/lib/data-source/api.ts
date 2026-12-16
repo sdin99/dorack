@@ -201,14 +201,10 @@ export interface NodeCreatePayload {
 }
 export type NodeUpdatePayload = Partial<NodeCreatePayload>;
 
-export const createNode = (payload: NodeCreatePayload) =>
-  nodeRequest<ApiNode>("POST", "/api/nodes", payload);
 export const updateNode = (id: string, patch: NodeUpdatePayload, guard: Guard, key?: string) =>
   nodeRequest<ApiNode>("PATCH", `/api/nodes/${encodeURIComponent(id)}`, patch, guard, key);
 export const updateBatch = (items: Array<Guard & { id: string; patch: NodeUpdatePayload }>, key?: string) =>
   nodeRequest<ApiNode[]>("POST", "/api/nodes/batch", { items }, undefined, key);
-export const deleteNode = (id: string, guard: Guard, key?: string) =>
-  nodeRequest<{ ok: true; archivedAt: string }>("DELETE", `/api/nodes/${encodeURIComponent(id)}`, undefined, guard, key);
 
 // Run a probe config once without saving — for the "test connection" button.
 export interface PostgresInfo {
@@ -238,12 +234,18 @@ export interface EdgeCreatePayload {
 }
 export type EdgeUpdatePayload = Partial<Pick<EdgeCreatePayload, "type" | "meta">>;
 
-export const createEdge = (payload: EdgeCreatePayload) =>
-  sendJSON<ApiEdge>("POST", "/api/edges", payload);
-export const updateEdge = (id: string, patch: EdgeUpdatePayload) =>
-  sendJSON<ApiEdge>("PATCH", `/api/edges/${encodeURIComponent(id)}`, patch);
-export const deleteEdge = (id: string) =>
-  sendJSON<{ ok: true }>("DELETE", `/api/edges/${encodeURIComponent(id)}`);
+type End = Pick<ApiEdge, "type" | "meta">;
+export type TopologyPlan =
+  | { kind: "append"; id: string; parentId: string | null; parentUid: string | null;
+      siblings: Array<{ uid: string; order: number | null }> }
+  | { kind: "edge"; sourceId: string; targetId: string; sourceUid: string; targetUid: string;
+      before: (End & Pick<ApiEdge, "id" | "createdAt">) | null; after: End | null;
+      bindings: Record<string, string[]> };
+
+export async function changeTopology(plan: TopologyPlan, node?: NodeCreatePayload, prior?: string, key = writeKey()) {
+  await nodeRequest("POST", "/api/topology/changes", { plan, node, prior }, undefined, key);
+  return key;
+}
 
 // ── auth ─────────────────────────────────────────────────────────────
 // These handle their own 401s (login = bad creds, me = logged out) so
