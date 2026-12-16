@@ -14,7 +14,9 @@ import { ALL_ICON_KINDS, iconForNode, iconForType, kindLabelForType } from "@/li
 import { SOFTWARE, isWidget, fieldValue, loc, softwareField, humanizeKey, defaultProbeType as infraProbeType, softwareProbeType, infraEntries, softwareIds, softwareForInfra, PROBE_TYPES, allowedProbeTypesFor } from "./node-detail-schema";
 import { ConnectionEditor, ConnectionList } from "./ConnectionEditor";
 import { FreshnessField } from "./FreshnessField";
-import { toneColor } from "@/lib/node-status";
+import { inventoryTone, toneColor } from "@/lib/node-status";
+import { canonicalType } from "./node-detail-schema";
+import { newDuplicate, serviceType } from "../../../../api/src/lib/service-software";
 import { Dropdown } from "@/components/Dropdown";
 import { TagsEditor } from "./TagsEditor";
 import { InfraTypeDialog } from "./InfraTypeDialog";
@@ -1032,6 +1034,57 @@ function SoftwareKebab({ onConfigure, onRemove }: { onConfigure: () => void; onR
   );
 }
 
+// Never include query parameters, fragments or credentials in overview rows.
+function checkDetail(probe, health, check, t) {
+  if (!probe) return "";
+  const parts = [check && check.reason !== "result" ? t("health." + check.reason) : health?.message];
+  if (probe.type === "http") {
+    try { parts.push(new URL(probe.url).pathname); } catch { /* Legacy incomplete target. */ }
+  } else if (probe.type === "tcp" && probe.port) parts.push("TCP " + probe.port);
+  return parts.filter(Boolean).join(" · ");
+}
+
+function NamespaceServices({ services, onJumpNode }) {
+  const { t } = useTranslation();
+  const [onlyFaults, setOnlyFaults] = useStateD(false);
+  const [expanded, setExpanded] = useStateD(false);
+  const failed = services.filter(s => inventoryTone(s) === "err");
+  const list = onlyFaults ? failed : [...failed, ...services.filter(s => inventoryTone(s) !== "err")];
+  return <section className="nd-section svc-list">
+    <div className="sw-summary-head">
+      <strong>{t("sw.services", { count: services.length })}</strong>
+      <button type="button" className="sw-link" aria-pressed={onlyFaults}
+        onClick={() => { setOnlyFaults(!onlyFaults); setExpanded(false); }}>
+        {onlyFaults ? t("sw.showAll") : t("sw.faultsOnly", { count: failed.length })}
+      </button>
+    </div>
+    {!list.length && <span className="sw-reason">{t("sw.noFaults")}</span>}
+    {(expanded ? list : list.slice(0, 6)).map(s => {
+      const state = inventoryTone(s);
+      const checks = s.currentHealth?.checks;
+      const apps = softwareIds(s);
+      const faults = apps.filter(id => checks?.[id]?.status === "err");
+      const names = (faults.length ? faults : apps).map(id => SOFTWARE[id]?.name ?? id);
+      const first = faults[0];
+      const reason = faults.length === 1 ? s.meta.observed?.software?.[first]?.health?.message : "";
+      const summary = checks?.infra?.status === "err"
+        ? [t("sw.baseCheck"), s.meta.observed?.health?.message, faults.length ? names.join(", ") : ""].filter(Boolean).join(" · ")
+        : [names.join(", "), reason].filter(Boolean).join(" · ");
+      return <button type="button" key={s.id} className="nd-child svc-row" onClick={() => onJumpNode(s.id)}>
+        <span className="nd-child-icon"><NodeIcon node={s} /></span>
+        <span className="nd-child-name" title={s.name}>{s.name}
+          {summary && <small title={summary}>{summary}</small>}
+        </span>
+        <span className="sw-state" style={{ color: toneColor(state) }}>
+          {faults.length && checks.infra?.status !== "err" ? t("sw.appFaults", { count: faults.length }) : t("status." + state)}
+        </span>
+      </button>;
+    })}
+    {list.length > 6 && <button type="button" className="sw-link" aria-expanded={expanded}
+      onClick={() => setExpanded(!expanded)}>{expanded ? t("sw.fold") : t("sw.moreServices", { count: list.length - 6 })}</button>}
+  </section>;
+}
+
 function SoftwareSections({ node, updateNode, showAll, onConfigureSoftware }) {
   const checks = node.currentHealth?.checks;
   const ids = softwareIds(node);
@@ -1058,6 +1111,10 @@ function SoftwareSections({ node, updateNode, showAll, onConfigureSoftware }) {
         const defs = tpl.entries.filter((e) => !isWidget(e) && !e.selectable);
         const selectable = tpl.entries.filter(e => !isWidget(e) && e.selectable);
         const pg = id === 'postgresql' && node.meta?.observed?.software?.postgresql;
+        const reading = node.meta?.observed?.software?.[id]?.health;
+        const detail = serviceType(node.type)
+          ? checkDetail(node.meta?.softwareProbes?.[id], reading, checks?.[id], t)
+          : ["err", "warn"].includes(state(id)) && reading?.message;
         const visible = selectable.map(def => ({ def, ...softwareField(node, id, def.key) }))
           .filter(row => row.mode !== 'unset' && isFieldSet(row.value));
         return (
@@ -1072,8 +1129,7 @@ function SoftwareSections({ node, updateNode, showAll, onConfigureSoftware }) {
                 onRemove={() => onConfigureSoftware?.(id, 'remove')}
               />
             </div>
-            {["err", "warn"].includes(state(id)) && node.meta.observed?.software?.[id]?.health?.message &&
-              <span className="sw-reason">{node.meta.observed.software[id].health.message}</span>}
+            {detail && <span className="sw-reason">{detail}</span>}
             <div className="specs">
               <FieldRows node={node} fieldDefs={defs} setManual={setManual} showAll={showAll} swId={id} />
               {visible.map(({ def, value, mode, observed }) => {
@@ -1164,13 +1220,15 @@ function StatusLine({ node, updateNode, onOpenSettings }: { node: any; updateNod
     [...(node.meta?.probe ? ['infra'] : []), ...softwareIds(node).filter(id => swProbes[id])];
   const aspects = keys.map(key => ({
     key,
-    label: key === 'infra' ? t('nd.aspectInfra') : SOFTWARE[key]?.name || key,
+    label: key === 'infra' ? t(serviceType(node.type) ? 'sw.baseCheck' : 'nd.aspectInfra') : SOFTWARE[key]?.name || key,
     health: key === 'infra' ? node.meta?.observed?.health : node.meta?.observed?.software?.[key]?.health,
     pendingType: key === 'infra' ? node.meta?.probe?.type : swProbes[key]?.type,
     check: current?.checks[key],
   }));
   const primaryKey = current?.primary ?? (keys.includes(node.meta?.statusPrimary) ? node.meta.statusPrimary : keys[0]);
   const primary = aspects.find(a => a.key === primaryKey);
+  const service = serviceType(node.type);
+  const base = service && primaryKey === "infra";
 
   const SettingsBtn = onOpenSettings ? (
     <button
@@ -1243,12 +1301,13 @@ function StatusLine({ node, updateNode, onOpenSettings }: { node: any; updateNod
   }
   if (primary?.health) {
     const h = primary.health;
+    const message = base ? checkDetail(node.meta.probe, h, primary.check, t) : h.message;
     return (
       <>
-        <div className={`nd-health nd-health--${h.status}`}>
+        <div className={`nd-health nd-health--${h.status}${base ? " sw-base" : ""}`}>
           <span className="nd-health-dot" />
-          <span className="nd-health-status">{t("status." + h.status)}{h.message && " · " + h.message}</span>
-          <span className="nd-health-src">{t('nd.healthVia', { source: h.source, defaultValue: `via {{source}}` })}</span>
+          <span className="nd-health-status">{service && primary.label + " · "}{t("status." + h.status)}{message && " · " + message}</span>
+          {!service && <span className="nd-health-src">{t('nd.healthVia', { source: h.source, defaultValue: `via {{source}}` })}</span>}
           {typeof h.latencyMs === 'number' && <span className="nd-health-lat">{h.latencyMs}ms</span>}
           <span className="nd-health-end">
             {h.lastCheckedAt && <HealthAge iso={h.lastCheckedAt} />}
@@ -1491,6 +1550,10 @@ function ProbeControl({ node, updateNode, aspect = 'infra' }: { node: any; updat
   // merges sibling software-probe entries). Null removes either.
   const save = async () => {
     if (!valid()) { setMsg(validationMsg()); return; }
+    if (isInfra && serviceType(node.type)) {
+      const match = newDuplicate(node.meta, { ...node.meta, probe: currentBuilt() })?.find(id => id !== "infra");
+      if (match) { setMsg(t("sw.duplicateCheck", { name: SOFTWARE[match]?.name ?? match })); return; }
+    }
     setMsg(''); setBusy(true);
     const patch = isInfra
       ? { meta: { probe: currentBuilt() } }
@@ -1677,7 +1740,11 @@ export function NodeDetail({ tab, onTab, editor, closeEditor, onLink, onRemoveEd
   if (node.meta?.idAuto) {
     return <NewNodeSetup node={node} updateNode={updateNode} renameNode={renameNode} allNodes={[...Object.values(NODES), ...archivedNodes]} onIdChange={onIdChange} />;
   }
-  const children = (node.children || []).map(id => NODES[id]).filter(Boolean);
+  const allChildren = (node.children || []).map(id => NODES[id]).filter(Boolean);
+  const namespace = canonicalType(node.type) === "k8s_namespace";
+  const isService = child => canonicalType(child.type) === "k8s_service";
+  const services = namespace ? allChildren.filter(isService) : [];
+  const children = namespace ? allChildren.filter(child => !isService(child)) : allChildren;
 
   // Descendants can't be this node's parent: it would make a cycle, and a
   // subtree already moves with its root (drag-reparent on the map). So the
@@ -1744,6 +1811,14 @@ export function NodeDetail({ tab, onTab, editor, closeEditor, onLink, onRemoveEd
           }}
         />
 
+        {serviceType(node.type) && node.currentHealth?.primary && node.currentHealth.primary !== "infra" && <div className="sw-secondary-base">
+          <strong>{t("sw.baseCheck")}</strong>
+          <span className="sw-reason">{checkDetail(node.meta.probe, obsHealth, infra, t)}</span>
+          <span className="sw-state" style={{ color: toneColor(infra?.status ?? "unmonitored") }}>
+            {t("status." + (infra?.status ?? "unmonitored"))}
+          </span>
+        </div>}
+        {!!services.length && <NamespaceServices key={node.id} services={services} onJumpNode={onJumpNode} />}
         <SoftwareSections node={node} updateNode={updateNode} showAll={showAll}
           onConfigureSoftware={onOpenSoftwareGallery} />
         {issues.length > 0 && (

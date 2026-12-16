@@ -1,3 +1,5 @@
+import { servicePrograms, serviceProtocols, serviceType } from "../../../../api/src/lib/service-software";
+
 // Per-type detail body schema.
 //
 // The single renderer (TypeBody in LabDetail.tsx) walks TYPE_DETAIL[type] and
@@ -502,15 +504,17 @@ export function softwareProbeType(swId: string): string {
 // Software offered for a given infra type (empty for router/storage/etc.).
 export function softwareForInfra(infraType: string): Array<{ id: string; tpl: SoftwareTemplate }> {
   return Object.entries(SOFTWARE)
-    .filter(([, s]) => !s.appliesTo || s.appliesTo.includes(infraType))
+    .filter(([id]) => softwareFitsInfra(id, infraType))
     .map(([id, tpl]) => ({ id, tpl }));
 }
 // Is a given software id valid on an infra type? (used to drop incompatible
 // software when the infra changes — e.g. host→router shouldn't keep postgres)
 export function softwareFitsInfra(softwareId: string | undefined | null, infraType: string): boolean {
   if (!softwareId) return true;
+  const type = canonicalType(infraType) ?? infraType;
+  if (serviceType(type)) return servicePrograms.has(softwareId);
   const s = SOFTWARE[softwareId];
-  return !s || !s.appliesTo || s.appliesTo.includes(infraType);
+  return !s || !s.appliesTo || s.appliesTo.includes(type);
 }
 
 // Infra metadata (display name + category for the picker, default probe type,
@@ -560,8 +564,9 @@ export const PROBE_TYPES = ["tcp", "http", "k8s", "proxmox", "system"];
 // saved-but-out-of-list type visible so legacy probes can still be edited.
 export function allowedProbeTypesFor(node: any, aspect: string): string[] {
   if (aspect === "infra") {
-    return INFRA_META[node?.type]?.allowedProbeTypes ?? PROBE_TYPES;
+    return INFRA_META[canonicalType(node?.type) ?? ""]?.allowedProbeTypes ?? PROBE_TYPES;
   }
+  if (serviceType(node?.type)) return serviceProtocols(aspect);
   return SOFTWARE[aspect]?.allowedProbeTypes ?? PROBE_TYPES;
 }
 
@@ -613,7 +618,7 @@ export function keepCompatibleSoftware(node: any, newType: string): string[] {
 }
 // Default probe type for a node's infra (the probe form's preset).
 export function defaultProbeType(node: any): string {
-  return INFRA_META[node?.type]?.probe ?? "tcp";
+  return INFRA_META[canonicalType(node?.type) ?? ""]?.probe ?? "tcp";
 }
 
 // Humanize a leftover manual key the schema didn't declare, so user data is

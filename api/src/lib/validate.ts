@@ -20,6 +20,7 @@ export class ValidationError extends Error {
 
 import { validMultiplier } from "../health/current.js";
 import { NODE_TYPES } from "./node-types.js";
+import { serviceSoftwareError } from "./service-software.js";
 
 const NODE_ID = /^[a-z0-9][a-z0-9/_-]{0,127}$/;
 const STATUSES = ["ok", "warn", "err", "unknown"] as const;
@@ -162,6 +163,12 @@ export function validateNode(body: unknown, { partial = false } = {}): NodeInput
 
   if (partial && Object.keys(out).length === 0) {
     throw new ValidationError("no known fields to update");
+  }
+  // Both the append-with-ordering and the single-node route create nodes.
+  // PATCH needs the locked existing row and is checked after the merge.
+  if (!partial && out.type) {
+    const issue = serviceSoftwareError(out.type, out.meta ?? {});
+    if (issue) throw new ValidationError(issue);
   }
   return out;
 }

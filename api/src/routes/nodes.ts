@@ -10,6 +10,7 @@ import { edges, nodes } from "../db/schema.js";
 import { getAdapter } from "../health/registry.js";
 import { env } from "../lib/env.js";
 import { validateNode, ValidationError } from "../lib/validate.js";
+import { serviceSoftwareError } from "../lib/service-software.js";
 import { editVersion, matchesNode, nodeView, nodeWrite } from "../lib/node-write.js";
 import { normalizeIncomingMeta, stripNulls } from "../lib/meta.js";
 
@@ -196,6 +197,10 @@ nodesRoutes.patch("/:id", async (c) => {
     const renamed = rest.name !== undefined && rest.name !== current.name;
     const ended: string[] = [];
     const metaUpdate = meta || renamed ? { meta: mergeNodeMeta(current.meta, meta ?? {}, ended, renamed) } : {};
+    const type = rest.type ?? current.type;
+    const error = serviceSoftwareError(type, metaUpdate.meta ?? current.meta,
+      type === current.type ? current.meta : {});
+    if (error) return c.json({ error }, 400);
     const [row] = await tx.update(nodes)
       .set({ ...rest, ...metaUpdate, updatedAt: new Date() })
       .where(active(id)).returning();

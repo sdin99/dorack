@@ -13,7 +13,7 @@ import { assigned, connectionPlan, relationTypes as EDGE_TYPE_CHOICES, type Edit
 import { BindingLoss } from "@/features/lab/ConnectionEditor";
 import { useIsDesktop } from "@/lib/use-is-desktop";
 import { useTheme } from "@/lib/use-theme";
-import { failureKeys, nodeTone, nodeToneColor } from "@/lib/node-status";
+import { failureKeys, inventoryTone, nodeTone, nodeToneColor } from "@/lib/node-status";
 import { NodeArchive } from "@/features/node-form/NodeArchive";
 import { ActionMenu, ConfirmDialog, type ActionMenuItem } from "@/features/node-form/NodeActions";
 import { history } from "@/lib/history";
@@ -810,7 +810,7 @@ function Drawer({ onArchive, open, onClose, onJumpNode, currentId, settingsActiv
   const [statusFilter, setStatusFilter] = useStateA<string | null>(null);
   // Health roll-up across all nodes.
   const counts = { ok: 0, warn: 0, err: 0, unknown: 0, unmonitored: 0, maintenance: 0 };
-  for (const n of Object.values(NODES) as any[]) counts[nodeTone(n)]++;
+  for (const n of Object.values(NODES) as any[]) counts[inventoryTone(n)]++;
 
   const roots = (Object.values(NODES) as any[])
     .filter((n) => !n.parentId)
@@ -900,7 +900,7 @@ function Drawer({ onArchive, open, onClose, onJumpNode, currentId, settingsActiv
               // when it returns true the node fails the filter and should
               // not show in the result list. AND logic with query.
               const matches = (Object.values(NODES) as any[])
-                .filter((n) => !statusFilter || nodeTone(n) === statusFilter)
+                .filter((n) => !statusFilter || inventoryTone(n) === statusFilter)
                 .filter((n) => queryMatchesNode?.(n.id))
                 .filter((n) => !isDimmed || !isDimmed(n.id))
                 .sort((a, b) => (a.name || a.id).localeCompare(b.name || b.id));

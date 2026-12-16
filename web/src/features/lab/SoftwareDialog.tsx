@@ -13,6 +13,7 @@ import { SOFTWARE, allowedProbeTypesFor, canonicalType, isWidget, loc, fieldValu
   softwareForInfra, softwareIds, type FieldMode } from "./node-detail-schema";
 import { endpoint, fieldsFor, makeDraft, softwarePatch, validTarget, type Draft, type SoftwareNode } from "./software-settings";
 import "./SoftwareDialog.css";
+import { newDuplicate, serviceType } from "../../../../api/src/lib/service-software";
 
 const tabs = ["basic", "connection", "monitor"] as const;
 type Tab = typeof tabs[number];
@@ -79,6 +80,12 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
     draft.database === target.database : validTarget(draft, ip);
   const changed = JSON.stringify(initial) !== JSON.stringify(draft);
   const patch = softwarePatch(node, draft, initial);
+  const service = serviceType(node.type);
+  const duplicates = service && monitor && patch.meta.softwareProbes
+    ? newDuplicate(node.meta, { ...node.meta, softwareProbes: {
+        ...node.meta.softwareProbes, ...patch.meta.softwareProbes as Record<string, unknown>,
+      } }) : undefined;
+  const conflict = duplicates?.find(key => key !== id);
   const historyHint = settingsHint(node, patch, id);
   const changedTarget = JSON.stringify(endpoint(initial)) !== JSON.stringify(endpoint(draft));
   const needsFix = !valid && (monitor || (changedTarget && !!(pg || draft.url || draft.port || draft.host || draft.expect)));
@@ -180,7 +187,7 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
   }
   async function save(remove = false) {
     if (busy || stale) { setPrompt(null); return; }
-    if (!remove && needsFix) { setTab("connection"); return; }
+    if (!remove && (needsFix || conflict)) { setTab("connection"); return; }
     if (!remove && initial.monitor && !monitor && prompt !== "stop") return setPrompt("stop");
     setBusy(true);
     setFailed(false);
@@ -259,7 +266,7 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
   }
   const basic = <>
     {!!selectable.length && <>
-      <section className="sw-collection">
+      {(!service || pg) && <section className="sw-collection">
         <div className="sw-row">
           <h3>{t("sw.collect")}</h3>
           <button type="button" className="sw-switch" role="switch" aria-checked={collecting}
@@ -280,7 +287,7 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
           {pg && preview && <div>{t("pg.once")}</div>}
           {pg && snapshot?.pgCheckedAt && <div>{t("pg.checked")} · {new Date(snapshot.pgCheckedAt).toLocaleString(i18n.language)}</div>}
         </div>
-      </section>
+      </section>}
       <div className="sw-sources" data-advanced={advanced}>
       {selectable.map(def => {
         const { key } = def;
@@ -321,9 +328,9 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
         </div>;
       })}
       </div>
-      <button className="sw-link sw-advanced" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}>
+      {(!service || pg) && <button className="sw-link sw-advanced" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}>
         {t("sw.advanced")}<Glyph name="next" />
-      </button>
+      </button>}
     </>}
     <div className="sw-grid">
       {fieldsFor(id).filter(def => !def.selectable).map(def =>
@@ -338,7 +345,8 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
     </label>
     <section className="sw-section">
       <h3>{t("sw.details")}</h3>
-      <div className="ic-row"><span>{t("sw.location")}</span><NodeIcon node={node} size={20} />{node.name}</div>
+      <div className="ic-row"><span>{t(service ? "sw.providedBy" : "sw.location")}</span><NodeIcon node={node} size={20} />{node.name}</div>
+      {service && !registered && !monitor && <p className="sw-hint">{t("sw.manualService")}</p>}
       {item.entries.map(def => !isWidget(def) && def.source !== "manual" && !def.selectable ?
         <div key={def.key} className="ic-row"><span>{loc(def.hint, i18n.language) || def.label}</span>
           {String(fieldValue(node, def, id) ?? "—")}</div> : null)}
@@ -505,6 +513,9 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
             </div>
             {initial.monitor && monitor && changedTarget && <p className="sw-hint sw-reset">{t("sw.reset")}</p>}
             {historyHint && <p className="sw-hint">{t(historyHint)}</p>}
+            {conflict && <p className="nf-error" role="alert">{t("sw.duplicateCheck", {
+              name: conflict === "infra" ? t("sw.baseCheck") : SOFTWARE[conflict]?.name ?? conflict,
+            })}</p>}
             {(failed || stale) && <p className="nf-error" role="alert">{t(stale ? "sw.stale" : "sw.failed")}</p>}
           </section>
         </div>
@@ -512,12 +523,13 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
           <span className="ic-desktop">{monitor ? protocol + " · " + (paused ? t("sw.idle") : periodLabel(interval)) : t("sw.off")}</span>
           <button className="nf-btn" disabled={busy} onClick={() => leave(onClose)}>{t("action.cancel")}</button>
           <button className="nf-btn nf-btn--primary" onClick={() => save()}
-            disabled={busy || stale || (registered && !changed) || (needsFix && tab === "connection")}>
-            {t(busy ? "action.saving" : needsFix ? "sw.edit" : registered ? "sw.save" : "sw.add")}
+            disabled={busy || stale || (registered && !changed) || (!!conflict || needsFix) && tab === "connection"}>
+            {t(busy ? "action.saving" : needsFix || conflict ? "sw.edit" : registered ? "sw.save" : "sw.add")}
           </button>
         </footer>
       </div>
       {prompt && <Confirm title={t("sw." + prompt)} message={t("sw." + prompt + "Hint", { name: item.name }) +
+        (prompt === "remove" && initial.edgeIds.length ? " " + t("sw.unlink", { count: initial.edgeIds.length }) : "") +
         (prompt === "remove" ? " " + t(removalHint(node, [id])) : "")}
         busy={busy} cancel={() => setPrompt(null)} accept={() => {
           if (prompt === "discard") {

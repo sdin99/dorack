@@ -39,6 +39,14 @@ export function nodeToneColor(node: { status?: string; monitored?: boolean } | n
   return toneColor(nodeTone(node));
 }
 
+// The dot describes the primary check. Inventory buckets count affected
+// nodes once, even if more than one program is down.
+export function inventoryTone(node: {
+  status?: string; monitored?: boolean; currentHealth?: { extraFailures?: string[] };
+}): NodeTone {
+  return node.currentHealth?.extraFailures?.length ? "err" : nodeTone(node);
+}
+
 // Include a software primary exactly once. An infrastructure primary already
 // has its own status dot. A secondary infrastructure failure still needs a label.
 export function failureKeys(health?: import("./data-source/api").ApiNode["currentHealth"]) {

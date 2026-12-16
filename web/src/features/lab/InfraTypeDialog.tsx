@@ -13,6 +13,7 @@ import {
   keepCompatibleSoftware, loc, softwareIds, type FieldDef,
 } from "./node-detail-schema";
 import "./InfraTypeDialog.css";
+import { serviceSoftwareError, serviceType } from "../../../../api/src/lib/service-software";
 
 const categories = ["Compute", "Kubernetes", "Network", "Storage", "External", "Other"];
 const paths = {
@@ -73,6 +74,13 @@ export function InfraTypeDialog({ node, onClose, showMonitoring = false, childre
   const removed = installed.filter(id => !kept.includes(id));
   const programs = (ids: string[]) => ids.map(id => SOFTWARE[id]?.name ?? id).join(", ");
   const probes = node.meta.softwareProbes ?? {};
+  // Preview the same pruning as mergeNodeMeta. A credentialed check cannot
+  // silently become a TCP check or be carried over to an unsupported type.
+  const retained = (values: Record<string, unknown> = {}) =>
+    Object.fromEntries(Object.entries(values).filter(([id]) => kept.includes(id)));
+  const incompatible = !same && serviceType(pick) && serviceSoftwareError(pick, {
+    ...node.meta, software: kept, softwareProbes: retained(probes), softwareSettings: retained(node.meta.softwareSettings),
+  });
   const checks = (ids: string[]) => ids.flatMap(id => {
     const type = probes[id]?.type;
     return type ? [programs([id]) + " " + type.toUpperCase()] : [];
@@ -138,7 +146,7 @@ export function InfraTypeDialog({ node, onClose, showMonitoring = false, childre
     });
   }
   async function apply() {
-    if (saving || same || !pick) return;
+    if (saving || same || !pick || incompatible) return;
     if (loss && !confirm) {
       setConfirming(change);
       return;
@@ -251,7 +259,7 @@ export function InfraTypeDialog({ node, onClose, showMonitoring = false, childre
                 <dt>{t("infraChange.checks")}</dt><dd>{keptChecks.join(", ") || t("infraChange.none")}</dd>
               </dl>
             </div>
-            {loss ? warning : <div className="ic-note ic-safe"><Glyph name="check" />
+            {incompatible ? <p role="alert" className="nf-error">{t("sw.incompatible")}</p> : loss ? warning : <div className="ic-note ic-safe"><Glyph name="check" />
               {t(same ? "infraChange.unchanged" : "infraChange.keep")}
             </div>}
             {!same && node.meta.iconKind && <p className="ic-reset">{t("infraChange.reset")}</p>}
@@ -267,7 +275,7 @@ export function InfraTypeDialog({ node, onClose, showMonitoring = false, childre
         <footer className="ic-foot">
           {!same && <div className="ic-desktop">{pair}</div>}
           <button type="button" className="nf-btn" disabled={saving} onClick={onClose}>{t("action.cancel")}</button>
-          <button type="button" className="nf-btn nf-btn--primary" disabled={saving || same} onClick={apply}>
+          <button type="button" className="nf-btn nf-btn--primary" disabled={saving || same || !!incompatible} onClick={apply}>
             {t(saving ? "action.saving" : "infraChange.apply")}
           </button>
         </footer>

@@ -31,9 +31,14 @@ test("primary state, secondary fault, six filters and last reading stay distinct
     await expect(card(i)).toHaveAttribute("data-tone", state);
     if (!mobile) {
       const chip = page.locator(".drawer-stat-chip--" + state);
-      await expect(chip).toContainText("1");
+      await expect(chip).toContainText(state === "ok" ? "0" : state === "err" ? "2" : "1");
       await chip.click();
-      await expect(page.locator(".tree-name")).toHaveText("worker-" + i);
+      const matches = page.locator(".tree-name");
+      if (state === "ok") await expect(matches).toHaveCount(0);
+      else if (state === "err") {
+        await expect(matches).toHaveCount(2);
+        await expect(matches).toHaveText(["worker-0", "worker-2"]);
+      } else await expect(matches).toHaveText("worker-" + i);
       await chip.click();
     }
   }
