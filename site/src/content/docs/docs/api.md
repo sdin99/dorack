@@ -149,6 +149,22 @@ memo, links and other settings to retain them.
 {"pgVersion":"auto","pgDatabase":"manual","dbSize":"auto","connections":"unset"}
 ```
 
+## Software connections
+
+Both endpoints must exist and differ. A partial edge update is checked against
+the resulting source, target and type. A duplicate returns `409` with the existing
+edge ID.
+
+Use `meta.softwareSettings.postgresql.edgeIds` to select incoming edges for
+PostgreSQL. Other software profiles use the same field. Send the lowercase UUIDs
+returned by the API. Containment edges cannot be selected.
+
+Deleting an edge, changing either endpoint or switching to `contains` removes
+its ID from software profiles in the same transaction. Changing only a label
+or switching between other relationship types keeps the selection. If a stale
+editor sends an invalid reference, the server returns `400`. Reload the inventory
+and check your selection before saving again.
+
 ## Notes for callers
 
 - Keys do not expire. To stop using one, revoke it. Check its **last used**

@@ -56,6 +56,14 @@ accepts("full node", () => validateNode({
 accepts("partial patch", () => validateNode({ name: "renamed" }, { partial: true }));
 accepts("null parentId clears it", () => validateNode({ parentId: null }, { partial: true }));
 accepts("minimal edge", () => validateEdge({ sourceId: "a", targetId: "b" }));
+const patchLinks = edgeIds => validateNode({
+  meta: { softwareSettings: { postgresql: { edgeIds } } },
+}, { partial: true });
+accepts("clear software links", () => patchLinks([]));
+accepts("canonical edge reference", () => patchLinks(["00000000-0000-4000-8000-000000000001"]));
+rejects("malformed link list", () => patchLinks("not-an-array"), "edgeIds");
+rejects("malformed link id", () => patchLinks(["not-a-uuid"]), "edgeIds");
+rejects("non-string link id", () => patchLinks([null]), "edgeIds");
 
 rejects("missing id", () => validateNode({ type: "host", name: "x" }), "id is required");
 rejects("uppercase id", () => validateNode({ id: "K8s", type: "host", name: "x" }), "lowercase");

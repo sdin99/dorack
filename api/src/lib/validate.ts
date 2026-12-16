@@ -137,6 +137,10 @@ export function validateNode(body: unknown, { partial = false } = {}): NodeInput
   checkPostgresProbe(out.meta?.probe);
   for (const [id, probe] of Object.entries(out.meta?.softwareProbes ?? {})) checkPostgresProbe(probe, id);
   for (const [id, profile] of Object.entries(out.meta?.softwareSettings ?? {})) {
+    const links = stringArray((profile as { edgeIds?: unknown } | null)?.edgeIds, "edgeIds");
+    if (links?.some(link => !isEdgeId(link))) {
+      throw new ValidationError("edgeIds must contain canonical edge UUIDs");
+    }
     checkPostgresProbe((profile as { endpoint?: unknown } | null)?.endpoint, id);
     const modes = (profile as { fieldModes?: unknown } | null)?.fieldModes;
     if (modes !== undefined) {
@@ -153,6 +157,10 @@ export function validateNode(body: unknown, { partial = false } = {}): NodeInput
     throw new ValidationError("no known fields to update");
   }
   return out;
+}
+
+export function isEdgeId(id: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id);
 }
 
 export interface EdgeInput {

@@ -29,7 +29,7 @@
 //
 //                 And a node that comes back clears its own mark, so a bad
 //                 afternoon heals when it ends without anyone undoing it.
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { nodes } from "../db/schema.js";
 import type { DiscoveredNode } from "./types.js";
@@ -100,26 +100,24 @@ export async function reconcileDiscovered(
     // Heal nodes discovered before probes were attached. Bounded by the
     // marker: a node discovery has already equipped once is never touched
     // again, so removing its probe stays removed.
-    if (!disc.probeAttached && !meta.probe) {
-      await db.update(nodes)
+    const equip = !disc.probeAttached && !meta.probe;
+    if (equip || disc.goneAt) {
+      // Never replay a stale snapshot over a concurrent software link edit.
+      // If a writer won, the next sweep reconciles against the new metadata.
+      const { goneAt: _cleared, ...rest } = disc;
+      const [updated] = await db.update(nodes)
         .set({
           meta: {
             ...meta,
-            probe: probeForCoordinate(d.coordinate),
-            discovered: { ...disc, probeAttached: true },
+            ...(equip ? { probe: probeForCoordinate(d.coordinate) } : {}),
+            discovered: equip ? { ...rest, probeAttached: true } : rest,
           },
           updatedAt: new Date(),
         })
-        .where(eq(nodes.id, id));
-      out.equipped.push(id);
-    }
-
-    if (disc.goneAt) {
-      const { goneAt: _cleared, ...rest } = disc;
-      await db.update(nodes)
-        .set({ meta: { ...meta, discovered: rest }, updatedAt: new Date() })
-        .where(eq(nodes.id, id));
-      out.returned.push(id);
+        .where(and(eq(nodes.id, id), eq(nodes.meta, meta)))
+        .returning({ id: nodes.id });
+      if (updated && equip) out.equipped.push(id);
+      if (updated && disc.goneAt) out.returned.push(id);
     }
   }
 
@@ -133,10 +131,11 @@ export async function reconcileDiscovered(
     const coord = disc.coordinate as DiscoveredNode["coordinate"] | undefined;
     if (!coord || !readable.has(coord.kind)) continue;
     if (seen.has(row.id)) continue;
-    await db.update(nodes)
+    const [updated] = await db.update(nodes)
       .set({ meta: { ...meta, discovered: { ...disc, goneAt: new Date().toISOString() } }, updatedAt: new Date() })
-      .where(eq(nodes.id, row.id));
-    out.gone.push(row.id);
+      .where(and(eq(nodes.id, row.id), eq(nodes.meta, meta)))
+      .returning({ id: nodes.id });
+    if (updated) out.gone.push(row.id);
   }
 
   return out;
