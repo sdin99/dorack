@@ -78,6 +78,13 @@
       "when": 1797519600000,
       "tag": "0010_summary_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797523200000,
+      "tag": "0011_summary_reads",
+      "breakpoints": true
     }
   ]
 }

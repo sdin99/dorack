@@ -1,21 +1,20 @@
 // Session-only administration. No public Bearer verifier or MCP endpoint.
-import { createHmac, randomBytes, randomUUID } from "node:crypto";
-import { and, arrayOverlaps, eq, gt, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
+import { randomBytes, randomUUID } from "node:crypto";
+import { and, arrayOverlaps, eq, gt, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { getCookie } from "hono/cookie";
 import { db } from "../db/index.js";
-import { nodes, summaryKeys as keys, users } from "../db/schema.js";
+import { summaryKeys as keys } from "../db/schema.js";
 import { SESSION_COOKIE } from "../lib/cookie.js";
 import { env } from "../lib/env.js";
 import { collectorPolicy } from "../lib/node-write.js";
-import type { Tx } from "../lib/software-links.js";
+import { summaryAccess as access, summaryDigest as digest, SUMMARY_PREFIX } from "../lib/summary-access.js";
 import {
-  readStatusSummary, SUMMARY_POLICY_VERSION, SUMMARY_SCOPE, uidPattern, type SummaryAccess,
+  readStatusSummary, SUMMARY_POLICY_VERSION, SUMMARY_SCOPE, uidPattern,
 } from "../lib/status-summary.js";
 
 export const summaryKeysRoutes = new Hono();
 const day = 86_400_000;
-const digest = (value: string) => createHmac("sha256", env.AUTH_SECRET).update(value).digest("hex");
 const binding = (c: Context) => digest("preview:" + getCookie(c, SESSION_COOKIE));
 const conflict = (c: Context) => c.json({ error: "review_required" }, 409);
 const invalid = (c: Context) => c.json({ error: "invalid_request" }, 400);
@@ -38,17 +37,6 @@ summaryKeysRoutes.use("*", async (c, next) => {
   }
   await next();
 });
-
-// The single admin can read every active node. Limit even this lookup to
-// the fixed snapshot, and recheck the issuer on each authorization pass.
-async function access(tx: Tx, grant: SummaryAccess["grant"]): Promise<SummaryAccess> {
-  const [issuer] = await tx.select({ id: users.id }).from(users).where(eq(users.id, grant.issuerId));
-  if (!issuer) return { grant, issuer: null };
-  const rows = await tx.select({ uid: nodes.uid }).from(nodes)
-    .where(and(isNull(nodes.archivedAt), inArray(nodes.uid, [...grant.nodeUids])))
-    .orderBy(nodes.uid).for("share");
-  return { grant, issuer: { id: issuer.id, readableUids: new Set(rows.map(r => r.uid)) } };
-}
 
 const visible = {
   id: keys.id, name: keys.name, nodeUids: keys.nodeUids, expiresAt: keys.expiresAt,
@@ -113,7 +101,7 @@ summaryKeysRoutes.post("/issue", async c => {
       state: "active" as const, expiresAtMs: row.expiresAt.getTime() };
     const result = await readStatusSummary(tx, () => access(tx, grant), collectorPolicy);
     if (!result.ok) return result.reason === "unavailable" ? c.json({ error: "unavailable" }, 503) : conflict(c);
-    const key = "dorack_summary_" + randomBytes(32).toString("base64url");
+    const key = SUMMARY_PREFIX + randomBytes(32).toString("base64url");
     // A concurrent second confirmation must match the same predicate again.
     const [issued] = await tx.update(keys).set({
       issuedAt: new Date(), keyHash: digest(key), previewHash: null,

@@ -23,6 +23,7 @@ import {
   uuid,
   varchar,
   integer,
+  bigint,
   boolean,
 } from "drizzle-orm/pg-core";
 
@@ -209,6 +210,8 @@ export const summaryKeys = auth.table("summary_keys", {
   policyVersion: integer("policy_version").notNull(),
   nodeUids: uuid("node_uids").array().notNull(),
   previewHash: text("preview_hash"),
+  externalAllowedAt: timestamp("external_allowed_at", { withTimezone: true }),
+  attemptTimes: bigint("attempt_times", { mode: "number" }).array().notNull().default([]),
   previewUntil: timestamp("preview_until", { withTimezone: true }).notNull(),
   keyHash: text("key_hash").unique(),
   issuedAt: timestamp("issued_at", { withTimezone: true }),
@@ -217,6 +220,21 @@ export const summaryKeys = auth.table("summary_keys", {
   revokedAt: timestamp("revoked_at", { withTimezone: true }),
   lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
 });
+
+// One row per successful external read. Rejections share a minute bucket.
+export const summaryReads = auth.table("summary_reads", {
+  requestId: uuid("request_id").primaryKey().defaultRandom(),
+  keyId: uuid("key_id"),
+  policyVersion: integer("policy_version"),
+  occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
+  reason: text("reason").notNull(),
+  minute: timestamp("minute", { withTimezone: true }),
+  attempts: integer("attempts").notNull().default(1),
+}, t => [
+  index("summary_reads_by_key").on(t.keyId, t.occurredAt.desc()),
+  index("summary_reads_expiry").on(t.occurredAt),
+  // Partial unique index with NULLS NOT DISTINCT lives in migration 0011.
+]);
 
 // ── docs.git_config ─────────────────────────────────────────────────
 // Single-row table holding the operator's Git settings (remote URL,

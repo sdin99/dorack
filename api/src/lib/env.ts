@@ -65,6 +65,10 @@ export const env = {
 
   // ── auth ──
   AUTH_SECRET: authSecret(),
+  SUMMARY_API_ENABLED: process.env.SORACK_SUMMARY_API_ENABLED === "true" &&
+    !!process.env.SORACK_AUTH_SECRET?.trim() &&
+    process.env.SORACK_AUTH_SECRET.trim() !== "replace-with-random-base64-secret",
+  SUMMARY_TRUSTED_PROXY_IP: process.env.SORACK_SUMMARY_TRUSTED_PROXY_IP?.trim(),
   GIT_TOKEN_KEY: gitTokenKey(),
   ADMIN_USERNAME: process.env.SORACK_ADMIN_USERNAME ?? "admin",
   ADMIN_PASSWORD: process.env.SORACK_ADMIN_PASSWORD, // optional → bootstrap generates

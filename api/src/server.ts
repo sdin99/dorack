@@ -9,6 +9,8 @@ import { runMigrations } from "./db/migrate.js";
 import { startCollector, stopCollector } from "./health/collector.js";
 import { initialScan, startWatcher, stopWatcher } from "./runbooks/sync.js";
 import { requireAuth, requireWrite } from "./middleware/auth.js";
+import { summaryApi } from "./middleware/summary-api.js";
+import { pruneSummaryReads } from "./lib/summary-reads.js";
 import { authRoutes } from "./routes/auth.js";
 import { nodesRoutes } from "./routes/nodes.js";
 import { topologyRoutes } from "./routes/topology.js";
@@ -24,8 +26,6 @@ import { bootstrapClone, startGitBackground, stopGitBackground } from "./git/run
 
 const app = new Hono();
 
-app.use("*", logger());
-
 // Baseline security headers on every response. (CSP/HSTS are added at the
 // production static-serving layer / Traefik, not here in dev.)
 app.use("*", async (c, next) => {
@@ -34,6 +34,11 @@ app.use("*", async (c, next) => {
   c.header("X-Frame-Options", "DENY");
   c.header("Referrer-Policy", "no-referrer");
 });
+app.use("*", summaryApi);
+const requestLog = logger();
+// Hono's default formatter includes the raw query string.
+app.use("*", (c, next) => c.req.url.includes("?") ? next() : requestLog(c, next));
+
 // Same-origin in practice (Vite proxy / Traefik). credentials:true so the
 // session cookie is allowed. Reflective CORS + credentials is a CSRF
 // surface if the deployment ever ends up reachable from arbitrary origins,
@@ -100,6 +105,13 @@ const port = env.PORT;
 // exist" and the api crash-loops until the operator runs `pnpm db:migrate`
 // by hand. Drizzle is idempotent: applied migrations are skipped.
 await runMigrations();
+if (process.env.SORACK_SUMMARY_API_ENABLED === "true" && !env.SUMMARY_API_ENABLED) {
+  console.warn("[summary] external reads disabled: configure a stable SORACK_AUTH_SECRET");
+}
+// Keep expiring audit data even after the external endpoint is switched off.
+const prune = () => pruneSummaryReads().catch(() => console.warn("[summary] audit cleanup failed"));
+void prune();
+setInterval(prune, 60_000).unref();
 // Create the admin user on first boot before accepting traffic.
 await ensureAdminUser();
 // If a git remote is configured and the runbooks dir is empty, clone it
