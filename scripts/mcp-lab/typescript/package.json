@@ -1,0 +1,15 @@
+{
+  "name": "dorack-mock",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.5.0",
+    "zod": "4.3.6"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.7",
+    "esbuild": "0.27.3",
+    "typescript": "5.9.3"
+  }
+}

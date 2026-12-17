@@ -1,0 +1,56 @@
+{
+  "name": "get_status_summary",
+  "description": "Synthetic status counts for a fixed group. No live data.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "ok": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 10000
+      },
+      "warn": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 10000
+      },
+      "err": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 10000
+      },
+      "unknown": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 10000
+      },
+      "unmonitored": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 10000
+      },
+      "maintenance": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 10000
+      }
+    },
+    "required": [
+      "ok",
+      "warn",
+      "err",
+      "unknown",
+      "unmonitored",
+      "maintenance"
+    ],
+    "additionalProperties": false
+  },
+  "annotations": {
+    "readOnlyHint": true
+  }
+}
