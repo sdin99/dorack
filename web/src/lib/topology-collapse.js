@@ -68,6 +68,26 @@ export function subtreeState(node) {
   return node.monitored === false ? "unmonitored" : state;
 }
 
+// Build a list from the original inventory. A virtual platform folder
+// resolves through its cluster and is never sent to a write endpoint.
+export function descendantRows(nodes, rootId, platformOnly = false) {
+  const root = nodes[rootId];
+  if (!root) return [];
+  const seen = new Set([rootId]);
+  const rows = [];
+  const queue = (root.children ?? []).filter(id =>
+    !platformOnly || effectiveNamespaceTier(nodes[id]) === "platform");
+  for (let index = 0; index < queue.length; ++index) {
+    const id = queue[index];
+    const node = nodes[id];
+    if (!node || seen.has(id)) continue;
+    seen.add(id);
+    rows.push(node);
+    queue.push(...(node.children ?? []));
+  }
+  return rows;
+}
+
 // Synthesizes a map-only virtual platform folder (`__platform__:<clusterId>`)
 // under any `k8s_cluster` that owns >= 2 direct child namespaces with
 // effective tier `"platform"`. Single platform namespaces stay flat to avoid
@@ -462,6 +482,7 @@ export function computeExpandedNamespaceBoxes({
   visibleIds,
   collapsedSet,
   positions,
+  branchSpace = 0,
   nodeWidth = 200,
   nodeHeight = 64,
 }) {
@@ -494,7 +515,7 @@ export function computeExpandedNamespaceBoxes({
       for (const cid of direct) {
         if (visibleIds.has(cid)) {
           const pos = positions.get(cid);
-          if (pos) visCoords.push(pos);
+          if (pos) visCoords.push({ ...pos, extra: collapsedSet?.has(cid) ? branchSpace : 0 });
         }
       }
     } else {
@@ -504,7 +525,7 @@ export function computeExpandedNamespaceBoxes({
         const cid = queue.shift();
         if (visibleIds.has(cid)) {
           const pos = positions.get(cid);
-          if (pos) visCoords.push(pos);
+          if (pos) visCoords.push({ ...pos, extra: collapsedSet?.has(cid) ? branchSpace : 0 });
           const grand = childrenByParent.get(cid);
           if (grand) {
             for (const gid of grand) {
@@ -527,16 +548,12 @@ export function computeExpandedNamespaceBoxes({
     for (const p of visCoords) {
       if (p.x < minX) minX = p.x;
       if (p.y < minY) minY = p.y;
-      if (p.x + nodeWidth > maxX) maxX = p.x + nodeWidth;
+      maxX = Math.max(maxX, p.x + nodeWidth + p.extra);
       if (p.y + nodeHeight > maxY) maxY = p.y + nodeHeight;
     }
 
     const padLeft = 12;
-    // Platform tier folders wrap namespace cards that wear right-edge `+N` / `−`
-    // branch capsules (`left: calc(100% + 5px)`), so reserve 38px on the right
-    // so the dashed border encloses those capsules instead of bisecting them,
-    // while still leaving ~46px clear gap before an expanded child NS box.
-    const padRight = isTierGroup ? 38 : 12;
+    const padRight = isTierGroup && !branchSpace ? 38 : 12;
     const padTop = 18;
     const padBottom = 10;
 

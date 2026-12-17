@@ -1,4 +1,19 @@
 {
+  "branch": {
+    "children": "Children",
+    "all": "All",
+    "err": "Errors",
+    "warn": "Warnings",
+    "issues": "Issues",
+    "empty": "No matching child nodes.",
+    "search": "Search name or ID",
+    "show": "Show all",
+    "scope": "Platform descendants",
+    "fault": "Errors {{err}} · Warnings {{warn}}",
+    "back": "Back to list",
+    "path": "Selected path",
+    "restore": "Restore view"
+  },
   "nsTier": {
     "title": "Namespace classification",
     "filter": "Unclassified namespaces",

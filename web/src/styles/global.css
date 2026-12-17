@@ -3283,87 +3283,33 @@ a.nd-adr:focus-visible { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--focus-
 }
 
 /* ───── H1b: Topology right-edge branch toggle & expanded namespace box ───── */
-.sorack-branch-toggle {
-  position: absolute;
-  left: calc(100% + 5px);
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 5;
-  box-sizing: border-box;
-  min-width: 0;
-  min-height: 0;
-  height: 18px;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: var(--surface-2);
-  border: 1px solid var(--border-strong);
-  color: var(--fg-2);
-  font-family: var(--mono);
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  white-space: nowrap;
-  box-shadow: var(--shadow-sm);
-  cursor: pointer;
-  transition: opacity 0.14s, background 0.12s, border-color 0.12s, color 0.12s;
+.sorack-branch-toggle, .sorack-branch-issues {
+  position: absolute; left: calc(100% + 9px); top: 50%; transform: translateY(-50%);
+  z-index: 5; box-sizing: border-box; min-width: 0; min-height: 0;
+  height: 32px; width: 44px; padding: 0 4px; border-radius: 5px;
+  background: var(--surface-1); border: 1px solid var(--border-strong); color: var(--fg-2);
+  font: 600 12px/16px var(--sans); font-variant-numeric: tabular-nums;
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  white-space: nowrap; cursor: pointer; transition: opacity .14s, border-color .14s;
 }
-/* Invisible hover bridge so moving the pointer from the card onto the outside
-   branch pill never drops :hover along the 5px gap. */
-.sorack-branch-toggle::before {
-  content: "";
-  position: absolute;
-  left: -8px;
-  right: -2px;
-  top: -6px;
-  bottom: -6px;
+.sorack-branch-issues {
+  left: calc(100% + 61px); width: 88px;
+  color: var(--branch-color); border-color: transparent;
+  background: color-mix(in srgb, var(--branch-color) 12%, var(--surface-1));
 }
-.sorack-branch-toggle:hover {
-  background: var(--surface-3);
-  border-color: var(--accent);
-  color: var(--fg-1);
-}
-/* Expanded parents keep the map quiet at rest and reveal the "−" fold button
-   on card hover or keyboard focus (touch screens show it softly). */
-.sorack-branch-toggle.is-expanded {
-  width: 18px;
-  padding: 0;
-  font-size: 12px;
-  opacity: 0;
-  pointer-events: none;
-  color: var(--fg-3);
-}
+.sorack-branch-issues span { min-width: 0; text-overflow: ellipsis; overflow: hidden; }
+.sorack-branch-issues.has-err { --branch-color: var(--err); }
+.sorack-branch-issues.has-warn { --branch-color: var(--warn); }
+.sorack-branch-toggle:hover, .sorack-branch-issues:hover { border-color: currentColor; }
+.sorack-branch-toggle.is-expanded { width: 32px; opacity: 0; pointer-events: none; font-size: 16px; }
+.sorack-branch-toggle.is-expanded::before { content: ""; position: absolute; inset: 0 100% 0 -10px; }
 .sorack-node-card:hover .sorack-branch-toggle.is-expanded,
 .sorack-node-card.is-selected .sorack-branch-toggle.is-expanded,
-.sorack-branch-toggle.is-expanded:focus-visible {
-  opacity: 1;
-  pointer-events: auto;
+.sorack-branch-toggle.is-expanded:focus-visible { opacity: 1; pointer-events: auto; }
+@media (any-hover: none), (max-width: 767px) {
+  .sorack-branch-toggle, .sorack-branch-issues { height: 44px; }
+  .sorack-branch-toggle.is-expanded { width: 44px; opacity: 1; pointer-events: auto; }
 }
-@media (any-hover: none) {
-  .sorack-branch-toggle.is-expanded {
-    opacity: 0.72;
-    pointer-events: auto;
-  }
-}
-.sorack-branch-toggle.has-warn {
-  border-color: color-mix(in oklab, var(--warn) 60%, var(--border-strong));
-  background: color-mix(in oklab, var(--warn) 12%, var(--surface-2));
-}
-.sorack-branch-toggle.has-err {
-  border-color: color-mix(in oklab, var(--err) 65%, var(--border-strong));
-  background: color-mix(in oklab, var(--err) 14%, var(--surface-2));
-}
-.sorack-rollup-dot {
-  width: 5.5px;
-  height: 5.5px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-.sorack-rollup-dot.is-warn { background: var(--warn); }
-.sorack-rollup-dot.is-err  { background: var(--err); }
 
 /* Flow-coordinate 1-layer soft bounding box behind expanded namespace children.
    pointer-events: none + z-index: 0 keeps pan/drag/marquee completely inert. */

@@ -65,6 +65,7 @@ export function isNamespaceNode(node: any): boolean;
 export function namespaceLabel(node: any): string;
 export function manualNamespaceTier(node: any): "platform" | "workload" | null;
 export function effectiveNamespaceTier(node: any): "platform" | "workload" | "unclassified" | null;
+export function descendantRows(nodes: Record<string, any>, rootId: string, platformOnly?: boolean): any[];
 export function subtreeState(node: any): string | null;
 export function nextManualTierForToggle(node: any): "platform" | "workload" | null;
 export function synthesizePlatformTierMap(
@@ -104,6 +105,7 @@ export function computeExpandedNamespaceBoxes(args: {
   visibleIds: Set<string>;
   collapsedSet?: Set<string>;
   positions: Map<string, { x: number; y: number }>;
+  branchSpace?: number;
   nodeWidth?: number;
   nodeHeight?: number;
 }): ExpandedNamespaceBox[];

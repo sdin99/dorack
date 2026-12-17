@@ -51,6 +51,8 @@ import { HistoryButton } from "./HistoryButton";
 import { softwareIds } from "@/features/lab/node-detail-schema";
 
 const NODE_W = 200;
+// Two controls plus three 8px gaps. Keep this space stable when a fault clears.
+const BRANCH_SPACE = 156;
 const NODE_H = 64;
 // Software badges share the kind row inside SorackNode (logos sit next to the
 // KIND label), so every node has the same layout height. Uniform height = same
@@ -82,11 +84,12 @@ function dagrePositions(
   edges: { source: string; target: string }[],
   heightOf: (id: string) => number,
   compact = false,
+  collapsed?: Set<string>,
 ): Map<string, { x: number; y: number }> {
   const g = new dagre.graphlib.Graph();
   g.setGraph({ rankdir: "LR", nodesep: 36, ranksep: 96, marginx: 24, marginy: 24 });
   g.setDefaultEdgeLabel(() => ({}));
-  for (const id of ids) g.setNode(id, { width: NODE_W, height: heightOf(id) });
+  for (const id of ids) g.setNode(id, { width: NODE_W + (collapsed?.has(id) ? BRANCH_SPACE : 0), height: heightOf(id) });
   for (const e of edges) g.setEdge(e.source, e.target);
   const out = new Map<string, { x: number; y: number }>();
   if (compact) {
@@ -127,7 +130,7 @@ function dagrePositions(
   dagre.layout(g);
   for (const id of ids) {
     const p = g.node(id);
-    out.set(id, { x: p.x - NODE_W / 2, y: p.y - heightOf(id) / 2 });
+    out.set(id, { x: p.x - g.node(id).width / 2, y: p.y - heightOf(id) / 2 });
   }
   return out;
 }
@@ -157,6 +160,7 @@ interface Props {
   connections?: boolean;
   linkedIds?: Set<string>;
   selectedId?: string | null;
+  onOpenBranch?: (id: string, filter: string) => void;
   onSelect?: (id: string | null) => void;
   onNodeContextMenu?: (e: React.MouseEvent, nodeId: string) => void;
   onPaneContextMenu?: (e: React.MouseEvent) => void;
@@ -329,13 +333,22 @@ function MapViewport({ selectedId, connections, layoutKey }) {
       const resize = previous.current !== signature;
       previous.current = signature;
       const node = selectedId && rf.getNode(selectedId);
-      if (resize && (!node || connections)) {
-        const bounds = rf.getNodesBounds(rf.getNodes());
+      if (resize) {
+        const nodes = rf.getNodes();
+        const bounds = rf.getNodesBounds(nodes);
+        for (const n of nodes) {
+          if (n.data.isCollapsed) bounds.width = Math.max(bounds.width, n.position.x - bounds.x + (n.width ?? NODE_W) + (n.data.compactTree ? 132 : BRANCH_SPACE));
+        }
+        if (nodes.some(n => n.data.compactTree)) {
+          bounds.x -= 24;
+          bounds.width += 24;
+        }
         const usableHeight = height - (width < 600 && selectedId ? 0 : 56);
         const fit = Math.min(1, (width - 28) / bounds.width, (usableHeight - 32) / bounds.height);
         // Include room for the second column's external +N branch buttons.
-        const pairWidth = 2 * NODE_W + (connections ? 88 : 96 + 52);
-        const min = Math.min(connections ? 0.70 : 0.75, (width - 28) / pairWidth);
+        const pairWidth = nodes.some(n => n.data.compactTree) ? bounds.width : 2 * NODE_W + (connections ? 88 : 96 + BRANCH_SPACE);
+        const min = nodes.some(n => n.data.compactTree) ? Math.min(1, (width - 20) / pairWidth)
+          : Math.min(connections ? 0.70 : 0.75, (width - 28) / pairWidth);
         const z = Math.max(min, fit);
         // Keep nearby cards visible even when the selection is at the edge.
         const offset = (size: number, extent: number, focus: number, inset: number) => {
@@ -364,7 +377,7 @@ function MapViewport({ selectedId, connections, layoutKey }) {
     onClick={() => rf.fitView({ padding: 0.14, maxZoom: 1 })}>{Math.round(zoom * 100)}%</button>;
 }
 
-export function TopologyFlow({ connections = false, linkedIds, selectedId = null, onSelect, onNodeContextMenu, onPaneContextMenu, onConnect, onEditEdge, editingEdge, onEdgeContextMenu, isDimmed, selectedIds, onSelectedIdsChange, onUndo, onRedo, canUndo, canRedo, undoIcon, redoIcon, onCreateFirstNode }: Props = {}) {
+export function TopologyFlow({ connections = false, linkedIds, selectedId = null, onOpenBranch, onSelect, onNodeContextMenu, onPaneContextMenu, onConnect, onEditEdge, editingEdge, onEdgeContextMenu, isDimmed, selectedIds, onSelectedIdsChange, onUndo, onRedo, canUndo, canRedo, undoIcon, redoIcon, onCreateFirstNode }: Props = {}) {
   const { t } = useTranslation();
   const { NODES, EDGES, loading, updateNode, bulkUpdate } = useSorack();
   const isDesktop = useIsDesktop();
@@ -437,6 +450,20 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
     [mapNodes, visTopo.childrenByParent],
   );
 
+  // On a narrow screen a single cluster with folded namespaces reads
+  // vertically, with the hierarchy rail on the left and actions on the right.
+  const [screenWidth, setScreenWidth] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const resize = () => setScreenWidth(window.innerWidth);
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
+  const compactTree = !connections && !isDesktop && visTopo.visibleIds.size > 2 &&
+    Array.from(visTopo.visibleIds).every(id =>
+      mapNodes[id]?.type === "k8s_cluster" || mapNodes[mapNodes[id]?.parentId]?.type === "k8s_cluster") &&
+    Array.from(visTopo.visibleIds).filter(id => !mapNodes[id]?.parentId).length === 1;
+
+  const cardWidth = compactTree ? Math.max(136, Math.min(NODE_W, screenWidth - 180)) : NODE_W;
   // Layout signature — ONLY the visible structure + collapsed flags affect
   // dagre positions, so name / icon / status edits never reshuffle cards.
   const layoutKey = useMemo(() => {
@@ -448,9 +475,9 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
       )
       .sort()
       .join("|");
-    if (!connections) return structure;
+    if (!connections) return (compactTree ? "compact:" + cardWidth : "") + structure;
     return JSON.stringify([structure, isDesktop, visTopo.proxiedEdges.map(e => [e.sourceId, e.targetId])]);
-  }, [connections, isDesktop, mapNodes, visTopo]);
+  }, [cardWidth, compactTree, connections, isDesktop, mapNodes, visTopo]);
 
   const { nodes: laidNodes, edges: treeEdges } = useMemo(() => {
     const all = (Object.values(mapNodes) as any[])
@@ -476,7 +503,11 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
       ? visTopo.proxiedEdges.map(e => ({ source: e.sourceId, target: e.targetId }))
       : rfEdges;
     const rawDagrePos = dagrePositions(all.map((n) => n.id), links,
-      (id) => nodeHeight(mapNodes[id]), connections && !isDesktop);
+      (id) => nodeHeight(mapNodes[id]), connections && !isDesktop, visTopo.collapsedSet);
+    if (compactTree) {
+      const ordered = [...all].sort((a, b) => Number(!!a.parentId) - Number(!!b.parentId));
+      ordered.forEach((n, index) => rawDagrePos.set(n.id, { x: 32, y: 24 + index * 84 }));
+    }
     let anchorId = pendingAnchorRef.current;
     if (!anchorId && prevPosMapRef.current.size > 0) {
       if (selectedId && prevPosMapRef.current.has(selectedId) && rawDagrePos.has(selectedId)) {
@@ -501,7 +532,7 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
       return {
         id: n.id,
         type: "sorack",
-        width: NODE_W,
+        width: cardWidth,
         height: nodeHeight(n),
         draggable: !connections && !isVirtual,
         connectable: !isVirtual,
@@ -511,6 +542,7 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
           status: n.status,
           monitored: n.monitored,
           isVirtual,
+          compactTree,
           isRoot: !targetIds.has(n.id),
           isLeaf: !sourceIds.has(n.id) && !hasKids,
           iconKind: iconForNode(n),
@@ -620,6 +652,7 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
       collapsedSet: visTopo.collapsedSet,
       positions: posMap,
       nodeWidth: NODE_W,
+      branchSpace: BRANCH_SPACE,
       nodeHeight: NODE_H,
     });
   }, [mapNodes, visTopo.visibleIds, visTopo.collapsedSet, posNodes]);
@@ -659,12 +692,14 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
           isCollapsed: !!rollup?.isCollapsed,
           hiddenCount: rollup?.badgeCount ?? rollup?.hiddenCount ?? 0,
           rollupIssueCount: rollup?.issueCount ?? 0,
+          rollupErrors: rollup?.errCount ?? 0,
+          onOpenIssues: (filter: string) => onOpenBranch?.(n.id, filter),
           rollupWorstStatus: rollup?.worstStatus ?? null,
           onToggleCollapse: () => toggleNodeCollapse(n.id),
         },
       };
     }),
-    [connections, posNodes, selectedId, focusedVirtualId, dropTargetId, mapNodes, isDimmed, selectedIds, visTopo.rollupByParent, visTopo.childrenByParent, toggleNodeCollapse],
+    [connections, onOpenBranch, posNodes, selectedId, focusedVirtualId, dropTargetId, mapNodes, isDimmed, selectedIds, visTopo.rollupByParent, visTopo.childrenByParent, toggleNodeCollapse],
   );
 
   const findDropTarget = useCallback((dragged: RFNode): string | null => {

@@ -1,4 +1,19 @@
 {
+  "branch": {
+    "children": "하위 노드",
+    "all": "전체",
+    "err": "장애",
+    "warn": "주의",
+    "issues": "이상",
+    "empty": "조건에 맞는 하위 노드가 없습니다.",
+    "search": "이름 또는 ID 검색",
+    "show": "전체 보기",
+    "scope": "플랫폼 하위 노드",
+    "fault": "장애 {{err}} · 주의 {{warn}}",
+    "back": "목록으로 돌아가기",
+    "path": "선택한 경로",
+    "restore": "원래 보기로"
+  },
   "nsTier": {
     "title": "네임스페이스 분류",
     "filter": "미분류 네임스페이스",

@@ -27,6 +27,7 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
     kind,
     status,
     monitored,
+    compactTree,
     isRoot,
     isLeaf,
     isDropTarget,
@@ -43,12 +44,15 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
     hiddenCount = 0,
     rollupIssueCount = 0,
     rollupWorstStatus = null,
+    rollupErrors = 0,
+    onOpenIssues,
     onToggleCollapse,
   } = data as {
     name: string;
     kind: string;
     status: string;
     monitored?: boolean;
+    compactTree?: boolean;
     isRoot?: boolean;
     isLeaf?: boolean;
     isDropTarget?: boolean;
@@ -64,6 +68,8 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
     isCollapsed?: boolean;
     hiddenCount?: number;
     rollupIssueCount?: number;
+    rollupErrors?: number;
+    onOpenIssues?: (filter: string) => void;
     rollupWorstStatus?: "err" | "warn" | null;
     onToggleCollapse?: () => void;
   };
@@ -82,6 +88,9 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
   const failures = failed.map(id => id === "infra" ? t("nd.aspectInfra") : program({ meta }, id)?.name ?? id);
   const failureText = t(failed.includes("infra") ? "health.failedChecks" : "health.failedSoftware", { count: failed.length });
 
+  const warnings = rollupIssueCount - rollupErrors;
+  const filter = warnings && rollupErrors ? "issues" : rollupErrors ? "err" : "warn";
+  const issueTitle = name + " · " + t("branch.fault", { err: rollupErrors, warn: warnings });
   const collapseTitle = isCollapsed
     ? rollupIssueCount > 0
       ? t("map.collapse.expandWithIssues", {
@@ -99,14 +108,15 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
     <div
       className={`sorack-node-card${selected ? " is-selected" : ""}${isVirtual ? " is-virtual" : ""}${isDropTarget ? " is-drop-target" : ""}`}
       data-kind={kind}
+      data-compact-tree={compactTree || undefined}
       data-palette={palette}
-      data-tone={tone}
+      data-tone={isVirtual ? "group" : tone}
       data-extra-failure={failures.length > 0 || undefined}
       style={{ opacity: dimmed ? 0.25 : 1 }}
     >
       {!preview && <>
         <Handle type="target" position={Position.Left} style={{ ...HANDLE_STYLE, opacity: isRoot ? 0.25 : 1 }} />
-        <Handle type="source" position={Position.Right} style={{ ...HANDLE_STYLE, opacity: isLeaf ? 0.25 : 1 }} />
+        <Handle type="source" position={compactTree && isRoot ? Position.Left : Position.Right} style={{ ...HANDLE_STYLE, opacity: isLeaf ? 0.25 : 1 }} />
       </>}
 
       <NodeIcon kind={iconKind} size={36} />
@@ -147,7 +157,7 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
               ))}
             </span>
           )}
-          {(!isVirtual || issue) && (
+          {!isVirtual && (
             <span className="sorack-node-status" role="img" aria-label={statusText} title={statusText}>
               {issue && (
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
@@ -173,8 +183,7 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
           type="button"
           className={
             `sorack-branch-toggle nodrag nopan` +
-            ` ${isCollapsed ? "is-collapsed" : "is-expanded"}` +
-            `${isCollapsed && rollupWorstStatus ? ` has-${rollupWorstStatus}` : ""}`
+            ` ${isCollapsed ? "is-collapsed" : "is-expanded"}`
           }
           onClick={(e) => {
             e.stopPropagation();
@@ -184,19 +193,17 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
           aria-label={collapseTitle}
           aria-expanded={!isCollapsed}
         >
-          {isCollapsed ? (
-            <>
-              <span>+{hiddenCount}</span>
-              {rollupIssueCount > 0 && rollupWorstStatus && (
-                <>
-                  <span className={`sorack-rollup-dot is-${rollupWorstStatus}`} />
-                  <span>{rollupIssueCount}</span>
-                </>
-              )}
-            </>
-          ) : (
-            <span aria-hidden="true">−</span>
-          )}
+          {isCollapsed ? <span>+{hiddenCount}</span> : <span aria-hidden="true">−</span>}
+        </button>
+      )}
+      {isCollapsed && rollupIssueCount > 0 && onOpenIssues && (
+        <button type="button" className={"sorack-branch-issues nodrag nopan has-" + rollupWorstStatus}
+          onClick={e => { e.stopPropagation(); onOpenIssues(filter); }}
+          title={issueTitle} aria-label={issueTitle}>
+          <span>{t("branch." + filter)} {rollupIssueCount}</span>
+          <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+          </svg>
         </button>
       )}
     </div>

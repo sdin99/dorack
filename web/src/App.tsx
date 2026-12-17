@@ -18,7 +18,7 @@ import { NodeArchive } from "@/features/node-form/NodeArchive";
 import { ActionMenu, ConfirmDialog, type ActionMenuItem } from "@/features/node-form/NodeActions";
 import { history } from "@/lib/history";
 import { TopologyFlow } from "@/features/topology-flow/TopologyFlow";
-import { clusterIdFromVirtualPlatformGroupId, effectiveNamespaceTier, isNamespaceNode, nextManualTierForToggle } from "@/lib/topology-collapse";
+import { descendantRows, subtreeState, clusterIdFromVirtualPlatformGroupId, effectiveNamespaceTier, isNamespaceNode, nextManualTierForToggle } from "@/lib/topology-collapse";
 import { NodeDetail, RunbookScreen, EditableHeaderName, EditableHeaderType, HeaderIcon, MonitoringSlot } from "@/features/lab/LabDetail";
 import { softwareForInfra, program, newProgramId, softwareIds } from "@/features/lab/node-detail-schema";
 import { customOf, customId } from "../../api/src/lib/custom-software";
@@ -509,10 +509,20 @@ function useHoverTip(text: string) {
   return { handlers, portal };
 }
 
-function NamespaceMark({ node }) {
+function TreeIssues({ rows }) {
+  const { t } = useTranslation();
+  const err = rows.filter(row => subtreeState(row) === "err").length;
+  const warn = rows.filter(row => subtreeState(row) === "warn").length;
+  if (!err && !warn) return null;
+  const key = err && warn ? "issues" : err ? "err" : "warn";
+  return <span className="tree-issues" data-severity={err ? "err" : "warn"}
+    title={t("branch.fault", { err, warn })}>{t("branch." + key)} {err + warn}</span>;
+}
+
+function NamespaceMark({ node, compact = false }) {
   const { t } = useTranslation();
   const tier = effectiveNamespaceTier(node);
-  if (!tier || tier === "workload") return null;
+  if (!tier || tier === "workload" || (compact && tier === "platform")) return null;
   return <span className="tree-tier" title={t("nsTier." + tier)}>{t("nsTier." + tier)}</span>;
 }
 
@@ -540,6 +550,8 @@ function TreeItem({ id, depth, lastChain = [], NODES, getChildren, currentId, is
   const children = getChildren(id).slice().sort(siblingSort);
   const hasChildren = children.length > 0;
   const expanded = !isCollapsed(id);
+  const hidden = hasChildren && !expanded ? descendantRows(NODES, id) : [];
+  const hiddenIssue = hidden.some(row => ["err", "warn"].includes(subtreeState(row)));
   // Right-click anywhere on the row opens the same node actions menu the
   // graph uses (rename / new child / move / delete / etc.). preventDefault
   // suppresses the native browser menu.
@@ -683,7 +695,7 @@ function TreeItem({ id, depth, lastChain = [], NODES, getChildren, currentId, is
               to 2 per row. Outlined ring (not filled) so they read clearly
               apart from the solid status dot. Tooltip = tag value; full set
               + edit live in the detail panel. */}
-          {(node.tags ?? []).slice(0, 2).map((tag: string) => (
+          {!hiddenIssue && (node.tags ?? []).slice(0, 2).map((tag: string) => (
             <span
               key={tag}
               className="tag-dot"
@@ -691,7 +703,9 @@ function TreeItem({ id, depth, lastChain = [], NODES, getChildren, currentId, is
               title={tag}
             />
           ))}
-          <NamespaceMark node={node} /><TreeStatus node={node} />
+          <NamespaceMark node={node} compact={hiddenIssue} />
+          {hiddenIssue && <TreeIssues rows={hidden} />}
+          <TreeStatus node={node} />
         </button>
         {tip.portal}
       </div>
@@ -965,7 +979,7 @@ function Drawer({ onArchive, open, onClose, onJumpNode, currentId, settingsActiv
 const TAP_THRESHOLD = 8;   // px — below this, treat as tap (toggle), not drag
 const SNAP_THRESHOLD = 50; // px — over this, snap to next state
 
-function BottomSheet({ editor, closeEditor, onRemoveEdge, onLink, nodeId, onClose, onJumpNode, onOpenRunbook, onOpenActions, onIdChange, onOpenInfraGallery, onOpenSoftwareGallery }) {
+function BottomSheet({ branch, onBranchChange, onBranchPick, editor, closeEditor, onRemoveEdge, onLink, nodeId, onClose, onJumpNode, onOpenRunbook, onOpenActions, onIdChange, onOpenInfraGallery, onOpenSoftwareGallery }) {
   const { t } = useTranslation();
   const { NODES } = useSorack();
   const isDesktop = useIsDesktop();
@@ -975,11 +989,16 @@ function BottomSheet({ editor, closeEditor, onRemoveEdge, onLink, nodeId, onClos
   const sheetRef = useRefA(null);
   const bodyRef = useRefA(null);
 
-  useEffectA(() => { setSnap('peek'); setTab('summary'); }, [nodeId]);
+  useEffectA(() => {
+    setSnap(branch ? 'expand' : 'peek');
+    setTab(branch?.root === nodeId ? 'children' : 'summary');
+  }, [nodeId, branch?.root]);
   useEffectA(() => {
     if (editor) { setTab("links"); setSnap("expand"); }
   }, [editor]);
-  useEffectA(() => { bodyRef.current?.scrollTo(0, 0); }, [nodeId, tab, editor]);
+  useEffectA(() => {
+    bodyRef.current?.scrollTo(0, tab === 'children' ? branch?.scroll ?? 0 : 0);
+  }, [nodeId, tab, editor]);
   useEffectA(() => {
     if (!nodeId) return;
     // Esc closes the sheet — but when editing a field, Esc should cancel the
@@ -1107,7 +1126,13 @@ function BottomSheet({ editor, closeEditor, onRemoveEdge, onLink, nodeId, onClos
           </div>
         </header>
         <div className="sheet-body" ref={bodyRef} inert={!isDesktop && snap === 'peek' ? true : undefined}>
-          <NodeDetail tab={tab} onTab={key => { closeEditor(); setTab(key); }}
+          <NodeDetail tab={tab} branch={branch} onBranchChange={onBranchChange}
+            onBranchPick={id => onBranchPick(id, bodyRef.current?.scrollTop ?? 0)}
+            onTab={key => {
+              closeEditor();
+              if (key === "children" && !branch) onBranchChange({ filter: "all" });
+              setTab(key);
+            }}
             editor={editor} closeEditor={closeEditor} onRemoveEdge={onRemoveEdge} onLink={onLink} nodeId={nodeId} onJumpNode={onJumpNode} onOpenRunbook={onOpenRunbook} onIdChange={onIdChange} onOpenInfraGallery={onOpenInfraGallery} onOpenSoftwareGallery={onOpenSoftwareGallery} />
         </div>
       </aside>
@@ -1496,6 +1521,35 @@ export function App() {
   const isRunbook = location.pathname.startsWith('/runbooks');
   const onMap = !isSettings && !isRunbook;
   const selectedId = onMap ? (searchParams.get('node') || null) : null;
+
+  // Keep list filters and scroll in this history entry, including on browser Back.
+  const branch = location.state?.branch;
+  useEffectA(() => {
+    if (branch && selectedId) setSelectedIds(new Set([selectedId]));
+  }, [selectedId, branch?.root]);
+  const branchState = (patch = {}) => ({ branch: {
+    root: selectedId, filter: "all", query: "", ...branch, ...patch,
+  } });
+  const changeBranch = patch => navigate(location.pathname + location.search, {
+    state: branchState({ ...patch, scroll: 0 }), replace: true,
+  });
+  const pickBranch = (id, scroll) => {
+    const state = branchState({ scroll });
+    navigate(location.pathname + location.search, { state, replace: true });
+    setSelectedIds(new Set([id]));
+    navigate("/?node=" + encodeURIComponent(id), { state });
+  };
+  const openBranch = (id, filter) => {
+    const platform = clusterIdFromVirtualPlatformGroupId(id);
+    const root = platform || id;
+    setEditor(null);
+    setDrawerOpen(false);
+    setWide(false);
+    setSelectedIds(new Set([root]));
+    navigate("/?node=" + encodeURIComponent(root), {
+      state: { branch: { root, filter, platform: !!platform, query: "" } },
+    });
+  };
 
   const setSelectedId = (id: string | null) => {
     if (!onMap) {
@@ -2047,6 +2101,7 @@ export function App() {
             connections={connections}
             linkedIds={linkedIds}
             selectedId={selectedId}
+            onOpenBranch={openBranch}
             onSelect={(id) => id ? openView(id) : closeSheet()}
             onNodeContextMenu={(e, nodeId) => {
               e.preventDefault();
@@ -2103,6 +2158,7 @@ export function App() {
       {showDetail && isDesktop && <Splitter side="right" value={colR} onChange={setColR} />}
       {showDetail && (
         <BottomSheet
+          branch={branch} onBranchChange={changeBranch} onBranchPick={pickBranch}
           editor={editor?.nodeId === selectedId ? editor : null}
           closeEditor={() => setEditor(null)}
           onRemoveEdge={edge => requestEdgeRemoval(edge, editor?.nodes)}

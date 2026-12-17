@@ -63,3 +63,36 @@ test("73 real nodes fold into 7 cards and classification can return to the label
   }
   expect(writes).toEqual([{ manual: { tier: "workload" } }, { manual: { tier: null } }]);
 });
+
+test("issue shortcut filters actual nodes, including apps and the platform group", async ({ page }, info) => {
+  const nodes = sample();
+  await page.route("**/api/inventory", r => r.fulfill({ json: { nodes, edges: [] } }));
+  await login(page);
+  const mobile = info.project.name === "mobile";
+  const orders = page.locator(".sorack-node-card").filter({ hasText: "orders" });
+  const expand = orders.locator(".sorack-branch-toggle");
+  const issues = orders.locator(".sorack-branch-issues");
+  await expect(expand).toHaveText("+18");
+  await expect(issues).toContainText("장애 2");
+  await expect(issues).toBeInViewport({ ratio: 0.95 });
+  const a = await expand.boundingBox(), b = await issues.boundingBox();
+  expect(b!.x - a!.x - a!.width).toBeGreaterThanOrEqual(4);
+  expect(Math.abs(a!.y - b!.y)).toBeLessThan(1);
+  if (mobile) expect(await issues.evaluate(el => el.clientHeight)).toBeGreaterThanOrEqual(42);
+  await issues.click();
+  const list = page.locator(".branch-list");
+  await expect(list.locator(".svc-row")).toHaveCount(2);
+  await expect(list.locator(".svc-row").first()).toContainText("SW 장애 2건");
+  if (!mobile) await expect(issues).toBeInViewport({ ratio: 0.95 });
+  await expect(expand).toHaveAttribute("aria-expanded", "false");
+  await list.getByRole("button", { name: "전체 보기" }).click();
+  await expect(list.locator(".svc-row")).toHaveCount(18);
+  await list.locator("input").fill("checkout");
+  await expect(list.locator(".svc-row")).toHaveCount(1);
+  await page.locator(".sheet-close").click();
+  await page.locator(".is-virtual .sorack-branch-issues").click();
+  await expect(list.locator(".svc-row")).toHaveCount(1);
+  await expect(list.locator(".svc-row")).toContainText("monitoring-0");
+  await list.getByRole("button", { name: "전체 보기" }).click();
+  await expect(list.locator(".svc-row")).toHaveCount(19);
+});

@@ -12,6 +12,7 @@ import { NodeIcon } from "@/components/icons/NodeIcon";
 import { GearIcon } from "@/components/icons/GearIcon";
 import { ALL_ICON_KINDS, iconForNode, iconForType, kindLabelForType } from "@/lib/icon-map";
 import { SOFTWARE, isWidget, fieldValue, loc, softwareField, humanizeKey, defaultProbeType as infraProbeType, softwareProbeType, infraEntries, softwareIds, softwareForInfra, PROBE_TYPES, allowedProbeTypesFor } from "./node-detail-schema";
+import { descendantRows, subtreeState } from "@/lib/topology-collapse";
 import { NamespaceTier } from "./NamespaceTier";
 import { ConnectionEditor, ConnectionList } from "./ConnectionEditor";
 import { FreshnessField } from "./FreshnessField";
@@ -1046,6 +1047,61 @@ function checkDetail(probe, health, check, t) {
   return parts.filter(Boolean).join(" · ");
 }
 
+function BranchRow({ s, onJumpNode, parent = "" }) {
+  const { t } = useTranslation();
+  const state = subtreeState(s) ?? inventoryTone(s);
+  const checks = s.currentHealth?.checks;
+  const apps = softwareIds(s);
+  const faults = apps.filter(id => checks?.[id]?.status === "err");
+  const names = (faults.length ? faults : apps).map(id => program(s, id)?.name ?? id);
+  const first = faults[0];
+  const reason = faults.length === 1 ? s.meta.observed?.software?.[first]?.health?.message : "";
+  const summary = (checks?.infra?.status === "err" || (!checks && state === "err"))
+    ? [t("sw.baseCheck"), s.meta.observed?.health?.message, faults.length ? names.join(", ") : ""].filter(Boolean).join(" · ")
+    : [names.join(", "), reason].filter(Boolean).join(" · ");
+  return <button type="button" key={s.id} className="nd-child svc-row" onClick={() => onJumpNode(s.id)}>
+    <span className="nd-child-icon"><NodeIcon node={s} /></span>
+    <span className="nd-child-name" title={s.name}>{s.name}
+      {(parent || summary) && <small title={summary}>{[parent, summary].filter(Boolean).join(" · ")}</small>}
+    </span>
+    <span className="sw-state" style={{ color: toneColor(state) }}>
+      {faults.length && checks.infra?.status !== "err" ? t("sw.appFaults", { count: faults.length }) : t("status." + state)}
+    </span>
+  </button>;
+}
+
+function BranchList({ rows, nodes, branch, onChange, onPick }) {
+  const { t } = useTranslation();
+  const { filter = "all", query = "", platform } = branch ?? {};
+  const q = query.trim().toLowerCase();
+  const matched = rows.filter(n => !q || [n.name, n.id, nodes[n.parentId]?.name]
+    .some(value => value?.toLowerCase().includes(q)));
+  const count = key => matched.filter(n => subtreeState(n) === key).length;
+  const err = count("err"), warn = count("warn");
+  const options = { all: matched.length, err, warn, ...(filter === "issues" ? { issues: err + warn } : {}) };
+  const list = matched.filter(n => {
+    const state = subtreeState(n);
+    return filter === "all" || state === filter || (filter === "issues" && ["err", "warn"].includes(state));
+  });
+  return <section className="svc-list branch-list">
+    {platform && <strong>{t("branch.scope")}</strong>}
+    <input type="search" value={query} placeholder={t("branch.search")} aria-label={t("branch.search")}
+      onChange={e => onChange({ query: e.target.value })} />
+    <div className="branch-options">
+      {Object.entries(options).map(([key, total]) =>
+        <button key={key} aria-pressed={filter === key} onClick={() => onChange({ filter: key })}>
+          {t("branch." + key)} {total}
+        </button>)}
+    </div>
+    {!list.length && <span className="sw-reason">{t("branch.empty")}</span>}
+    {list.map(n => <BranchRow key={n.id} s={n} onJumpNode={onPick}
+      parent={n.parentId !== branch?.root ? nodes[n.parentId]?.name : ""} />)}
+    {(filter !== "all" || query) && <button className="nf-btn" onClick={() => onChange({ filter: "all", query: "" })}>
+      {t("branch.show")}
+    </button>}
+  </section>;
+}
+
 function NamespaceServices({ services, onJumpNode }) {
   const { t } = useTranslation();
   const [onlyFaults, setOnlyFaults] = useStateD(false);
@@ -1062,25 +1118,7 @@ function NamespaceServices({ services, onJumpNode }) {
     </div>
     {!list.length && <span className="sw-reason">{t("sw.noFaults")}</span>}
     {(expanded ? list : list.slice(0, 6)).map(s => {
-      const state = inventoryTone(s);
-      const checks = s.currentHealth?.checks;
-      const apps = softwareIds(s);
-      const faults = apps.filter(id => checks?.[id]?.status === "err");
-      const names = (faults.length ? faults : apps).map(id => program(s, id)?.name ?? id);
-      const first = faults[0];
-      const reason = faults.length === 1 ? s.meta.observed?.software?.[first]?.health?.message : "";
-      const summary = checks?.infra?.status === "err"
-        ? [t("sw.baseCheck"), s.meta.observed?.health?.message, faults.length ? names.join(", ") : ""].filter(Boolean).join(" · ")
-        : [names.join(", "), reason].filter(Boolean).join(" · ");
-      return <button type="button" key={s.id} className="nd-child svc-row" onClick={() => onJumpNode(s.id)}>
-        <span className="nd-child-icon"><NodeIcon node={s} /></span>
-        <span className="nd-child-name" title={s.name}>{s.name}
-          {summary && <small title={summary}>{summary}</small>}
-        </span>
-        <span className="sw-state" style={{ color: toneColor(state) }}>
-          {faults.length && checks.infra?.status !== "err" ? t("sw.appFaults", { count: faults.length }) : t("status." + state)}
-        </span>
-      </button>;
+      return <BranchRow key={s.id} s={s} onJumpNode={onJumpNode} />;
     })}
     {list.length > 6 && <button type="button" className="sw-link" aria-expanded={expanded}
       onClick={() => setExpanded(!expanded)}>{expanded ? t("sw.fold") : t("sw.moreServices", { count: list.length - 6 })}</button>}
@@ -1711,7 +1749,7 @@ export function MonitoringSlot({ node, updateNode, aspect = 'infra' }: { node: a
   );
 }
 
-export function NodeDetail({ tab, onTab, editor, closeEditor, onLink, onRemoveEdge, nodeId, onJumpNode, onOpenRunbook, onIdChange, onOpenInfraGallery, onOpenSoftwareGallery }) {
+export function NodeDetail({ branch, onBranchChange, onBranchPick, tab, onTab, editor, closeEditor, onLink, onRemoveEdge, nodeId, onJumpNode, onOpenRunbook, onIdChange, onOpenInfraGallery, onOpenSoftwareGallery }) {
   const { t } = useTranslation();
   const { NODES, RUNBOOKS, EDGES, archivedNodes, getOverride, setOverride, updateNode, renameNode } = useSorack();
   const node = NODES[nodeId];
@@ -1746,6 +1784,9 @@ export function NodeDetail({ tab, onTab, editor, closeEditor, onLink, onRemoveEd
     return <NewNodeSetup node={node} updateNode={updateNode} renameNode={renameNode} allNodes={[...Object.values(NODES), ...archivedNodes]} onIdChange={onIdChange} />;
   }
   const allChildren = (node.children || []).map(id => NODES[id]).filter(Boolean);
+  const branchRoot = branch?.root === node.id;
+  const platformOnly = branchRoot && branch?.platform;
+  const canBrowse = (branchRoot || allChildren.length > 0) && (!branch || branchRoot);
   const namespace = canonicalType(node.type) === "k8s_namespace";
   const isService = child => canonicalType(child.type) === "k8s_service";
   const services = namespace ? allChildren.filter(isService) : [];
@@ -1794,14 +1835,20 @@ export function NodeDetail({ tab, onTab, editor, closeEditor, onLink, onRemoveEd
   return (
     <>
       <div className="sheet-tabs" role="group" aria-label={node.name}>
-        {['summary', 'links', 'docs'].map(key => (
+        {['summary', ...(canBrowse ? ['children'] : []), 'links', 'docs'].map(key => (
           <button key={key} aria-pressed={key === tab} onClick={() => onTab(key)}>
-            {t(key === 'docs' ? 'runbook.title' : `topology.${key}`)}
+            {t(key === "children" ? "branch.children" : key === 'docs' ? 'runbook.title' : `topology.${key}`)}
             {key === 'links' && <span>{linkCount}</span>}
           </button>
         ))}
       </div>
 
+      {branch && !branchRoot && <button className="branch-back sw-link" onClick={() => window.history.back()}>
+        {t("branch.back")}
+      </button>}
+      {tab === "children" && canBrowse && <BranchList
+        rows={descendantRows(NODES, node.id, platformOnly)} nodes={NODES}
+        branch={branch} onChange={onBranchChange} onPick={onBranchPick} />}
       {tab === 'summary' && <>
         {/* B-3: StatusLine reads infra + software observed bags. The ⚙ entry
             point routes to the corresponding gallery — infra (current type)
@@ -1945,7 +1992,7 @@ export function NodeDetail({ tab, onTab, editor, closeEditor, onLink, onRemoveEd
         ? <ConnectionEditor key={editor.edge?.id ?? JSON.stringify([editor.nodeId, editor.targetId, editor.type])} session={editor} onClose={closeEditor}
             onEdit={onLink} onDelete={onRemoveEdge} />
         : <ConnectionList outgoing={relOut} incoming={relIn} onEdit={onLink} onDelete={onRemoveEdge} onJump={onJumpNode} />)}
-      {tab !== 'docs' && !editor && <>
+      {tab !== 'docs' && tab !== 'children' && !editor && <>
         {tab === 'summary' && linkCount > 0 && (
           <section className="nd-section">
             <div className="nd-section-h">
