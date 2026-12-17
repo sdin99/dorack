@@ -1,6 +1,7 @@
 import { validMultiplier } from "../health/current.js";
 import { randomBytes } from "node:crypto";
 import { isIP } from "node:net";
+import { isAbsolute } from "node:path";
 
 // A dedicated HTTPS authority (Host, optionally with port), never a URL,
 // wildcard or list. Reject invalid configuration without opening the endpoint.
@@ -20,6 +21,16 @@ function summaryHost(value: string | undefined) {
 
 const summaryAuthority = summaryHost(process.env.SORACK_SUMMARY_HOST);
 const summaryPeer = process.env.SORACK_SUMMARY_TRUSTED_PROXY_IP?.trim();
+const summaryMode = process.env.SORACK_SUMMARY_TRANSPORT?.trim() ?? "proxy";
+const tlsDir = process.env.SORACK_SUMMARY_TLS_DIR?.trim();
+const tlsBind = process.env.SORACK_SUMMARY_TLS_BIND?.trim() ?? "127.0.0.1";
+const tlsPort = process.env.SORACK_SUMMARY_TLS_PORT?.trim() ?? "8443";
+const port = Number(process.env.PORT ?? 3001);
+const validTransport = summaryMode === "direct"
+  ? !summaryPeer && !!tlsDir && isAbsolute(tlsDir) && !!isIP(tlsBind) &&
+    /^[1-9]\d{0,4}$/.test(tlsPort) && Number(tlsPort) <= 65535 && Number(tlsPort) !== port
+  : summaryMode === "proxy" && !!summaryPeer && !!isIP(summaryPeer) &&
+    !tlsDir && !process.env.SORACK_SUMMARY_TLS_BIND && !process.env.SORACK_SUMMARY_TLS_PORT;
 
 // Centralized env access. Throws early if a required var is missing.
 function required(name: string): string {
@@ -76,7 +87,7 @@ if (!validMultiplier(freshnessMultiplier)) throw new Error("SORACK_HEALTH_FRESHN
 
 export const env = {
   HEALTH_FRESHNESS_MULTIPLIER: freshnessMultiplier,
-  PORT: Number(process.env.PORT ?? 3001),
+  PORT: port,
   POSTGRES_HOST: process.env.POSTGRES_HOST ?? "sorack-postgres.sorack.svc.cluster.local",
   POSTGRES_PORT: Number(process.env.POSTGRES_PORT ?? 5432),
   POSTGRES_DB: process.env.POSTGRES_DB ?? "sorack",
@@ -85,10 +96,14 @@ export const env = {
 
   // ── auth ──
   AUTH_SECRET: authSecret(),
-  SUMMARY_API_ENABLED: process.env.SORACK_SUMMARY_API_ENABLED === "true" &&
-    !!summaryAuthority && !!summaryPeer && !!isIP(summaryPeer) &&
+  SUMMARY_REQUESTED: process.env.SORACK_SUMMARY_API_ENABLED === "true",
+  SUMMARY_CONFIG_VALID: !!summaryAuthority && validTransport &&
     !!process.env.SORACK_AUTH_SECRET?.trim() &&
     process.env.SORACK_AUTH_SECRET.trim() !== "replace-with-random-base64-secret",
+  SUMMARY_TRANSPORT: summaryMode,
+  SUMMARY_TLS_DIR: tlsDir,
+  SUMMARY_TLS_BIND: tlsBind,
+  SUMMARY_TLS_PORT: Number(tlsPort),
   SUMMARY_HOST: summaryAuthority,
   SUMMARY_TRUSTED_PROXY_IP: summaryPeer,
   GIT_TOKEN_KEY: gitTokenKey(),

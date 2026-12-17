@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { pauseSummary, resumeSummary, reviewResume, type ResumeReview } from "@/lib/data-source/summary-keys";
+import { pauseSummary, resumeSummary, reviewResume, type ResumeReview, type TransportError } from "@/lib/data-source/summary-keys";
 
-export function SummaryControl({ paused, configured, refresh }: {
-  paused: boolean; configured: boolean; refresh: () => Promise<void>;
+export function SummaryControl({ paused, configured, transportError, refresh }: {
+  paused: boolean; configured: boolean; transportError?: TransportError; refresh: () => Promise<void>;
 }) {
   const { t, i18n } = useTranslation();
   const label = (key: string, count?: number) => t("restricted." + key, { count });
@@ -49,14 +49,15 @@ export function SummaryControl({ paused, configured, refresh }: {
     } finally { setBusy(false); }
   }
 
-  const stale = expired || paused !== !!plan;
-  return <div className={"sk-info sk-control" + (paused ? " sk-stopped" : "")}>
+  const stale = expired || paused !== !!plan || (!!plan && !configured);
+  return <div className={"sk-info sk-control" + (paused || transportError ? " sk-stopped" : "")}>
     <div role="status">
-      <strong data-testid="summary-control-state">{label(paused ? "pauseTitle" : "intro")}</strong>
-      <p>{label(paused ? "pauseHint" : "optIn")}</p>
-      {!configured && <p>{label("offTitle")}</p>}
+      <strong data-testid="summary-control-state">{label(paused ? "pauseTitle" : transportError ? "unavailableTitle" : "intro")}</strong>
+      {transportError && <p data-testid="summary-transport-error">{label("transport_" + transportError)}</p>}
+      {paused || configured ? <p>{label(paused ? "pauseHint" : "optIn")}</p> : <p>{label("recoveryStop")}</p>}
+      {!configured && !transportError && <p>{label("offTitle")}</p>}
     </div>
-    {configured && <button className={"settings-btn" + (paused ? "" : " sk-danger")}
+    {(configured || !paused) && <button className={"settings-btn" + (paused ? "" : " sk-danger")}
       data-testid={paused ? "summary-resume" : "summary-pause"} disabled={busy}
       onClick={() => void act(false)}>{label(paused ? "resumeReview" : "pauseAll")}</button>}
     {error && <p className="settings-err" role="alert">{label(error)}</p>}

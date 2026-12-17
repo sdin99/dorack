@@ -20,17 +20,17 @@ const endpoint = "/api/v1/status-summary";
 const host = "summary.example.com";
 const proxy = { host, "x-forwarded-proto": "https", "x-forwarded-for": "192.0.2.20" };
 let logs = "";
-async function start(port, enabled, peer = "127.0.0.1", secret = process.env.SORACK_AUTH_SECRET, authority = host) {
+async function start(port, enabled, peer = "127.0.0.1", secret = process.env.SORACK_AUTH_SECRET, authority = host, overrides = {}) {
   const child = spawn(process.execPath, ["dist/server.js"], { env: { ...process.env,
     PORT: String(port), SORACK_SUMMARY_API_ENABLED: String(enabled), SORACK_SUMMARY_TRUSTED_PROXY_IP: peer,
-    SORACK_AUTH_SECRET: secret, SORACK_SUMMARY_HOST: authority,
+    SORACK_AUTH_SECRET: secret, SORACK_SUMMARY_HOST: authority, ...overrides,
   } });
   children.push(child);
   for (const stream of [child.stdout, child.stderr]) stream.on("data", b => { logs += b; });
   for (let i = 0; i < 150; ++i) {
     if (child.exitCode !== null) throw new Error("test server stopped during startup");
     try {
-      if ((await fetch("http://127.0.0.1:" + port + "/api/health")).ok) return;
+      if ((await fetch("http://127.0.0.1:" + port + "/api/health")).ok) return child;
     } catch { /* waiting for migrations */ }
     await delay(100);
   }
@@ -368,6 +368,15 @@ try {
       resume: async () => resume(await recovery()) });
   }
   await admin("summary-keys/" + held.id, undefined, 200, "DELETE");
+  if (process.env.SUMMARY_TEST_DIRECT === "true") {
+    const { checkDirect } = await import("/test-input/test-summary-direct.mjs");
+    const grant = await pendingApproval("direct-https", false);
+    await checkDirect({ start, call, cookie, id: grant.id, key: grant.key, summary: draft.summary });
+    await admin("summary-keys/" + grant.id, undefined, 200, "DELETE");
+    for (const marker of [grant.key, "/test-input/", "BEGIN PRIVATE KEY", "BEGIN CERTIFICATE"]) {
+      assert.ok(!logs.includes(marker), "unexpected TLS log marker");
+    }
+  }
   const saved = JSON.stringify([await activity("all"), await sql`SELECT * FROM auth.summary_reads`]);
   for (const marker of [key, second.key, expired.key, held.key, beforeStop.key, preview.proof, cookie, legacy.key, node.uid, "private-fixture", "private-query-fixture",
     "198.51.100.42", "192.0.2.20", "private-cookie-fixture", "unmonitored"]) {

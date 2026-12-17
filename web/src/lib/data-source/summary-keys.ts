@@ -28,13 +28,18 @@ async function request<T>(path: string, method = "GET", body?: unknown): Promise
   return response.json();
 }
 
+const transportErrors = ["config", "files", "certificate", "validity", "bind"] as const;
+export type TransportError = typeof transportErrors[number];
 export async function listSummaryKeys() {
   const response = await send();
   const rows: SummaryKey[] = await response.json();
   const flag = response.headers.get("X-Dorack-Summary-Enabled");
   const paused = response.headers.get("X-Dorack-Summary-Paused");
   if (![flag, paused].every(v => v === "true" || v === "false")) throw new Error("failed");
-  return { rows, configured: flag === "true", paused: paused === "true" };
+  const error = response.headers.get("X-Dorack-Summary-Error");
+  const transportError = transportErrors.find(value => value === error);
+  if (error !== null && (!transportError || flag === "true")) throw new Error("failed");
+  return { rows, configured: flag === "true", paused: paused === "true", transportError };
 }
 export type ResumeReview = {
   rows: { id: string; name: string; expiresAt: string; count: number }[];

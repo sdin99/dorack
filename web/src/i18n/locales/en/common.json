@@ -2,6 +2,13 @@
   "restricted": {
     "external": "External access",
     "offTitle": "External access is off on this server.",
+    "unavailableTitle": "External reads are unavailable on this server.",
+    "transport_config": "Check the external access mode and server configuration.",
+    "transport_files": "Cannot read the certificate or private key. Check the files and read permissions.",
+    "transport_certificate": "Certificate validation failed. Check the hostname, certificate chain and private key.",
+    "transport_validity": "The certificate is outside its validity period. Check its dates and the server clock.",
+    "transport_bind": "Cannot open the HTTPS port. Check the bind address and port availability.",
+    "recoveryStop": "Pause all external reads to keep access blocked after recovery.",
     "optIn": "New keys start with external access off. Review and allow access in the key details.",
     "resume_one": "Turning access back on will resume {{count}} previously allowed key.",
     "resume_other": "Turning access back on will resume {{count}} previously allowed keys.",

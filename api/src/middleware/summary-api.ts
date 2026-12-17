@@ -5,6 +5,7 @@ import type { MiddlewareHandler } from "hono";
 import { db } from "../db/index.js";
 import { env } from "../lib/env.js";
 import { summaryState } from "../lib/summary-control.js";
+import { summaryStatus } from "../lib/summary-transport.js";
 import { SUMMARY_PREFIX } from "../lib/summary-access.js";
 import { externalSummary, recordDenial } from "../lib/summary-reads.js";
 
@@ -25,7 +26,9 @@ function address(ip: string | undefined) {
 function source(req: IncomingMessage) {
   const peer = address(req.socket.remoteAddress);
   if (!peer) return null;
-  if (req.socket instanceof TLSSocket && req.socket.encrypted) return peer;
+  if (env.SUMMARY_TRANSPORT === "direct") {
+    return req.socket instanceof TLSSocket && req.socket.encrypted ? peer : null;
+  }
   if (peer !== address(env.SUMMARY_TRUSTED_PROXY_IP) || req.headers["x-forwarded-proto"] !== "https" ||
       req.headersDistinct["x-forwarded-proto"]?.length !== 1 ||
       req.headersDistinct["x-forwarded-for"]?.length !== 1) return null;
@@ -51,14 +54,20 @@ function throttle(ip: string) {
 // This namespace terminates before CORS, logging, session auth and all
 // general API routes. Check the wire method even when Hono maps HEAD to GET.
 export const summaryApi: MiddlewareHandler = async (c, next) => {
+  const req: IncomingMessage = c.env.incoming;
+  const https = req.socket instanceof TLSSocket && req.socket.encrypted;
   // The proxy must preserve Host. Never route the summary authority to
   // the UI, session endpoints, general API or static file fallback.
   const host = c.req.header("host")?.toLowerCase() ?? "";
-  // Reserve the name for this API even on the wrong port or with a trailing dot.
+  // Proxy mode owns the whole hostname. A direct listener may share the
+  // name with management on another port, but can never fall through to it.
   const reserved = !!env.SUMMARY_HOST && host.replace(/:\d*$/, "").replace(/\.$/, "") ===
     env.SUMMARY_HOST.replace(/:\d+$/, "");
   const dedicated = reserved && host.replace(/:443$/, "") === env.SUMMARY_HOST;
-  if (!reserved && c.req.path !== "/api/v1" && !c.req.path.startsWith("/api/v1/")) return next();
+  // A bare Host on the HTTP socket means port 80, not the default TLS
+  // port 443. Keep that management route available on single-host installs.
+  const isolated = https || (env.SUMMARY_TRANSPORT === "direct" ? dedicated && /:\d+$/.test(host) : reserved);
+  if (!isolated && c.req.path !== "/api/v1" && !c.req.path.startsWith("/api/v1/")) return next();
   c.header("Cache-Control", "no-store");
   function reject(status: keyof typeof errors, retryAfter?: number) {
     if (status === 401) c.header("WWW-Authenticate", "Bearer");
@@ -67,8 +76,7 @@ export const summaryApi: MiddlewareHandler = async (c, next) => {
   }
 
   try {
-    if (!env.SUMMARY_API_ENABLED || !dedicated || c.req.path !== path) return reject(404);
-    const req: IncomingMessage = c.env.incoming;
+    if (summaryStatus() !== "ready" || !dedicated || c.req.path !== path) return reject(404);
     const ip = source(req);
     if (!ip || req.headersDistinct.host?.length !== 1 || req.url?.split("?")[0] !== path) return reject(404);
     if (req.method !== "GET") {
@@ -95,7 +103,7 @@ export const summaryApi: MiddlewareHandler = async (c, next) => {
       return reject(401);
     }
     const result = await externalSummary(token, control.revision);
-    if (result.status === 200) return c.json(result.summary);
+    if (result.status === 200) return summaryStatus() === "ready" ? c.json(result.summary) : reject(404);
     return result.status === 429 ? reject(429, result.retryAfter) : reject(result.status);
   } catch {
     // A failed reservation or audit commit must never release data. Avoid

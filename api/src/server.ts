@@ -1,5 +1,5 @@
-import { Hono } from "hono";
-import { serve } from "@hono/node-server";
+import { Hono, type MiddlewareHandler } from "hono";
+import { getRequestListener, serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { logger } from "hono/logger";
 import { cors } from "hono/cors";
@@ -10,6 +10,7 @@ import { startCollector, stopCollector } from "./health/collector.js";
 import { initialScan, startWatcher, stopWatcher } from "./runbooks/sync.js";
 import { requireAuth, requireWrite } from "./middleware/auth.js";
 import { summaryApi } from "./middleware/summary-api.js";
+import { startSummaryTls, stopSummaryTls } from "./lib/summary-transport.js";
 import { pruneSummaryReads } from "./lib/summary-reads.js";
 import { authRoutes } from "./routes/auth.js";
 import { nodesRoutes } from "./routes/nodes.js";
@@ -28,12 +29,13 @@ const app = new Hono();
 
 // Baseline security headers on every response. (CSP/HSTS are added at the
 // production static-serving layer / Traefik, not here in dev.)
-app.use("*", async (c, next) => {
+const securityHeaders: MiddlewareHandler = async (c, next) => {
   await next();
   c.header("X-Content-Type-Options", "nosniff");
   c.header("X-Frame-Options", "DENY");
   c.header("Referrer-Policy", "no-referrer");
-});
+};
+app.use("*", securityHeaders);
 app.use("*", summaryApi);
 const requestLog = logger();
 // Hono's default formatter includes the raw query string.
@@ -105,9 +107,6 @@ const port = env.PORT;
 // exist" and the api crash-loops until the operator runs `pnpm db:migrate`
 // by hand. Drizzle is idempotent: applied migrations are skipped.
 await runMigrations();
-if (process.env.SORACK_SUMMARY_API_ENABLED === "true" && !env.SUMMARY_API_ENABLED) {
-  console.warn("[summary] external reads disabled: check the dedicated host, trusted proxy IP and stable auth secret");
-}
 // Keep expiring audit data even after the external endpoint is switched off.
 const prune = () => pruneSummaryReads().catch(() => console.warn("[summary] audit cleanup failed"));
 void prune();
@@ -126,6 +125,14 @@ await bootstrapClone()
 // disk state from the first request (skipped silently if the dir is empty).
 await initialScan().catch((e) => console.warn("[runbooks] initial scan failed:", e));
 
+// Keep the dedicated socket independent of the UI, static files, sessions
+// and normal API. Only the management listener starts background jobs.
+const summaryOnly = new Hono();
+summaryOnly.use("*", securityHeaders);
+summaryOnly.use("*", summaryApi);
+summaryOnly.onError((_err, c) => c.json({ error: "unavailable" }, 503, { "Cache-Control": "no-store" }));
+await startSummaryTls(getRequestListener(summaryOnly.fetch));
+
 serve({ fetch: app.fetch, port }, (info) => {
   console.log(`[api] listening on :${info.port}`);
   startCollector(); // begin health polling; no-op if SORACK_HEALTH_ENABLED=false
@@ -137,6 +144,7 @@ serve({ fetch: app.fetch, port }, (info) => {
 // termination doesn't leave a dangling timer / in-flight sweep.
 for (const sig of ["SIGINT", "SIGTERM"] as const) {
   process.once(sig, async () => {
+    stopSummaryTls();
     stopCollector();
     stopGitBackground();
     await stopWatcher();
