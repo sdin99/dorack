@@ -402,6 +402,7 @@ export function SummaryKeys({ children }: { children: ReactNode }) {
         {page === "legacy" ? <><div className="sk-warning">{label("caution")}</div>{children}</> : <>
           {keys.data && !keys.isError && (keys.data.configured || paused || keys.data.transportError ?
             <SummaryControl paused={paused} configured={keys.data.configured} transportError={keys.data.transportError}
+              canRecheck={keys.data.canRecheck} replacementError={keys.data.replacementError}
               refresh={async () => { await keys.refetch(); }} /> :
             <div className="sk-info">
               <strong>{label("offTitle")}</strong>

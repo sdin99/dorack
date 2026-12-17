@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { pauseSummary, resumeSummary, reviewResume, type ResumeReview, type TransportError } from "@/lib/data-source/summary-keys";
+import { pauseSummary, recheckTls, resumeSummary, reviewResume, type ResumeReview, type TransportError } from "@/lib/data-source/summary-keys";
 
-export function SummaryControl({ paused, configured, transportError, refresh }: {
+export function SummaryControl({ paused, configured, transportError, canRecheck, replacementError, refresh }: {
   paused: boolean; configured: boolean; transportError?: TransportError; refresh: () => Promise<void>;
+  canRecheck: boolean; replacementError?: TransportError;
 }) {
   const { t, i18n } = useTranslation();
   const label = (key: string, count?: number) => t("restricted." + key, { count });
@@ -13,6 +14,22 @@ export function SummaryControl({ paused, configured, transportError, refresh }: 
   const [plan, setPlan] = useState<ResumeReview>();
   const [checked, setChecked] = useState(false);
   const [expired, setExpired] = useState(false);
+  const [check, setCheck] = useState("");
+
+  useEffect(() => {
+    if (check !== "tlsChecked") return;
+    const timer = window.setTimeout(() => setCheck(""), 5000);
+    return () => window.clearTimeout(timer);
+  }, [check]);
+
+  async function recheck() {
+    setCheck("tlsChecking");
+    try {
+      await recheckTls();
+      await refresh();
+      setCheck("tlsChecked");
+    } catch { setCheck("tlsCheckFailed"); }
+  }
 
   useEffect(() => {
     if (!plan) return;
@@ -50,16 +67,22 @@ export function SummaryControl({ paused, configured, transportError, refresh }: 
   }
 
   const stale = expired || paused !== !!plan || (!!plan && !configured);
-  return <div className={"sk-info sk-control" + (paused || transportError ? " sk-stopped" : "")}>
+  return <div className={"sk-info sk-control" + (paused || transportError || replacementError ? " sk-stopped" : "")}>
     <div role="status">
       <strong data-testid="summary-control-state">{label(paused ? "pauseTitle" : transportError ? "unavailableTitle" : "intro")}</strong>
       {transportError && <p data-testid="summary-transport-error">{label("transport_" + transportError)}</p>}
+      {replacementError && <p data-testid="summary-tls-warning">{label("tlsFallback")} {label("transport_" + replacementError)}</p>}
       {paused || configured ? <p>{label(paused ? "pauseHint" : "optIn")}</p> : <p>{label("recoveryStop")}</p>}
       {!configured && !transportError && <p>{label("offTitle")}</p>}
+      {canRecheck && check && <p className={check === "tlsCheckFailed" ? "settings-err" : ""}>{label(check)}</p>}
     </div>
-    {(configured || !paused) && <button className={"settings-btn" + (paused ? "" : " sk-danger")}
-      data-testid={paused ? "summary-resume" : "summary-pause"} disabled={busy}
-      onClick={() => void act(false)}>{label(paused ? "resumeReview" : "pauseAll")}</button>}
+    {(configured || !paused || canRecheck) && <div className="sk-control-actions">
+      {(configured || !paused) && <button className={"settings-btn" + (paused ? "" : " sk-danger")}
+        data-testid={paused ? "summary-resume" : "summary-pause"} disabled={busy}
+        onClick={() => void act(false)}>{label(paused ? "resumeReview" : "pauseAll")}</button>}
+      {canRecheck && <button className="settings-btn" data-testid="summary-tls-recheck"
+        onClick={() => void recheck()} disabled={check === "tlsChecking"}>{label("tlsRecheck")}</button>}
+    </div>}
     {error && <p className="settings-err" role="alert">{label(error)}</p>}
     <dialog ref={dialog} className="sk-dialog sk-control-dialog" aria-labelledby="summary-control-title"
       onKeyDown={e => e.stopPropagation()} onCancel={e => { if (busy) e.preventDefault(); }}

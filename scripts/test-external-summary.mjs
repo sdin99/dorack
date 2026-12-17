@@ -86,6 +86,7 @@ try {
     return JSON.parse(r.data);
   }
 
+  await admin("summary-keys/tls-recheck", {}, 403);
   const node = await admin("nodes", { id: "audit-" + randomUUID(), name: "private-fixture", type: "host" }, 201);
   const draft = await admin("summary-keys/preview", { name: "scope-test", nodeUids: [node.uid],
     expiresAt: new Date(Date.now() + 3600000).toISOString() }, 200);

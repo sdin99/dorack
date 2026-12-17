@@ -39,8 +39,13 @@ export async function listSummaryKeys() {
   const error = response.headers.get("X-Dorack-Summary-Error");
   const transportError = transportErrors.find(value => value === error);
   if (error !== null && (!transportError || flag === "true")) throw new Error("failed");
-  return { rows, configured: flag === "true", paused: paused === "true", transportError };
+  const tls = response.headers.get("X-Dorack-Summary-TLS");
+  const replacementError = transportErrors.find(value => value === tls);
+  if (tls !== null && tls !== "available" && (!replacementError || flag !== "true")) throw new Error("failed");
+  return { rows, configured: flag === "true", paused: paused === "true", transportError,
+    canRecheck: tls !== null, replacementError };
 }
+export const recheckTls = () => request<{ checked: true }>("/tls-recheck", "POST", {});
 export type ResumeReview = {
   rows: { id: string; name: string; expiresAt: string; count: number }[];
   proof: string; until: number;

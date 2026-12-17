@@ -25,6 +25,7 @@ export async function checkDirect({ start, call, cookie, id, key, summary }) {
     start(port, enabled, "", undefined, host, { ...config, ...extra });
 
   async function stop(child) {
+    if (child.exitCode !== null || child.signalCode !== null) return;
     const exited = once(child, "exit");
     child.kill();
     await exited;
@@ -85,6 +86,7 @@ export async function checkDirect({ start, call, cookie, id, key, summary }) {
       const { headers } = await manage();
       assert.equal(headers["x-dorack-summary-enabled"], "false");
       assert.equal(headers["x-dorack-summary-error"], error);
+      if (!error || error === "config") await manage("/tls-recheck", {}, 403);
       await manage("/" + id + "/access-preview", {}, 403);
       await httpIsolation(host);
       await assert.rejects(send({ pool: false, withKey: false }), { code: "ECONNREFUSED" });
@@ -126,7 +128,14 @@ export async function checkDirect({ start, call, cookie, id, key, summary }) {
     const failed = await call({ port: 3011, forward: false, path: "/api/summary-keys",
       headers: { cookie, "x-dorack-ui": "summary-keys" } });
     assert.equal(failed.headers["x-dorack-summary-error"], "bind");
+    await stop(child);
+    const repaired = await call({ port: 3011, forward: false, method: "POST", path: "/api/summary-keys/tls-recheck",
+      headers: { cookie, host: "localhost:3011", origin: "http://localhost:3011", "x-dorack-ui": "summary-keys",
+        "content-type": "application/json" }, body: "{}" });
+    assert.equal(repaired.status, 200);
+    await check(401, { pool: false, withKey: false });
     await stop(conflict);
+    child = await launch();
 
     await assert.rejects(send({ clientCA: [], pool: false, withKey: false }), { code: "DEPTH_ZERO_SELF_SIGNED_CERT" });
     await assert.rejects(send({ servername: "other.example.com", pool: false, withKey: false }),
@@ -164,5 +173,9 @@ export async function checkDirect({ start, call, cookie, id, key, summary }) {
   } finally {
     agent.destroy();
     await stop(child);
+  }
+  if (process.env.SUMMARY_TEST_ROTATION === "true") {
+    const { checkRotation } = await import("/test-input/test-summary-rotation.mjs");
+    await checkRotation({ launch, stop, manage, check, call, cookie, port, adminHost, name, tlsPort });
   }
 }

@@ -35,11 +35,27 @@ checks the DNS or IP SAN, key match, certificate dates and links between the
 supplied certificates. The client must validate the chain against its trust
 store. See [Node X509 checks](https://nodejs.org/docs/latest-v22.x/api/crypto.html#x509checkhostname-options).
 
-Files are loaded once at startup. Restart after replacing them. Invalid
-configuration, unreadable files, failed validation or bind errors leave
-management available with a short diagnostic under Settings → API keys.
-When the loaded chain expires the summary listener closes. No fallback to
-plaintext or proxy mode occurs. The emergency stop survives a restart.
+Use an external issuer to renew the certificate. Mount the whole directory
+read-only so replacements are visible inside the container. Prefer an atomic
+directory switch. Each instance reopens the pair at startup, every 60 seconds
+and on **Settings → API keys → Recheck certificate**. The session-only check
+accepts no filenames or URLs. Simultaneous checks share one operation. A failed
+file or certificate check gets one retry after 300 ms.
+
+The server validates both files before [switching TLS contexts](https://nodejs.org/docs/latest-v22.x/api/tls.html#serversetsecurecontextoptions).
+A successful chain change retires session tickets and immediately closes
+existing summary connections, including handshakes. A client may need to
+reconnect and retry an interrupted read. An unchanged pair leaves connections
+alone. A rejected replacement shows a warning and keeps the last valid chain
+in memory only until expiry or restart. No backup private key is written.
+For suspected key exposure, pause all reads immediately, block the port and
+revoke and replace the certificate.
+
+An expired chain closes the listener and its connections. A failed start,
+expired chain or busy port leaves management available. Repair the files or
+free the port to recover on the next check. There is no plaintext or proxy
+fallback. Changing environment settings requires a restart. Recovery never
+changes key grants or clears an emergency stop. A stop survives restarts.
 Pause and review approved keys before changing the hostname or transport.
 
 ## Proxy HTTPS
@@ -130,6 +146,25 @@ openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:prime256v1 -out mismatc
 cat cert.pem >> bad-chain/fullchain.pem
 openssl x509 -in cert.pem -signkey key.pem -not_before 20230101000000Z \
   -not_after 20230102000000Z -out expired/fullchain.pem
+```
+
+For the optional rotation test, also copy `scripts/test-summary-rotation.mjs`
+and set `SUMMARY_TEST_ROTATION=true` together with `SUMMARY_TEST_DIRECT=true`.
+Generate these extra fixtures immediately before the run (GNU date). The
+test selects a short-lived certificate and waits for real expiry and the
+next poll. It writes only to the disposable container's private tmpfs.
+
+```sh
+mkdir renewed short
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -noenc \
+  -days 1 -subj "/CN=summary.example.com" -addext "subjectAltName=DNS:summary.example.com" \
+  -addext "basicConstraints=critical,CA:FALSE" \
+  -keyout renewed/privkey.pem -out renewed/fullchain.pem
+for seconds in 20 30 40 50 60 70 80 90 100 110 120
+do
+  openssl x509 -in cert.pem -signkey key.pem \
+    -not_after "$(date -u -d "+$seconds seconds" +%Y%m%d%H%M%SZ)" >> short/fullchain.pem
+done
 ```
 
 Mount just this directory read-only at `/test-input` and set

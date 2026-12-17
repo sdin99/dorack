@@ -6,7 +6,7 @@ import { getCookie } from "hono/cookie";
 import { db } from "../db/index.js";
 import { summaryControl, summaryKeys as keys, summaryReads } from "../db/schema.js";
 import { stillOpen, summaryState } from "../lib/summary-control.js";
-import { summaryStatus } from "../lib/summary-transport.js";
+import { recheckSummaryTls, summaryStatus, summaryTlsCheck } from "../lib/summary-transport.js";
 import { summaryActivity } from "../lib/summary-activity.js";
 import { SUMMARY_READ_LIMIT } from "../lib/summary-reads.js";
 import { SESSION_COOKIE } from "../lib/cookie.js";
@@ -54,9 +54,20 @@ summaryKeysRoutes.get("/", async c => {
     .orderBy(sql`${keys.issuedAt} desc`);
   const status = summaryStatus();
   c.header("X-Dorack-Summary-Enabled", String(status === "ready"));
+  const tls = summaryTlsCheck();
+  if (tls) c.header("X-Dorack-Summary-TLS", tls);
   if (status !== "ready" && status !== "off") c.header("X-Dorack-Summary-Error", status);
   c.header("X-Dorack-Summary-Paused", String(control.paused));
   return c.json(rows);
+});
+
+summaryKeysRoutes.post("/tls-recheck", async c => {
+  const body = await c.req.json().catch(() => null);
+  if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).length ||
+      c.req.url.includes("?")) return invalid(c);
+  if (!summaryTlsCheck()) return c.json({ error: "unavailable" }, 403);
+  await recheckSummaryTls();
+  return c.json({ checked: true });
 });
 
 summaryKeysRoutes.post("/preview", async c => {

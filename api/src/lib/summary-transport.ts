@@ -1,39 +1,70 @@
-import { createPrivateKey, X509Certificate } from "node:crypto";
+import { createHash, createPrivateKey, randomBytes, X509Certificate } from "node:crypto";
 import { constants, open } from "node:fs/promises";
 import type { RequestListener } from "node:http";
 import { createServer, type Server } from "node:https";
 import { isIP } from "node:net";
+import type { Duplex } from "node:stream";
 import { join } from "node:path";
+import { createSecureContext } from "node:tls";
+import { setTimeout as delay } from "node:timers/promises";
 import { env } from "./env.js";
 
-type Failure = "config" | "files" | "certificate" | "bind" | "validity";
-let failure: Failure | undefined = env.SUMMARY_CONFIG_VALID ? undefined : "config";
+type Failure = "files" | "certificate" | "bind" | "validity";
+type Chain = { from: number; until: number; digest: string };
+let active: Chain | undefined;
+let failure: Failure | undefined;
+let handler: RequestListener | undefined;
 let server: Server | undefined;
+let polling: NodeJS.Timeout | undefined;
 let expiryTimer: NodeJS.Timeout | undefined;
-let validFrom = 0;
-let validUntil = 0;
+let checking: Promise<void> | undefined;
+const connections = new Set<Duplex>();
+
+function valid(chain: Chain) {
+  const now = Date.now();
+  return chain.from <= now && now < chain.until;
+}
 
 export function summaryStatus() {
   if (!env.SUMMARY_REQUESTED) return "off";
-  if (failure) return failure;
+  if (!env.SUMMARY_CONFIG_VALID) return "config";
   if (env.SUMMARY_TRANSPORT === "proxy") return "ready";
-  if (!server?.listening) return "bind";
-  const now = Date.now();
-  return now >= validFrom && now < validUntil ? "ready" : "validity";
+  if (!active || !server?.listening) return failure ?? "bind";
+  return valid(active) ? "ready" : "validity";
+}
+
+// Only exposed to the session-only administration routes.
+export function summaryTlsCheck() {
+  if (!handler) return undefined;
+  return summaryStatus() === "ready" && failure ? failure : "available";
+}
+
+function disconnect() {
+  // Include pending handshakes and keep-alive sockets, not just HTTP requests.
+  for (const socket of connections) socket.destroy();
+  connections.clear();
+}
+
+function closeListener() {
+  clearTimeout(expiryTimer);
+  active = undefined;
+  server?.close();
+  server = undefined;
+  disconnect();
 }
 
 export function stopSummaryTls() {
-  clearTimeout(expiryTimer);
-  if (server?.listening) server.close();
-  server?.closeAllConnections();
-  server = undefined;
+  handler = undefined;
+  clearInterval(polling);
+  closeListener();
 }
 
-function disable(reason: Failure) {
+function failed(reason: Failure) {
+  const fallback = active && valid(active) && server?.listening;
+  if (!fallback) closeListener();
+  // Never log native errors (paths, PEM data). Avoid repeating a warning each minute.
+  if (failure !== reason) console.warn("[summary]", fallback ? "TLS replacement rejected:" : "external reads disabled:", reason);
   failure = reason;
-  stopSummaryTls();
-  // Native errors can include private paths and certificate details.
-  console.warn("[summary] external reads disabled:", reason);
 }
 
 async function readPem(dir: string, name: string) {
@@ -68,46 +99,109 @@ function validateChain(cert: Buffer, key: Buffer, authority: string) {
     }
   }
   return {
+    digest: createHash("sha256").update(cert).digest("hex"),
     from: Math.max(...chain.map(c => c.validFromDate.getTime())),
     until: Math.min(...chain.map(c => c.validToDate.getTime())),
   };
 }
 
 function expireWhenDue() {
-  const remaining = validUntil - Date.now();
-  if (remaining <= 0) return disable("validity");
-  expiryTimer = setTimeout(expireWhenDue, Math.min(remaining, 2_147_483_647)).unref();
+  if (!active) return;
+  if (!valid(active)) return failed("validity");
+  expiryTimer = setTimeout(expireWhenDue, Math.min(active.until - Date.now(), 2_147_483_647)).unref();
 }
 
-// One extra listener only. Its handler must not include management routes.
-export async function startSummaryTls(handler: RequestListener) {
-  if (!env.SUMMARY_REQUESTED) return;
-  if (!env.SUMMARY_CONFIG_VALID) return disable("config");
-  if (env.SUMMARY_TRANSPORT !== "direct") return;
+async function readPair() {
+  const dir = env.SUMMARY_TLS_DIR!;
+  const [cert, key] = await Promise.all([readPem(dir, "fullchain.pem"), readPem(dir, "privkey.pem")]);
+  return { cert, key };
+}
 
+async function inspectPair(): Promise<Failure | undefined> {
   let stage: Failure = "files";
   try {
-    const dir = env.SUMMARY_TLS_DIR!;
-    const [cert, key] = await Promise.all([readPem(dir, "fullchain.pem"), readPem(dir, "privkey.pem")]);
+    const { cert, key } = await readPair();
     stage = "certificate";
-    const { from, until } = validateChain(cert, key, env.SUMMARY_HOST!);
-    const now = Date.now();
-    if (!(from <= now && now < until)) return disable("validity");
-    validFrom = from;
-    validUntil = until;
-    const listener = createServer({ cert, key, minVersion: "TLSv1.2" }, handler);
-    server = listener;
-    stage = "bind";
-    await new Promise<void>((resolve, reject) => {
-      listener.once("error", reject);
-      listener.listen(env.SUMMARY_TLS_PORT, env.SUMMARY_TLS_BIND, () => {
-        listener.off("error", reject);
-        listener.on("error", () => disable("bind"));
-        resolve();
+    const chain = validateChain(cert, key, env.SUMMARY_HOST!);
+    if (!valid(chain)) return "validity";
+    if (active?.digest === chain.digest && server?.listening) return;
+
+    // Reopen both paths in case a directory/symlink was replaced between reads.
+    stage = "files";
+    const next = await readPair();
+    if (!cert.equals(next.cert) || !key.equals(next.key)) return "files";
+    if (!handler) return;
+    stage = "certificate";
+    const options = {
+      cert, key, minVersion: "TLSv1.2" as const,
+      sessionIdContext: randomBytes(16).toString("hex"), ticketKeys: randomBytes(48),
+    };
+    if (server?.listening) {
+      // Preflight OpenSSL before touching the live listener. A fresh context
+      // and ticket keys prevent sessions from outliving this certificate.
+      createSecureContext(options);
+      if (!valid(chain)) return "validity";
+      server.setSecureContext(options);
+      disconnect();
+    } else {
+      const listener = createServer(options, handler);
+      server = listener;
+      listener.on("connection", socket => {
+        connections.add(socket);
+        socket.once("close", () => connections.delete(socket));
       });
-    });
+      stage = "bind";
+      await new Promise<void>((resolve, reject) => {
+        listener.once("error", reject);
+        listener.listen(env.SUMMARY_TLS_PORT, env.SUMMARY_TLS_BIND, () => {
+          listener.off("error", reject);
+          listener.on("error", () => {
+            if (server === listener) {
+              closeListener();
+              failed("bind");
+            }
+          });
+          resolve();
+        });
+      });
+      if (server !== listener) {
+        listener.close();
+        return;
+      }
+    }
+    if (!valid(chain)) {
+      closeListener();
+      return "validity";
+    }
+    active = chain;
+    clearTimeout(expiryTimer);
     expireWhenDue();
   } catch {
-    disable(stage);
+    return stage;
   }
+}
+
+async function reload() {
+  let error = await inspectPair();
+  if (handler && error && error !== "bind") {
+    await delay(300);
+    error = await inspectPair();
+  }
+  if (!handler) return;
+  if (error) return failed(error);
+  if (failure) console.info("[summary] TLS certificate check recovered");
+  failure = undefined;
+}
+
+export function recheckSummaryTls() {
+  if (!handler) return;
+  return checking ??= reload().finally(() => { checking = undefined; });
+}
+
+// Poll independently of the current listener, including after expiry or a failed bind.
+export async function startSummaryTls(requestHandler: RequestListener) {
+  if (!env.SUMMARY_REQUESTED || !env.SUMMARY_CONFIG_VALID || env.SUMMARY_TRANSPORT !== "direct") return;
+  handler = requestHandler;
+  polling = setInterval(recheckSummaryTls, 60_000).unref();
+  await recheckSummaryTls();
 }
