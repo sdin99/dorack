@@ -4,6 +4,7 @@ import type { IncomingMessage } from "node:http";
 import type { MiddlewareHandler } from "hono";
 import { db } from "../db/index.js";
 import { env } from "../lib/env.js";
+import { summaryState } from "../lib/summary-control.js";
 import { SUMMARY_PREFIX } from "../lib/summary-access.js";
 import { externalSummary, recordDenial } from "../lib/summary-reads.js";
 
@@ -25,7 +26,9 @@ function source(req: IncomingMessage) {
   const peer = address(req.socket.remoteAddress);
   if (!peer) return null;
   if (req.socket instanceof TLSSocket && req.socket.encrypted) return peer;
-  if (peer !== address(env.SUMMARY_TRUSTED_PROXY_IP) || req.headers["x-forwarded-proto"] !== "https") return null;
+  if (peer !== address(env.SUMMARY_TRUSTED_PROXY_IP) || req.headers["x-forwarded-proto"] !== "https" ||
+      req.headersDistinct["x-forwarded-proto"]?.length !== 1 ||
+      req.headersDistinct["x-forwarded-for"]?.length !== 1) return null;
   const ip = req.headers["x-forwarded-for"];
   return typeof ip === "string" ? address(ip) : null;
 }
@@ -48,7 +51,14 @@ function throttle(ip: string) {
 // This namespace terminates before CORS, logging, session auth and all
 // general API routes. Check the wire method even when Hono maps HEAD to GET.
 export const summaryApi: MiddlewareHandler = async (c, next) => {
-  if (c.req.path !== "/api/v1" && !c.req.path.startsWith("/api/v1/")) return next();
+  // The proxy must preserve Host. Never route the summary authority to
+  // the UI, session endpoints, general API or static file fallback.
+  const host = c.req.header("host")?.toLowerCase() ?? "";
+  // Reserve the name for this API even on the wrong port or with a trailing dot.
+  const reserved = !!env.SUMMARY_HOST && host.replace(/:\d*$/, "").replace(/\.$/, "") ===
+    env.SUMMARY_HOST.replace(/:\d+$/, "");
+  const dedicated = reserved && host.replace(/:443$/, "") === env.SUMMARY_HOST;
+  if (!reserved && c.req.path !== "/api/v1" && !c.req.path.startsWith("/api/v1/")) return next();
   c.header("Cache-Control", "no-store");
   function reject(status: keyof typeof errors, retryAfter?: number) {
     if (status === 401) c.header("WWW-Authenticate", "Bearer");
@@ -57,16 +67,18 @@ export const summaryApi: MiddlewareHandler = async (c, next) => {
   }
 
   try {
-    if (!env.SUMMARY_API_ENABLED || c.req.path !== path) return reject(404);
+    if (!env.SUMMARY_API_ENABLED || !dedicated || c.req.path !== path) return reject(404);
     const req: IncomingMessage = c.env.incoming;
     const ip = source(req);
-    if (!ip || req.url?.split("?")[0] !== path) return reject(404);
+    if (!ip || req.headersDistinct.host?.length !== 1 || req.url?.split("?")[0] !== path) return reject(404);
     if (req.method !== "GET") {
       c.header("Allow", "GET");
       return c.body(null, 405);
     }
     const wait = throttle(ip);
     if (wait) return reject(429, wait);
+    const control = await summaryState();
+    if (control.paused) return reject(404);
 
     const headers = req.headers;
     if (req.url.includes("?") || headers["transfer-encoding"] !== undefined ||
@@ -82,7 +94,7 @@ export const summaryApi: MiddlewareHandler = async (c, next) => {
       await recordDenial(db, "unauthorized");
       return reject(401);
     }
-    const result = await externalSummary(token);
+    const result = await externalSummary(token, control.revision);
     if (result.status === 200) return c.json(result.summary);
     return result.status === 429 ? reject(429, result.retryAfter) : reject(result.status);
   } catch {

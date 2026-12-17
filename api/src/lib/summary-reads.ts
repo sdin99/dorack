@@ -3,6 +3,7 @@ import { db } from "../db/index.js";
 import { summaryKeys as keys, summaryReads } from "../db/schema.js";
 import { collectorPolicy } from "./node-write.js";
 import { summaryAccess, summaryDigest } from "./summary-access.js";
+import { stillOpen } from "./summary-control.js";
 import { readStatusSummary, SUMMARY_POLICY_VERSION, SUMMARY_SCOPE } from "./status-summary.js";
 import type { Tx } from "./software-links.js";
 
@@ -75,7 +76,7 @@ async function reserve(hash: string) {
   });
 }
 
-export async function externalSummary(token: string) {
+export async function externalSummary(token: string, revision: number) {
   const hash = summaryDigest(token);
   const slot = await reserve(hash);
   if (slot.status !== 200) return slot;
@@ -107,6 +108,7 @@ export async function externalSummary(token: string) {
       return { status } as const;
     }
 
+    if (!await stillOpen(tx, revision)) return { status: 404 } as const;
     // A revoke may have committed after the second read. This conditional
     // update is the decision point and must commit with the audit insert.
     const [updated] = await tx.update(keys).set({ lastUsedAt: clock }).where(and(condition,

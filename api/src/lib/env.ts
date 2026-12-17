@@ -1,5 +1,25 @@
 import { validMultiplier } from "../health/current.js";
 import { randomBytes } from "node:crypto";
+import { isIP } from "node:net";
+
+// A dedicated HTTPS authority (Host, optionally with port), never a URL,
+// wildcard or list. Reject invalid configuration without opening the endpoint.
+function summaryHost(value: string | undefined) {
+  const host = value?.trim().toLowerCase();
+  if (!host || !/^[a-z0-9.:\[\]-]+$/.test(host)) return undefined;
+  try {
+    const url = new URL("https://" + host);
+    if (url.host !== host && url.host + ":443" !== host) return undefined;
+    if (url.port === "0" || url.hostname.length > 253) return undefined;
+    if (!url.hostname.startsWith("[") && url.hostname.split(".").some(
+      label => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)
+    )) return undefined;
+    return url.host;
+  } catch { return undefined; }
+}
+
+const summaryAuthority = summaryHost(process.env.SORACK_SUMMARY_HOST);
+const summaryPeer = process.env.SORACK_SUMMARY_TRUSTED_PROXY_IP?.trim();
 
 // Centralized env access. Throws early if a required var is missing.
 function required(name: string): string {
@@ -66,9 +86,11 @@ export const env = {
   // ── auth ──
   AUTH_SECRET: authSecret(),
   SUMMARY_API_ENABLED: process.env.SORACK_SUMMARY_API_ENABLED === "true" &&
+    !!summaryAuthority && !!summaryPeer && !!isIP(summaryPeer) &&
     !!process.env.SORACK_AUTH_SECRET?.trim() &&
     process.env.SORACK_AUTH_SECRET.trim() !== "replace-with-random-base64-secret",
-  SUMMARY_TRUSTED_PROXY_IP: process.env.SORACK_SUMMARY_TRUSTED_PROXY_IP?.trim(),
+  SUMMARY_HOST: summaryAuthority,
+  SUMMARY_TRUSTED_PROXY_IP: summaryPeer,
   GIT_TOKEN_KEY: gitTokenKey(),
   ADMIN_USERNAME: process.env.SORACK_ADMIN_USERNAME ?? "admin",
   ADMIN_PASSWORD: process.env.SORACK_ADMIN_PASSWORD, // optional → bootstrap generates

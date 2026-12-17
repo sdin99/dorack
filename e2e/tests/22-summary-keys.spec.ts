@@ -57,6 +57,22 @@ test("preview a fixed selection, issue once and revoke a restricted key", async 
       await control("filter-all").click();
       await expect(control("activity").locator(".sk-entry")).toHaveCount(2);
       await expect(control("secret")).toHaveCount(0);
+      await page.goto("/settings/api-keys");
+      await control("pause").click();
+      await page.keyboard.press("Escape");
+      await expect(control("pause")).toBeFocused();
+      await control("pause").click();
+      await control("control-confirm").click();
+      await expect(control("resume")).toBeVisible();
+      await page.reload();
+      await control("resume").click();
+      await expect(control("resume-list")).toContainText(name);
+      await expect(control("control-confirm")).toBeDisabled();
+      await control("resume-consent").check();
+      await control("control-confirm").click();
+      await expect(control("pause")).toBeVisible();
+      await control("row").filter({ hasText: name }).click();
+      await expect(control("access-state")).toHaveClass(/sk-permitted/);
     }
     await control("existing-preview").click();
     await expect(control("output")).toBeVisible();

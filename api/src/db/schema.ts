@@ -221,6 +221,17 @@ export const summaryKeys = auth.table("summary_keys", {
   lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
 });
 
+// Single-row stop shared by every summary reader.
+export const summaryControl = auth.table("summary_control", {
+  id: integer("id").primaryKey(),
+  revision: integer("revision").notNull().default(0),
+  paused: boolean("paused").notNull().default(false),
+  stoppedAt: timestamp("stopped_at", { withTimezone: true }),
+  stoppedBy: uuid("stopped_by"),
+  resumedAt: timestamp("resumed_at", { withTimezone: true }),
+  resumedBy: uuid("resumed_by"),
+});
+
 // One row per successful external read. Rejections share a minute bucket.
 export const summaryReads = auth.table("summary_reads", {
   operation: text("operation").notNull().default("read"),

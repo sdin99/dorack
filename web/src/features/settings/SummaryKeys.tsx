@@ -9,6 +9,7 @@ import {
 } from "@/lib/data-source/summary-keys";
 import "./SummaryKeys.css";
 import { SummaryActivity } from "./SummaryActivity";
+import { SummaryControl } from "./SummaryControl";
 
 const day = 86_400_000;
 const primary = "settings-btn settings-btn--primary";
@@ -47,7 +48,7 @@ function Facts({ name, count, expires }: { name: string; count: number; expires:
   </dl>;
 }
 
-function Wizard({ nodes, close, enabled }: { nodes: ApiNode[]; close: () => void; enabled: boolean }) {
+function Wizard({ nodes, close, enabled, paused }: { nodes: ApiNode[]; close: () => void; enabled: boolean; paused: boolean }) {
   const { label, time } = useLabels();
   const [name, setName] = useState("");
   const [period, setPeriod] = useState("7");
@@ -102,7 +103,7 @@ function Wizard({ nodes, close, enabled }: { nodes: ApiNode[]; close: () => void
       <h3>{name.trim()}</h3>
       <p>{label("once")}</p>
       <code className="sk-secret" data-testid="summary-secret">{issued}</code>
-      <p>{label(enabled ? "optIn" : "offline")}</p>
+      <p>{label(paused ? "pauseHint" : enabled ? "optIn" : "offline")}</p>
       <div className="sk-actions">
         <button className="settings-btn" onClick={async () => {
           try { await navigator.clipboard.writeText(issued); setCopied(true); setError(""); }
@@ -161,7 +162,7 @@ function Wizard({ nodes, close, enabled }: { nodes: ApiNode[]; close: () => void
               {nodes.filter(n => selected.has(n.uid)).map(n => <p key={n.uid}>{n.name} · {n.id}</p>)}
             </details>
             <div className="sk-note"><strong>{label("scope")}</strong><p>{label("limited")}</p></div>
-            <p>{label(enabled ? "optIn" : "offline")}</p>
+            <p>{label(paused ? "pauseHint" : enabled ? "optIn" : "offline")}</p>
           </section>
           <div>
             <Response summary={review.summary} />
@@ -260,8 +261,8 @@ function AccessConfirmation({ review, nodes, cancel, submit, busy, valid }: {
   </>;
 }
 
-function Detail({ row, nodes, back, enabled, refresh }: {
-  row: SummaryKey; nodes: ApiNode[]; back: () => void; enabled?: boolean; refresh: () => Promise<void>;
+function Detail({ row, nodes, back, enabled, paused, refresh }: {
+  row: SummaryKey; nodes: ApiNode[]; back: () => void; enabled?: boolean; paused: boolean; refresh: () => Promise<void>;
 }) {
   const { label, time } = useLabels();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -333,7 +334,7 @@ function Detail({ row, nodes, back, enabled, refresh }: {
             <p className="settings-err">{label("failed")}</p>
             <button className="settings-btn" onClick={() => void refresh()}>{label("retry")}</button>
           </div> : <>
-            {active && !enabled && <p>{label("offline")}</p>}
+            {active && !enabled && <p>{label(paused ? "pauseHint" : "offline")}</p>}
             <p>{label(status === "permitted" ? "stop" : "suspendHint")}</p>
           </>}
         </div>
@@ -369,7 +370,8 @@ export function SummaryKeys({ children }: { children: ReactNode }) {
   const inventory = useQuery({ queryKey: ["inventory"], queryFn: fetchInventory, enabled: page !== "legacy" });
   const nodes = inventory.data?.nodes ?? [];
   const rows = keys.data?.rows ?? [];
-  const enabled = keys.data?.enabled === true && !keys.isError;
+  const paused = keys.data?.paused === true;
+  const enabled = keys.data?.configured === true && !paused && !keys.isError;
   const resumable = rows.filter(k => k.externalAllowedAt && state(k) === "active").length;
   const detail = rows.find(row => row.id === page);
   function back() {
@@ -382,8 +384,8 @@ export function SummaryKeys({ children }: { children: ReactNode }) {
   }, [page]);
 
   return <div ref={panel} className="sk">
-    {page === "new" ? <Wizard nodes={nodes} close={back} enabled={enabled} /> :
-      detail ? <Detail row={detail} nodes={nodes} back={back} enabled={keys.isError ? undefined : enabled}
+    {page === "new" ? <Wizard nodes={nodes} close={back} enabled={enabled} paused={paused} /> :
+      detail ? <Detail row={detail} nodes={nodes} back={back} paused={paused} enabled={keys.isError ? undefined : enabled}
         refresh={async () => { await keys.refetch(); }} /> : <>
         <div className="sk-top">
           <h2 tabIndex={-1}>{label("title")}</h2>
@@ -398,11 +400,14 @@ export function SummaryKeys({ children }: { children: ReactNode }) {
             onClick={() => setPage("legacy")}>{label("legacy")}</button>
         </div>
         {page === "legacy" ? <><div className="sk-warning">{label("caution")}</div>{children}</> : <>
-          {keys.data && !keys.isError && <div className="sk-info">
-            <strong>{label(enabled ? "intro" : "offTitle")}</strong>
-            <p>{label(enabled ? "optIn" : "offline")}</p>
-            {!enabled && resumable > 0 && <p>{label("resume", resumable)}</p>}
-          </div>}
+          {keys.data && !keys.isError && (keys.data.configured || paused ?
+            <SummaryControl paused={paused} configured={keys.data.configured}
+              refresh={async () => { await keys.refetch(); }} /> :
+            <div className="sk-info">
+              <strong>{label("offTitle")}</strong>
+              <p>{label("offline")}</p>
+              {resumable > 0 && <p>{label("resume", resumable)}</p>}
+            </div>)}
           {keys.isError || inventory.isError ? <p role="alert" className="settings-err">{label("failed")}
             <button className="settings-btn" onClick={() => { void keys.refetch(); void inventory.refetch(); }}>{label("retry")}</button>
           </p> : !keys.data ? <p>{label("loading")}</p> : !rows.length ?

@@ -4,7 +4,8 @@ import { and, arrayOverlaps, eq, gt, isNotNull, isNull, lt, ne, sql } from "driz
 import { Hono, type Context } from "hono";
 import { getCookie } from "hono/cookie";
 import { db } from "../db/index.js";
-import { summaryKeys as keys, summaryReads } from "../db/schema.js";
+import { summaryControl, summaryKeys as keys, summaryReads } from "../db/schema.js";
+import { stillOpen, summaryState } from "../lib/summary-control.js";
 import { summaryActivity } from "../lib/summary-activity.js";
 import { SUMMARY_READ_LIMIT } from "../lib/summary-reads.js";
 import { SESSION_COOKIE } from "../lib/cookie.js";
@@ -46,10 +47,12 @@ const visible = {
   lastUsedAt: keys.lastUsedAt, externalAllowedAt: keys.externalAllowedAt,
 };
 summaryKeysRoutes.get("/", async c => {
+  const control = await summaryState();
   const rows = await db.select(visible).from(keys)
     .where(and(eq(keys.issuerId, c.get("user").id), isNotNull(keys.issuedAt)))
     .orderBy(sql`${keys.issuedAt} desc`);
   c.header("X-Dorack-Summary-Enabled", String(env.SUMMARY_API_ENABLED));
+  c.header("X-Dorack-Summary-Paused", String(control.paused));
   return c.json(rows);
 });
 
@@ -133,14 +136,61 @@ summaryKeysRoutes.get("/:id/preview", async c => {
 // An issued key may move from unapproved to allowed only once. The signed
 // snapshot is useful only to this session, for ten minutes and for this grant.
 const reviewLifetime = 10 * 60_000;
+function validConfirmation(body: Record<string, unknown>) {
+  return body.confirm === true && Object.keys(body).length === 3 &&
+    Number.isSafeInteger(body.until) && typeof body.proof === "string" && /^[a-f0-9]{64}$/.test(body.proof);
+}
+
+// Stop without reading inventory, waiting for a collector, or writing a read
+// audit. A repeat stop also invalidates any outstanding recovery confirmation.
+summaryKeysRoutes.post("/pause", async c => {
+  const body = await c.req.json().catch(() => null);
+  if (body?.confirm !== true || Object.keys(body).length !== 1) return invalid(c);
+  const [row] = await db.update(summaryControl).set({
+    paused: true, stoppedAt: sql`clock_timestamp()`, stoppedBy: c.get("user").id,
+    revision: sql`${summaryControl.revision} + 1`,
+  }).where(eq(summaryControl.id, 1)).returning({ paused: summaryControl.paused });
+  return row ? c.json(row) : c.json({ error: "unavailable" }, 503);
+});
+
+async function resume(c: Context, confirm: boolean) {
+  if (!env.SUMMARY_API_ENABLED) return c.json({ error: "disabled" }, 403);
+  const body = await c.req.json().catch(() => null);
+  if (!body || typeof body !== "object" || Array.isArray(body) ||
+      (confirm ? !validConfirmation(body) : Object.keys(body).length !== 0)) return invalid(c);
+  const user = c.get("user").id;
+  return db.transaction(async tx => {
+    const control = await summaryState(tx, confirm ? "update" : "share");
+    if (!control.paused) return conflict(c);
+    const until = confirm ? body.until : Date.now() + reviewLifetime;
+    if (until <= Date.now() || until > Date.now() + reviewLifetime) return conflict(c);
+    const rows = await tx.select({ id: keys.id, name: keys.name, issuerId: keys.issuerId,
+      nodeUids: keys.nodeUids, expiresAt: keys.expiresAt }).from(keys).where(and(
+      isNotNull(keys.issuedAt), isNotNull(keys.externalAllowedAt), isNull(keys.suspendedAt),
+      isNull(keys.revokedAt), gt(keys.expiresAt, sql`clock_timestamp()`),
+      eq(keys.scope, SUMMARY_SCOPE), eq(keys.policyVersion, SUMMARY_POLICY_VERSION),
+    )).orderBy(keys.id);
+    // Do not expose or restore a grant the current administrator cannot review.
+    if (rows.some(row => row.issuerId !== user)) return conflict(c);
+    const proof = digest(JSON.stringify(["summary-resume", binding(c), user, control.revision,
+      SUMMARY_POLICY_VERSION, env.SUMMARY_HOST, rows, until]));
+    if (!confirm) return c.json({ rows: rows.map(({ id, name, expiresAt, nodeUids }) =>
+      ({ id, name, expiresAt, count: nodeUids.length })), until, proof });
+    if (until <= Date.now() || !timingSafeEqual(Buffer.from(proof), Buffer.from(body.proof))) return conflict(c);
+    await tx.update(summaryControl).set({ paused: false, resumedBy: user,
+      resumedAt: sql`clock_timestamp()`, revision: control.revision + 1 }).where(eq(summaryControl.id, 1));
+    return c.json({ paused: false });
+  });
+}
+summaryKeysRoutes.post("/resume-preview", c => resume(c, false));
+summaryKeysRoutes.post("/resume", c => resume(c, true));
+
 async function externalAccess(c: Context, confirm: boolean) {
   if (!env.SUMMARY_API_ENABLED) return c.json({ error: "disabled" }, 403);
   const id = c.req.param("id");
   const body = await c.req.json().catch(() => null);
   if (!id || !uidPattern.test(id) || !body || typeof body !== "object" || Array.isArray(body)) return invalid(c);
-  if (confirm ? body.confirm !== true || Object.keys(body).length !== 3 ||
-      !Number.isSafeInteger(body.until) || typeof body.proof !== "string" || !/^[a-f0-9]{64}$/.test(body.proof)
-    : Object.keys(body).length !== 0) return invalid(c);
+  if (confirm ? !validConfirmation(body) : Object.keys(body).length !== 0) return invalid(c);
 
   const issuerId = c.get("user").id;
   const eligible = and(eq(keys.id, id), eq(keys.issuerId, issuerId), isNotNull(keys.issuedAt),
@@ -148,6 +198,8 @@ async function externalAccess(c: Context, confirm: boolean) {
     eq(keys.scope, SUMMARY_SCOPE), eq(keys.policyVersion, SUMMARY_POLICY_VERSION),
     gt(keys.expiresAt, sql`clock_timestamp()`));
   return db.transaction(async tx => {
+    const control = await summaryState(tx);
+    if (control.paused) return conflict(c);
     const [row] = await tx.select(visible).from(keys).where(eligible);
     if (!row) return conflict(c);
     const grant = { id, issuerId, nodeUids: row.nodeUids, scope: SUMMARY_SCOPE,
@@ -160,7 +212,7 @@ async function externalAccess(c: Context, confirm: boolean) {
     )).limit(1);
     const overlap = !!other;
     const proof = digest(JSON.stringify(["external-access", binding(c), grant, row.name, row.issuedAt,
-      until, overlap, SUMMARY_READ_LIMIT]));
+      until, overlap, SUMMARY_READ_LIMIT, control.revision, env.SUMMARY_HOST]));
     if (confirm && !timingSafeEqual(Buffer.from(proof), Buffer.from(body.proof))) return conflict(c);
 
     // Take node locks before the conditional key update, as in archive.
@@ -168,6 +220,7 @@ async function externalAccess(c: Context, confirm: boolean) {
     if (!result.ok) return result.reason === "unavailable" ? c.json({ error: "unavailable" }, 503) : conflict(c);
     if (!confirm) return c.json({ row, summary: result.summary, overlap, until, proof, limit: SUMMARY_READ_LIMIT });
 
+    if (!await stillOpen(tx, control.revision)) return conflict(c);
     const [updated] = await tx.update(keys).set({ externalAllowedAt: sql`clock_timestamp()` })
       .where(and(eligible, eq(keys.name, row.name), eq(keys.expiresAt, row.expiresAt),
         eq(keys.nodeUids, row.nodeUids), sql`clock_timestamp() < ${new Date(until).toISOString()}::timestamptz`))

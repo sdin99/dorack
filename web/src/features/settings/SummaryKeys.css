@@ -22,6 +22,14 @@
 .sk-tabs + .sk-warning { margin: 0; }
 .sk-warning strong { color: var(--warn); }
 .sk-info p, .sk-warning p, .sk-note p, .sk-empty p, .sk details p { margin-top: 6px; }
+.sk-control { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 16px; }
+.sk-control > .settings-err { grid-column: 1 / -1; margin: 0; }
+.sk-control.sk-stopped { background: color-mix(in srgb, var(--warn) 10%, var(--bg)); }
+.sk-stopped > div > strong { color: var(--warn); }
+.sk .sk-control-dialog { max-height: 90dvh; overflow-y: auto; }
+.sk-control-dialog p { margin: 0; }
+.sk-recovery { list-style: none; margin: 0; padding: 0; max-height: 30dvh; overflow-y: auto; }
+.sk-recovery li { display: grid; gap: 4px; padding: 12px 0; border-top: 1px solid var(--border); }
 .sk-grid { display: grid; grid-template-columns: minmax(260px, 38%) minmax(0, 1fr); gap: 36px; align-items: start; }
 .sk-block, .sk-pick, .sk-log, .sk-field, .sk-response { display: grid; min-width: 0; grid-template-columns: minmax(0,1fr); gap: 16px; }
 .sk-block { padding: 24px; background: var(--surface-1); border-radius: var(--radius-lg); gap: 20px; }
@@ -83,6 +91,7 @@
 .sk-dialog::backdrop { background: var(--scrim); }
 @container (width < 700px) {
   .sk { gap: 16px; }
+  .sk-control { grid-template-columns: minmax(0,1fr); }
   .sk h2 { font-size: 19px; }
   .sk-grid { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .sk-block, .sk-info, .sk-warning { padding: 16px; gap: 14px; }

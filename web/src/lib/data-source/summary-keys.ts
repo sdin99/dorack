@@ -32,9 +32,18 @@ export async function listSummaryKeys() {
   const response = await send();
   const rows: SummaryKey[] = await response.json();
   const flag = response.headers.get("X-Dorack-Summary-Enabled");
-  if (flag !== "true" && flag !== "false") throw new Error("failed");
-  return { rows, enabled: flag === "true" };
+  const paused = response.headers.get("X-Dorack-Summary-Paused");
+  if (![flag, paused].every(v => v === "true" || v === "false")) throw new Error("failed");
+  return { rows, configured: flag === "true", paused: paused === "true" };
 }
+export type ResumeReview = {
+  rows: { id: string; name: string; expiresAt: string; count: number }[];
+  proof: string; until: number;
+};
+export const pauseSummary = () => request<{ paused: true }>("/pause", "POST", { confirm: true });
+export const reviewResume = () => request<ResumeReview>("/resume-preview", "POST", {});
+export const resumeSummary = ({ proof, until }: ResumeReview) =>
+  request<{ paused: false }>("/resume", "POST", { proof, until, confirm: true });
 export const previewAccess = (id: string) => request<AccessReview>("/" + id + "/access-preview", "POST", {});
 export const allowAccess = ({ row, until, proof }: AccessReview) =>
   request<SummaryKey>("/" + row.id + "/allow", "POST", { until, proof, confirm: true });

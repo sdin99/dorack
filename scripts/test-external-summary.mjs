@@ -17,12 +17,13 @@ const sql = postgres({ host: "postgres", database: process.env.POSTGRES_DB,
   username: process.env.POSTGRES_USERNAME, password: process.env.POSTGRES_PASSWORD, onnotice() {} });
 const children = [];
 const endpoint = "/api/v1/status-summary";
-const proxy = { "x-forwarded-proto": "https", "x-forwarded-for": "192.0.2.20" };
+const host = "summary.example.com";
+const proxy = { host, "x-forwarded-proto": "https", "x-forwarded-for": "192.0.2.20" };
 let logs = "";
-async function start(port, enabled, peer = "127.0.0.1", secret = process.env.SORACK_AUTH_SECRET) {
+async function start(port, enabled, peer = "127.0.0.1", secret = process.env.SORACK_AUTH_SECRET, authority = host) {
   const child = spawn(process.execPath, ["dist/server.js"], { env: { ...process.env,
     PORT: String(port), SORACK_SUMMARY_API_ENABLED: String(enabled), SORACK_SUMMARY_TRUSTED_PROXY_IP: peer,
-    SORACK_AUTH_SECRET: secret,
+    SORACK_AUTH_SECRET: secret, SORACK_SUMMARY_HOST: authority,
   } });
   children.push(child);
   for (const stream of [child.stdout, child.stderr]) stream.on("data", b => { logs += b; });
@@ -45,6 +46,7 @@ function call({ port = 3001, path = endpoint, method = "GET", headers = {}, body
       res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, data }));
     });
     req.on("error", reject);
+    req.setTimeout(12000, () => req.destroy(new Error("test request timed out")));
     req.end(body);
   });
 }
@@ -72,6 +74,7 @@ try {
   await start(3004, true, "192.0.2.42");
   await start(3005, true, "127.0.0.1", "");
   await start(3006, true, "127.0.0.1", "replace-with-random-base64-secret");
+  await start(3007, true, "127.0.0.1", undefined, "");
   const { createSession } = await import("./dist/lib/session.js");
   const [{ id: user }] = await sql`SELECT id FROM auth.users LIMIT 1`;
   const cookie = "sorack_session=" + await createSession(user);
@@ -97,6 +100,16 @@ try {
   await check(404, { ...requestKey, port: 3004 });
   await check(404, { ...requestKey, port: 3005 });
   await check(404, { ...requestKey, port: 3006 });
+  await check(404, { ...requestKey, port: 3007 });
+  await check(404, { headers: { ...headers, host: "admin.example.com", "x-forwarded-host": host } });
+  await check(404, { path: "/", headers: { host: host + "." } });
+  await check(404, { path: "/api/health", headers: { host: host + ":8080" } });
+  await check(403, { headers: { ...headers, host: host.toUpperCase() + ":443" } });
+  for (const path of ["/", "/api/auth/me", "/api/inventory", "/api/summary-keys", "/api/health"]) {
+    await check(404, { path, headers });
+  }
+  await check(404, { headers: { ...headers, "x-forwarded-proto": ["https", "https"] } });
+  await check(404, { headers: { ...headers, "x-forwarded-for": ["192.0.2.20", "192.0.2.21"] } });
   await check(404, { ...requestKey, forward: false });
   await check(404, { headers: { ...headers, "x-forwarded-proto": "http" } });
   await check(404, { headers: { ...headers, "x-forwarded-for": "192.0.2.20, 192.0.2.21" } });
@@ -147,10 +160,49 @@ try {
     { authorization: [authorization, authorization] }, { authorization: "Basic invalid" },
     { authorization: authorization + " extra" }, { authorization, origin: "https://example.com" },
     { authorization, "x-api-key": "unrelated" }]) await check(401, { headers: bad });
-  assert.equal((await call({ path: "/api/inventory", headers })).status, 401);
+  assert.equal((await call({ path: "/api/inventory", headers, forward: false })).status, 401);
   const state = async () => (await sql`SELECT last_used_at, cardinality(attempt_times) AS used
     FROM auth.summary_keys WHERE id = ${id}`)[0];
   assert.deepEqual({ ...await state() }, { last_used_at: null, used: 0 });
+  const pause = () => admin("summary-keys/pause", { confirm: true }, 200);
+  const recovery = () => admin("summary-keys/resume-preview", {}, 200);
+  const resume = ({ proof, until }, status = 200) =>
+    admin("summary-keys/resume", { proof, until, confirm: true }, status);
+  const manage = (path, data, session, port = 3001) => call({ port, path: "/api/summary-keys/" + path,
+    method: "POST", forward: false, body: JSON.stringify(data), headers: {
+      ...session, origin: "http://127.0.0.1:" + port, "x-dorack-ui": "summary-keys",
+      "content-type": "application/json",
+    } });
+  const otherSession = { cookie: "sorack_session=" + await createSession(user) };
+  await admin("summary-keys/pause", { confirm: false }, 400);
+  assert.equal((await manage("pause", { confirm: true }, { authorization: "Bearer " + legacy.key })).status, 403);
+  assert.equal((await manage("pause", { confirm: true }, { cookie, authorization })).status, 401);
+  // Pause while the first replica is blocked on a node. Even a complete
+  // pause/resume cycle must prevent the old request from returning data.
+  let stalled;
+  await sql.begin(async tx => {
+    await tx`SELECT uid FROM inventory.nodes WHERE uid = ${node.uid} FOR UPDATE`;
+    stalled = call(requestKey);
+    for (let i = 0; i < 100 && !(await state()).used; ++i) await delay(20);
+    assert.equal((await state()).used, 1);
+    assert.equal((await manage("pause", { confirm: true }, { cookie }, 3002)).status, 200);
+    for (const port of [3001, 3002]) await check(404, { headers, port });
+    await admin("summary-keys/" + id + "/access-preview", {}, 409);
+    const plan = await recovery();
+    assert.ok(plan.rows.some(r => r.id === id));
+    assert.ok(!JSON.stringify(plan).includes(key));
+    const payload = { confirm: true, proof: plan.proof, until: plan.until };
+    assert.equal((await manage("resume", payload, otherSession)).status, 409);
+    assert.equal((await manage("resume", payload, { cookie }, 3003)).status, 403);
+    await resume({ ...plan, until: Date.now() - 1 }, 409);
+    await pause();
+    await resume(plan, 409);
+    await resume(await recovery());
+    await resume(plan, 409);
+  });
+  assert.equal((await stalled).status, 404);
+  assert.deepEqual({ ...await state() }, { last_used_at: null, used: 1 });
+  await sql`UPDATE auth.summary_keys SET attempt_times = '{}' WHERE id = ${id}`;
 
   const burst = await Promise.all(Array.from({ length: 12 }, (_, i) =>
     call({ headers, port: 3001 + i % 2 })));
@@ -169,7 +221,7 @@ try {
   assert.ok(denied.items.every(e => !["ok", "issued", "enabled"].includes(e.reason)));
   await admin("summary-keys/" + id + "/activity?filter=unknown", undefined, 400, "GET");
   await admin("summary-keys/" + randomUUID() + "/activity", undefined, 404, "GET");
-  assert.equal((await call({ path: "/api/summary-keys/" + id + "/activity",
+  assert.equal((await call({ path: "/api/summary-keys/" + id + "/activity", forward: false,
     headers: { authorization: "Bearer " + legacy.key, "x-dorack-ui": "summary-keys" } })).status, 403);
   const events = await audit();
   assert.equal(events.filter(e => e.reason === "ok").length, 6);
@@ -192,6 +244,9 @@ try {
   await sql`ALTER TABLE auth.summary_reads ADD CONSTRAINT test_no_success CHECK (reason <> 'ok') NOT VALID`;
   try {
     await check(503, requestKey);
+    await pause();
+    await check(404, requestKey);
+    await resume(await recovery());
     const after = await state();
     assert.deepEqual(after.last_used_at, prior.last_used_at);
     assert.equal(after.used, 1);
@@ -242,13 +297,13 @@ try {
   await allow(second.id, preview, 409);
   await allow(second.id, secondReview);
   await check(200, other);
-  const pendingApproval = async name => {
+  const pendingApproval = async (name, overlap = true) => {
     const draft = await admin("summary-keys/preview", { name, nodeUids: [node.uid],
       expiresAt: new Date(Date.now() + 3600000).toISOString() }, 200);
-    const { id } = await admin("summary-keys/issue", { previewId: draft.previewId, confirm: true }, 201);
+    const { id, key } = await admin("summary-keys/issue", { previewId: draft.previewId, confirm: true }, 201);
     const proposal = await review(id);
-    assert.equal(proposal.overlap, true);
-    return { id, proposal };
+    assert.equal(proposal.overlap, overlap);
+    return { id, key, proposal };
   };
   const revoked = await pendingApproval("revoke-before-allow");
   await admin("summary-keys/" + revoked.id, undefined, 200, "DELETE");
@@ -276,12 +331,49 @@ try {
   assert.equal(next.before, null);
   assert.ok(page.items.at(-1).at > next.items[0].at);
   assert.equal([...page.items, ...next.items].reduce((n, e) => n + e.count, 0), 36);
+  const beforeStop = await pendingApproval("restart-test", false);
+  await allow(beforeStop.id, beforeStop.proposal);
+  const held = await pendingApproval("review-before-stop");
+  await pause();
+  await start(3008, true);
+  await admin("summary-keys/" + beforeStop.id + "/preview", undefined, 200, "GET");
+  await check(404, { port: 3008, headers: { authorization: "Bearer " + beforeStop.key } });
+  // One request above, plus 299 from five other sources. The next source
+  // encounters the process budget, even with the global stop in effect.
+  for (let i = 0; i < 299; ++i) {
+    await check(404, { port: 3008, headers: { "x-forwarded-for": "192.0.2." + (30 + i % 5) } });
+  }
+  await check(429, { port: 3008, headers: { "x-forwarded-for": "192.0.2.40" } });
+  await check(404, { port: 3002, headers: { "x-forwarded-for": "192.0.2.40" } });
+  await allow(held.id, held.proposal, 409);
+  const changed = await recovery();
+  await admin("summary-keys/" + beforeStop.id, undefined, 200, "DELETE");
+  await resume(changed, 409);
+  const empty = await recovery();
+  assert.ok(!empty.rows.some(row => [beforeStop.id, id, second.id, expired.id].includes(row.id)));
+  await resume(empty);
+  await allow(held.id, held.proposal, 409);
+  await allow(held.id, await review(held.id));
+  // A control store outage must never fall back to an in-memory "running".
+  await sql`ALTER TABLE auth.summary_control RENAME TO summary_control_unavailable`;
+  try {
+    await check(503, { headers: { authorization: "Bearer " + held.key } });
+    await admin("summary-keys/pause", { confirm: true }, 503);
+  } finally {
+    await sql`ALTER TABLE auth.summary_control_unavailable RENAME TO summary_control`;
+  }
+  if (process.env.SUMMARY_TEST_HTTPS === "true") {
+    const { checkHttps } = await import("/test-input/test-summary-https.mjs");
+    await checkHttps({ key: held.key, summary: draft.summary, pause,
+      resume: async () => resume(await recovery()) });
+  }
+  await admin("summary-keys/" + held.id, undefined, 200, "DELETE");
   const saved = JSON.stringify([await activity("all"), await sql`SELECT * FROM auth.summary_reads`]);
-  for (const marker of [key, second.key, expired.key, preview.proof, cookie, legacy.key, node.uid, "private-fixture", "private-query-fixture",
-    "198.51.100.42", "192.0.2.20", "unmonitored"]) {
+  for (const marker of [key, second.key, expired.key, held.key, beforeStop.key, preview.proof, cookie, legacy.key, node.uid, "private-fixture", "private-query-fixture",
+    "198.51.100.42", "192.0.2.20", "private-cookie-fixture", "unmonitored"]) {
     assert.ok(!saved.includes(marker) && !logs.includes(marker), "unexpected sensitive test marker");
   }
-  console.log("ok: disabled, transport, auth isolation, two replicas, 6/12, 429, rollback, retention, revoke race, archive and redaction");
+  console.log("ok: isolated host, auth, two replicas, 6/12, rollback, retention, revoke race, archive, emergency stop, restart and reviewed resume");
 } finally {
   for (const child of children) child.kill();
   await sql.end();

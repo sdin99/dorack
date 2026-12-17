@@ -92,6 +92,13 @@
       "when": 1797526800000,
       "tag": "0012_summary_approval",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797530400000,
+      "tag": "0013_summary_control",
+      "breakpoints": true
     }
   ]
 }

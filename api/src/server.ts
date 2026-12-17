@@ -106,7 +106,7 @@ const port = env.PORT;
 // by hand. Drizzle is idempotent: applied migrations are skipped.
 await runMigrations();
 if (process.env.SORACK_SUMMARY_API_ENABLED === "true" && !env.SUMMARY_API_ENABLED) {
-  console.warn("[summary] external reads disabled: configure a stable SORACK_AUTH_SECRET");
+  console.warn("[summary] external reads disabled: check the dedicated host, trusted proxy IP and stable auth secret");
 }
 // Keep expiring audit data even after the external endpoint is switched off.
 const prune = () => pruneSummaryReads().catch(() => console.warn("[summary] audit cleanup failed"));
