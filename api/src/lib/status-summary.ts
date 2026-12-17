@@ -30,7 +30,7 @@ type Result = { ok: true; summary: Summary } |
 const unauthorized = { ok: false, reason: "unauthorized" } as const;
 const forbidden = { ok: false, reason: "forbidden" } as const;
 const unavailable = { ok: false, reason: "unavailable" } as const;
-const uidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
+export const uidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 
 function authorize(access: SummaryAccess | null, now: number) {
   if (!Number.isSafeInteger(now)) return unavailable;

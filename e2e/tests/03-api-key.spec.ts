@@ -13,6 +13,7 @@ test.describe("API keys", () => {
     // The route is part of the contract too — it moved from /settings/tokens
     // in v0.1.8 and the nav entry is the only other way here.
     await page.goto("/settings/api-keys");
+    await page.getByTestId("legacy-tab").click();
 
     const name = `e2e-${Date.now()}`;
     await page.getByTestId("apikey-name").fill(name);

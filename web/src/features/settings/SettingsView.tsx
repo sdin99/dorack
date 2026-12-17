@@ -19,6 +19,7 @@ import { useGitActions } from "@/features/git/use-git-actions";
 import { BranchPicker } from "@/features/git/BranchPicker";
 import { LanguageSelect } from "@/components/LanguageSelect";
 import { Dropdown } from "@/components/Dropdown";
+import { SummaryKeys } from "./SummaryKeys";
 
 export type SettingsCategory = "appearance" | "account" | "runbook" | "api-keys";
 
@@ -72,7 +73,7 @@ export function SettingsView({ theme, setTheme, category, onCategoryChange, onCl
           {cat === "appearance" && <AppearancePanel theme={theme} setTheme={setTheme} />}
           {cat === "account" && <AccountPanel />}
           {cat === "runbook" && <RunbookPanel />}
-          {cat === "api-keys" && <ApiKeysPanel />}
+          {cat === "api-keys" && <SummaryKeys><ApiKeysPanel /></SummaryKeys>}
         </div>
       </div>
     </div>

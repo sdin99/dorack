@@ -71,6 +71,13 @@
       "when": 1797433200000,
       "tag": "0009_check_incidents",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797519600000,
+      "tag": "0010_summary_keys",
+      "breakpoints": true
     }
   ]
 }

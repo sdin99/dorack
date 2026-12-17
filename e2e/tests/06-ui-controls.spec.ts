@@ -45,6 +45,7 @@ test("settings fields share edges and scope selection does not require issuing a
   expect(Math.abs(language.height - theme.height)).toBeLessThan(1);
 
   await page.goto("/settings/api-keys");
+  await page.getByTestId("legacy-tab").click();
   const name = await bounds(page.getByTestId("apikey-name"));
   const scope = page.getByTestId("apikey-scope");
   const field = await bounds(scope);

@@ -199,6 +199,25 @@ export const apiKeys = auth.table("api_tokens", {
   lastUsedAt: timestamp("last_used_at"),
 });
 
+// A pending confirmation becomes an issued key in one conditional UPDATE.
+// UIDs survive deletion as a snapshot. Never cascade to a smaller grant.
+export const summaryKeys = auth.table("summary_keys", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  issuerId: uuid("issuer_id").notNull(),
+  name: varchar("name", { length: 128 }).notNull(),
+  scope: text("scope").notNull(),
+  policyVersion: integer("policy_version").notNull(),
+  nodeUids: uuid("node_uids").array().notNull(),
+  previewHash: text("preview_hash"),
+  previewUntil: timestamp("preview_until", { withTimezone: true }).notNull(),
+  keyHash: text("key_hash").unique(),
+  issuedAt: timestamp("issued_at", { withTimezone: true }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  suspendedAt: timestamp("suspended_at", { withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+});
+
 // ── docs.git_config ─────────────────────────────────────────────────
 // Single-row table holding the operator's Git settings (remote URL,
 // branch, PAT, commit author). "Single row" is enforced by a CHECK on

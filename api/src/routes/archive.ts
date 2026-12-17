@@ -2,9 +2,9 @@ import { endMonitoring } from "../health/incidents.js";
 import { awaitRecheck } from "../health/current.js";
 import { createHash } from "node:crypto";
 import { Hono, type Context } from "hono";
-import { eq, inArray, isNull, isNotNull, or, sql } from "drizzle-orm";
+import { and, arrayOverlaps, eq, gt, inArray, isNull, isNotNull, or, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
-import { alerts, edges, nodes } from "../db/schema.js";
+import { alerts, edges, nodes, summaryKeys } from "../db/schema.js";
 import { publicPostgresTargets } from "../health/adapters/postgresql.js";
 import { linkedRunbooks, lockTopology } from "../lib/node-lifecycle.js";
 import { editVersion, matchesNode, nodeWrite } from "../lib/node-write.js";
@@ -12,7 +12,7 @@ import { detach, type Tx } from "../lib/software-links.js";
 
 export const archiveRoutes = new Hono();
 
-async function impact(tx: Tx, ids: string[]) {
+async function impact(tx: Tx, ids: string[], session: boolean) {
   const selected = new Set(ids);
   const all = await tx.select({ id: nodes.id, uid: nodes.uid, name: nodes.name, parentId: nodes.parentId })
     .from(nodes).where(isNull(nodes.archivedAt)).orderBy(nodes.id);
@@ -33,8 +33,13 @@ async function impact(tx: Tx, ids: string[]) {
   const links = await tx.select({ id: edges.id, sourceId: edges.sourceId, targetId: edges.targetId, type: edges.type })
     .from(edges).where(or(inArray(edges.sourceId, ids), inArray(edges.targetId, ids))).orderBy(edges.id);
   const books = await linkedRunbooks(tx, selected);
+  const keys = session ? await tx.select({ id: summaryKeys.id }).from(summaryKeys).where(and(
+    arrayOverlaps(summaryKeys.nodeUids, targets.map(n => n.uid)), isNotNull(summaryKeys.issuedAt),
+    isNull(summaryKeys.revokedAt), isNull(summaryKeys.suspendedAt), gt(summaryKeys.expiresAt, new Date()),
+  )).orderBy(summaryKeys.id) : [];
   const plan = { targets, children, links, books };
-  return { ...plan, token: createHash("sha256").update(JSON.stringify(plan)).digest("hex") };
+  const token = createHash("sha256").update(JSON.stringify({ ...plan, keys })).digest("hex");
+  return { ...plan, token, ...(session ? { affectedKeys: keys.length } : {}) };
 }
 
 export async function archive(c: Context, mode: "preview" | "apply" | "single") {
@@ -44,12 +49,12 @@ export async function archive(c: Context, mode: "preview" | "apply" | "single") 
       new Set(ids).size !== ids.length) return c.json({ error: "invalid ids" }, 400);
 
   if (mode === "preview") return db.transaction(async tx => {
-    const plan = await impact(tx, ids);
+    const plan = await impact(tx, ids, c.get("auth").kind === "session");
     return plan ? c.json(plan) : c.json({ error: "not found" }, 404);
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
   return nodeWrite(c, body, undefined, async tx => {
     await lockTopology(tx);
-    const plan = await impact(tx, ids);
+    const plan = await impact(tx, ids, c.get("auth").kind === "session");
     if (!plan) return c.json({ error: "not found" }, 404);
     const expected = c.req.header("If-Match");
     if (mode === "single" && expected) {

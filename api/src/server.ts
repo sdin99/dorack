@@ -19,6 +19,7 @@ import { inventoryRoutes } from "./routes/inventory.js";
 import { eventsRoutes } from "./routes/events.js";
 import { gitRoutes } from "./routes/git.js";
 import { keysRoutes } from "./routes/keys.js";
+import { summaryKeysRoutes } from "./routes/summary-keys.js";
 import { bootstrapClone, startGitBackground, stopGitBackground } from "./git/runtime.js";
 
 const app = new Hono();
@@ -71,6 +72,7 @@ app.route("/api/inventory", inventoryRoutes);
 app.route("/api/events", eventsRoutes);
 app.route("/api/git", gitRoutes);
 app.route("/api/keys", keysRoutes);
+app.route("/api/summary-keys", summaryKeysRoutes);
 
 // ── static web bundle ── ORDER MATTERS: mounted AFTER every /api route so an
 // unmatched /api/* path still 404s as JSON instead of being answered with

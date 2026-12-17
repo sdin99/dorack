@@ -84,6 +84,9 @@ export function NodeArchive({ ids, onClose, onArchived }: Props) {
       </> : plan ? <>
         <h2>{t("archive.question", { name: plan.targets.map(n => n.name).join(", ") })}</h2>
         <p>{t("archive.note")}</p>
+        {!!plan.affectedKeys && <p role="alert" className="settings-err">
+          {t("restricted.archive", { count: plan.affectedKeys })}
+        </p>}
         {!!plan.children.length && <div className="na-group">
           <strong>{t("archive.children", { count: plan.children.length })}</strong>
           {canMove && <div className="na-options">

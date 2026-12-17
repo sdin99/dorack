@@ -158,6 +158,7 @@ type Identity = Pick<ApiNode, "id" | "uid" | "name">;
 export type ArchivedNode = Identity & { archivedAt: string };
 export type ArchiveEntry = ArchivedNode & { books: string[]; managed: boolean };
 export interface ArchivePlan {
+  affectedKeys?: number;
   token: string;
   targets: Identity[];
   children: (Identity & { destination: Identity | null })[];
