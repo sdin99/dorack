@@ -847,25 +847,35 @@ function Drawer({ onArchive, open, onClose, onJumpNode, currentId, settingsActiv
   // The inventory keeps all real nodes. Start namespaces folded, even
   // when they arrive after mount, and remember explicit choices per drawer.
   const [collapsed, setCollapsed] = useStateA<Record<string, boolean>>({});
-  const isCollapsed = (id: string) => collapsed[id] ?? isNamespaceNode(NODES[id]);
-  const onToggle = (id: string) => setCollapsed(prev => ({
-    ...prev, [id]: !(prev[id] ?? isNamespaceNode(NODES[id])),
-  }));
-
-  // When a node is selected, reveal it in the tree: expand every collapsed
-  // ancestor on its path, then scroll the highlighted row into view.
+  // Selection reveals its ancestors temporarily, without writing to the
+  // operator's explicit expansion choices or reopening them on every poll.
+  const ancestors = useMemoA(() => {
+    const ids = new Set<string>();
+    let cur = NODES[currentId];
+    while (cur?.parentId && !ids.has(cur.parentId)) {
+      ids.add(cur.parentId);
+      cur = NODES[cur.parentId];
+    }
+    return ids;
+  }, [currentId, NODES]);
+  const [foldedPath, setFoldedPath] = useStateA(new Set<string>());
+  const isCollapsed = (id: string) => ancestors.has(id) ? foldedPath.has(id) :
+    (collapsed[id] ?? isNamespaceNode(NODES[id]));
+  const onToggle = (id: string) => {
+    const fold = !isCollapsed(id);
+    setCollapsed(prev => ({ ...prev, [id]: fold }));
+    if (ancestors.has(id)) setFoldedPath(prev => {
+      const next = new Set(prev);
+      if (fold) next.add(id); else next.delete(id);
+      return next;
+    });
+  };
   const treeRef = useRefA<HTMLDivElement>(null);
   useEffectA(() => {
+    setFoldedPath(new Set());
+  }, [currentId]);
+  useEffectA(() => {
     if (!currentId) return;
-    const ancestors: string[] = [];
-    let cur = NODES[currentId];
-    while (cur && cur.parentId) { ancestors.push(cur.parentId); cur = NODES[cur.parentId]; }
-    if (ancestors.length) {
-      setCollapsed((prev) => {
-        if (!ancestors.some(id => prev[id] ?? isNamespaceNode(NODES[id]))) return prev;
-        return { ...prev, ...Object.fromEntries(ancestors.map(id => [id, false])) };
-      });
-    }
     // Scroll after the expand re-render paints the row.
     requestAnimationFrame(() => {
       treeRef.current?.querySelector('.tree-row--cur')?.scrollIntoView({ block: 'nearest' });
@@ -1523,7 +1533,7 @@ export function App() {
   const selectedId = onMap ? (searchParams.get('node') || null) : null;
 
   // Keep list filters and scroll in this history entry, including on browser Back.
-  const branch = location.state?.branch;
+  const branch = selectedId && location.state?.branch;
   useEffectA(() => {
     if (branch && selectedId) setSelectedIds(new Set([selectedId]));
   }, [selectedId, branch?.root]);

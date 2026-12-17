@@ -39,7 +39,6 @@ import {
   computeVisibleTopology,
   isNodeMapCollapsed,
   isVirtualPlatformGroupId,
-  revealAncestorsWithAnchor,
   synthesizePlatformTierMap,
   type CollapseOverrides,
   type ExpandedNamespaceBox,
@@ -53,7 +52,9 @@ import { softwareIds } from "@/features/lab/node-detail-schema";
 const NODE_W = 200;
 // Two controls plus three 8px gaps. Keep this space stable when a fault clears.
 const BRANCH_SPACE = 156;
+const PATH_COLUMN = NODE_W + 56;
 const NODE_H = 64;
+const PATH_ROW = NODE_H + 28;
 // Software badges share the kind row inside SorackNode (logos sit next to the
 // KIND label), so every node has the same layout height. Uniform height = same
 // rank center y in dagre = straight parent→child edges, regardless of whether
@@ -282,6 +283,24 @@ function loadCollapseOverrides(): CollapseOverrides {
   }
 }
 
+// The path is a read-only projection. Draw its straight hierarchy links in
+// flow coordinates so they do not depend on measurement of the hidden map.
+function PathLines({ items }: { items: RFNode[] }) {
+  const { x, y, zoom } = useViewport();
+  const end = items[items.length - 1].position;
+  return <svg className="sorack-ns-backdrop-layer path-lines" aria-hidden="true"
+    width={end.x + NODE_W} height={end.y + NODE_H}
+    style={{ transform: `translate(${x}px, ${y}px) scale(${zoom})` }}>
+    {items.slice(1).map((item, i) => {
+      const start = items[i].position;
+      const vertical = start.x === item.position.x;
+      return <line key={item.id} stroke="var(--border-strong)" strokeWidth={2}
+        x1={start.x + (vertical ? NODE_W / 2 : NODE_W)} y1={start.y + (vertical ? NODE_H : NODE_H / 2)}
+        x2={item.position.x + (vertical ? NODE_W / 2 : 0)} y2={item.position.y + (vertical ? 0 : NODE_H / 2)} />;
+    })}
+  </svg>;
+}
+
 function NamespaceGroupBackdrop({
   boxes,
   selectedId,
@@ -318,7 +337,7 @@ function NamespaceGroupBackdrop({
 
 // Keep a selected card in sight after opening the inspector or navigating
 // from the tree. Do not reset a manually panned view on health updates.
-function MapViewport({ selectedId, connections, layoutKey }) {
+function MapViewport({ pathId, pathLength, vertical, selectedId, connections, layoutKey }) {
   const rf = useReactFlow();
   const ready = useNodesInitialized();
   const width = useStore(state => state.width);
@@ -326,13 +345,38 @@ function MapViewport({ selectedId, connections, layoutKey }) {
   const { zoom } = useViewport();
   const { t } = useTranslation();
   const previous = useRef('');
+  const prior = useRef<ReturnType<typeof rf.getViewport> | null>(null);
+  const activePath = useRef<string | null>(null);
   useEffect(() => {
-    if (!ready || !width || !height) return;
+    if ((!ready && !pathId) || !width || !height) return;
     const id = requestAnimationFrame(() => {
-      const signature = JSON.stringify([width, height, connections && layoutKey]);
-      const resize = previous.current !== signature;
+      const signature = JSON.stringify([width, height, connections && layoutKey, pathLength, vertical]);
+      const previousView = previous.current;
+      const resize = previousView !== signature || (!!activePath.current && !pathId);
       previous.current = signature;
       const node = selectedId && rf.getNode(selectedId);
+      if (pathId) {
+        if (!activePath.current && previousView) prior.current = rf.getViewport();
+        if (activePath.current !== pathId || resize) {
+          activePath.current = pathId;
+          // The previous render may still be measured. The temporary path
+          // has fixed card geometry and never depends on those stale bounds.
+          const w = NODE_W + (vertical ? 0 : (pathLength - 1) * PATH_COLUMN);
+          const h = NODE_H + (vertical ? (pathLength - 1) * PATH_ROW : 0);
+          const available = Math.max(64, height - (vertical ? 168 : 140));
+          const zoom = Math.max(.1, Math.min(1, (width - 40) / w, available / h));
+          rf.setViewport({ x: (width - w * zoom) / 2, y: 72 + (available - h * zoom) / 2, zoom });
+        }
+        return;
+      }
+      if (activePath.current) {
+        activePath.current = null;
+        if (prior.current) {
+          rf.setViewport(prior.current);
+          prior.current = null;
+          return;
+        }
+      }
       if (resize) {
         const nodes = rf.getNodes();
         const bounds = rf.getNodesBounds(nodes);
@@ -372,7 +416,7 @@ function MapViewport({ selectedId, connections, layoutKey }) {
       }
     });
     return () => cancelAnimationFrame(id);
-  }, [ready, selectedId, width, height, rf, layoutKey, connections]);
+  }, [ready, pathId, pathLength, vertical, selectedId, width, height, rf, layoutKey, connections]);
   return <button className="map-zoom-value react-flow__controls-button" title={t("topology.fit")}
     onClick={() => rf.fitView({ padding: 0.14, maxZoom: 1 })}>{Math.round(zoom * 100)}%</button>;
 }
@@ -419,16 +463,6 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
   useEffect(() => {
     if (selectedId) setFocusedVirtualId(null);
   }, [selectedId]);
-
-  useEffect(() => {
-    if (!selectedId) return;
-    setCollapseOverrides((prev) => {
-      const res = revealAncestorsWithAnchor(mapNodes, selectedId, prev);
-      if (!res) return prev;
-      if (res.anchorId) pendingAnchorRef.current = res.anchorId;
-      return res.nextOverrides;
-    });
-  }, [selectedId, mapNodes]);
 
   const visTopo = useMemo(
     () => computeVisibleTopology(mapNodes, EDGES, collapseOverrides),
@@ -657,11 +691,32 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
     });
   }, [mapNodes, visTopo.visibleIds, visTopo.collapsedSet, posNodes]);
 
+  // Project a hidden selection without changing saved folds, drag positions
+  // or the full layout. Skip virtual groups in the real parent chain.
+  const path = useMemo(() => {
+    if (connections || !selectedId || !NODES[selectedId] || visTopo.visibleIds.has(selectedId)) return null;
+    const ids: string[] = [];
+    const seen = new Set<string>();
+    let cursor = NODES[selectedId];
+    while (cursor && !seen.has(cursor.id)) {
+      ids.push(cursor.id);
+      seen.add(cursor.id);
+      cursor = NODES[cursor.parentId];
+    }
+    ids.reverse();
+    const items: RFNode[] = ids.map((id, index) => ({
+      id, type: "sorack", width: NODE_W, height: NODE_H,
+      position: isDesktop ? { x: index * PATH_COLUMN, y: 0 } : { x: 0, y: index * PATH_ROW },
+      data: { isRoot: index === 0, isLeaf: index === ids.length - 1, vertical: !isDesktop },
+    }));
+    return { items };
+  }, [connections, isDesktop, NODES, selectedId, visTopo.visibleIds]);
+
   const nodes = useMemo(
-    () => posNodes.map((n) => {
+    () => (path?.items ?? posNodes).map((n) => {
       const live = mapNodes[n.id];
       const isVirtual = Boolean(live?.isVirtual);
-      const rollup = visTopo.rollupByParent.get(n.id);
+      const rollup = !path ? visTopo.rollupByParent.get(n.id) : undefined;
       const isInBulkSet = !isVirtual && (selectedIds?.has(n.id) ?? false);
       const dimmed = isDimmed
         ? isVirtual
@@ -670,8 +725,8 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
         : false;
       return {
         ...n,
-        draggable: !connections && !isVirtual,
-        connectable: !isVirtual,
+        draggable: !path && !connections && !isVirtual,
+        connectable: !path && !isVirtual,
         selected: isInBulkSet || (isVirtual ? n.id === focusedVirtualId : n.id === selectedId),
         data: {
           ...n.data,
@@ -685,7 +740,7 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
           meta: isVirtual ? undefined : live?.meta,
           tags: (live?.tags as string[] | undefined) ?? n.data.tags ?? [],
           isDropTarget: n.id === dropTargetId,
-          dimmed,
+          dimmed: !path && dimmed,
           maintenance: !!live?.meta?.maintenance,
           currentHealth: live?.currentHealth,
           hasChildren: !!rollup?.hasChildren,
@@ -699,7 +754,7 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
         },
       };
     }),
-    [connections, onOpenBranch, posNodes, selectedId, focusedVirtualId, dropTargetId, mapNodes, isDimmed, selectedIds, visTopo.rollupByParent, visTopo.childrenByParent, toggleNodeCollapse],
+    [path, connections, onOpenBranch, posNodes, selectedId, focusedVirtualId, dropTargetId, mapNodes, isDimmed, selectedIds, visTopo.rollupByParent, visTopo.childrenByParent, toggleNodeCollapse],
   );
 
   const findDropTarget = useCallback((dragged: RFNode): string | null => {
@@ -878,9 +933,13 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
       style={{ width: "100%", height: "100%", background: "var(--bg)" }}
       onPointerMove={(e) => { lastPointerRef.current = { x: e.clientX, y: e.clientY }; }}
     >
+      {path && <div className="map-path">
+        <span>{t("branch.path")}</span>
+        <button onClick={() => onSelect?.(null)}>{t("branch.restore")}</button>
+      </div>}
       <ReactFlow
         nodes={nodes}
-        edges={visibleEdges}
+        edges={path ? [] : visibleEdges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         fitView
@@ -924,7 +983,7 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
           onSelect?.(null);
           onSelectedIdsChange?.(new Set());
         }}
-        onNodesChange={onNodesChange}
+        onNodesChange={path ? undefined : onNodesChange}
         onNodeContextMenu={(e, node) => onNodeContextMenu?.(e, node.id)}
         onPaneContextMenu={(e) => onPaneContextMenu?.(e as any)}
         onEdgeClick={(_, edge) => {
@@ -937,12 +996,12 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
         onNodeDrag={onNodeDrag}
         onNodeDragStop={onNodeDragStop}
         panOnDrag={true}
-        nodesDraggable={!connections}
+        nodesDraggable={!connections && !path}
         zoomOnPinch={true}
       >
         <Background gap={24} size={1} color="var(--dot)" />
-        <NamespaceGroupBackdrop boxes={expandedBoxes} selectedId={activeFocusId} />
-        {onSelectedIdsChange && (
+        {path ? <PathLines items={path.items} /> : <NamespaceGroupBackdrop boxes={expandedBoxes} selectedId={activeFocusId} />}
+        {!path && onSelectedIdsChange && (
           <RubberBand
             suppressClickRef={suppressPaneClickRef}
             onSelect={(added) => {
@@ -953,7 +1012,7 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
           />
         )}
         <Controls position="bottom-right" orientation="horizontal" showInteractive={false} fitViewOptions={{ padding: 0.14, maxZoom: 1 }}>
-          <MapViewport selectedId={activeFocusId} connections={connections} layoutKey={layoutKey} />
+          <MapViewport pathId={path ? selectedId : null} pathLength={path?.items.length ?? 0} vertical={!isDesktop} selectedId={activeFocusId} connections={connections} layoutKey={layoutKey} />
           <button className="react-flow__controls-button sorack-ctrl-stroke map-mini-toggle"
             aria-label={t("topology.mini")} title={t("topology.mini")} aria-pressed={showMini}
             onClick={() => setShowMini(v => !v)}>

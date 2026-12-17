@@ -93,9 +93,31 @@
 .map-canvas .sorack-node-card[data-compact-tree] { width: 100%; padding-inline: 8px; gap: 8px; }
 .sorack-node-card[data-compact-tree] .sorack-branch-issues { width: 72px; gap: 2px; }
 .sorack-node-card[data-compact-tree] .sorack-branch-issues svg { flex: none; }
+.sorack-branch-issues b { flex: none; font-weight: inherit; }
+@media (max-width: 359px) {
+  .map-canvas .sorack-node-card[data-compact-tree] { gap: 4px; padding-inline: 6px; }
+  [data-compact-tree] .sorack-node-icon { width: 28px; height: 28px; }
+  [data-compact-tree] .sorack-node-meta .node-tier { margin-left: 1px; font-size: 10px; }
+  .sheet .sheet-tabs:has(> :nth-child(4)) { gap: 10px; }
+  .sheet .sheet-tabs:has(> :nth-child(4)) button { font-size: 13px; gap: 4px; }
+}
 .map-canvas .sorack-node-name { font-size: 15px; line-height: 20px; }
 .map-canvas .sorack-node-kind { font: 11px/14px var(--mono); letter-spacing: .04em; }
 .map-canvas .sorack-edge-label { padding: 2px 7px; border-radius: var(--radius); font: 500 12px/18px var(--sans); letter-spacing: 0; }
+@media (max-width: 767px) and (max-height: 750px) {
+  .map-canvas:has([data-compact-tree]) .react-flow__controls.horizontal {
+    margin: 0; bottom: 0; left: 0; right: 0; justify-content: center;
+    padding: 6px 8px; border-radius: 0; border-width: 1px 0 0;
+    background: var(--surface-1);
+  }
+}
+.map-path {
+  display: flex; align-items: center; gap: 16px; position: absolute; top: 16px; left: 16px; z-index: 5;
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: 5px; padding: 0 12px;
+  font-size: 13px; color: var(--fg-2);
+}
+.map-path button { min-height: 36px; color: var(--accent); font-size: inherit; font-weight: 600; }
+@media (max-width: 767px) { .map-path button { min-height: 44px; } }
 .map-hint {
   position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 4;
   padding: 4px 8px; width: max-content; max-width: 95%; pointer-events: none;

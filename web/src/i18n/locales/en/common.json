@@ -4,6 +4,7 @@
     "all": "All",
     "err": "Errors",
     "warn": "Warnings",
+    "warnShort": "Warn",
     "issues": "Issues",
     "empty": "No matching child nodes.",
     "search": "Search name or ID",

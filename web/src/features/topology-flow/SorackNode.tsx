@@ -27,6 +27,7 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
     kind,
     status,
     monitored,
+    vertical,
     compactTree,
     isRoot,
     isLeaf,
@@ -52,6 +53,7 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
     kind: string;
     status: string;
     monitored?: boolean;
+    vertical?: boolean;
     compactTree?: boolean;
     isRoot?: boolean;
     isLeaf?: boolean;
@@ -115,8 +117,8 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
       style={{ opacity: dimmed ? 0.25 : 1 }}
     >
       {!preview && <>
-        <Handle type="target" position={Position.Left} style={{ ...HANDLE_STYLE, opacity: isRoot ? 0.25 : 1 }} />
-        <Handle type="source" position={compactTree && isRoot ? Position.Left : Position.Right} style={{ ...HANDLE_STYLE, opacity: isLeaf ? 0.25 : 1 }} />
+        <Handle type="target" position={vertical ? Position.Top : Position.Left} style={{ ...HANDLE_STYLE, opacity: isRoot ? 0.25 : 1 }} />
+        <Handle type="source" position={vertical ? Position.Bottom : compactTree && isRoot ? Position.Left : Position.Right} style={{ ...HANDLE_STYLE, opacity: isLeaf ? 0.25 : 1 }} />
       </>}
 
       <NodeIcon kind={iconKind} size={36} />
@@ -200,7 +202,8 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
         <button type="button" className={"sorack-branch-issues nodrag nopan has-" + rollupWorstStatus}
           onClick={e => { e.stopPropagation(); onOpenIssues(filter); }}
           title={issueTitle} aria-label={issueTitle}>
-          <span>{t("branch." + filter)} {rollupIssueCount}</span>
+          <span>{t("branch." + filter + "Short", { defaultValue: t("branch." + filter) })}</span>
+          <b>{" "}{rollupIssueCount}</b>
           <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
             <path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.6" />
           </svg>
