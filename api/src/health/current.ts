@@ -5,7 +5,7 @@ import { effectivePeriod } from "./software-policy.js";
 type Meta = Record<string, unknown>;
 type Reading = HealthRecord & { awaitingCheck?: boolean; startedAt?: number; consecutiveFailures?: number };
 type Observed = { health?: Reading; software?: Record<string, { health?: Reading }> };
-type Policy = { enabled: boolean; intervalMs: number; freshnessMultiplier: number };
+export type HealthPolicy = { enabled: boolean; intervalMs: number; freshnessMultiplier: number };
 type State = HealthStatus | "maintenance" | "unmonitored";
 type Reason = "maintenance" | "unmonitored" | "disabled" | "pending" | "invalidTime" | "stale" | "result";
 type Check = { status: State; reason: Reason; periodMs: number; validForMs: number };
@@ -44,7 +44,7 @@ function judge(reading: Reading | undefined, validFor: number, now: number,
 
 // Derived on read, including when the collector is stopped. Never alters
 // stored measurements, inventory edit versions, or alert history.
-export function currentHealth(meta: Meta, policy: Policy, now: number) {
+export function currentHealth(meta: Meta, policy: HealthPolicy, now: number) {
   const observed = (meta.observed ?? {}) as Observed;
   const sw = (meta.softwareProbes ?? {}) as Record<string, ProbeConfig>;
   const keys = checkKeys(meta);
