@@ -10,8 +10,8 @@ import { verify } from "./verify.mjs";
 import { proxyAdapter } from "./proxy.mjs";
 
 const product = process.argv[2] ?? "traefik";
-if (!["traefik", "nginx"].includes(product) || process.argv.length > 3) {
-  throw Error("Usage: node run.mjs [traefik|nginx]");
+if (!["traefik", "nginx", "caddy"].includes(product) || process.argv.length > 3) {
+  throw Error("Usage: node run.mjs [traefik|nginx|caddy]");
 }
 const secret = () => randomBytes(24).toString("hex");
 const project = "dorack-proxy-" + secret().slice(0, 12);

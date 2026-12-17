@@ -1,7 +1,18 @@
 # Status summary proxy contract
 
-**Test fixtures only. Do not deploy either configuration.** External reads
-remain off by default. The two fixtures fail different requirements.
+**Test fixtures only. Do not deploy these configurations.** External reads
+remain off by default. Prefer [direct HTTPS](../summary-access.md#direct-https)
+when enabling restricted summaries. Verify certificates, the intended
+audience and network isolation separately at the installation.
+
+| HTTP/1.1 fixture | Passed | Reason to withhold a deployment example |
+| --- | --- | --- |
+| Traefik 3.8.2 | 6/7 | Original path changed before routing |
+| Nginx 1.30.9 | 6/7 | Request and address markers in the upstream error log |
+| Caddy 2.11.9 | 6/7 | Upstream address marker in the runtime error message |
+
+These findings apply to the configurations tested here. Each failing
+requirement keeps the command's exit code nonzero.
 
 Run from the repository root with Node 22, Docker Compose with Linux
 containers, and OpenSSL 3 or newer on PATH (or set `OPENSSL` to its executable).
@@ -11,6 +22,7 @@ needs read access to the temporary, bind-mounted test key.
 
 ```sh
 node --test scripts/summary-proxy/proxy.test.mjs
+node scripts/summary-proxy/run.mjs caddy
 node scripts/summary-proxy/run.mjs nginx
 node scripts/summary-proxy/run.mjs traefik
 ```
@@ -41,13 +53,39 @@ A failed assertion gives a nonzero exit even for a known limitation. An
 interrupted sequence leaves later checks unverified. Never use a successful
 test as evidence for other products, protocols or live installations.
 
+## Caddy 2.11.9 Alpine · HTTP/1.1
+
+The stock [2.11.9 release](https://github.com/caddyserver/caddy/releases/tag/v2.11.9)
+uses a static test certificate, two bound addresses and no admin API,
+automatic certificate management or HTTP redirect. The proxy mount is
+read-only. Access records label an edge rejection explicitly. Forwarded
+responses record the upstream status in the response handler. A connection
+failure has no upstream response and needs independent error evidence.
+A missing origin field alone never proves a local denial.
+
+| Check | Result for this fixture |
+| --- | --- |
+| 1. Transport | Pass. Client trust and name checks, plaintext 400 without redirect, no direct or opposite-listener access. |
+| 2. Routes | Pass. Check the original URI in addition to the dedicated address and Host with port. The repeated separator returned 404 at the edge. The app rejected queries and bodies with 400. |
+| 3. Authentication | Pass. Mixed proxy credentials stopped at the edge. Duplicate and other mixed credentials were rejected by the app without successful audit or key use. Peer and source limits passed. |
+| 4. API | Pass. The six counts matched the preview. Error codes, response headers and audit rollback survived response handling. |
+| 5. Limits and access | Pass. 6 successes and 6 throttled, independent key limits, no reads after revocation, expiry or archive. |
+| 6. Logs | **Fail.** While the app was stopped, the 502 runtime error message contained the upstream address. The path, query, host, client and credential markers were absent from the runtime errors. App, database and audit scans passed. |
+| 7. Emergency stop | Pass. Initially closed. Removing the allow file during DB downtime blocked the very next request on the same socket and on a new connection. Recovery and review did not reopen it. Management health stayed reachable. |
+
+[Access log filtering](https://caddyserver.com/docs/caddyfile/directives/log#filter)
+and [runtime logging](https://caddyserver.com/docs/caddyfile/options#log)
+are separate. The stock field filter cannot remove the core `msg` field.
+The runner checks the message of the actual outage event and all raw log
+output without printing either. Do not discard errors to pass the check.
+
 ## Nginx 1.30.9 Alpine · HTTP/1.1
 
 The [stable build](https://nginx.org/en/download.html) was selected against
 the [security advisories](https://nginx.org/en/security_advisories.html)
 at test time. One proxy, separate listeners, single upstream IP and a
 read-only bind mount. The cleartext upstream hop stays in the isolated
-test network. The scope exclusions below apply to both products.
+test network. The scope exclusions below apply to all three products.
 
 | Check | Result for this fixture |
 | --- | --- |

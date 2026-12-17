@@ -84,11 +84,13 @@ list refreshes every 15 seconds. Rechecking files refreshes both.
 
 ## Proxy HTTPS
 
-The [proxy integration tests](./summary-proxy/README.md) found an original-path
-failure in the tested Traefik configuration and request and address markers
-in native Nginx error logs during upstream failure. Keep both configurations
-out of deployments. Check the original path before normalization and verify
-error output separately from the access log.
+Prefer [direct HTTPS](#direct-https) for restricted summaries. None of the
+three [proxy test configurations](./summary-proxy/README.md) passed all
+seven checks. The tested Traefik rule accepted a normalized path. During
+an upstream outage Nginx recorded request and address markers and Caddy
+included the upstream address in the error message. Keep these fixtures
+out of deployments. Check the original path before normalization and
+verify runtime errors separately from access logs.
 
 - Use `SORACK_SUMMARY_TRANSPORT=proxy` (default), a dedicated authority such
   as `summary.example.com` and one exact `SORACK_SUMMARY_TRUSTED_PROXY_IP`.

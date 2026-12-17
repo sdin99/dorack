@@ -1,0 +1,10 @@
+services:
+  proxy:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    entrypoint: ["caddy", "run", "--config", "/fixture/Caddyfile"]
+    environment:
+      XDG_CONFIG_HOME: /tmp/config
+      XDG_DATA_HOME: /tmp/data
+    volumes:
+      - ./caddy:/fixture:ro
+      - ${FIXTURES:?}:/tls:ro

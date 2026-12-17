@@ -1,7 +1,8 @@
 import { isDeepStrictEqual as equal } from "node:util";
 
 export async function verify({
-  report, probe, sql, logs, password, secrets, stage, stopDisabled, enable, stopDb, startDb, route, reload, parseLogs, edge404: blocked,
+  report, probe, sql, logs, password, secrets, stage, stopDisabled, enable, stopDb, startDb, route, reload,
+  initiallyClosed, parseLogs, isOutage, errorMessage, edge404: blocked,
 }) {
   const read = probe("client"), admin = probe("admin"), other = probe("other"), peer = probe("peer");
   const path = "/api/v1/status-summary";
@@ -28,12 +29,12 @@ export async function verify({
     client: ["192.0.2.20", "192.0.2.21", "203.0.113.20"], upstream: ["198.51.100."],
     credentials: [...secrets, "proxy-cookie-fixture", "dorack_summary_"],
   };
-  const markers = [ "proxy-node-", "proxy-private-", "unmonitored",
+  const markers = ["proxy-node-", "proxy-private-", "unmonitored",
     "192.0.2.", "203.0.113."];
   const readLogs = () => parseLogs(logs("proxy")).records;
   const edge = (row, status) => row?.status === status && row.origin === 0;
   const app = (row, status) => row?.status === status && row.origin === status;
-  if (reload) {
+  if (initiallyClosed) {
     stage("closed on startup");
     const offset = readLogs().length;
     const closed = await read({});
@@ -47,13 +48,24 @@ export async function verify({
     check("no direct upstream, opposite listener or port 80", (await client({ isolation: true })).every(x => !x));
   }
   report("1 network isolation", true);
-  report("4 disabled 404", matches(await read({}), 404));
+  const disabledOffset = readLogs().length;
+  const disabled = await read({});
+  report("4 disabled app 404", matches(disabled, 404) && app(readLogs()[disabledOffset], 404));
   stopDisabled();
   const disabledLogs = logs("app");
-  const beforeOutage = readLogs().length;
+  const beforeOutage = parseLogs(logs("proxy"));
   const outage = await read({ path: path + "?marker=proxy-query-fixture" });
   report("6 proxy upstream error exercised (HTTP " + outage.status + ")", [502, 503, 504].includes(outage.status));
-  const outageRecords = readLogs().slice(beforeOutage);
+  const afterOutage = parseLogs(logs("proxy"));
+  const outageRecords = afterOutage.records.slice(beforeOutage.records.length);
+  if (isOutage) {
+    const events = afterOutage.errors.slice(beforeOutage.errors.length).filter(line => isOutage(line, outage.status));
+    report("6 native upstream error captured", events.length === 1);
+    if (errorMessage && events.length === 1) {
+      const message = errorMessage(events[0]);
+      report("6 outage message omits upstream address", sensitive.upstream.every(v => !message.includes(v)));
+    }
+  }
   report("6 proxy records upstream outage", outageRecords.length === 1 &&
     outageRecords[0].status === outage.status && [502, 503, 504].includes(outage.status));
   stage("enable summary on disposable app only");
@@ -225,8 +237,7 @@ export async function verify({
   const { records, errors: native } = parseLogs(proxy);
   const statuses = [200, 400, 401, 403, 404, 405, 429, 503];
   report("6 proxy records application statuses", statuses.every(status => records.some(r => app(r, status))));
-  report("6 status-only access log fields", records.length > 0);
-  if (native) report("6 native upstream error captured", native.some(line => line.includes("upstream")));
+  report("6 restricted access log fields", records.length > 0);
   if (native?.length) {
     const output = native.join("\n");
     for (const [label, values] of Object.entries(sensitive)) {

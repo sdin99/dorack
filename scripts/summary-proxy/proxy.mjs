@@ -4,17 +4,36 @@ import { setTimeout as wait } from "node:timers/promises";
 export function proxyAdapter(product, compose, allow) {
   const run = (...args) => compose("exec", "-T", "proxy", ...args);
   const shell = command => run("sh", "-ec", command);
+  const gate = {
+    initiallyClosed: true,
+    route(open) {
+      // Only the host runner writes this file. Confirm what the worker sees.
+      if (open) writeFileSync(allow, "", { flag: "wx" });
+      else rmSync(allow);
+      shell(open ? "test -f /tls/allow" : "test ! -e /tls/allow");
+    },
+  };
+  if (product === "caddy") {
+    if (run("caddy", "version").split(" ")[0] !== "v2.11.9") throw Error("version");
+    return {
+      ...gate,
+      parseLogs: caddyLogs,
+      errorMessage: line => JSON.parse(line).msg,
+      edge404: r => r.status === 404 && !r.headers.location && r.data === "closed",
+      isOutage: (line, status) => {
+        const event = JSON.parse(line);
+        return event.logger === "http.log.error.contract" && event.status === status &&
+          typeof event.msg === "string" && event.msg.length > 0;
+      },
+    };
+  }
   if (product === "nginx") {
     if (!run("nginx", "-v").endsWith("nginx/1.30.9")) throw Error("version");
     return {
       parseLogs: nginxLogs,
       edge404: r => r.status === 404 && !r.headers.location && r.data.includes("<title>404 Not Found</title>"),
-      route(open) {
-        // Only the host runner writes this file. Confirm what the worker sees.
-        if (open) writeFileSync(allow, "", { flag: "wx" });
-        else rmSync(allow);
-        shell(open ? "test -f /tls/allow" : "test ! -e /tls/allow");
-      },
+      ...gate,
+      isOutage: line => line.includes("upstream"),
       async reload() {
         // Observe graceful reload separately from emergency closure.
         const children = () => run("cat", "/proc/1/task/1/children").split(/\s+/);
@@ -65,4 +84,31 @@ export function traefikLogs(content) {
     return { status: row.DownstreamStatus, origin: row.OriginStatus ?? 0 };
   });
   return { records };
+}
+
+export function caddyLogs(content) {
+  const records = [], errors = [];
+  const fields = new Set(["ts", "level", "logger", "msg", "status", "source", "origin"]);
+  for (const line of content.split(/\r?\n/).filter(Boolean)) {
+    const row = JSON.parse(line);
+    if (row.logger !== "http.log.access.contract") {
+      if (!["info", "warn", "error"].includes(row.level) || typeof row.msg !== "string" ||
+          row.logger?.startsWith("http.log.access") || "source" in row || "origin" in row) throw Error("unknown log");
+      if (row.level === "error") errors.push(line);
+      continue;
+    }
+    const { status, source, origin } = row;
+    if (Object.keys(row).some(k => !fields.has(k)) || !Number.isInteger(status)) throw Error("unknown fields");
+    if (source === "edge" && status === 404 && origin === undefined) {
+      records.push({ status, origin: 0 });
+    } else if (source === "proxy" && ["number", "string"].includes(typeof origin) &&
+        /^[1-5]\d\d$/.test(String(origin))) {
+      records.push({ status, origin: Number(origin) });
+    } else if (source === "proxy" && origin === undefined && [502, 503, 504].includes(status)) {
+      records.push({ status, origin: null });
+    } else {
+      throw Error("missing routing evidence");
+    }
+  }
+  return { records, errors };
 }
