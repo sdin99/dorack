@@ -1,7 +1,7 @@
 # Status summary proxy contract
 
-**Test fixture only. The tested Traefik configuration fails the original-path
-requirement. Do not deploy it.** External reads remain off by default.
+**Test fixtures only. Do not deploy either configuration.** External reads
+remain off by default. The two fixtures fail different requirements.
 
 Run from the repository root with Node 22, Docker Compose with Linux
 containers, and OpenSSL 3 or newer on PATH (or set `OPENSSL` to its executable).
@@ -10,8 +10,15 @@ with the three documentation subnets free. The proxy runs as UID 1000 and
 needs read access to the temporary, bind-mounted test key.
 
 ```sh
-node scripts/summary-proxy/run.mjs
+node --test scripts/summary-proxy/proxy.test.mjs
+node scripts/summary-proxy/run.mjs nginx
+node scripts/summary-proxy/run.mjs traefik
 ```
+
+Run the integration commands one at a time. They use the same isolated
+subnets. The default without an argument is Traefik. Each test currently
+exits 1. Check the individual assertions and cleanup before comparing
+results. The log parser unit tests run without Docker and should exit 0.
 
 The runner builds the checkout, pins the proxy and database by digest, and
 prints those references and the local app image ID. Image pulls and builds
@@ -26,10 +33,42 @@ If interrupted, check for leftover resources with the matching random
 configuration.
 
 `verify.mjs` drives the contract using private client pipes. The runner
-supplies product-specific lifecycle actions and the edge 404 signature.
+uses a product-specific Compose overlay, lifecycle actions and log parser.
+Each edge rejection is checked against status evidence from a quiet, isolated
+request sequence. Keep native errors separate from the access record order
+and scan the complete log for markers. Unrecognized output stops the test.
 A failed assertion gives a nonzero exit even for a known limitation. An
 interrupted sequence leaves later checks unverified. Never use a successful
 test as evidence for other products, protocols or live installations.
+
+## Nginx 1.30.9 Alpine · HTTP/1.1
+
+The [stable build](https://nginx.org/en/download.html) was selected against
+the [security advisories](https://nginx.org/en/security_advisories.html)
+at test time. One proxy, separate listeners, single upstream IP and a
+read-only bind mount. The cleartext upstream hop stays in the isolated
+test network. The scope exclusions below apply to both products.
+
+| Check | Result for this fixture |
+| --- | --- |
+| 1. Transport | Pass. Certificate and name checks, plaintext 400 without redirect, clients isolated from upstream and opposite listener. |
+| 2. Routes | Pass. Check the original `$request_uri` as well as the normalized location and preserve the URI upstream. A repeated separator with an approved key returned 404 without an upstream request. Queries and bodies reached the application and returned 400. |
+| 3. Authentication | Pass. The proxy rejected duplicate Authorization with 400 and mixed proxy credentials with 404. Cookie, Origin and extra API key returned 401 at the application. No successful audit or key use. Source limits and untrusted peer checks passed. |
+| 4. API | Pass. Six counts matched the preview, error responses and headers survived forwarding, failed audit returned 503 without marking the key used. |
+| 5. Limits and access | Pass. 6 successes and 6 throttled, independent keys, revoked, expired and archived scopes blocked. |
+| 6. Logs | **Fail.** Access records contained only status fields. On a 504, the native error log contained the path, query, host, client and upstream address markers. No credential marker was found in the exercised cases. Application, database and audit scans passed. |
+| 7. Emergency stop | Pass. Initially closed. The host runner alone controls the allow file. With the DB stopped, its removal blocked the next request on the same TLS socket and a fresh connection. Recovery, approval review and a separate reload did not open the route. |
+
+The file check runs on every summary request with file caching off. The runner
+checks visibility inside the proxy before the first denial probe. The
+[graceful reload](https://nginx.org/en/docs/control.html) observation is
+separate from that check. Reconnecting after reload cannot establish
+that a previously open connection was blocked.
+
+Keep the [native error stream](https://nginx.org/en/docs/ngx_core_module.html#error_log)
+available for inspection. The test uses a short upstream connect timeout
+to induce a response before the probe deadline. Filtering out the affected
+lines or disabling error output does not establish safe logging.
 
 ## Traefik 3.8.2 · file provider · HTTP/1.1
 

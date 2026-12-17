@@ -1,8 +1,7 @@
 import { isDeepStrictEqual as equal } from "node:util";
-import { setTimeout as wait } from "node:timers/promises";
 
 export async function verify({
-  report, probe, sql, logs, password, secrets, stage, stopDisabled, enable, stopDb, startDb, route, edge404: blocked,
+  report, probe, sql, logs, password, secrets, stage, stopDisabled, enable, stopDb, startDb, route, reload, parseLogs, edge404: blocked,
 }) {
   const read = probe("client"), admin = probe("admin"), other = probe("other"), peer = probe("peer");
   const path = "/api/v1/status-summary";
@@ -24,9 +23,23 @@ export async function verify({
   }
   const audit = () => sql("SELECT count(*) FROM auth.summary_reads WHERE operation='read' AND reason='ok'");
   const last = () => sql("SELECT last_used_at FROM auth.summary_keys ORDER BY name");
-  const markers = [...secrets, path, "proxy-query-fixture", "proxy-cookie-fixture", "proxy-node-",
-    "proxy-private-", "dorack_summary_", "unmonitored", "summary.example.com", "admin.example.com",
-    "192.0.2.", "198.51.100.", "203.0.113."];
+  const sensitive = {
+    path: [path], query: ["proxy-query-fixture"], host: ["summary.example.com", "admin.example.com"],
+    client: ["192.0.2.20", "192.0.2.21", "203.0.113.20"], upstream: ["198.51.100."],
+    credentials: [...secrets, "proxy-cookie-fixture", "dorack_summary_"],
+  };
+  const markers = [ "proxy-node-", "proxy-private-", "unmonitored",
+    "192.0.2.", "203.0.113."];
+  const readLogs = () => parseLogs(logs("proxy")).records;
+  const edge = (row, status) => row?.status === status && row.origin === 0;
+  const app = (row, status) => row?.status === status && row.origin === status;
+  if (reload) {
+    stage("closed on startup");
+    const offset = readLogs().length;
+    const closed = await read({});
+    report("7 no automatic opening", blocked(closed) && edge(readLogs()[offset], 404));
+    await route(true);
+  }
   stage("TLS and network isolation");
   const health = await admin({ path: "/api/health" });
   check("management health", health.status === 200);
@@ -37,8 +50,12 @@ export async function verify({
   report("4 disabled 404", matches(await read({}), 404));
   stopDisabled();
   const disabledLogs = logs("app");
+  const beforeOutage = readLogs().length;
   const outage = await read({ path: path + "?marker=proxy-query-fixture" });
   report("6 proxy upstream error exercised (HTTP " + outage.status + ")", [502, 503, 504].includes(outage.status));
+  const outageRecords = readLogs().slice(beforeOutage);
+  report("6 proxy records upstream outage", outageRecords.length === 1 &&
+    outageRecords[0].status === outage.status && [502, 503, 504].includes(outage.status));
   stage("enable summary on disposable app only");
   enable();
   const clear = await read({ plain: true });
@@ -58,7 +75,7 @@ export async function verify({
     check("admin " + url.split("/")[0] + " " + res.status, res.status === expected);
     return json(res);
   }
-  markers.push(auth.cookie.split("=")[1]);
+  sensitive.credentials.push(auth.cookie.split("=")[1]);
   async function issue(i) {
     const node = await manage("nodes", { id: "proxy-node-" + i, name: "proxy-private-" + i, type: "host" }, 201);
     markers.push(node.uid);
@@ -77,7 +94,6 @@ export async function verify({
 
   const a = await issue(1);
   const { headers, summary } = a;
-  const readLogs = (content = logs("proxy")) => content.split("\n").filter(Boolean).map(line => JSON.parse(line));
   const offset = readLogs().length;
   const denied = [];
   for (const url of ["/", "/api/health", "/api/auth/login", "/api/inventory", "/api/summary-keys",
@@ -86,8 +102,11 @@ export async function verify({
     await admin({ name: "summary.example.com", path }));
   const isolation = readLogs().slice(offset);
   report("2 proxy blocks unrelated routes and opposite hosts", denied.every(blocked) &&
-    isolation.length === denied.length && isolation.every(r => r.DownstreamStatus === 404 && !r.OriginStatus));
-  report("2 Host port preserved", matches(await read({ headers: { ...headers, host: "summary.example.com" } }), 404));
+    isolation.length === denied.length && isolation.every(r => edge(r, 404)));
+  const port = await read({ headers: { ...headers, host: "summary.example.com" } });
+  const portLog = readLogs().at(-1);
+  report("2 reject missing Host port", (matches(port, 404) && app(portLog, 404)) ||
+    (blocked(port) && edge(portLog, 404)));
   report("2 query and body", matches(await read({ headers, path: path + "?marker=proxy-query-fixture" }), 400) &&
     matches(await read({ headers: { ...headers, "content-length": "1" }, body: "a" }), 400));
   for (const method of ["HEAD", "POST"]) {
@@ -101,19 +120,26 @@ export async function verify({
     { cookie: "test=proxy-cookie-fixture" }, { "x-api-key": "fixture" },
     { origin: "https://admin.example.com" }, { "proxy-authorization": "Basic fixture" },
   ];
-  for (const extra of mixed) {
-    const res = await read({ headers: { ...headers, ...extra } });
+  const startMixed = readLogs().length;
+  const responses = [];
+  for (const extra of mixed) responses.push(await read({ headers: { ...headers, ...extra } }));
+  const evidence = readLogs().slice(startMixed);
+  report("3 one access record per mixed request", evidence.length === mixed.length);
+  for (const [i, extra] of mixed.entries()) {
+    const res = responses[i], row = evidence[i];
     report("3 reject mixed/duplicate " + Object.keys(extra)[0] + " (HTTP " + res.status + ")",
-      matches(res, 401) || blocked(res));
+      (matches(res, 401) && app(row, 401)) || (blocked(res) && edge(row, 404)) ||
+      ("authorization" in extra && res.status === 400 && edge(row, 400) && !res.headers.location && !res.data.includes("unmonitored")));
   }
   report("3 no successful read or key use before valid request", audit() === "0" && !last());
   const good = await read({ headers: { ...headers, ...forwarded, "x-forwarded-proto": "http" } });
   report("4 exact preview, 401/403 and forwarded protocol replacement",
     matches(good, 200, summary) && equal(summary,
       { ok: 0, warn: 0, err: 0, unknown: 0, unmonitored: 1, maintenance: 0 }) && matches(await read({}), 401));
+  const variantStart = readLogs().length;
   const variant = await read({ headers, path: path.replace("/v1/", "//v1/") });
   report("2 original path with repeated separator rejected (HTTP " + variant.status + ")",
-    blocked(variant) || matches(variant, 404) || matches(variant, 400));
+    blocked(variant) && edge(readLogs()[variantStart], 404));
 
   stage("audit rollback");
   const used = last(), before = audit();
@@ -156,44 +182,58 @@ export async function verify({
     markers.push(proof);
     await manage("summary-keys/resume", { proof, until, confirm: true });
   }
-  async function stopped(test) {
+  async function stopped(offset, atProxy = true) {
+    const test = atProxy ? blocked : r => matches(r, 404);
     const existing = await read(current);
     const fresh = await read({ headers: live.headers });
     const healthy = (await admin({ path: "/api/health" })).status === 200;
     report("7 same TLS socket, next request blocked", existing.reused && test(existing));
-    return test(fresh) && healthy;
+    const rows = readLogs().slice(offset);
+    return test(fresh) && healthy && rows.length === 3 && rows.slice(0, 2).every(r =>
+      atProxy ? edge(r, 404) : app(r, 404)) && app(rows[2], 200);
   }
   check("active key before pause", matches(await read(current), 200, live.summary));
   const checkpoint = audit();
   await pause();
-  report("7 app pause, fresh connection and management health", await stopped(r => matches(r, 404)) && audit() === checkpoint);
+  report("7 app pause, fresh connection and management health", await stopped(readLogs().length, false) && audit() === checkpoint);
   await resume();
   check("app resume", matches(await read(current), 200, live.summary));
   const prior = audit();
   stage("proxy closure during database outage");
   stopDb();
-  route(false);
-  await wait(1200);
-  report("7 independent proxy closure during outage", await stopped(blocked));
+  const closureOffset = readLogs().length;
+  await route(false);
+  report("7 independent proxy closure during outage", await stopped(closureOffset));
   startDb();
-  report("7 still closed after recovery", await stopped(blocked) && audit() === prior);
+  report("7 still closed after recovery", await stopped(readLogs().length) && audit() === prior);
   await pause();
   await resume();
-  report("7 reviewed resume cannot reopen proxy", await stopped(blocked));
-  route(true);
-  await wait(1200);
+  report("7 reviewed resume cannot reopen proxy", await stopped(readLogs().length));
+  if (reload) {
+    stage("reload while closed");
+    await reload();
+    const next = await read(current);
+    console.log("INFO reload TLS socket", next.reused ? "reused" : "reconnected");
+    report("7 closed after reload", blocked(next) && edge(readLogs().at(-1), 404));
+  }
+  await route(true);
   report("7 explicit reopen for approved key only", matches(await read(current), 200, live.summary) &&
     matches(await read({ headers: b.headers }), 401));
 
   stage("log evidence");
   const proxy = logs("proxy");
-  const records = readLogs(proxy);
+  const { records, errors: native } = parseLogs(proxy);
   const statuses = [200, 400, 401, 403, 404, 405, 429, 503];
-  report("6 proxy records application statuses", statuses.every(status => records.some(r =>
-    r.DownstreamStatus === status && r.OriginStatus === status)));
-  report("6 proxy records upstream outage", records.some(r => r.DownstreamStatus === outage.status));
-  const fields = new Set(["level", "time", "msg", "DownstreamStatus", "OriginStatus"]);
-  report("6 status-only access log fields", records.every(r => Object.keys(r).every(k => fields.has(k))));
+  report("6 proxy records application statuses", statuses.every(status => records.some(r => app(r, status))));
+  report("6 status-only access log fields", records.length > 0);
+  if (native) report("6 native upstream error captured", native.some(line => line.includes("upstream")));
+  if (native?.length) {
+    const output = native.join("\n");
+    for (const [label, values] of Object.entries(sensitive)) {
+      report("6 native errors omit " + label, values.every(v => !output.includes(v)));
+    }
+  }
+  markers.push(...Object.values(sensitive).flat());
   for (const [name, content] of Object.entries({ proxy, disabledLogs, app: logs("app"), db: logs("db"),
     audit: sql("SELECT row_to_json(r) FROM auth.summary_reads r") })) {
     report("6 no fixture markers in " + name, !!content && markers.every(v => v && !content.includes(v)));

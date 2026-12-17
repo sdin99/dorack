@@ -84,9 +84,11 @@ list refreshes every 15 seconds. Rechecking files refreshes both.
 
 ## Proxy HTTPS
 
-The [Traefik integration test](./summary-proxy/README.md) records a failed
-original-path check. Keep that configuration out of deployments. An exact
-path rule on a normalized path does not establish the original request path.
+The [proxy integration tests](./summary-proxy/README.md) found an original-path
+failure in the tested Traefik configuration and request and address markers
+in native Nginx error logs during upstream failure. Keep both configurations
+out of deployments. Check the original path before normalization and verify
+error output separately from the access log.
 
 - Use `SORACK_SUMMARY_TRANSPORT=proxy` (default), a dedicated authority such
   as `summary.example.com` and one exact `SORACK_SUMMARY_TRUSTED_PROXY_IP`.
