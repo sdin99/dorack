@@ -250,7 +250,7 @@ function TopBar({ onMenu, onSearch, onAlerts, alertsCount, breadcrumb, onCrumb, 
           <React.Fragment key={n.id}>
             {i > 0 && <span className="crumb-sep">{Ic.chevR}</span>}
             <button className={`crumb ${i === breadcrumb.length - 1 ? 'crumb--cur' : ''}`} onClick={() => onCrumb(n.id)}>
-              <span className="crumb-name">{n.name}</span>
+              <span className="crumb-name" title={n.name}>{n.name}</span>
             </button>
           </React.Fragment>
         ))}
@@ -509,6 +509,13 @@ function useHoverTip(text: string) {
   return { handlers, portal };
 }
 
+function NamespaceMark({ node }) {
+  const { t } = useTranslation();
+  const tier = effectiveNamespaceTier(node);
+  if (!tier || tier === "workload") return null;
+  return <span className="tree-tier" title={t("nsTier." + tier)}>{t("nsTier." + tier)}</span>;
+}
+
 function TreeStatus({ node }) {
   const { t } = useTranslation();
   const tone = nodeTone(node);
@@ -671,7 +678,7 @@ function TreeItem({ id, depth, lastChain = [], NODES, getChildren, currentId, is
           <span className="tree-iconbtn tree-iconbtn--leaf"><NodeIcon node={node} /></span>
         )}
         <button className="tree-label" onClick={(e) => { e.stopPropagation(); handleRowClick(e); }}>
-          <span className="tree-name">{node.name}</span>
+          <span className="tree-name" title={node.name}>{node.name}</span>
           {/* Tag indicators — outlined ring dots in the tag's hash color, up
               to 2 per row. Outlined ring (not filled) so they read clearly
               apart from the solid status dot. Tooltip = tag value; full set
@@ -684,7 +691,7 @@ function TreeItem({ id, depth, lastChain = [], NODES, getChildren, currentId, is
               title={tag}
             />
           ))}
-          <TreeStatus node={node} />
+          <NamespaceMark node={node} /><TreeStatus node={node} />
         </button>
         {tip.portal}
       </div>
@@ -739,12 +746,12 @@ function FlatTreeRow({ node, currentId, onJump, onNodeContextMenu, selectedIds, 
         <NodeIcon node={node} />
       </span>
       <button className="tree-label" onClick={(e) => { e.stopPropagation(); handleRowClick(e); }}>
-        <span className="tree-name">{node.name}</span>
+        <span className="tree-name" title={node.name}>{node.name}</span>
         {(node.tags ?? []).slice(0, 2).map((tag: string) => (
           <span key={tag} className="tag-dot"
             style={{ "--tg-h": tagHue(tag) } as React.CSSProperties} title={tag} />
         ))}
-        <TreeStatus node={node} />
+        <NamespaceMark node={node} /><TreeStatus node={node} />
       </button>
       {tip.portal}
     </div>
@@ -817,19 +824,19 @@ function Drawer({ onArchive, open, onClose, onJumpNode, currentId, settingsActiv
   const counts = { ok: 0, warn: 0, err: 0, unknown: 0, unmonitored: 0, maintenance: 0 };
   for (const n of Object.values(NODES) as any[]) counts[inventoryTone(n)]++;
 
+  const [onlyUnclassified, setOnlyUnclassified] = useStateA(false);
+  const unclassified = Object.values(NODES).filter(n => effectiveNamespaceTier(n) === 'unclassified').length;
   const roots = (Object.values(NODES) as any[])
     .filter((n) => !n.parentId)
     .sort(siblingSort);
 
-  // Track collapsed nodes (default = everything expanded, so new nodes
-  // appear without a toggle). Module-free local state — resets on remount.
-  const [collapsed, setCollapsed] = useStateA(() => new Set<string>());
-  const isCollapsed = (id: string) => collapsed.has(id);
-  const onToggle = (id: string) => setCollapsed((prev) => {
-    const next = new Set(prev);
-    next.has(id) ? next.delete(id) : next.add(id);
-    return next;
-  });
+  // The inventory keeps all real nodes. Start namespaces folded, even
+  // when they arrive after mount, and remember explicit choices per drawer.
+  const [collapsed, setCollapsed] = useStateA<Record<string, boolean>>({});
+  const isCollapsed = (id: string) => collapsed[id] ?? isNamespaceNode(NODES[id]);
+  const onToggle = (id: string) => setCollapsed(prev => ({
+    ...prev, [id]: !(prev[id] ?? isNamespaceNode(NODES[id])),
+  }));
 
   // When a node is selected, reveal it in the tree: expand every collapsed
   // ancestor on its path, then scroll the highlighted row into view.
@@ -841,10 +848,8 @@ function Drawer({ onArchive, open, onClose, onJumpNode, currentId, settingsActiv
     while (cur && cur.parentId) { ancestors.push(cur.parentId); cur = NODES[cur.parentId]; }
     if (ancestors.length) {
       setCollapsed((prev) => {
-        const next = new Set(prev);
-        let changed = false;
-        for (const a of ancestors) if (next.has(a)) { next.delete(a); changed = true; }
-        return changed ? next : prev;
+        if (!ancestors.some(id => prev[id] ?? isNamespaceNode(NODES[id]))) return prev;
+        return { ...prev, ...Object.fromEntries(ancestors.map(id => [id, false])) };
       });
     }
     // Scroll after the expand re-render paints the row.
@@ -899,13 +904,14 @@ function Drawer({ onArchive, open, onClose, onJumpNode, currentId, settingsActiv
         <div className="drawer-body drawer-tree" ref={treeRef}>
           {(() => {
             const q = (searchQuery ?? '').trim();
-            if (q || statusFilter) {
+            if (q || statusFilter || onlyUnclassified) {
               // Flat list = nodes matching the query AND the active filter
               // (intersection). isDimmed is the filter predicate from App —
               // when it returns true the node fails the filter and should
               // not show in the result list. AND logic with query.
               const matches = (Object.values(NODES) as any[])
                 .filter((n) => !statusFilter || inventoryTone(n) === statusFilter)
+                .filter(n => !onlyUnclassified || effectiveNamespaceTier(n) === 'unclassified')
                 .filter((n) => queryMatchesNode?.(n.id))
                 .filter((n) => !isDimmed || !isDimmed(n.id))
                 .sort((a, b) => (a.name || a.id).localeCompare(b.name || b.id));
@@ -934,6 +940,12 @@ function Drawer({ onArchive, open, onClose, onJumpNode, currentId, settingsActiv
           })()}
         </div>
 
+        {(unclassified > 0 || onlyUnclassified) && (
+          <button className="drawer-settings ns-filter" aria-pressed={onlyUnclassified}
+            onClick={() => setOnlyUnclassified(value => !value)}>
+            <span>{t("nsTier.filter")}</span><b>{unclassified}</b>
+          </button>
+        )}
         <button className="drawer-settings" onClick={onArchive} data-testid="open-archive">
           <span className="drawer-settings-icon">{Ic.archive}</span>{t('archive.title')}
         </button>

@@ -27,22 +27,23 @@ export function isNamespaceNode(node) {
   return t === "k8s_namespace" || t === "ns";
 }
 
-// Resolves a namespace's effective grouping tier ("platform" vs "workload").
-// Explicit operator override in `meta.manual.tier` always beats an in-cluster
-// `sorack.dev/tier` label recorded under `meta.observed.k8s.tier` (or flat
-// `meta.observed.tier`), so an operator can both group unlabelled namespaces
-// and ungroup a labelled namespace from the UI.
+// Only explicit values classify a namespace. Preserve unfamiliar labels for display.
+export function namespaceLabel(node) {
+  const observed = node?.meta?.observed;
+  const raw = observed?.k8s?.tier ?? observed?.tier;
+  return typeof raw === "string" ? raw.trim().toLowerCase() : "";
+}
+
+export function manualNamespaceTier(node) {
+  const raw = node?.meta?.manual?.tier;
+  const tier = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  return tier === "platform" || tier === "workload" ? tier : null;
+}
+
 export function effectiveNamespaceTier(node) {
-  if (!isNamespaceNode(node)) return "workload";
-  const manualTier = node.meta?.manual?.tier;
-  if (typeof manualTier === "string" && manualTier.trim()) {
-    return manualTier.trim().toLowerCase() === "platform" ? "platform" : "workload";
-  }
-  const observedTier = node.meta?.observed?.k8s?.tier ?? node.meta?.observed?.tier;
-  if (typeof observedTier === "string" && observedTier.trim().toLowerCase() === "platform") {
-    return "platform";
-  }
-  return "workload";
+  if (!isNamespaceNode(node)) return null;
+  const tier = manualNamespaceTier(node) ?? namespaceLabel(node);
+  return tier === "platform" || tier === "workload" ? tier : "unclassified";
 }
 
 // Computes the `meta.manual.tier` value to persist when toggling a namespace's
@@ -51,14 +52,20 @@ export function effectiveNamespaceTier(node) {
 //   - observed IS "platform":     toggle OFF -> "workload" (explicit override), toggle ON -> null
 export function nextManualTierForToggle(node) {
   const curEffective = effectiveNamespaceTier(node);
-  const rawObserved = node?.meta?.observed?.k8s?.tier ?? node?.meta?.observed?.tier;
-  const observedIsPlatform =
-    typeof rawObserved === "string" && rawObserved.trim().toLowerCase() === "platform";
+  const observedIsPlatform = namespaceLabel(node) === "platform";
 
   if (curEffective === "platform") {
     return observedIsPlatform ? "workload" : null;
   }
   return observedIsPlatform ? null : "platform";
+}
+
+export function subtreeState(node) {
+  if (!node || isVirtualPlatformGroup(node) || node.meta?.maintenance) return null;
+  const state = node.currentHealth?.status ?? node.status;
+  if (state === "maintenance") return null;
+  if (node.currentHealth?.extraFailures?.length) return "err";
+  return node.monitored === false ? "unmonitored" : state;
 }
 
 // Synthesizes a map-only virtual platform folder (`__platform__:<clusterId>`)
@@ -85,6 +92,7 @@ export function synthesizePlatformTierMap(rawNodesMap, groupLabel = "Platform") 
     }
   }
 
+  // A synthetic folder never contributes a second incident.
   function worstSubtreeStatus(seedIds) {
     let hasErr = false;
     let hasWarn = false;
@@ -95,11 +103,10 @@ export function synthesizePlatformTierMap(rawNodesMap, groupLabel = "Platform") 
       const id = queue.shift();
       const node = mapNodes[id];
       if (!node) continue;
-      if (!node.meta?.maintenance) {
-        if (node.status === "err" || node.currentHealth?.extraFailures?.length) hasErr = true;
-        else if (node.status === "warn") hasWarn = true;
-        else if (node.status === "ok") hasOk = true;
-      }
+      const state = subtreeState(node);
+      if (state === "err") hasErr = true;
+      else if (state === "warn") hasWarn = true;
+      else if (state === "ok") hasOk = true;
       const kids = childrenByParent.get(id);
       if (kids) {
         for (const k of kids) {
@@ -326,13 +333,11 @@ export function computeVisibleTopology(nodesMap, rawEdges, overrides) {
     let errCount = 0;
     let warnCount = 0;
     for (const did of descendants) {
-      if (!visibleIds.has(did)) {
+      if (!visibleIds.has(did) && !isVirtualPlatformGroup(NODES[did])) {
         hiddenCount++;
-        const dn = NODES[did];
-        if (dn && !dn.meta?.maintenance) {
-          if (dn.status === "err" || dn.currentHealth?.extraFailures?.length) errCount++;
-          else if (dn.status === "warn") warnCount++;
-        }
+        const state = subtreeState(NODES[did]);
+        if (state === "err") errCount++;
+        else if (state === "warn") warnCount++;
       }
     }
 
@@ -346,7 +351,7 @@ export function computeVisibleTopology(nodesMap, rawEdges, overrides) {
       hasChildren: true,
       isCollapsed: collapsedSet.has(pid),
       directCount: directKids.length,
-      totalDescendants: descendants.length,
+      totalDescendants: descendants.filter(id => !isVirtualPlatformGroup(NODES[id])).length,
       hiddenCount,
       badgeCount,
       errCount,

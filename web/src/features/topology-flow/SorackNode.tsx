@@ -6,6 +6,7 @@ import type { ApiNode } from "@/lib/data-source/api";
 import { program } from "@/features/lab/node-detail-schema";
 import { ProgramIcon } from "@/features/lab/CardGallery";
 import { customOf } from "../../../../api/src/lib/custom-software";
+import { effectiveNamespaceTier } from "@/lib/topology-collapse";
 import { tagHue } from "@/lib/tag-color";
 import { failureKeys, nodeTone } from "@/lib/node-status";
 import { iconForType, kindLabelForType, type IconKind } from "@/lib/icon-map";
@@ -67,6 +68,7 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
     onToggleCollapse?: () => void;
   };
   // The card keeps its type colour even when the icon belongs to another family.
+  const tier = effectiveNamespaceTier({ kind, meta });
   const palette = iconForType(kind);
   const iconKind = iconKindOverride ?? palette;
   const kindLabel = kindLabelForType(kind);
@@ -111,6 +113,8 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
       <div className="sorack-node-copy">
         <div className="sorack-node-meta">
           <span className="sorack-node-kind">{kindLabel}</span>
+          {tier && tier !== "workload" && <span className="node-tier sorack-node-truncate"
+            title={t("nsTier." + tier)}>{t("nsTier." + tier)}</span>}
           {failures.length > 0 && <span className="sorack-extra-failure" role="img"
             aria-label={failureText + " · " + failures.join(", ")}
             onPointerEnter={e => {

@@ -1,4 +1,26 @@
 {
+  "nsTier": {
+    "title": "Namespace classification",
+    "filter": "Unclassified namespaces",
+    "unclassified": "Unclassified",
+    "workload": "Workload",
+    "platform": "Platform",
+    "auto": "Follow label",
+    "label": "Cluster label",
+    "absent": "None",
+    "manual": "Manual",
+    "unknown": "Label unavailable",
+    "previous": "Last known",
+    "edit": "Change classification",
+    "help": "Manual settings take priority over labels. Changes are saved only in Dorack.",
+    "save": "Save",
+    "cancel": "Cancel",
+    "error": "Could not save classification. Please try again.",
+    "conflict": "Classification changed while editing. Reopen to review.",
+    "autoHelp": "Missing or unsupported labels appear as unclassified.",
+    "platformHelp": "Group with other platform namespaces in this cluster.",
+    "workloadHelp": "Show this namespace separately on the map."
+  },
   "pg": {
     "runtime": "Running version",
     "now": "Check now",

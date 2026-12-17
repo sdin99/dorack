@@ -422,7 +422,12 @@ export const k8sAdapter: ProbeAdapter = {
       const jobItems: any[] = "items" in jobRes ? jobRes.items : [];
       const batchDenied = "denied" in cronRes || "denied" in jobRes;
       const nsDoc = batch[2].status === "fulfilled" ? batch[2].value : null;
-      const observedTier = extractNamespaceTier(nsDoc);
+      // An unreadable Namespace says nothing about its labels. Retain the
+      // previous reading, but explicitly clear both copies on confirmed removal.
+      const previous = ctx.node.meta?.observed as { k8s?: { tier?: unknown }; tier?: unknown } | undefined;
+      const lastTier = previous?.k8s?.tier ?? previous?.tier;
+      const observedTier = nsDoc?.metadata ? extractNamespaceTier(nsDoc) ?? null
+        : typeof lastTier === "string" ? lastTier : null;
 
       const podItems: any[] = pods.items ?? [];
       const depItems: any[] = deploys.items ?? [];
@@ -470,7 +475,8 @@ export const k8sAdapter: ProbeAdapter = {
       }
 
       const k8s = {
-        ...(observedTier ? { tier: observedTier } : {}),
+        tier: observedTier,
+        tierReadable: !!nsDoc?.metadata,
         pods: { ready: podReadyN, total: servicePods.length, fromJobs: jobPods },
         deployments: { ready: depReadyN, total: depItems.length },
         statefulsets: { ready: stsReadyN, total: stsItems.length },
@@ -552,7 +558,7 @@ export const k8sAdapter: ProbeAdapter = {
         discovered = { nodes: found, kindsRead };
       }
 
-      return { status, latencyMs: latency(), message, observed: { k8s, ...(observedTier ? { tier: observedTier } : {}) }, discovered };
+      return { status, latencyMs: latency(), message, observed: { k8s, tier: observedTier }, discovered };
     } catch (e) {
       return { status: "err", latencyMs: latency(), message: e instanceof Error ? e.message : String(e) };
     }

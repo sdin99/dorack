@@ -1,0 +1,23 @@
+.ns-tier { border-bottom: 1px solid var(--border); padding: 12px 0 16px; font-size: 13px; }
+.ns-tier-line, .ns-tier-values, .ns-tier-actions {
+  display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap;
+}
+.ns-tier-line { min-height: 36px; }
+.ns-tier-values, .ns-tier small, .ns-tier p { color: var(--fg-2); font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
+.ns-tier-values + .ns-tier-values { margin-top: 8px; }
+.ns-tier-values span:last-child { max-width: 100%; }
+.ns-tier [role=radiogroup] { margin-top: 16px; border-top: 1px solid var(--border); }
+.ns-tier label {
+  display: flex; align-items: center; gap: 12px; padding: 12px; cursor: pointer;
+  line-height: 20px; border-bottom: 1px solid var(--border);
+}
+.ns-tier input[type=radio] { margin: 0; flex: none; width: 16px; height: 16px; accent-color: var(--accent); }
+.ns-tier label:has(:checked) { color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.ns-tier small { display: block; margin-top: 4px; }
+.ns-tier p { margin: 12px 0 0; }
+.ns-tier p[role=alert] { color: var(--err); }
+.ns-tier-actions { justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.ns-tier-actions button { min-width: 72px; }
+@media (max-width: 767px) {
+  .ns-tier-actions button, .ns-tier-line button { min-height: 44px; }
+}

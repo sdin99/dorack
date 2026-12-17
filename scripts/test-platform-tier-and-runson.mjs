@@ -102,6 +102,14 @@ export function runSuite(impl, sources) {
   const { NODES, EDGES } = buildH2Fixture();
   const gid = `${PLATFORM_GROUP_PREFIX}cluster`;
 
+  for (const [meta, tier] of [
+    [{}, "unclassified"],
+    [{ observed: { tier: "custom" } }, "unclassified"],
+    [{ observed: { tier: " WORKLOAD " } }, "workload"],
+    [{ manual: { tier: "legacy" }, observed: { k8s: { tier: "platform" } } }, "platform"],
+  ]) assert(impl.effectiveNamespaceTier({ type: "k8s_namespace", name: "monitoring", meta }) === tier,
+    "Unlabelled, unsupported and manually overridden namespaces must stay distinct");
+
   // 1. Threshold guard: < 2 platform namespaces must NOT synthesize a wrapper
   const singlePlat = {
     cluster: NODES.cluster,
@@ -173,6 +181,26 @@ export function runSuite(impl, sources) {
   const runsOn1 = t0.proxiedEdges.find((e) => e.sourceId === "cluster" && e.targetId === "vm1" && e.type === "runs_on");
   const runsOn2 = t0.proxiedEdges.find((e) => e.sourceId === "cluster" && e.targetId === "vm2" && e.type === "runs_on");
   assert(runsOn1?.dbId === "r1" && runsOn2?.dbId === "r2", "multi-host runs_on edges must remain direct and preserve dbIds");
+
+  const folded = impl.computeVisibleTopology(mapNodes, EDGES, { cluster: true }).rollupByParent.get("cluster");
+  assert(folded.errCount === 1, "a nested platform rollup must not count as a real failure");
+  for (const size of [49, 50, 73]) {
+    const nodes = { root: { id: "root", type: "k8s_namespace" } };
+    for (let i = 1; i < size; i++) {
+      nodes[i] = { id: String(i), parentId: "root", type: "k8s_service", status: "ok" };
+    }
+    nodes[1].currentHealth = { status: "warn", extraFailures: ["db", "redis"] };
+    nodes[2].status = "warn";
+    nodes[3].currentHealth = { status: "maintenance", extraFailures: ["api"] };
+    nodes[4].status = "err";
+    nodes[4].currentHealth = { status: "unknown" };
+    const tree = impl.computeVisibleTopology(nodes, [], {});
+    const roll = tree.rollupByParent.get("root");
+    assert(roll.hiddenCount === size - 1 && roll.errCount === 1 && roll.warnCount === 1,
+      "count unique current failures at every cluster size");
+    assert(impl.computeVisibleTopology(nodes, [], { root: false }).visibleIds.size === size,
+      "large namespaces must still allow full expansion");
+  }
 
   // Cross-tier edge `svc-ing -> svc-web` proxies to `TIER · Platform -> ns-app`!
   const crossProxy = t0.proxiedEdges.find(

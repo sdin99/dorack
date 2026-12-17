@@ -33,6 +33,16 @@
 .drawer .tree-row { flex: none; min-height: 40px; align-items: center; padding-right: 6px; }
 .drawer .tree-label { min-height: 40px; gap: 6px; }
 .drawer .tree-name { font-size: var(--text-body); font-weight: 480; }
+.topbar .crumb-name { display: block; max-width: min(32vw, 360px); overflow: hidden; text-overflow: ellipsis; }
+.drawer .tree-tier {
+  flex: none; font: 11px/16px var(--sans); color: var(--fg-3);
+  max-width: 42%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.drawer .drawer-settings.ns-filter { min-height: 44px; font-size: 13px; gap: 8px; }
+.drawer .ns-filter b { margin-left: auto; font-variant-numeric: tabular-nums; }
+.drawer .ns-filter::after { margin-left: 0; }
+.drawer .ns-filter[aria-pressed=true] { color: var(--accent); background: var(--surface-2); }
+.drawer .ns-filter[aria-pressed=true]::after { content: '×'; }
 .drawer .tree-row--cur .tree-name { font-weight: 650; }
 .drawer .tree-guide { align-self: stretch; }
 .drawer .tree-iconbtn { width: 24px; height: 32px; }

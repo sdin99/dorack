@@ -62,7 +62,10 @@ export function isVirtualPlatformGroupId(id: string | null | undefined): boolean
 export function clusterIdFromVirtualPlatformGroupId(id: string | null | undefined): string | null;
 export function isVirtualPlatformGroup(node: any): boolean;
 export function isNamespaceNode(node: any): boolean;
-export function effectiveNamespaceTier(node: any): "platform" | "workload";
+export function namespaceLabel(node: any): string;
+export function manualNamespaceTier(node: any): "platform" | "workload" | null;
+export function effectiveNamespaceTier(node: any): "platform" | "workload" | "unclassified" | null;
+export function subtreeState(node: any): string | null;
 export function nextManualTierForToggle(node: any): "platform" | "workload" | null;
 export function synthesizePlatformTierMap(
   rawNodesMap: Record<string, any>,

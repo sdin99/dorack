@@ -12,6 +12,7 @@ import { NodeIcon } from "@/components/icons/NodeIcon";
 import { GearIcon } from "@/components/icons/GearIcon";
 import { ALL_ICON_KINDS, iconForNode, iconForType, kindLabelForType } from "@/lib/icon-map";
 import { SOFTWARE, isWidget, fieldValue, loc, softwareField, humanizeKey, defaultProbeType as infraProbeType, softwareProbeType, infraEntries, softwareIds, softwareForInfra, PROBE_TYPES, allowedProbeTypesFor } from "./node-detail-schema";
+import { NamespaceTier } from "./NamespaceTier";
 import { ConnectionEditor, ConnectionList } from "./ConnectionEditor";
 import { FreshnessField } from "./FreshnessField";
 import { inventoryTone, toneColor } from "@/lib/node-status";
@@ -1822,6 +1823,7 @@ export function NodeDetail({ tab, onTab, editor, closeEditor, onLink, onRemoveEd
             {t("status." + (infra?.status ?? "unmonitored"))}
           </span>
         </div>}
+        {namespace && <NamespaceTier key={"tier:" + node.id} node={node} updateNode={updateNode} />}
         {!!services.length && <NamespaceServices key={node.id} services={services} onJumpNode={onJumpNode} />}
         <SoftwareSections node={node} updateNode={updateNode} showAll={showAll}
           onConfigureSoftware={onOpenSoftwareGallery} />
