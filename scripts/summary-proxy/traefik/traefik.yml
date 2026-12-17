@@ -1,0 +1,26 @@
+entryPoints:
+  summary:
+    address: "192.0.2.2:8443"
+    forwardedHeaders: {insecure: false}
+    http: {sanitizePath: true}
+  management:
+    address: "203.0.113.2:8443"
+    forwardedHeaders: {insecure: false}
+    http: {sanitizePath: true}
+providers:
+  providersThrottleDuration: 200ms
+  file:
+    directory: /tmp/routes
+    watch: true
+log:
+  level: ERROR
+  format: json
+accessLog:
+  format: json
+  fields:
+    defaultMode: drop
+    names:
+      DownstreamStatus: keep
+      OriginStatus: keep
+    headers:
+      defaultMode: drop

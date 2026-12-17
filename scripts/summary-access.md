@@ -84,6 +84,10 @@ list refreshes every 15 seconds. Rechecking files refreshes both.
 
 ## Proxy HTTPS
 
+The [Traefik integration test](./summary-proxy/README.md) records a failed
+original-path check. Keep that configuration out of deployments. An exact
+path rule on a normalized path does not establish the original request path.
+
 - Use `SORACK_SUMMARY_TRANSPORT=proxy` (default), a dedicated authority such
   as `summary.example.com` and one exact `SORACK_SUMMARY_TRUSTED_PROXY_IP`.
   Leave direct TLS settings unset. Missing settings keep reads off.

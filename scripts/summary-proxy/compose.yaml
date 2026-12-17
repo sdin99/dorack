@@ -1,0 +1,107 @@
+# Disposable integration test only. Run through run.mjs, never as an ingress.
+x-locked: &locked
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  user: "1000:1000"
+  tmpfs: ["/tmp:rw,noexec,nosuid,mode=1777,size=32m"]
+x-client: &client
+  <<: *locked
+  image: ${COMPOSE_PROJECT_NAME}-app
+  entrypoint: ["node", "-e", "setInterval(() => {}, 60000)"]
+  volumes:
+    - ./probe.mjs:/probe.mjs:ro
+    - ${FIXTURES:?}/cert.pem:/cert.pem:ro
+
+services:
+  db:
+    <<: *locked
+    image: postgres:17.11-alpine@sha256:e5d2edd28b1f8d40a0a6c0c9cdc545b19b56a0d5d88f94bc11a97d970d4700d0
+    user: "70:70"
+    command: ["postgres", "-c", "log_error_verbosity=terse", "-c", "log_min_error_statement=panic"]
+    environment:
+      POSTGRES_DB: summary_proxy_test
+      POSTGRES_USER: fixture
+      POSTGRES_PASSWORD: ${DB_PASS:?}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes: ["data:/var/lib/postgresql/data"]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,mode=1777,size=32m
+      - /var/run/postgresql:rw,noexec,nosuid,uid=70,gid=70,mode=0775,size=16m
+    networks: [storage]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "fixture", "-d", "summary_proxy_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  app:
+    <<: *locked
+    build: ../..
+    image: ${COMPOSE_PROJECT_NAME}-app
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_DB: summary_proxy_test
+      POSTGRES_USERNAME: fixture
+      POSTGRES_PASSWORD: ${DB_PASS:?}
+      SORACK_AUTH_SECRET: ${AUTH_SECRET:?}
+      SORACK_ADMIN_PASSWORD: ${ADMIN_PASS:?}
+      SORACK_HEALTH_ENABLED: "false"
+      SORACK_RUNBOOKS_DIR: /tmp/runbooks
+      SORACK_SUMMARY_API_ENABLED: ${READS_ENABLED:?}
+      SORACK_SUMMARY_TRANSPORT: proxy
+      SORACK_SUMMARY_TRUSTED_PROXY_IP: 198.51.100.2
+      SORACK_SUMMARY_HOST: summary.example.com:8443
+    networks:
+      storage: {}
+      upstream: {ipv4_address: 198.51.100.3}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 3s
+      timeout: 4s
+      retries: 15
+
+  proxy:
+    <<: *locked
+    image: traefik:v3.8.2@sha256:941d9c397e4e3a22376d0c7d188c441375f42ff6314330a67ab9ea5a21c32968
+    entrypoint: ["sh", "-ec", "mkdir /tmp/routes && cp /config/base.yml /config/summary.yml /tmp/routes/ && exec traefik --configFile=/config/traefik.yml"]
+    volumes:
+      - ./traefik:/config:ro
+      - ${FIXTURES:?}:/tls:ro
+    networks:
+      external: {ipv4_address: 192.0.2.2}
+      management: {ipv4_address: 203.0.113.2}
+      upstream: {ipv4_address: 198.51.100.2}
+
+  client:
+    <<: *client
+    networks:
+      external: {ipv4_address: 192.0.2.20}
+  other:
+    <<: *client
+    networks:
+      external: {ipv4_address: 192.0.2.21}
+  admin:
+    <<: *client
+    networks:
+      management: {ipv4_address: 203.0.113.20}
+  peer:
+    <<: *client
+    networks:
+      upstream: {ipv4_address: 198.51.100.4}
+
+networks:
+  external:
+    internal: true
+    ipam: {config: [{subnet: 192.0.2.0/24}]}
+  management:
+    internal: true
+    ipam: {config: [{subnet: 203.0.113.0/24}]}
+  upstream:
+    internal: true
+    ipam: {config: [{subnet: 198.51.100.0/24}]}
+  storage: {internal: true}
+volumes:
+  data: {}

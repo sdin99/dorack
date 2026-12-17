@@ -1,0 +1,22 @@
+tls:
+  certificates:
+    - certFile: /tls/cert.pem
+      keyFile: /tls/key.pem
+  options:
+    default:
+      minVersion: VersionTLS12
+      sniStrict: true
+      alpnProtocols: ["http/1.1"]
+http:
+  routers:
+    management:
+      entryPoints: [management]
+      rule: "Host(`admin.example.com`) && !PathPrefix(`/api/v1`)"
+      service: dorack
+      tls: {}
+  services:
+    dorack:
+      loadBalancer:
+        passHostHeader: true
+        servers:
+          - url: "http://app:3001"
