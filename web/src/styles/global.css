@@ -92,13 +92,14 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
   .topbar-brand .dorack-wordmark { display: none; }
 }
 
+#alert-bell[aria-expanded=true] { background: var(--hover-bg); color: var(--fg-1); }
 .alert-badge {
-  position: absolute; top: 8px; right: 6px;
+  position: absolute; top: calc(50% - 19px); right: calc(50% - 19px);
   min-width: 16px; height: 16px; border-radius: 8px;
   background: var(--err); color: var(--on-status);
   font-family: var(--mono); font-size: 10px; font-weight: 700;
   display: flex; align-items: center; justify-content: center;
-  padding: 0 4px;
+  padding: 0 4px; box-shadow: 0 0 0 1px var(--surface-1);
 }
 .alert-badge--warn { background: var(--warn); }
 
@@ -1492,26 +1493,36 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 .search-hint { display: flex; gap: 12px; justify-content: center; }
 
 /* Alerts */
-.alerts-list { display: flex; flex-direction: column; }
-.alert-row { display: grid; grid-template-columns: 56px 1fr auto; gap: 10px; align-items: center; padding: 12px; border-bottom: 1px solid var(--border); text-align: left; min-height: var(--touch); }
-.alerts-list section { flex: none; }
-.alerts-list h3, .alert-empty { margin: 0; padding: 12px 16px; font: 600 12px/18px var(--sans); color: var(--fg-3); }
-.alerts-list h3 { background: var(--surface-2); }
-.alerts-list .alert-row { width: 100%; grid-template-columns: auto minmax(0,1fr) auto; gap: 12px; padding: 12px 16px; }
-.alerts-list .alert-sev { min-width: 56px; font: 600 11px/16px var(--sans); }
+.fs-overlay--alerts .fs-head { padding: 0 8px 0 20px; }
+.fs-overlay--alerts .fs-title { font-size: 17px; font-weight: 650; }
+.fs-overlay--alerts .fs-back { display: grid; place-items: center; }
+.alerts-list { padding-bottom: 8px; }
+.alerts-list section + section { margin-top: 6px; border-top: 1px solid var(--border); }
+.alerts-list h3, .alert-empty { margin: 0; padding: 16px 20px 6px; font: 600 12px/18px var(--sans); color: var(--fg-3); }
+.alerts-list h3 span { margin-left: 6px; color: var(--accent); }
+.alerts-list .alert-row {
+  width: 100%; display: grid; grid-template-columns: 18px minmax(0,1fr) auto; align-items: start;
+  gap: 12px; padding: 12px 20px; text-align: left; white-space: normal; line-height: 22px;
+}
 .alert-row:enabled:hover { background: var(--hover-bg); }
-.alert-content { overflow-wrap: anywhere; }
-.alert-content .alert-detail { display: block; }
-.alerts-list .alert-sev--muted { color: var(--fg-2); background: var(--surface-2); }
-.alerts-list .alert-sev--ok { background: var(--ok); }
-.alert-sev { font-family: var(--mono); font-size: 10px; font-weight: 700; padding: 4px 6px; border-radius: 3px; text-align: center; color: var(--on-status); }
-.alert-sev--err  { background: var(--err); }
-.alert-sev--warn { background: var(--warn); }
-.alert-title { font-size: 14px; color: var(--fg-1); font-weight: 500; }
-.alert-detail { font-size: 12.5px; color: var(--fg-3); margin-top: 2px; }
-.alert-meta { font-family: var(--mono); font-size: 10.5px; color: var(--fg-3); text-align: right; }
-.alert-age { display: block; }
-.alert-target { display: block; color: var(--fg-2); margin-top: 2px; }
+.alerts-list .alert-row:disabled { opacity: 1; cursor: default; }
+.fs-overlay--alerts button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.alert-content { min-width: 0; overflow-wrap: anywhere; word-break: keep-all; }
+.alert-signal { margin-top: 2px; color: var(--fg-3); }
+.alert-signal--err { color: var(--err); }
+.alert-signal--warn { color: var(--warn); }
+.alert-signal--ok { color: var(--ok); }
+.alert-title { display: block; font-size: 14px; color: var(--fg-1); font-weight: 620; }
+.alert-detail { display: block; font-size: 13px; color: var(--fg-3); line-height: 20px; margin-top: 2px; }
+.alert-route { display: block; color: var(--accent); font-size: 13px; font-weight: 550; margin-top: 6px; }
+.alert-route span { margin-left: 3px; }
+.alert-age { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--fg-3); text-align: right; }
+.alert-age span { display: block; }
+@media (max-width: 767px) {
+  .alerts-list .alert-row { padding: 14px 18px; }
+  .alert-title { font-size: 15px; }
+  .alert-detail { font-size: 14px; line-height: 22px; }
+}
 
 /* ───── Sidebar node form (Phase 3B) ──────────────────────────────── */
 /* Lives inside the BottomSheet body — same tokens as the surrounding

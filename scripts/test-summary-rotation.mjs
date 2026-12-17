@@ -19,6 +19,14 @@ export async function checkRotation({ launch, stop, manage, check, call, cookie,
   const renewed = readFileSync(fixture("renewed/fullchain.pem"));
   const tls = "x-dorack-summary-tls", enabled = "x-dorack-summary-enabled";
   const status = async () => (await manage()).headers;
+  const details = async () => JSON.parse((await status())["x-dorack-tls-details"]);
+  async function bell() {
+    const response = await manage("/tls-notice");
+    assert.equal(response.headers["cache-control"], "no-store");
+    assert.equal(response.headers["x-dorack-tls-details"], undefined);
+    assert.deepEqual(Object.keys(response.json).sort(), ["at", "kind", "paused", "remaining"]);
+    return response.json;
+  }
   async function recheck() {
     const response = await manage("/tls-recheck", {});
     assert.deepEqual(response.json, { checked: true });
@@ -41,6 +49,8 @@ export async function checkRotation({ launch, stop, manage, check, call, cookie,
   const child = await launch({ SORACK_SUMMARY_TLS_DIR: dir });
   try {
     assert.equal((await status())["x-dorack-summary-error"], "files");
+    assert.equal((await bell()).kind, "blocked");
+    assert.equal((await details()).expiresAt, null);
     await manage("/tls-recheck", { path: "/tmp" }, 400);
     await manage("/tls-recheck?path=ignored", {}, 400);
     const forbidden = await call({ port, forward: false, path: "/api/summary-keys/tls-recheck",
@@ -50,6 +60,10 @@ export async function checkRotation({ launch, stop, manage, check, call, cookie,
     install("direct");
     await recheck();
     assert.equal((await status())[enabled], "true");
+    const applied = await details();
+    assert.equal(applied.host, name + ":8443");
+    assert.equal(applied.expiresAt, new X509Certificate(original).validToDate.getTime());
+    assert.equal((await bell()).kind, "recovered");
     const probe = (clientCA, expected = 401) => check(expected, { clientCA, withKey: false, pool: false });
     await probe(original);
     for (const [source, error] of [["mismatch", "certificate"], ["bad-chain", "certificate"],
@@ -61,6 +75,10 @@ export async function checkRotation({ launch, stop, manage, check, call, cookie,
       const headers = await status();
       assert.equal(headers[enabled], "true");
       assert.equal(headers[tls], error);
+      assert.equal((await details()).expiresAt, applied.expiresAt);
+      const notice = await bell();
+      assert.equal(notice.kind, "replacement");
+      assert.equal((await bell()).at, notice.at);
       await probe(original);
     }
 
@@ -110,6 +128,8 @@ export async function checkRotation({ launch, stop, manage, check, call, cookie,
     assert.equal((await status())[tls], "certificate");
     await expired;
     assert.ok(Date.now() >= short.validToDate.getTime());
+    assert.equal((await bell()).kind, "expired");
+    assert.equal((await details()).lastExpiredAt, short.validToDate.getTime());
     assert.equal((await status())[enabled], "false");
     await assert.rejects(probe(original), { code: "ECONNREFUSED" });
     await manage("/resume-preview", {}, 403);
@@ -120,6 +140,9 @@ export async function checkRotation({ launch, stop, manage, check, call, cookie,
     const recovered = await status();
     assert.equal(recovered[enabled], "true");
     assert.equal(recovered["x-dorack-summary-paused"], "true");
+    const notice = await bell();
+    assert.equal(notice.kind, "recovered");
+    assert.equal(notice.paused, true);
     await check(404, { pool: false });
     const fresh = await handshake("TLSv1.3", original, old.session);
     assert.equal(fresh.reused, false);

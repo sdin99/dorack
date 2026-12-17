@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { CertificateStatus } from "./CertificateStatus";
+import type { TlsDetails } from "@/lib/data-source/summary-keys";
 import { pauseSummary, recheckTls, resumeSummary, reviewResume, type ResumeReview, type TransportError } from "@/lib/data-source/summary-keys";
 
-export function SummaryControl({ paused, configured, transportError, canRecheck, replacementError, refresh }: {
+export function SummaryControl({ paused, configured, transportError, canRecheck, replacementError, refresh, details }: {
+  details: TlsDetails | null;
   paused: boolean; configured: boolean; transportError?: TransportError; refresh: () => Promise<void>;
   canRecheck: boolean; replacementError?: TransportError;
 }) {
@@ -67,7 +70,14 @@ export function SummaryControl({ paused, configured, transportError, canRecheck,
   }
 
   const stale = expired || paused !== !!plan || (!!plan && !configured);
-  return <div className={"sk-info sk-control" + (paused || transportError || replacementError ? " sk-stopped" : "")}>
+  const control = (configured || !paused) && <button className={"settings-btn" + (paused ? "" : " sk-danger")}
+    data-testid={paused ? "summary-resume" : "summary-pause"} disabled={busy}
+    onClick={() => void act(false)}>{label(paused ? "resumeReview" : "pauseAll")}</button>;
+  const retry = canRecheck && <button className="settings-btn" data-testid="summary-tls-recheck"
+    onClick={() => void recheck()} disabled={check === "tlsChecking"}>{label("tlsRecheck")}</button>;
+  return <div className={details ? "sk-info sk-cert" : "sk-info sk-control" + (paused || transportError || replacementError ? " sk-stopped" : "")}>
+    {details ? <CertificateStatus details={details} paused={paused} configured={configured}
+      control={control} retry={retry} check={check} /> : <>
     <div role="status">
       <strong data-testid="summary-control-state">{label(paused ? "pauseTitle" : transportError ? "unavailableTitle" : "intro")}</strong>
       {transportError && <p data-testid="summary-transport-error">{label("transport_" + transportError)}</p>}
@@ -77,12 +87,10 @@ export function SummaryControl({ paused, configured, transportError, canRecheck,
       {canRecheck && check && <p className={check === "tlsCheckFailed" ? "settings-err" : ""}>{label(check)}</p>}
     </div>
     {(configured || !paused || canRecheck) && <div className="sk-control-actions">
-      {(configured || !paused) && <button className={"settings-btn" + (paused ? "" : " sk-danger")}
-        data-testid={paused ? "summary-resume" : "summary-pause"} disabled={busy}
-        onClick={() => void act(false)}>{label(paused ? "resumeReview" : "pauseAll")}</button>}
-      {canRecheck && <button className="settings-btn" data-testid="summary-tls-recheck"
-        onClick={() => void recheck()} disabled={check === "tlsChecking"}>{label("tlsRecheck")}</button>}
+      {control}
+      {retry}
     </div>}
+    </>}
     {error && <p className="settings-err" role="alert">{label(error)}</p>}
     <dialog ref={dialog} className="sk-dialog sk-control-dialog" aria-labelledby="summary-control-title"
       onKeyDown={e => e.stopPropagation()} onCancel={e => { if (busy) e.preventDefault(); }}

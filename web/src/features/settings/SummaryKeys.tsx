@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLocation } from "react-router-dom";
 import { Dropdown } from "@/components/Dropdown";
 import { fetchInventory, type ApiNode } from "@/lib/data-source/api";
 import {
   allowAccess, issueKey, listSummaryKeys, previewAccess, previewIssued, previewKey, revokeKey, type AccessReview,
-  type Preview, type Summary, type SummaryKey,
+  tlsNoticeKey, type Preview, type Summary, type SummaryKey,
 } from "@/lib/data-source/summary-keys";
 import "./SummaryKeys.css";
 import { SummaryActivity } from "./SummaryActivity";
@@ -363,10 +364,23 @@ function Detail({ row, nodes, back, enabled, paused, refresh }: {
 
 export function SummaryKeys({ children }: { children: ReactNode }) {
   const { label, time } = useLabels();
+  const qc = useQueryClient();
+  const location = useLocation();
   const [page, setPage] = useState("list");
   const panel = useRef<HTMLDivElement>(null);
   const keys = useQuery({ queryKey: ["summary-keys"], queryFn: listSummaryKeys,
     enabled: page !== "legacy", refetchInterval: 15000, retry: false, gcTime: 0 });
+  useEffect(() => {
+    if (location.state?.focusTls) {
+      setPage("list");
+      void qc.invalidateQueries({ queryKey: ["summary-keys"] });
+      const frame = requestAnimationFrame(() => {
+        panel.current?.closest(".settings-content")?.scrollTo(0, 0);
+        panel.current?.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [location.key, qc]);
   const inventory = useQuery({ queryKey: ["inventory"], queryFn: fetchInventory, enabled: page !== "legacy" });
   const nodes = inventory.data?.nodes ?? [];
   const rows = keys.data?.rows ?? [];
@@ -402,14 +416,17 @@ export function SummaryKeys({ children }: { children: ReactNode }) {
         {page === "legacy" ? <><div className="sk-warning">{label("caution")}</div>{children}</> : <>
           {keys.data && !keys.isError && (keys.data.configured || paused || keys.data.transportError ?
             <SummaryControl paused={paused} configured={keys.data.configured} transportError={keys.data.transportError}
+              details={keys.data.details}
               canRecheck={keys.data.canRecheck} replacementError={keys.data.replacementError}
-              refresh={async () => { await keys.refetch(); }} /> :
+              refresh={async () => {
+                await Promise.all([keys.refetch(), qc.invalidateQueries({ queryKey: tlsNoticeKey })]);
+              }} /> :
             <div className="sk-info">
               <strong>{label("offTitle")}</strong>
               <p>{label("offline")}</p>
               {resumable > 0 && <p>{label("resume", resumable)}</p>}
             </div>)}
-          {keys.isError || inventory.isError ? <p role="alert" className="settings-err">{label("failed")}
+          {keys.isError || inventory.isError ? <p role="alert" className="settings-err">{label(keys.isError ? "stateUnknown" : "failed")}
             <button className="settings-btn" onClick={() => { void keys.refetch(); void inventory.refetch(); }}>{label("retry")}</button>
           </p> : !keys.data ? <p>{label("loading")}</p> : !rows.length ?
             <div className="sk-empty"><h3>{label("empty")}</h3><p>{label("caution")}</p></div> :

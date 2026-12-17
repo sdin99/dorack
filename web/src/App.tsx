@@ -6,6 +6,9 @@ import * as React from "react";
 import { useState as useStateA, useEffect as useEffectA, useRef as useRefA, useMemo as useMemoA, useCallback as useCallbackA } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { useQuery } from "@tanstack/react-query";
+import { AlertsOverlay, noticeSeverity } from "@/features/alerts/AlertsOverlay";
+import { fetchTlsNotice, tlsNoticeKey } from "@/lib/data-source/summary-keys";
 import { Routes, Route, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useSorack } from "@/lib/data-source/SorackData";
 import { DorackLogo } from "@/components/DorackLogo";
@@ -187,7 +190,7 @@ function GitBadge({ status, onClick }: { status: any; onClick: () => void }) {
 }
 
 // ─── TopBar ────────────────────────────────────────────────────────
-function TopBar({ onMenu, onSearch, onAlerts, alertsCount, breadcrumb, onCrumb, onRunbooks, mode, collapsed, theme, setTheme }) {
+function TopBar({ onMenu, onSearch, onAlerts, alertsCount, alertsOpen, breadcrumb, onCrumb, onRunbooks, mode, collapsed, theme, setTheme }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { gitStatus } = useSorack();
@@ -263,10 +266,10 @@ function TopBar({ onMenu, onSearch, onAlerts, alertsCount, breadcrumb, onCrumb, 
           title={`${t('search.title')} (⌘K)`}
         >{Ic.search}<span>{t('topology.search')}</span><kbd>Ctrl K</kbd></button>
         <button className="topbar-icon-btn" data-testid="topbar-runbooks" onClick={onRunbooks} aria-label={t('runbook.title')}>{Ic.book}</button>
-        <button className="topbar-icon-btn" onClick={onAlerts} aria-label={t('alerts.title')}>
+        <button className="topbar-icon-btn" id="alert-bell" aria-expanded={alertsOpen} aria-haspopup="dialog"
+          onClick={onAlerts} aria-label={t('alerts.title') + (alertsCount.total ? ' · ' + alertsCount.total : '')}>
           {Ic.bell}
-          {alertsCount.err > 0 && <span className="alert-badge">{alertsCount.err}</span>}
-          {alertsCount.err === 0 && alertsCount.warn > 0 && <span className="alert-badge alert-badge--warn">{alertsCount.warn}</span>}
+          {alertsCount.total > 0 && <span className={"alert-badge" + (alertsCount.err ? "" : " alert-badge--warn")}>{alertsCount.total}</span>}
         </button>
         <button className="topbar-icon-btn" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}
           aria-label={t(theme === 'light' ? 'settings.themeDark' : 'settings.themeLight')}>
@@ -1303,54 +1306,6 @@ function SearchOverlay({
   );
 }
 
-// ─── Full-screen Alerts ────────────────────────────────────────────
-function AlertsOverlay({ open, onClose, onPick }) {
-  const { t, i18n } = useTranslation();
-  const { ALERTS, NODES } = useSorack();
-  if (!open) return null;
-  const groups = [
-    ["open", ALERTS.filter(a => a.active)],
-    ["paused", ALERTS.filter(a => a.paused)],
-    ["history", ALERTS.filter(a => !a.active && !a.paused)],
-  ];
-  return (
-    <div className="fs-overlay fs-overlay--alerts">
-      <header className="fs-head">
-        <button className="fs-back" onClick={onClose} aria-label={t('action.back')}>{Ic.close}</button>
-        <div className="fs-title">{t('alerts.title')} <span style={{ fontFamily: 'var(--mono)', fontSize: 12, color: 'var(--fg-3)', marginLeft: 6 }}>{ALERTS.length}</span></div>
-        <span style={{ width: 44 }} />
-      </header>
-      <div className="fs-body alerts-list">
-        {!ALERTS.length && <p className="alert-empty">{t("alerts.empty")}</p>}
-        {groups.map(([key, rows]) => rows.length > 0 && <section key={key} data-alert-group={key}>
-          <h3>{t("alerts." + key)} · {rows.length}</h3>
-          {rows.map(a => {
-            const aspect = a.checkKey === "infra" ? t("nd.aspectInfra") :
-              customId(a.checkKey) ? a.detail || program(NODES[a.target], a.checkKey)?.name || t("sw.custom")
-              : program(NODES[a.target], a.checkKey)?.name ?? a.checkKey;
-            const kind = a.eventKind ?? (a.severity === "err" ? "sevErr" : a.severity === "ok" ? "recovered" : "sevWarn");
-            const label = a.eventKind ? aspect : a.title;
-            const tone = a.eventKind === "ended" || a.closedAt || a.paused ? "muted" : a.severity;
-            const when = new Date(a.createdAt);
-            return <button key={a.id} className="alert-row" disabled={!a.target} onClick={() => onPick(a)}>
-              <span className={`alert-sev alert-sev--${tone}`}>{t("alerts." + kind)}</span>
-              <span className="alert-content">
-                <span className="alert-title">{label}</span>
-                <span className="alert-detail">{a.eventKind ? (a.target && NODES[a.target]?.name) || (a.nodeId && !NODES[a.nodeId] && a.nodeId) || t("alerts.deleted") : a.detail}</span>
-              </span>
-              <span className="alert-meta">
-                <time className="alert-age" dateTime={a.createdAt} title={when.toLocaleString(i18n.language)}>
-                  {a.age || when.toLocaleDateString(i18n.language, { month: "short", day: "numeric" })}
-                </time>
-                <span className="alert-target">{a.eventKind ? when.toLocaleTimeString(i18n.language, { hour12: false }) : NODES[a.target]?.name || a.nodeId}</span>
-              </span>
-            </button>;
-          })}
-        </section>)}
-      </div>
-    </div>
-  );
-}
 
 // ─── Splitter (desktop column resizer) ────────────────────────────
 const COL_L_MIN = 180;
@@ -1499,6 +1454,9 @@ export function App() {
   const [searchQuery, setSearchQuery] = useStateA('');
   useEffectA(() => { if (!searchOpen) setSearchQuery(''); }, [searchOpen]);
   const [alertsOpen, setAlertsOpen] = useStateA(false);
+  const tlsQuery = useQuery({ queryKey: tlsNoticeKey, queryFn: fetchTlsNotice,
+    refetchInterval: 60_000, retry: false, gcTime: 0 });
+  const tlsNotice = tlsQuery.isError ? null : tlsQuery.data;
   // Active filter, ephemeral (resets on reload). Generic facet shape so
   // future facets (types / software / runbook category) can join without a
   // schema change: { tags: ['env:prod'], types: ['host'], ... }. v1 = tags
@@ -1726,8 +1684,8 @@ export function App() {
   const onCloseRunbook = () => navigate('/');
 
   const alertsCount = {
-    err: ALERTS.filter(a => a.active && a.severity === 'err').length,
-    warn: ALERTS.filter(a => a.active && a.severity === 'warn').length,
+    err: ALERTS.some(a => a.active && a.severity === 'err') || noticeSeverity(tlsNotice) === "err",
+    total: ALERTS.filter(a => a.active).length + (tlsNotice && tlsNotice.kind !== "recovered" ? 1 : 0),
   };
 
   // ── Phase 3B handlers ──────────────────────────────────────────────
@@ -2194,7 +2152,11 @@ export function App() {
         theme={theme}
         setTheme={setTheme}
         onSearch={() => setSearchOpen(true)}
-        onAlerts={() => setAlertsOpen(true)}
+        alertsOpen={alertsOpen}
+        onAlerts={() => {
+          if (!alertsOpen) void tlsQuery.refetch();
+          setAlertsOpen(!alertsOpen);
+        }}
         // Always navigate; the route decides what to show. This used to be
         // `if (firstId) navigate(...)` with no else, so on an install with no
         // runbooks the button did nothing at all — not an empty screen, no
@@ -2277,14 +2239,20 @@ export function App() {
         />
       )}
 
-      <AlertsOverlay
-        open={alertsOpen}
-        onClose={() => setAlertsOpen(false)}
-        onPick={(a) => {
+      {alertsOpen && <AlertsOverlay notice={tlsNotice} failed={tlsQuery.isError}
+        onClose={() => {
           setAlertsOpen(false);
-          if (a.nodeId) onJumpNode(a.nodeId);
+          document.getElementById("alert-bell")?.focus();
         }}
-      />
+        onPick={nodeId => {
+          setAlertsOpen(false);
+          onJumpNode(nodeId);
+        }}
+        onSettings={() => {
+          setAlertsOpen(false);
+          navigate("/settings/api-keys", { state: { focusTls: true } });
+        }}
+      />}
 
       <ActionMenu
         open={actionsCtx !== null}

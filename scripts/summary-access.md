@@ -58,6 +58,30 @@ fallback. Changing environment settings requires a restart. Recovery never
 changes key grants or clears an emergency stop. A stop survives restarts.
 Pause and review approved keys before changing the hostname or transport.
 
+### Certificate status and alerts
+
+The signed-in UI shows the serving instance's HTTPS authority, last file
+check and earliest expiry in the applied chain under **Settings → API keys**.
+The browser displays local dates with a time zone. A rejected replacement
+does not change the expiry of the active chain. The emergency stop is
+shared across instances, while certificate state is local to one process.
+Behind a load balancer, check each instance individually.
+
+The bell groups active incidents under **Action required**, including at
+most one direct HTTPS alert. It warns at 30, 7 and 1 days before expiry,
+skipping thresholds at least as long as the chain's usable lifetime. Only
+the most urgent applicable interval is shown. A failed replacement includes
+the remaining time in the same row. Expiry or an unavailable listener is
+an error. Recovery leaves the active count and remains in recent history
+for 24 hours or until another incident or process restart. Restarting
+recomputes current warnings. There is no email or push delivery.
+
+Only same-origin UI sessions can request the TLS notice. The bell response
+omits the host, file locations, keys and certificate data. General alerts,
+automation API keys and the external summary endpoint do not expose it.
+The bell refreshes on opening and every minute in the foreground. The key
+list refreshes every 15 seconds. Rechecking files refreshes both.
+
 ## Proxy HTTPS
 
 - Use `SORACK_SUMMARY_TRANSPORT=proxy` (default), a dedicated authority such

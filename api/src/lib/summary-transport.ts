@@ -8,9 +8,9 @@ import { join } from "node:path";
 import { createSecureContext } from "node:tls";
 import { setTimeout as delay } from "node:timers/promises";
 import { env } from "./env.js";
+import { TlsHistory, type Chain, type TlsFailure as Failure } from "./summary-tls-notice.js";
 
-type Failure = "files" | "certificate" | "bind" | "validity";
-type Chain = { from: number; until: number; digest: string };
+const history = new TlsHistory();
 let active: Chain | undefined;
 let failure: Failure | undefined;
 let handler: RequestListener | undefined;
@@ -20,23 +20,31 @@ let expiryTimer: NodeJS.Timeout | undefined;
 let checking: Promise<void> | undefined;
 const connections = new Set<Duplex>();
 
-function valid(chain: Chain) {
+function dateFailure(chain: Chain) {
   const now = Date.now();
-  return chain.from <= now && now < chain.until;
+  return now >= chain.until ? "expired" : now < chain.from ? "early" : undefined;
+}
+
+function diagnostic() {
+  return failure === "early" || failure === "expired" ? "validity" : failure;
 }
 
 export function summaryStatus() {
   if (!env.SUMMARY_REQUESTED) return "off";
   if (!env.SUMMARY_CONFIG_VALID) return "config";
   if (env.SUMMARY_TRANSPORT === "proxy") return "ready";
-  if (!active || !server?.listening) return failure ?? "bind";
-  return valid(active) ? "ready" : "validity";
+  if (!active || !server?.listening) return diagnostic() ?? "bind";
+  return dateFailure(active) ? "validity" : "ready";
 }
 
 // Only exposed to the session-only administration routes.
 export function summaryTlsCheck() {
   if (!handler) return undefined;
-  return summaryStatus() === "ready" && failure ? failure : "available";
+  return summaryStatus() === "ready" && failure ? diagnostic() : "available";
+}
+
+export function summaryTlsDetails() {
+  return handler ? history.details(env.SUMMARY_HOST!, active, failure, Date.now()) : null;
 }
 
 function disconnect() {
@@ -59,12 +67,13 @@ export function stopSummaryTls() {
   closeListener();
 }
 
-function failed(reason: Failure) {
-  const fallback = active && valid(active) && server?.listening;
+function failed(reason: Failure, checked = false) {
+  const fallback = active && !dateFailure(active) && server?.listening;
   if (!fallback) closeListener();
   // Never log native errors (paths, PEM data). Avoid repeating a warning each minute.
   if (failure !== reason) console.warn("[summary]", fallback ? "TLS replacement rejected:" : "external reads disabled:", reason);
   failure = reason;
+  history.update(active, failure, Date.now(), checked);
 }
 
 async function readPem(dir: string, name: string) {
@@ -107,7 +116,8 @@ function validateChain(cert: Buffer, key: Buffer, authority: string) {
 
 function expireWhenDue() {
   if (!active) return;
-  if (!valid(active)) return failed("validity");
+  const invalid = dateFailure(active);
+  if (invalid) return failed(invalid);
   expiryTimer = setTimeout(expireWhenDue, Math.min(active.until - Date.now(), 2_147_483_647)).unref();
 }
 
@@ -123,7 +133,8 @@ async function inspectPair(): Promise<Failure | undefined> {
     const { cert, key } = await readPair();
     stage = "certificate";
     const chain = validateChain(cert, key, env.SUMMARY_HOST!);
-    if (!valid(chain)) return "validity";
+    const invalid = dateFailure(chain);
+    if (invalid) return invalid;
     if (active?.digest === chain.digest && server?.listening) return;
 
     // Reopen both paths in case a directory/symlink was replaced between reads.
@@ -140,7 +151,8 @@ async function inspectPair(): Promise<Failure | undefined> {
       // Preflight OpenSSL before touching the live listener. A fresh context
       // and ticket keys prevent sessions from outliving this certificate.
       createSecureContext(options);
-      if (!valid(chain)) return "validity";
+      const issue = dateFailure(chain);
+      if (issue) return issue;
       server.setSecureContext(options);
       disconnect();
     } else {
@@ -169,9 +181,10 @@ async function inspectPair(): Promise<Failure | undefined> {
         return;
       }
     }
-    if (!valid(chain)) {
+    const issue = dateFailure(chain);
+    if (issue) {
       closeListener();
-      return "validity";
+      return issue;
     }
     active = chain;
     clearTimeout(expiryTimer);
@@ -188,9 +201,10 @@ async function reload() {
     error = await inspectPair();
   }
   if (!handler) return;
-  if (error) return failed(error);
+  if (error) return failed(error, true);
   if (failure) console.info("[summary] TLS certificate check recovered");
   failure = undefined;
+  history.update(active, failure, Date.now(), true);
 }
 
 export function recheckSummaryTls() {

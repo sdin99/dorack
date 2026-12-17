@@ -1,4 +1,10 @@
 import type { CurrentState } from "./api";
+import type { TlsDetails, TlsNotice } from "../../../../api/src/lib/summary-tls-notice";
+
+export type { TlsDetails };
+export type BellNotice = TlsNotice & { paused: boolean };
+export const tlsNoticeKey = ["summary-tls-notice"] as const;
+export const fetchTlsNotice = () => request<BellNotice | null>("/tls-notice");
 
 export type Summary = Record<CurrentState, number>;
 export type Preview = { previewId: string; summary: Summary; overlap: boolean };
@@ -42,8 +48,10 @@ export async function listSummaryKeys() {
   const tls = response.headers.get("X-Dorack-Summary-TLS");
   const replacementError = transportErrors.find(value => value === tls);
   if (tls !== null && tls !== "available" && (!replacementError || flag !== "true")) throw new Error("failed");
+  const details: TlsDetails | null = JSON.parse(response.headers.get("X-Dorack-TLS-Details") ?? "null");
+  if (details && (!tls || !details.host || !Number.isFinite(details.checkedAt))) throw new Error("failed");
   return { rows, configured: flag === "true", paused: paused === "true", transportError,
-    canRecheck: tls !== null, replacementError };
+    canRecheck: tls !== null, replacementError, details };
 }
 export const recheckTls = () => request<{ checked: true }>("/tls-recheck", "POST", {});
 export type ResumeReview = {

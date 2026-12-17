@@ -86,6 +86,7 @@ export async function checkDirect({ start, call, cookie, id, key, summary }) {
       const { headers } = await manage();
       assert.equal(headers["x-dorack-summary-enabled"], "false");
       assert.equal(headers["x-dorack-summary-error"], error);
+      if (!error || error === "config") assert.equal((await manage("/tls-notice")).json, null);
       if (!error || error === "config") await manage("/tls-recheck", {}, 403);
       await manage("/" + id + "/access-preview", {}, 403);
       await httpIsolation(host);
@@ -141,7 +142,7 @@ export async function checkDirect({ start, call, cookie, id, key, summary }) {
     await assert.rejects(send({ servername: "other.example.com", pool: false, withKey: false }),
       { code: "ERR_TLS_CERT_ALTNAME_INVALID" });
     for (const target of ["/", "/api/health", "/api/auth/me", "/api/inventory", "/api/summary-keys",
-      "/api/runbooks", "/settings/api-keys", "/assets/index.js", path + "/"]) {
+      "/api/runbooks", "/api/summary-keys/tls-notice", "/settings/api-keys", "/assets/index.js", path + "/"]) {
       await check(404, { target, headers: { cookie }, withKey: false });
       await check(404, { target, headers: { host: adminHost }, withKey: false });
     }

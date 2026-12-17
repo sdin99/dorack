@@ -6,7 +6,7 @@ import { getCookie } from "hono/cookie";
 import { db } from "../db/index.js";
 import { summaryControl, summaryKeys as keys, summaryReads } from "../db/schema.js";
 import { stillOpen, summaryState } from "../lib/summary-control.js";
-import { recheckSummaryTls, summaryStatus, summaryTlsCheck } from "../lib/summary-transport.js";
+import { recheckSummaryTls, summaryStatus, summaryTlsCheck, summaryTlsDetails } from "../lib/summary-transport.js";
 import { summaryActivity } from "../lib/summary-activity.js";
 import { SUMMARY_READ_LIMIT } from "../lib/summary-reads.js";
 import { SESSION_COOKIE } from "../lib/cookie.js";
@@ -55,10 +55,22 @@ summaryKeysRoutes.get("/", async c => {
   const status = summaryStatus();
   c.header("X-Dorack-Summary-Enabled", String(status === "ready"));
   const tls = summaryTlsCheck();
-  if (tls) c.header("X-Dorack-Summary-TLS", tls);
+  if (tls) {
+    c.header("X-Dorack-Summary-TLS", tls);
+    // The settings page gets an atomic snapshot from the instance serving this list.
+    c.header("X-Dorack-TLS-Details", JSON.stringify(summaryTlsDetails()));
+  }
   if (status !== "ready" && status !== "off") c.header("X-Dorack-Summary-Error", status);
   c.header("X-Dorack-Summary-Paused", String(control.paused));
   return c.json(rows);
+});
+
+// No authority, paths, key list, raw diagnostics or certificate material in the bell.
+summaryKeysRoutes.get("/tls-notice", async c => {
+  const notice = summaryTlsDetails()?.notice;
+  if (!notice) return c.json(null);
+  const { paused } = await summaryState();
+  return c.json({ ...notice, paused });
 });
 
 summaryKeysRoutes.post("/tls-recheck", async c => {

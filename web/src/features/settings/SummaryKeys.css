@@ -29,6 +29,25 @@
 .sk-stopped > div > strong { color: var(--warn); }
 .sk .sk-control-dialog { max-height: 90dvh; overflow-y: auto; }
 .sk-control-dialog p { margin: 0; }
+.sk .sk-cert { background: var(--surface-1); border: 1px solid var(--border); }
+.cert-line { display: flex; gap: 8px 20px; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+.cert-line + .cert-line { margin-top: 10px; }
+.cert-line small { font-variant-numeric: tabular-nums; }
+.cert-line bdi { font-family: var(--mono); font-size: var(--text-sm); }
+.cert-head { border-bottom: 1px solid var(--border); padding-bottom: 14px; }
+.cert-head > strong { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; }
+.cert-state { display: flex; align-items: baseline; gap: 4px 10px; flex-wrap: wrap; color: var(--fg-2); }
+.cert-state strong { text-wrap: balance; }
+.cert-head + .cert-line { margin-top: 16px; }
+.cert-line.cert-foot { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+.cert-foot > div { flex: 1 1 300px; }
+.sk .cert-foot p:first-child { margin-top: 0; }
+.cert-error { color: var(--err); }
+.cert-warn { color: var(--warn); }
+.cert-ok { color: var(--ok); }
+@container (width < 360px) {
+  .cert-head .settings-btn { width: 100%; }
+}
 .sk-recovery { list-style: none; margin: 0; padding: 0; max-height: 30dvh; overflow-y: auto; }
 .sk-recovery li { display: grid; gap: 4px; padding: 12px 0; border-top: 1px solid var(--border); }
 .sk-grid { display: grid; grid-template-columns: minmax(260px, 38%) minmax(0, 1fr); gap: 36px; align-items: start; }
@@ -91,6 +110,11 @@
 .sk-dialog[open] { display: grid; gap: 20px; }
 .sk-dialog::backdrop { background: var(--scrim); }
 @container (width < 700px) {
+  .cert-line:not(.cert-head) { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .cert-foot > div { flex: auto; }
+  .cert-foot .settings-btn { width: 100%; margin-top: 8px; }
+  .cert-head { gap: 10px; }
+  .cert-head > strong { font-size: var(--text-sm); }
   .sk { gap: 16px; }
   .sk-control { grid-template-columns: minmax(0,1fr); }
   .sk h2 { font-size: 19px; }
