@@ -85,6 +85,13 @@
       "when": 1797523200000,
       "tag": "0011_summary_reads",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797526800000,
+      "tag": "0012_summary_approval",
+      "breakpoints": true
     }
   ]
 }

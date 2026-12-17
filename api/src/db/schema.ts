@@ -223,6 +223,7 @@ export const summaryKeys = auth.table("summary_keys", {
 
 // One row per successful external read. Rejections share a minute bucket.
 export const summaryReads = auth.table("summary_reads", {
+  operation: text("operation").notNull().default("read"),
   requestId: uuid("request_id").primaryKey().defaultRandom(),
   keyId: uuid("key_id"),
   policyVersion: integer("policy_version"),

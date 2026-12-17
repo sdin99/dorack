@@ -5,10 +5,10 @@
 .sk h2, .sk h3, .sk p { margin: 0; }
 .sk h2 { font-size: 22px; line-height: 1.4; letter-spacing: -.025em; font-weight: 680; outline: none; }
 .sk h3 { font-size: 16px; line-height: 1.5; font-weight: 640; }
-.sk p, .sk small, .sk-top > span, .sk-facts dt, .sk-event time { color: var(--fg-3); font-size: var(--text-sm); }
+.sk p, .sk small, .sk-top > span, .sk-facts dt { color: var(--fg-3); font-size: var(--text-sm); }
 .sk p { line-height: 1.6; word-break: keep-all; }
 .sk p.settings-err { color: var(--err); }
-.sk-top, .sk-actions, .sk-event { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sk-top, .sk-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .sk-top > :last-child { flex-shrink: 0; }
 .sk-tabs { display: flex; border-bottom: 1px solid var(--border); gap: 24px; }
 .sk-tabs button {
@@ -57,8 +57,24 @@
 .sk-head { min-height: 40px; font-size: var(--text-sm); }
 .sk-head span { color: var(--fg-3); }
 .sk-table p { margin-top: 16px; }
-.sk-event { border-bottom: 1px solid var(--border); padding-bottom: 14px; }
-.sk-event time { text-align: right; }
+.sk .sk-note code { display: block; margin-block: 10px; color: var(--accent); font: 13px/1.6 var(--mono); }
+.sk .sk-permitted { color: var(--ok); }
+.sk .sk-log { gap: 12px; }
+.sk-log .sk-tabs { flex-wrap: wrap; gap: 0 24px; }
+.sk-activity { max-height: max(320px, 48dvh); overflow-y: auto; }
+.sk .sk-day { margin: 16px 0 4px; font-variant-numeric: tabular-nums; }
+.sk .sk-day:first-child { margin-top: 0; }
+.sk-entry {
+  display: grid; align-items: center; gap: 10px; padding: 10px 0; min-height: 52px;
+  grid-template-columns: 72px 1.05fr 1fr 62px; border-bottom: 1px solid var(--border);
+  font-variant-numeric: tabular-nums; word-break: keep-all;
+}
+.sk-entry time, .sk-entry span:nth-child(3) { color: var(--fg-3); font-size: var(--text-sm); }
+.sk-entry strong { text-align: right; font-weight: 600; }
+.sk-denied { color: var(--warn); }
+.sk-allow + div .sk-warning p { margin-top: 4px; }
+.sk .sk-allow { gap: 16px; }
+.sk .sk-allow details[open], .sk-block details[open] { max-height: 200px; overflow-y: auto; }
 .sk .sk-danger { color: var(--err); border-color: var(--err); }
 .sk .sk-red { background: #b5373d; color: white; border-color: #b5373d; }
 .sk-dialog { margin: auto; width: min(440px, 94vw); padding: 24px; background: var(--surface-1);
@@ -71,6 +87,10 @@
   .sk-grid { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .sk-block, .sk-info, .sk-warning { padding: 16px; gap: 14px; }
   .sk-tabs { gap: 16px; }
+  .sk-log .sk-tabs { column-gap: 16px; font-size: var(--text-sm); }
+  .sk-entry { grid-template-columns: 60px 1fr 1fr auto; gap: 8px; font-size: var(--text-sm); }
+  .sk-activity { max-height: none; }
+  .sk-allow .sk-note { padding-top: 12px; }
   .sk .settings-btn { min-height: 44px; padding-inline: 12px; }
   .sk > .sk-actions {
     position: sticky; bottom: 0; background: var(--bg); padding: 12px 0 calc(12px + var(--safe-b));

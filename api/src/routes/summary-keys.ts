@@ -1,10 +1,12 @@
 // Session-only administration. No public Bearer verifier or MCP endpoint.
-import { randomBytes, randomUUID } from "node:crypto";
-import { and, arrayOverlaps, eq, gt, isNotNull, isNull, lt, sql } from "drizzle-orm";
+import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { and, arrayOverlaps, eq, gt, isNotNull, isNull, lt, ne, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { getCookie } from "hono/cookie";
 import { db } from "../db/index.js";
-import { summaryKeys as keys } from "../db/schema.js";
+import { summaryKeys as keys, summaryReads } from "../db/schema.js";
+import { summaryActivity } from "../lib/summary-activity.js";
+import { SUMMARY_READ_LIMIT } from "../lib/summary-reads.js";
 import { SESSION_COOKIE } from "../lib/cookie.js";
 import { env } from "../lib/env.js";
 import { collectorPolicy } from "../lib/node-write.js";
@@ -41,12 +43,13 @@ summaryKeysRoutes.use("*", async (c, next) => {
 const visible = {
   id: keys.id, name: keys.name, nodeUids: keys.nodeUids, expiresAt: keys.expiresAt,
   issuedAt: keys.issuedAt, suspendedAt: keys.suspendedAt, revokedAt: keys.revokedAt,
-  lastUsedAt: keys.lastUsedAt,
+  lastUsedAt: keys.lastUsedAt, externalAllowedAt: keys.externalAllowedAt,
 };
 summaryKeysRoutes.get("/", async c => {
   const rows = await db.select(visible).from(keys)
     .where(and(eq(keys.issuerId, c.get("user").id), isNotNull(keys.issuedAt)))
     .orderBy(sql`${keys.issuedAt} desc`);
+  c.header("X-Dorack-Summary-Enabled", String(env.SUMMARY_API_ENABLED));
   return c.json(rows);
 });
 
@@ -125,6 +128,67 @@ summaryKeysRoutes.get("/:id/preview", async c => {
     if (!result.ok) return result.reason === "unavailable" ? c.json({ error: "unavailable" }, 503) : conflict(c);
     return c.json(result.summary);
   });
+});
+
+// An issued key may move from unapproved to allowed only once. The signed
+// snapshot is useful only to this session, for ten minutes and for this grant.
+const reviewLifetime = 10 * 60_000;
+async function externalAccess(c: Context, confirm: boolean) {
+  if (!env.SUMMARY_API_ENABLED) return c.json({ error: "disabled" }, 403);
+  const id = c.req.param("id");
+  const body = await c.req.json().catch(() => null);
+  if (!id || !uidPattern.test(id) || !body || typeof body !== "object" || Array.isArray(body)) return invalid(c);
+  if (confirm ? body.confirm !== true || Object.keys(body).length !== 3 ||
+      !Number.isSafeInteger(body.until) || typeof body.proof !== "string" || !/^[a-f0-9]{64}$/.test(body.proof)
+    : Object.keys(body).length !== 0) return invalid(c);
+
+  const issuerId = c.get("user").id;
+  const eligible = and(eq(keys.id, id), eq(keys.issuerId, issuerId), isNotNull(keys.issuedAt),
+    isNull(keys.externalAllowedAt), isNull(keys.suspendedAt), isNull(keys.revokedAt),
+    eq(keys.scope, SUMMARY_SCOPE), eq(keys.policyVersion, SUMMARY_POLICY_VERSION),
+    gt(keys.expiresAt, sql`clock_timestamp()`));
+  return db.transaction(async tx => {
+    const [row] = await tx.select(visible).from(keys).where(eligible);
+    if (!row) return conflict(c);
+    const grant = { id, issuerId, nodeUids: row.nodeUids, scope: SUMMARY_SCOPE,
+      state: "active" as const, policyVersion: SUMMARY_POLICY_VERSION, expiresAtMs: row.expiresAt.getTime() };
+    const until = confirm ? body.until : Math.min(Date.now() + reviewLifetime, grant.expiresAtMs);
+    if (until <= Date.now() || until > Date.now() + reviewLifetime) return conflict(c);
+    const [other] = await tx.select({ id: keys.id }).from(keys).where(and(
+      ne(keys.id, id), isNotNull(keys.issuedAt), isNull(keys.revokedAt), isNull(keys.suspendedAt),
+      gt(keys.expiresAt, sql`clock_timestamp()`), arrayOverlaps(keys.nodeUids, row.nodeUids),
+    )).limit(1);
+    const overlap = !!other;
+    const proof = digest(JSON.stringify(["external-access", binding(c), grant, row.name, row.issuedAt,
+      until, overlap, SUMMARY_READ_LIMIT]));
+    if (confirm && !timingSafeEqual(Buffer.from(proof), Buffer.from(body.proof))) return conflict(c);
+
+    // Take node locks before the conditional key update, as in archive.
+    const result = await readStatusSummary(tx, () => access(tx, grant), collectorPolicy);
+    if (!result.ok) return result.reason === "unavailable" ? c.json({ error: "unavailable" }, 503) : conflict(c);
+    if (!confirm) return c.json({ row, summary: result.summary, overlap, until, proof, limit: SUMMARY_READ_LIMIT });
+
+    const [updated] = await tx.update(keys).set({ externalAllowedAt: sql`clock_timestamp()` })
+      .where(and(eligible, eq(keys.name, row.name), eq(keys.expiresAt, row.expiresAt),
+        eq(keys.nodeUids, row.nodeUids), sql`clock_timestamp() < ${new Date(until).toISOString()}::timestamptz`))
+      .returning(visible);
+    if (!updated) return conflict(c);
+    await tx.insert(summaryReads).values({ keyId: id, operation: "allow", policyVersion: SUMMARY_POLICY_VERSION,
+      reason: "ok", occurredAt: updated.externalAllowedAt! });
+    return c.json(updated);
+  });
+}
+
+summaryKeysRoutes.post("/:id/access-preview", c => externalAccess(c, false));
+summaryKeysRoutes.post("/:id/allow", c => externalAccess(c, true));
+
+summaryKeysRoutes.get("/:id/activity", async c => {
+  const id = c.req.param("id");
+  const { filter = "all", before } = c.req.query();
+  if (!uidPattern.test(id) || !["all", "allowed", "denied", "management"].includes(filter) ||
+      (before !== undefined && (!/^\d{13}$/.test(before) || Number(before) % 60_000 !== 0))) return invalid(c);
+  const result = await summaryActivity(id, c.get("user").id, filter, before ? Number(before) : Date.now() + 1);
+  return result ? c.json(result) : c.json({ error: "not_found" }, 404);
 });
 
 summaryKeysRoutes.delete("/:id", async c => {

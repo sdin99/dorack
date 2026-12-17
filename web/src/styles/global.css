@@ -1414,6 +1414,9 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
   .settings-nav-item { flex: 1 0 auto; width: auto; justify-content: center; min-height: var(--control-h); }
   .settings-content { padding: var(--space-5) var(--space-4); }
 }
+@media (max-width: 360px) {
+  .settings-nav-item { padding-inline: 4px; font-size: var(--text-sm); }
+}
 
 .fs-head {
   flex: 0 0 var(--topbar-h);

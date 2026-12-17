@@ -31,6 +31,7 @@ export async function pruneSummaryReads() {
     )`);
 }
 
+export const SUMMARY_READ_LIMIT = 6;
 const clock = sql`clock_timestamp()`;
 const live = and(isNotNull(keys.issuedAt), isNull(keys.revokedAt), isNull(keys.suspendedAt),
   gt(keys.expiresAt, clock));
@@ -65,7 +66,7 @@ async function reserve(hash: string) {
     }
     if (!row.attemptTimes.every(Number.isSafeInteger)) throw new Error("Invalid quota state");
     const recent = row.attemptTimes.filter(t => t > now - 60_000);
-    if (recent.length >= 6) {
+    if (recent.length >= SUMMARY_READ_LIMIT) {
       await recordDenial(tx, "rate_limited", row);
       return { status: 429, retryAfter: Math.ceil((Math.min(...recent) + 60_000 - now) / 1000) } as const;
     }

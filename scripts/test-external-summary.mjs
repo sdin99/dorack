@@ -101,8 +101,43 @@ try {
   await check(404, { headers: { ...headers, "x-forwarded-proto": "http" } });
   await check(404, { headers: { ...headers, "x-forwarded-for": "192.0.2.20, 192.0.2.21" } });
   await check(403, requestKey);
-  // Stand-in for 04-C2 approval. No application route can set it in C1.
-  await sql`UPDATE auth.summary_keys SET external_allowed_at = now() WHERE id = ${id}`;
+  const review = keyId => admin("summary-keys/" + keyId + "/access-preview", {}, 200);
+  const allow = (keyId, { proof, until }, status = 200) =>
+    admin("summary-keys/" + keyId + "/allow", { proof, until, confirm: true }, status);
+  const activity = (filter, cursor = "") => admin("summary-keys/" + id + "/activity?filter=" + filter + cursor,
+    undefined, 200, "GET");
+  const preview = await review(id);
+  assert.deepEqual(preview.summary, draft.summary);
+  assert.equal(preview.limit, 6);
+  assert.equal(preview.overlap, false);
+  assert.ok(!JSON.stringify(preview).includes(key));
+  const post = (port, session, data) => call({ port, path: "/api/summary-keys/" + id + "/allow",
+    method: "POST", body: JSON.stringify(data), forward: false, headers: {
+      cookie: session, origin: "http://127.0.0.1:" + port, "x-dorack-ui": "summary-keys",
+      "content-type": "application/json",
+    } });
+  const consent = { proof: preview.proof, until: preview.until, confirm: true };
+  assert.equal((await post(3003, cookie, consent)).status, 403);
+  assert.equal((await post(3001, "sorack_session=" + await createSession(user), consent)).status, 409);
+  assert.equal((await post(3001, cookie, { ...consent, confirm: false })).status, 400);
+  assert.equal((await post(3001, cookie, { ...consent, until: Date.now() - 1 })).status, 409);
+  assert.equal((await post(3001, cookie, { ...consent, nodeUids: [] })).status, 400);
+  await sql`UPDATE auth.summary_keys SET policy_version = 2 WHERE id = ${id}`;
+  await allow(id, preview, 409);
+  await sql`UPDATE auth.summary_keys SET policy_version = 1 WHERE id = ${id}`;
+  await sql`ALTER TABLE auth.summary_reads ADD CONSTRAINT test_no_approval CHECK (operation <> 'allow') NOT VALID`;
+  try {
+    await allow(id, preview, 503);
+    await check(403, requestKey);
+  } finally {
+    await sql`ALTER TABLE auth.summary_reads DROP CONSTRAINT test_no_approval`;
+  }
+  const approvals = await Promise.all([3001, 3002].map(p => post(p, cookie, consent)));
+  assert.deepEqual(approvals.map(r => r.status).sort(), [200, 409]);
+  await allow(id, preview, 409);
+  assert.equal((await activity("allowed")).items.length, 0);
+  assert.deepEqual((await activity("management")).items.map(r => r.reason), ["enabled", "issued"]);
+  assert.equal((await sql`SELECT * FROM auth.summary_reads WHERE key_id = ${id} AND operation = 'allow'`).length, 1);
   for (const method of ["HEAD", "OPTIONS", "POST", "DELETE"]) await check(405, { method, headers });
   await check(404, { path: endpoint + "/other", headers });
   await check(400, { path: endpoint + "?marker=private-query-fixture", headers });
@@ -125,7 +160,17 @@ try {
     if (r.status === 200) assert.deepEqual(JSON.parse(r.data), draft.summary);
     else assert.ok(Number(r.headers["retry-after"]) > 0 && Number(r.headers["retry-after"]) <= 60);
   }
-  const audit = () => sql`SELECT * FROM auth.summary_reads WHERE key_id = ${id}`;
+  const audit = () => sql`SELECT * FROM auth.summary_reads WHERE key_id = ${id} AND operation = 'read'`;
+  const successes = await activity("allowed");
+  assert.equal(successes.items.reduce((n, e) => n + e.count, 0), 6);
+  assert.ok(successes.items.every(e => e.reason === "ok"));
+  const denied = await activity("denied");
+  assert.equal(denied.items.filter(e => e.reason === "rate_limited").reduce((n, e) => n + e.count, 0), 6);
+  assert.ok(denied.items.every(e => !["ok", "issued", "enabled"].includes(e.reason)));
+  await admin("summary-keys/" + id + "/activity?filter=unknown", undefined, 400, "GET");
+  await admin("summary-keys/" + randomUUID() + "/activity", undefined, 404, "GET");
+  assert.equal((await call({ path: "/api/summary-keys/" + id + "/activity",
+    headers: { authorization: "Bearer " + legacy.key, "x-dorack-ui": "summary-keys" } })).status, 403);
   const events = await audit();
   assert.equal(events.filter(e => e.reason === "ok").length, 6);
   const limits = events.filter(e => e.reason === "rate_limited");
@@ -159,7 +204,8 @@ try {
   await sql`UPDATE auth.summary_keys SET policy_version = 1 WHERE id = ${id}`;
   const { pruneSummaryReads } = await import("./dist/lib/summary-reads.js");
   await sql`UPDATE auth.summary_reads SET occurred_at = now() - interval '31 days'
-    WHERE key_id = ${id} AND reason = 'ok'`;
+    WHERE key_id = ${id} AND reason = 'ok' AND operation = 'read'`;
+  assert.equal((await activity("allowed")).items.length, 0);
   await pruneSummaryReads();
   assert.equal((await audit()).some(e => e.reason === "ok"), false);
 
@@ -192,20 +238,46 @@ try {
     expiresAt: new Date(Date.now() + 3600000).toISOString() }, 200);
   const second = await admin("summary-keys/issue", { previewId: extra.previewId, confirm: true }, 201);
   const other = { headers: { authorization: "Bearer " + second.key } };
-  await sql`UPDATE auth.summary_keys SET external_allowed_at = now() WHERE id = ${second.id}`;
+  const secondReview = await review(second.id);
+  await allow(second.id, preview, 409);
+  await allow(second.id, secondReview);
   await check(200, other);
+  const pendingApproval = async name => {
+    const draft = await admin("summary-keys/preview", { name, nodeUids: [node.uid],
+      expiresAt: new Date(Date.now() + 3600000).toISOString() }, 200);
+    const { id } = await admin("summary-keys/issue", { previewId: draft.previewId, confirm: true }, 201);
+    const proposal = await review(id);
+    assert.equal(proposal.overlap, true);
+    return { id, proposal };
+  };
+  const revoked = await pendingApproval("revoke-before-allow");
+  await admin("summary-keys/" + revoked.id, undefined, 200, "DELETE");
+  await allow(revoked.id, revoked.proposal, 409);
+  const suspended = await pendingApproval("archive-before-allow");
   const { archivedAt } = await admin("nodes/" + node.id, undefined, 200, "DELETE");
+  await allow(suspended.id, suspended.proposal, 409);
   await check(401, other);
   await admin("nodes/archive/restore", { id: node.id, uid: node.uid, archivedAt }, 200);
+  await allow(suspended.id, suspended.proposal, 409);
   await check(401, other);
   const expiry = await admin("summary-keys/preview", { name: "short-lived", nodeUids: [node.uid],
     expiresAt: new Date(Date.now() + 3600000).toISOString() }, 200);
   const expired = await admin("summary-keys/issue", { previewId: expiry.previewId, confirm: true }, 201);
-  await sql`UPDATE auth.summary_keys SET external_allowed_at = now(), issued_at = now() - interval '1 hour',
+  const expiredReview = await review(expired.id);
+  await sql`UPDATE auth.summary_keys SET issued_at = now() - interval '1 hour',
     expires_at = now() WHERE id = ${expired.id}`;
+  await allow(expired.id, expiredReview, 409);
   await check(401, { headers: { authorization: "Bearer " + expired.key } });
-  const saved = JSON.stringify(await sql`SELECT * FROM auth.summary_reads`);
-  for (const marker of [key, second.key, expired.key, cookie, legacy.key, node.uid, "private-fixture", "private-query-fixture",
+  await sql`INSERT INTO auth.summary_reads (key_id, policy_version, reason, occurred_at)
+    SELECT ${id}, 1, 'ok', now() - n * interval '1 minute' FROM generate_series(1, 35) AS n`;
+  const page = await activity("allowed");
+  assert.equal(page.items.length, 30);
+  const next = await activity("allowed", "&before=" + page.before);
+  assert.equal(next.before, null);
+  assert.ok(page.items.at(-1).at > next.items[0].at);
+  assert.equal([...page.items, ...next.items].reduce((n, e) => n + e.count, 0), 36);
+  const saved = JSON.stringify([await activity("all"), await sql`SELECT * FROM auth.summary_reads`]);
+  for (const marker of [key, second.key, expired.key, preview.proof, cookie, legacy.key, node.uid, "private-fixture", "private-query-fixture",
     "198.51.100.42", "192.0.2.20", "unmonitored"]) {
     assert.ok(!saved.includes(marker) && !logs.includes(marker), "unexpected sensitive test marker");
   }

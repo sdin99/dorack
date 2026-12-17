@@ -31,6 +31,33 @@ test("preview a fixed selection, issue once and revoke a restricted key", async 
     await control("done").click();
     await expect(control("secret")).toHaveCount(0);
     await control("row").filter({ hasText: name }).click();
+    await expect(control("activity").locator(".sk-entry")).toHaveCount(1);
+    if (process.env.SUMMARY_TEST === "disposable") {
+      await control("allow").click();
+      await expect(control("output")).toContainText('"unmonitored": 1');
+      await expect(control("output")).not.toContainText(name);
+      await expect(control("allow-confirm")).toBeDisabled();
+      await control("allow-consent").focus();
+      await page.keyboard.press("Space");
+      await expect(control("allow-confirm")).toBeEnabled();
+      // A failed refresh after the mutation must not look like an access denial.
+      await page.route("**/api/summary-keys", route => route.fulfill({ status: 503 }));
+      await control("allow-confirm").press("Enter");
+      await expect(page.locator(".sk-note [role=alert]")).toBeVisible();
+      await expect(control("allow")).toHaveCount(0);
+      await page.unroute("**/api/summary-keys");
+      await page.locator(".sk-note [role=alert] button").click();
+      await expect(control("access-state")).toHaveClass(/sk-permitted/);
+      await expect(control("allow")).toHaveCount(0);
+      await control("filter-management").click();
+      await expect(control("activity").locator(".sk-entry")).toHaveCount(2);
+      await control("filter-allowed").click();
+      await expect(page.locator(".sk-log [role=status]")).toBeVisible();
+      await expect(control("activity")).toHaveCount(0);
+      await control("filter-all").click();
+      await expect(control("activity").locator(".sk-entry")).toHaveCount(2);
+      await expect(control("secret")).toHaveCount(0);
+    }
     await control("existing-preview").click();
     await expect(control("output")).toBeVisible();
     await control("revoke").click();
@@ -40,6 +67,7 @@ test("preview a fixed selection, issue once and revoke a restricted key", async 
     await control("confirm-revoke").click();
     await control("row").filter({ hasText: name }).click();
     await expect(control("existing-preview")).toHaveCount(0);
+    await expect(control("allow")).toHaveCount(0);
     await expect(control("revoke")).toHaveCount(0);
     await expect(control("secret")).toHaveCount(0);
   } finally {

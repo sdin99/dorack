@@ -5,19 +5,41 @@ export type Preview = { previewId: string; summary: Summary; overlap: boolean };
 export type SummaryKey = {
   id: string; name: string; nodeUids: string[]; issuedAt: string; expiresAt: string;
   revokedAt: string | null; suspendedAt: string | null; lastUsedAt: string | null;
+  externalAllowedAt: string | null;
 };
+export type AccessReview = {
+  row: SummaryKey; summary: Summary; overlap: boolean; limit: number; until: number; proof: string;
+};
+export type ActivityFilter = "all" | "allowed" | "denied" | "management";
+export type Activity = { items: { at: number; reason: string; count: number }[]; before: number | null };
 
-async function request<T>(path = "", method = "GET", body?: unknown): Promise<T> {
+async function send(path = "", method = "GET", body?: unknown) {
   const response = await fetch("/api/summary-keys" + path, {
     method, cache: "no-store", credentials: "same-origin", redirect: "error",
     headers: { "X-Dorack-UI": "summary-keys", "Content-Type": "application/json" },
     body: body ? JSON.stringify(body) : undefined,
   });
   if (!response.ok) throw new Error(response.status === 409 ? "changed" : "failed");
+  return response;
+}
+
+async function request<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+  const response = await send(path, method, body);
   return response.json();
 }
 
-export const listSummaryKeys = () => request<SummaryKey[]>();
+export async function listSummaryKeys() {
+  const response = await send();
+  const rows: SummaryKey[] = await response.json();
+  const flag = response.headers.get("X-Dorack-Summary-Enabled");
+  if (flag !== "true" && flag !== "false") throw new Error("failed");
+  return { rows, enabled: flag === "true" };
+}
+export const previewAccess = (id: string) => request<AccessReview>("/" + id + "/access-preview", "POST", {});
+export const allowAccess = ({ row, until, proof }: AccessReview) =>
+  request<SummaryKey>("/" + row.id + "/allow", "POST", { until, proof, confirm: true });
+export const keyActivity = (id: string, filter: ActivityFilter, before?: number) =>
+  request<Activity>("/" + id + "/activity?filter=" + filter + (before ? "&before=" + before : ""));
 export const previewKey = (name: string, nodeUids: string[], expiresAt: string) =>
   request<Preview>("/preview", "POST", { name, nodeUids, expiresAt });
 export const issueKey = (previewId: string) =>
