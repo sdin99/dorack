@@ -21,10 +21,11 @@ import { LanguageSelect } from "@/components/LanguageSelect";
 import { Dropdown } from "@/components/Dropdown";
 import { dismissChild, GuardSettings, useSettingsGuard } from "./SettingsGuard";
 import { SummaryKeys } from "./SummaryKeys";
+import { McpPreview } from "./McpPreview";
 
-export type SettingsCategory = "appearance" | "account" | "runbook" | "api-keys" | "automation";
+export type SettingsCategory = "appearance" | "account" | "runbook" | "api-keys" | "automation" | "mcp";
 
-const KNOWN_CATEGORIES: SettingsCategory[] = ["appearance", "account", "runbook", "api-keys", "automation"];
+const KNOWN_CATEGORIES: SettingsCategory[] = ["appearance", "account", "runbook", "api-keys", "automation", "mcp"];
 
 interface Props {
   theme: "dark" | "light";
@@ -42,6 +43,7 @@ const icons = {
   runbook: "M5 2h9l5 5v15H5zM14 2v6h5M9 12h6m-6 4h4",
   "api-keys": "M14 4a6 6 0 1 1-1 10l-3 3H7v3H3v-4l6-6a6 6 0 0 1 5-6M16 8h.5",
   automation: "M3 4h18v16H3zM6 8l4 4-4 4m7 0h5",
+  mcp: "M8 3v5m8-5v5M5 8h14v2a7 7 0 0 1-14 0zM12 17v4",
   search: "M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0M16 16l6 6",
   back: "M4 12h16M11 5l-7 7 7 7", close: "M5 5l14 14M19 5 5 19",
   expand: "M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5",
@@ -71,6 +73,7 @@ export function SettingsView({ theme, setTheme, category, initialList, onCategor
     ["account", "personal", t("settings.account"), t("settings.changePassword") + " " + t("auth.signOut")],
     ["runbook", "operations", t("settings.window.storage"), "Git " + t("runbook.storageMode")],
     ["api-keys", "access", t("restricted.tab"), "API TLS HTTPS " + t("restricted.external")],
+    ["mcp", "access", t("mcp.title"), "MCP AI " + t("mcp.device")],
     ["automation", "access", t("restricted.legacy"), "API " + t("settings.apiKeys.scope")],
   ];
   const current = items.find(([key]) => key === cat)!;
@@ -160,6 +163,7 @@ export function SettingsView({ theme, setTheme, category, initialList, onCategor
             <button className="settings-mobile" onClick={() => setList(true)}>
               <Icon name="back" />{t("settings.title")}
             </button>
+            {cat === "mcp" && <span className="mc-tag">{t("mcp.demo")}</span>}
             <button className="settings-mobile" onClick={onClose}>{t("settings.window.return")}</button>
             <button className="settings-size" data-testid="settings-size" aria-pressed={expanded}
               title={t(expanded ? "settings.window.restore" : "settings.window.maximize")}
@@ -174,6 +178,7 @@ export function SettingsView({ theme, setTheme, category, initialList, onCategor
             {cat === "account" && <AccountPanel />}
             {cat === "runbook" && <RunbookPanel />}
             {cat === "api-keys" && <SummaryKeys onLegacy={() => choose("automation")} />}
+            {cat === "mcp" && <McpPreview />}
             {cat === "automation" && <ApiKeysPanel />}
           </div>
         </div>
