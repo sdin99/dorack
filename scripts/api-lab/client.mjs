@@ -15,7 +15,8 @@ export async function withServer(cookie, fn, implementation = "typescript") {
   const rust = implementation === "rust";
   const origin = rust ? "http://127.0.0.1:3002" : "http://127.0.0.1:3001";
   const child = rust ? spawn("/usr/local/bin/dorack-api-lab", []) :
-    fork(new URL("./server.mjs", import.meta.url), [], { silent: true });
+    fork(process.argv[2] === "package" ? "/isolated/server.mjs" :
+      new URL("./server.mjs", import.meta.url), [], { silent: true });
   let noise = false;
   child.stderr.on("data", () => { noise = true; });
   if (rust) {
@@ -28,7 +29,11 @@ export async function withServer(cookie, fn, implementation = "typescript") {
       }
     });
   } else child.stdout.on("data", () => { noise = true; });
-  const agent = new http.Agent({ keepAlive: true, maxSockets: 10, maxFreeSockets: 10 });
+  // Paired runs use a fresh loopback connection on each side. No retries on
+  // transport failure, and no race with language-specific idle socket expiry.
+  const fresh = ["trial", "paired"].includes(process.argv[2]);
+  const agent = new http.Agent(fresh ? { keepAlive: false } :
+    { keepAlive: true, maxSockets: 10, maxFreeSockets: 10 });
   const receive = async () => (await once(child, "message", { signal: AbortSignal.timeout(10000) }))[0];
   async function stats() {
     const reading = receive();
@@ -61,7 +66,7 @@ export async function withServer(cookie, fn, implementation = "typescript") {
   }
   try {
     assert.equal(await receive(), "ready");
-    await fn({ request, stats });
+    await fn({ request, stats, pid: child.pid });
     assert(!noise, "Unexpected server output");
   } finally {
     agent.destroy();
@@ -102,7 +107,7 @@ export async function workload({ request }, kind, size) {
 
 // Schedule by absolute due time. Backlog stays in the measured latency.
 export async function load(call, cap, seconds, rate) {
-  const times = [], codes = {};
+  const times = [], waits = [], codes = {};
   let ticket = 0, bytes = 0, errors = 0;
   const start = performance.now(), stop = start + seconds * 1000;
   async function worker(i) {
@@ -110,6 +115,7 @@ export async function load(call, cap, seconds, rate) {
       const due = rate ? start + ticket++ * 1000 / rate : performance.now();
       if (due >= stop) return;
       while (performance.now() < due) await delay(Math.max(1, due - performance.now()));
+      waits.push(performance.now() - due);
       const result = await call(i);
       times.push(performance.now() - due);
       bytes += result.bytes;
@@ -121,9 +127,10 @@ export async function load(call, cap, seconds, rate) {
   await Promise.all(Array.from({ length: cap }, (_, i) => worker(i)));
   const elapsed = Math.max(seconds, (performance.now() - start) / 1000);
   times.sort((a, b) => a - b);
+  waits.sort((a, b) => a - b);
   const n = times.length;
   assert(n && !errors, "Expected successful requests only " + JSON.stringify(codes));
   return { n, errors, seconds: elapsed, rps: n / elapsed, bytes: bytes / n,
     p50: (times[(n-1)>>1] + times[n>>1]) / 2, p95: times[Math.ceil(n * .95) - 1],
-    p99: times[Math.ceil(n * .99) - 1], max: times[n-1] };
+    queueP95: waits[Math.ceil(n * .95) - 1], p99: times[Math.ceil(n * .99) - 1], max: times[n-1] };
 }
