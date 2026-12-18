@@ -34,6 +34,8 @@ services:
     volumes:
       - ../:/test-input:ro
       - ../test-mcp-transport.mjs:/app/test-mcp-transport.mjs:ro
+      - ./registration.mjs:/app/registration.mjs:ro
+      - ../test-mcp-registration.mjs:/app/test-mcp-registration.mjs:ro
     read_only: true
     tmpfs:
       - /tmp

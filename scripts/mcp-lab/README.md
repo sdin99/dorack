@@ -32,6 +32,41 @@ The internal tests insert synthetic peer digests and short sessions. A second su
 - `GET /internal/mcp/v1/status-summary` also requires the bearer token. It returns the six counts only after the shared decision commits. Neither path accepts a query, caller-selected targets, cookies or forwarded identity headers. Neither exists on the management or 04 listener. The management server explicitly reserves the namespace to prevent SPA fallback.
 - The runner creates temporary credentials in PowerShell and passes test material over stdin. Signing keys stay in the generator. The test also starts the existing 04 listener with temporary files on container tmpfs. Allow about 40 seconds for the real client certificate expiry check in addition to build and regression time. Never pipe credentials to a log or use real certificates with these scripts.
 
+## Isolated registration decisions
+
+~~~powershell
+./scripts/mcp-lab/permissions.ps1 -RegistrationOnly
+~~~
+
+Run this suite separately on a fresh project. It starts no HTTP or MCP listener.
+The test applies the compiled application migrations, then installs
+`registration.sql` on the disposable database only. The prototype and its
+triggers are absent from the product image and migration directory.
+
+- Registration starts locked. An explicit reviewed unlock only admits fresh
+  requests. Every 04 stop advances the existing stop generation and locks
+  registration in the same write, including repeated stops.
+- A short code claims one pending device request for an authenticated admin
+  session. Each tab gets its own opaque review. Approval consumes the review
+  and the request, writes an audit record and queues a single job atomically.
+  The original ten-minute deadline covers completion too.
+- The test locks active inventory and per-UID versions in stable order.
+  Membership and overlapping grants affect those versions, including inserts
+  by a different writer. Status counts are checked again at approval. Normal
+  health changes after approval do not expand the fixed scope.
+- The fake issuer writes a separate ledger transaction with one random leaf
+  digest per request and approved scope. A lost reply can be reconciled without
+  a second grant. Completion rechecks the request, session, scope and stop
+  state before the connection becomes visible to existing MCP session code.
+- Two worker processes and PostgreSQL lock barriers exercise duplicate decisions,
+  overlapping key issuance, audit delays, expiry and emergency stops. Failure
+  output omits parameter values. No live key material or credentials are needed.
+
+Device proof, step-up authentication and signing are simulated. This suite
+does not implement enrollment endpoints, global request throttling, a real
+certificate issuer, exact leaf pinning at session issuance or OS key storage.
+The separate transport suite exercises the existing temporary certificate path.
+
 ## Rust integration suite
 
 ~~~powershell

@@ -1,6 +1,6 @@
 [CmdletBinding()]
-param([switch]$RegressionOnly, [switch]$WithRust)
-if ($RegressionOnly -and $WithRust) { throw 'Choose one suite' }
+param([switch]$RegressionOnly, [switch]$WithRust, [switch]$RegistrationOnly)
+if (($RegressionOnly -and $WithRust) -or ($RegistrationOnly -and ($RegressionOnly -or $WithRust))) { throw 'Choose one suite' }
 $ErrorActionPreference = 'Stop'
 $before = $env:LAB_PASSWORD
 $project = 'dorack-grants-' + [guid]::NewGuid().ToString('N').Substring(0,12)
@@ -14,10 +14,10 @@ try {
     $env:LAB_PASSWORD = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
     docker compose @compose build tests
     if ($LASTEXITCODE) { throw 'Build failed' }
-    $suite = if ($RegressionOnly) { 'regression' } else { 'all' }
+    $suite = if ($RegistrationOnly) { 'registration' } elseif ($RegressionOnly) { 'regression' } else { 'all' }
     docker compose @compose run --rm -T tests $suite
     if ($LASTEXITCODE) { throw 'Permission tests failed' }
-    if (!$RegressionOnly) {
+    if (!$RegressionOnly -and !$RegistrationOnly) {
         . (Join-Path $PSScriptRoot 'test-pki.ps1')
         New-McpTestIdentities | ConvertTo-Json -Depth 4 -Compress |
             docker compose @compose run --rm -T --entrypoint node tests test-mcp-transport.mjs @transportArgs

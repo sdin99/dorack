@@ -14,6 +14,12 @@ process.env.SORACK_ADMIN_PASSWORD = randomBytes(24).toString("hex");
 process.env.SORACK_AUTH_SECRET = randomBytes(32).toString("hex");
 process.env.SORACK_GIT_TOKEN_KEY = randomBytes(32).toString("base64");
 
+if (process.argv[2] === "registration") {
+  const child = spawn(process.execPath, ["test-mcp-registration.mjs"], { stdio: "inherit" });
+  const [code] = await once(child, "exit");
+  process.exit(code ?? 1);
+}
+
 async function run(name) {
   const source = readFileSync("/test-input/test-" + name + ".mjs", "utf8")
     .replaceAll("../api/dist/", "./dist/");
