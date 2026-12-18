@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createHash, randomBytes, randomUUID, X509Certificate } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { request } from "node:https";
 import { setTimeout as delay } from "node:timers/promises";
 import postgres from "postgres";
@@ -44,8 +44,9 @@ async function waitFor(check, timeout = 8000) {
   } while (Date.now() < until);
   throw Error("Test barrier timed out");
 }
-async function listener(server = pki.server, clientCa = pki.clientCa) {
-  const child = spawn(process.execPath, ["--input-type=module"], { stdio: ["pipe","pipe","pipe","ipc"] });
+async function listener(server = pki.server, clientCa = pki.clientCa, database = process.env.POSTGRES_DB) {
+  const child = spawn(process.execPath, ["--input-type=module"], { stdio: ["pipe","pipe","pipe","ipc"],
+    env: { ...process.env, POSTGRES_DB: database } });
   record(child);
   child.stdin.end(`
     import { listenMcp } from "./dist/lib/mcp-transport.js";
@@ -115,24 +116,53 @@ async function issue(server, client, count = 1) {
 async function read(server, client, token, ...statuses) {
   return expect(call(server, client, { token }), ...statuses);
 }
-const generation = async () => (await sql`SELECT stop_generation AS n FROM auth.summary_control`)[0].n;
-async function grant(user, client, seconds = 3600, n = 1) {
-  const peerHash = createHash("sha256").update(new X509Certificate(client.cert)
-    .publicKey.export({ type: "spki", format: "der" })).digest("hex");
+const generation = async (db = sql) => (await db`SELECT stop_generation AS n FROM auth.summary_control`)[0].n;
+function fingerprints(client) {
+  const x = new X509Certificate(client.cert);
+  const hash = der => createHash("sha256").update(der).digest("hex");
+  return { peerHash: hash(x.publicKey.export({ type: "spki", format: "der" })), leafHash: hash(x.raw) };
+}
+async function grant(user, client, seconds = 3600, n = 1, db = sql, pinned = true) {
+  const { peerHash, leafHash } = fingerprints(client);
   const uids = Array.from({ length: n }, () => randomUUID());
-  for (const uid of uids) await sql`INSERT INTO inventory.nodes(id, uid, name, type)
+  for (const uid of uids) await db`INSERT INTO inventory.nodes(id, uid, name, type)
     VALUES (${randomUUID()}, ${uid}, 'transport-marker', 'vm')`;
-  const [g] = await sql`INSERT INTO auth.mcp_connections
-    (issuer_id, peer_hash, scope, policy_version, node_uids, issued_at, expires_at, approved_generation)
-    VALUES (${user}, ${peerHash}, 'status.summary.read', 1, ${uids}, now() - interval '1 hour',
-      now() + ${seconds} * interval '1 second', ${await generation()}) RETURNING id`;
-  return { ...g, peerHash, uids };
+  const [g] = await db`INSERT INTO auth.mcp_connections
+    (issuer_id, peer_hash, leaf_hash, scope, policy_version, node_uids, issued_at, expires_at, approved_generation)
+    VALUES (${user}, ${peerHash}, ${pinned ? leafHash : null}, 'status.summary.read', 1, ${uids}, now() - interval '1 hour',
+      now() + ${seconds} * interval '1 second', ${await generation(db)}) RETURNING id`;
+  return { ...g, peerHash, leafHash, uids };
 }
 const sessions = g => sql`SELECT * FROM auth.mcp_sessions WHERE connection_id = ${g.id}`;
 const used = async g => (await sql`SELECT cardinality(attempt_times) AS n FROM auth.mcp_connections
   WHERE id = ${g.id}`)[0].n;
 const successes = async g => (await sql`SELECT count(*)::int AS n FROM auth.mcp_reads
   WHERE connection_id = ${g.id} AND reason = 'ok'`)[0].n;
+
+// Give the other certificate its own approval in an independent database.
+// A rejection in the original database must not be a TLS fixture failure.
+async function reverseControl() {
+  const database = "mcp_pin_control";
+  await sql`CREATE DATABASE mcp_pin_control`;
+  const migration = spawn(process.execPath, ["dist/db/migrate.js"], {
+    stdio: "ignore", env: { ...process.env, POSTGRES_DB: database } });
+  assert.equal((await once(migration, "exit"))[0], 0);
+  const db = postgres({ host: "postgres", database, username: process.env.POSTGRES_USERNAME,
+    password: process.env.POSTGRES_PASSWORD, onnotice() {} });
+  try {
+    await db.unsafe(readFileSync("/test-input/mcp-lab/leaf-pin.sql", "utf8"));
+    const [user] = await db`INSERT INTO auth.users(username,password_hash)
+      VALUES ('pin-control',${randomBytes(32).toString("hex")}) RETURNING id`;
+    await grant(user.id, pki.sameKey, 3600, 1, db);
+    const server = await listener(pki.server, pki.clientCa, database);
+    try {
+      const second = await issue(server, pki.sameKey);
+      await read(server, pki.sameKey, second.token, 200);
+      await expect(call(server, pki.a), 403);
+      await read(server, pki.a, second.token, 403);
+    } finally { await server.close(); }
+  } finally { await db.end(); }
+}
 
 async function tests() {
   const [{ id: user }] = await sql`SELECT id FROM auth.users WHERE username = 'lab'`;
@@ -181,6 +211,17 @@ async function tests() {
   mark("A2 and A7 authenticated session, six counts, lifetimes and digests");
   const primary = await listener(), replica = await listener();
   const a = await grant(user, pki.a, 3600, 3), b = await grant(user, pki.b);
+  const ca = new X509Certificate(pki.clientCa);
+  for (const client of [pki.a, pki.sameKey, pki.unregistered]) {
+    const leaf = new X509Certificate(client.cert);
+    assert(leaf.checkIssued(ca) && leaf.verify(ca.publicKey));
+    assert(leaf.validFromDate.getTime() <= Date.now() && Date.now() < leaf.validToDate.getTime());
+    assert(leaf.keyUsage.includes("1.3.6.1.5.5.7.3.2"));
+  }
+  const other = fingerprints(pki.sameKey);
+  assert.equal(other.peerHash, a.peerHash);
+  assert.notEqual(other.leafHash, a.leafHash);
+  assert.notEqual(fingerprints(pki.unregistered).peerHash, a.peerHash);
   const first = await issue(primary, pki.a, 3);
   const result = await read(replica, pki.a, first.token, 200);
   assert.deepEqual(JSON.parse(result.data), { ok: 0, warn: 0, err: 0, unknown: 0, unmonitored: 3, maintenance: 0 });
@@ -228,7 +269,20 @@ async function tests() {
 
   mark("A5 peer binding, different leaf with same key, other token families");
   await read(primary, pki.b, first.token, 403);
-  await read(primary, pki.sameKey, first.token, 403);
+  mark("P1 same key, different leaf and unpinned grants on both replicas");
+  const legacy = await grant(user, pki.unregistered, 3600, 1, sql, false);
+  const usage = async () => sql`SELECT last_used_at::text, attempt_times::text,
+      (SELECT count(*) FROM auth.mcp_sessions WHERE connection_id = g.id) AS sessions,
+      (SELECT count(*) FROM auth.mcp_reads WHERE connection_id = g.id AND reason = 'ok') AS reads
+    FROM auth.mcp_connections g WHERE id IN (${a.id}, ${legacy.id}) ORDER BY id`;
+  const snapshot = await usage();
+  for (const server of [primary, replica]) {
+    await expect(call(server, pki.sameKey), 403);
+    await read(server, pki.sameKey, first.token, 403);
+    await expect(call(server, pki.unregistered), 403);
+    await read(server, pki.unregistered, first.token, 403);
+  }
+  assert.deepEqual(await usage(), snapshot);
   for (const token of [cookie, "dorack_summary_" + randomBytes(32).toString("base64url"),
     "dorack_" + randomBytes(32).toString("base64url")]) await read(primary, pki.a, token, 403);
   assert.equal(await used(a), 1);
@@ -285,6 +339,11 @@ async function tests() {
     await read(replica, pki.a, active.token, 503);
     await expect(call(primary, pki.a), 503);
   } finally { await sql`ALTER TABLE auth.summary_control_unavailable RENAME TO summary_control`; }
+  await sql`ALTER TABLE auth.mcp_connections RENAME COLUMN leaf_hash TO pin_unavailable`;
+  try {
+    await expect(call(primary, pki.a), 503);
+    await read(replica, pki.a, active.token, 503);
+  } finally { await sql`ALTER TABLE auth.mcp_connections RENAME COLUMN pin_unavailable TO leaf_hash`; }
   let waiting;
   await sql.begin(async tx => {
     await tx`LOCK TABLE auth.mcp_reads IN ACCESS EXCLUSIVE MODE`;
@@ -339,9 +398,12 @@ async function tests() {
   await replaced.close();
   await replica.close();
 
+  mark("P2 independent database approves the other leaf only");
+  await reverseControl();
+
   // Include the Rust integration listener in the log scan below.
   for (const value of ["dorack_mcp_", "PRIVATE_TEST_MARKER", first.token, active.token, current.token, a.peerHash, cookie,
-    "BEGIN PRIVATE KEY", "BEGIN CERTIFICATE", "transport-marker", a.uids[0]]) {
+    "BEGIN PRIVATE KEY", "BEGIN CERTIFICATE", "transport-marker", a.uids[0], a.leafHash, other.leafHash]) {
     assert(!logs.includes(value), "unexpected server log marker");
   }
   console.log("ok: A1-A10 isolated mTLS, binding, expiry, quota, stop, audit and replacement");

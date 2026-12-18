@@ -28,9 +28,25 @@ The internal tests insert synthetic peer digests and short sessions. A second su
 - Every global pause advances the stop generation in PostgreSQL, including a repeated pause. The existing pause bit gates 04 recovery. A reviewed 04 resume leaves the generation unchanged. MCP recovery only updates the reviewed connection and invalidates its previous sessions. Never enable MCP on a mixed-version installation.
 - An MCP read reserves one of six attempts per connection in a rolling minute before aggregation. Reservation survives a failed decision. Each successful decision commits its audit and last-use time together after rechecking the generation, session and grant. The success record describes permission to release the result, not receipt by the client.
 - The lab uses a dedicated directly signing client CA, TLS 1.3, a fixed DNS name, HTTP/1.1 and one request per fresh connection. Requests on resumed TLS sessions are rejected. Replacing the server identity or trust root closes the listener and outstanding connections before starting another instance. There is no live reload or public registration.
-- `POST /internal/mcp/v1/session` accepts an authenticated client certificate and an empty body. The server derives the registration from the public key and checks the issuer, approved targets, version and stop generation. It returns an opaque token, remaining milliseconds, approved count, revision and generation. The lifetime is at most five minutes and cannot exceed remaining certificate or grant validity. The session digest includes the exact leaf certificate. The lab limits successful issuance to 12 sessions per connection in a rolling minute across replicas, separately from the read quota.
+- `POST /internal/mcp/v1/session` accepts an authenticated client certificate and an empty body. The server matches the SHA-256 digests of both the SPKI DER and the entire leaf DER from the verified socket against the activated connection. It also checks the issuer, approved targets, version and stop generation. It returns an opaque token, remaining milliseconds, approved count, revision and generation. The lifetime is at most five minutes and cannot exceed remaining certificate or grant validity. The session digest includes the exact leaf certificate. The lab limits successful issuance to 12 sessions per connection in a rolling minute across replicas, separately from the read quota.
 - `GET /internal/mcp/v1/status-summary` also requires the bearer token. It returns the six counts only after the shared decision commits. Neither path accepts a query, caller-selected targets, cookies or forwarded identity headers. Neither exists on the management or 04 listener. The management server explicitly reserves the namespace to prevent SPA fallback.
 - The runner creates temporary credentials in PowerShell and passes test material over stdin. Signing keys stay in the generator. The test also starts the existing 04 listener with temporary files on container tmpfs. Allow about 40 seconds for the real client certificate expiry check in addition to build and regression time. Never pipe credentials to a log or use real certificates with these scripts.
+
+## Exact certificate checks (05-A4-2a)
+
+The lab installs `leaf-pin.sql` only on disposable databases. This column
+is required by the internal MCP code and absent from product migrations.
+Keep the transport unmounted. Missing pins deny issuance, reads and resume.
+Old rows cannot learn a certificate on first use. Rotation requires a new
+key and approval. Pinning cannot distinguish copies of the same certificate
+and private key.
+
+P1 tests two listeners with a second valid certificate for the same key.
+Neither a new session nor a replay may change successful reads, last use
+or quota. P2 approves that second certificate in another fresh database
+in the same disposable project and verifies the reverse decision.
+The reader suite also creates a pre-fix session whose digest matches the
+wrong certificate, so token binding alone cannot make the test pass.
 
 ## Isolated registration decisions
 
@@ -40,7 +56,7 @@ The internal tests insert synthetic peer digests and short sessions. A second su
 
 Run this suite separately on a fresh project. It starts no HTTP or MCP listener.
 The test applies the compiled application migrations, then installs
-`registration.sql` on the disposable database only. The prototype and its
+`leaf-pin.sql` and `registration.sql` on the disposable database only. The prototype and its
 triggers are absent from the product image and migration directory.
 
 - Registration starts locked. An explicit reviewed unlock only admits fresh
@@ -57,14 +73,15 @@ triggers are absent from the product image and migration directory.
 - The fake issuer writes a separate ledger transaction with one random leaf
   digest per request and approved scope. A lost reply can be reconciled without
   a second grant. Completion rechecks the request, session, scope and stop
-  state before the connection becomes visible to existing MCP session code.
+  state, locks the matching ledger entry and persists its exact leaf digest
+  in the same transaction as the activation audit.
 - Two worker processes and PostgreSQL lock barriers exercise duplicate decisions,
   overlapping key issuance, audit delays, expiry and emergency stops. Failure
   output omits parameter values. No live key material or credentials are needed.
 
 Device proof, step-up authentication and signing are simulated. This suite
 does not implement enrollment endpoints, global request throttling, a real
-certificate issuer, exact leaf pinning at session issuance or OS key storage.
+certificate issuer or OS key storage.
 The separate transport suite exercises the existing temporary certificate path.
 
 ## Rust integration suite

@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { and, count, eq, gt, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { mcpConnections as grants, mcpSessions as sessions } from "../db/schema.js";
-import { accessFor, eligible, mcpSessionDigest, type McpPeer } from "./mcp-reads.js";
+import { accessFor, matchesMcpPeer, mcpSessionDigest, type McpPeer } from "./mcp-reads.js";
 import { summaryState } from "./summary-control.js";
 
 const denied = { status: 403 } as const;
@@ -18,7 +18,7 @@ export async function issueMcpSession(peer: McpPeer) {
         !/^[a-f0-9]{64}$/.test(peer.peerHash) || !/^[a-f0-9]{64}$/.test(peer.leafHash)) return denied;
     const result = await db.transaction(async tx => {
       const { stopGeneration: generation } = await summaryState(tx);
-      const condition = and(eligible, eq(grants.peerHash, peer.peerHash), eq(grants.approvedGeneration, generation));
+      const condition = matchesMcpPeer(peer, generation);
       const [initial] = await tx.select().from(grants).where(condition);
       if (!initial) return denied;
       const { issuer } = await accessFor(tx, initial);

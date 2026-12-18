@@ -1,6 +1,7 @@
 // Run only via scripts/mcp-lab/permissions.ps1. The two reader processes
 // have no listeners. Only the existing 04 admin routes run on loopback.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { randomBytes, randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
@@ -18,8 +19,6 @@ const sql = postgres({ host: "postgres", database: "summary_c1_test",
   username: process.env.POSTGRES_USERNAME, password: process.env.POSTGRES_PASSWORD, onnotice() {} });
 const children = [];
 const randomHash = () => randomBytes(32).toString("hex");
-const leafHash = randomHash();
-const tokenHash = token => mcpSessionDigest(leafHash, token);
 const status = async (request, expected) => {
   const r = await request;
   assert.equal(r.status, expected);
@@ -33,18 +32,19 @@ async function node(id = randomUUID()) {
     RETURNING id, uid`;
   return n;
 }
-async function connection(issuer, nodes) {
+async function connection(issuer, nodes, pin = randomHash()) {
   const [g] = await sql`INSERT INTO auth.mcp_connections
-      (issuer_id, peer_hash, scope, policy_version, node_uids, expires_at, approved_generation)
-    VALUES (${issuer}, ${randomHash()}, 'status.summary.read', 1, ${nodes.map(n => n.uid)},
+      (issuer_id, peer_hash, leaf_hash, scope, policy_version, node_uids, expires_at, approved_generation)
+    VALUES (${issuer}, ${randomHash()}, ${pin}, 'status.summary.read', 1, ${nodes.map(n => n.uid)},
       clock_timestamp() + interval '1 hour', ${await generation()}) RETURNING id, peer_hash`;
-  return { id: g.id, peerHash: g.peer_hash };
+  return { id: g.id, peerHash: g.peer_hash, leafHash: pin };
 }
 // Synthetic short sessions only. There is no product issuance code.
 async function session(g, expired = false) {
+  const { leafHash } = g;
   const token = "dorack_mcp_" + randomBytes(32).toString("base64url");
   await sql`INSERT INTO auth.mcp_sessions (token_hash, connection_id, revision, generation, issued_at, expires_at)
-    SELECT ${tokenHash(token)}, id, revision, approved_generation,
+    SELECT ${mcpSessionDigest(leafHash, token)}, id, revision, approved_generation,
       clock_timestamp() - interval '2 minutes',
       clock_timestamp() + ${expired ? -1 : 2} * interval '1 minute'
     FROM auth.mcp_connections WHERE id = ${g.id}`;
@@ -86,6 +86,7 @@ async function waitFor(check) {
 
 async function tests() {
   assert.equal((await sql`SELECT count(*)::int AS n FROM auth.mcp_connections`)[0].n, 0);
+  await sql.unsafe(readFileSync("/test-input/mcp-lab/leaf-pin.sql", "utf8"));
   const [{ id: user }] = await sql`SELECT id FROM auth.users WHERE username = 'lab'`;
   const cookie = await createSession(user);
   const second = await createSession(user);
@@ -111,6 +112,18 @@ async function tests() {
   const resume = (g, plan) => resumeMcpConnection(cookie, g.id, plan);
   const one = await node(), two = await node(), third = await node();
   const a = await connection(user, [one,two]), b = await connection(user, [third]);
+  const legacy = await connection(user, [one], null);
+  await assert.rejects(connection(user, [one], "invalid"), { code: "23514" });
+  for (const g of [legacy, a]) {
+    // A pre-fix session has a valid HMAC for a leaf never approved for g.
+    const old = await session({ ...g, leafHash: randomHash() });
+    await status(read(old), 403);
+    assert.equal((await state(g)).used, 0);
+    assert.equal((await state(g)).last_used_at, null);
+    await assert.rejects(sql`UPDATE auth.mcp_connections SET leaf_hash = ${old.leafHash}
+      WHERE id = ${g.id}`, { code: "P0001" });
+  }
+  console.log("ok: immutable certificate, no legacy enrollment or pre-fix session reads");
   const first = await session(a), other = await session(b);
   assert.deepEqual((await status(read(first), 200)).summary,
     { ok: 0, warn: 0, err: 0, unknown: 0, unmonitored: 2, maintenance: 0 });
@@ -141,6 +154,7 @@ async function tests() {
   await stop();
   await status(read(first), 403);
   await status(read(other), 403);
+  assert.equal(await review(legacy), null);
   const stale = await review(a);
   await stop();
   assert.equal(await generation(), before + 2);
@@ -188,7 +202,7 @@ async function tests() {
       await waitFor(async () => (await state(g)).used === 1);
       if (action === "stop") await stop();
       if (action === "revoke") assert(await stopMcpConnection(cookie, g.id, "revoke"));
-      if (action === "session") await sql`DELETE FROM auth.mcp_sessions WHERE token_hash = ${tokenHash(p.token)}`;
+      if (action === "session") await sql`DELETE FROM auth.mcp_sessions WHERE token_hash = ${mcpSessionDigest(p.leafHash, p.token)}`;
     });
     await status(pending, 403);
     assert.equal((await state(g)).last_used_at, null);
@@ -248,10 +262,10 @@ async function tests() {
   // session. Refuse attempts to shrink an existing grant in place.
   for (const expired of [true, false]) {
     const [invalid] = await sql`INSERT INTO auth.mcp_connections
-      (issuer_id, peer_hash, scope, policy_version, node_uids, issued_at, expires_at, approved_generation)
-      VALUES (${user}, ${randomHash()}, 'status.summary.read', ${expired ? 1 : 2}, ${[one.uid]},
+      (issuer_id, peer_hash, leaf_hash, scope, policy_version, node_uids, issued_at, expires_at, approved_generation)
+      VALUES (${user}, ${randomHash()}, ${randomHash()}, 'status.summary.read', ${expired ? 1 : 2}, ${[one.uid]},
         now() - interval '2 hours', now() + ${expired ? -1 : 1} * interval '1 hour', ${await generation()})
-      RETURNING id, peer_hash AS "peerHash"`;
+      RETURNING id, peer_hash AS "peerHash", leaf_hash AS "leafHash"`;
     await status(read(await session(invalid)), 403);
     assert.equal(await review(invalid), null);
     assert.equal((await state(invalid)).used, 0);
@@ -265,7 +279,7 @@ async function tests() {
     delayed = replicas[1](late);
     await waitFor(async () => (await state(heldGrant)).used === 1);
     await sql`UPDATE auth.mcp_sessions SET expires_at = clock_timestamp() - interval '1 second'
-      WHERE token_hash = ${tokenHash(late.token)}`;
+      WHERE token_hash = ${mcpSessionDigest(late.leafHash, late.token)}`;
   });
   await status(delayed, 403);
   assert.equal((await state(heldGrant)).last_used_at, null);

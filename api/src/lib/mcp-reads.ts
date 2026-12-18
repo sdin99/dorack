@@ -11,7 +11,7 @@ import { SUMMARY_READ_LIMIT } from "./summary-reads.js";
 import { readStatusSummary, SUMMARY_POLICY_VERSION, SUMMARY_SCOPE } from "./status-summary.js";
 
 type Grant = typeof grants.$inferSelect;
-type Credential = { peerHash: string; tokenHash: string };
+type Credential = Pick<McpPeer, "peerHash" | "leafHash"> & { tokenHash: string };
 export type McpPeer = {
   peerHash: string;
   leafHash: string;
@@ -27,7 +27,11 @@ const clock = sql`clock_timestamp()`;
 const unavailable = { status: 503 } as const;
 class Invalidated extends Error {}
 
+// Only the isolated lab installs scripts/mcp-lab/leaf-pin.sql. A missing
+// column fails closed, and a legacy row cannot enroll on first contact.
+export const approvedLeaf = sql<string>`${grants}.leaf_hash`;
 export const eligible = and(isNull(grants.revokedAt), isNull(grants.suspendedAt),
+  sql`${approvedLeaf} ~ '^[0-9a-f]{64}$'`,
   eq(grants.scope, SUMMARY_SCOPE), eq(grants.policyVersion, SUMMARY_POLICY_VERSION),
   lte(grants.issuedAt, clock), gt(grants.expiresAt, clock));
 
@@ -47,8 +51,13 @@ async function deny(tx: Tx, reason: "denied" | "rate_limited" | "unavailable", g
   return { status: reason === "rate_limited" ? 429 : reason === "denied" ? 403 : 503 } as const;
 }
 
+export function matchesMcpPeer(peer: Pick<McpPeer, "peerHash" | "leafHash">, generation: number) {
+  return and(eligible, eq(grants.peerHash, peer.peerHash), eq(approvedLeaf, peer.leafHash),
+    eq(grants.approvedGeneration, generation));
+}
+
 function bound(c: Credential, generation: number) {
-  return and(eligible, eq(grants.peerHash, c.peerHash), eq(grants.approvedGeneration, generation),
+  return and(matchesMcpPeer(c, generation),
     eq(sessions.tokenHash, c.tokenHash), eq(sessions.generation, generation),
     eq(sessions.revision, grants.revision), lte(sessions.issuedAt, clock), gt(sessions.expiresAt, clock));
 }
@@ -87,7 +96,8 @@ export async function mcpSummary(peer: McpPeer & { token: string }) {
     if (!/^[a-f0-9]{64}$/.test(peer.peerHash) || !/^dorack_mcp_[A-Za-z0-9_-]{43}$/.test(peer.token)) {
       return db.transaction(tx => deny(tx, "denied")).catch(() => unavailable);
     }
-    const c = { peerHash: peer.peerHash, tokenHash: mcpSessionDigest(peer.leafHash, peer.token) };
+    const c = { peerHash: peer.peerHash, leafHash: peer.leafHash,
+      tokenHash: mcpSessionDigest(peer.leafHash, peer.token) };
     const slot = await reserve(c);
     if (!("g" in slot)) return slot;
     const { g, generation } = slot;
@@ -108,8 +118,8 @@ export async function mcpSummary(peer: McpPeer & { token: string }) {
         policyVersion: g.policyVersion, reason: "ok" });
       if (!await matched(true)) throw new Invalidated();
       const [updated] = await tx.update(grants).set({ lastUsedAt: clock }).where(and(
-        eq(grants.id, g.id), eq(grants.revision, g.revision), eligible,
-        eq(grants.approvedGeneration, generation))).returning({ id: grants.id });
+        eq(grants.id, g.id), eq(grants.revision, g.revision),
+        matchesMcpPeer(c, generation))).returning({ id: grants.id });
       if (!updated) throw new Invalidated();
       const control = await summaryState(tx, "share");
       if (control.stopGeneration !== generation || !await matched() || !peer.isOpen()) throw new Invalidated();

@@ -4,7 +4,7 @@ import { timingSafeEqual } from "node:crypto";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { mcpConnections as grants, mcpActions } from "../db/schema.js";
-import { accessFor, eligible } from "./mcp-reads.js";
+import { accessFor, approvedLeaf, eligible } from "./mcp-reads.js";
 import { summaryDigest } from "./summary-access.js";
 import { summaryState } from "./summary-control.js";
 import { lockSessionOwner } from "./session.js";
@@ -45,14 +45,16 @@ async function review(session: string, id: string, confirmation?: Review) {
     if (!initial) return null;
     const { issuer } = await accessFor(tx, initial);
     if (issuer?.readableUids.size !== initial.nodeUids.length) return null;
-    const [g] = await tx.select().from(grants).where(condition).for("update");
+    const [row] = await tx.select({ grant: grants, leafHash: approvedLeaf }).from(grants)
+      .where(condition).for("update");
+    const g = row?.grant;
     if (!g || initial.revision !== g.revision) return null;
     const { stopGeneration } = await summaryState(tx, "share");
     if (g.approvedGeneration === stopGeneration) return null;
     const now = Date.now();
     const until = confirmation ? confirmation.until : Math.min(now + lifetime, g.expiresAt.getTime());
     if (!Number.isSafeInteger(until) || until <= now || until > now + lifetime) return null;
-    const proof = summaryDigest(JSON.stringify(["mcp-resume", session, actor, g.id, g.peerHash, g.scope,
+    const proof = summaryDigest(JSON.stringify(["mcp-resume", session, actor, g.id, g.peerHash, row.leafHash, g.scope,
       g.policyVersion, g.nodeUids, g.expiresAt, g.revision, stopGeneration, until]));
     if (!confirmation) return { proof, until, count: g.nodeUids.length, expiresAt: g.expiresAt };
     if (!/^[a-f0-9]{64}$/.test(confirmation.proof) ||

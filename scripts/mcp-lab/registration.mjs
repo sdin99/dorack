@@ -2,7 +2,7 @@
 // certificate signer, device secret or production migration.
 import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
-import { db, schema } from "./dist/db/index.js";
+import { db } from "./dist/db/index.js";
 import { lockSessionOwner } from "./dist/lib/session.js";
 import { summaryAccess, summaryDigest } from "./dist/lib/summary-access.js";
 import { collectorPolicy } from "./dist/lib/node-write.js";
@@ -314,11 +314,16 @@ export function activate(id, device) {
     const r = await job(tx, id);
     requireThat(r.leaf && r.leaf === device.leaf && r.peer === device.peer &&
       r.installation === device.installation);
-    const [grant] = await tx.insert(schema.mcpConnections).values({
-      issuerId: r.owner_id, peerHash: r.peer, scope: SUMMARY_SCOPE,
-      policyVersion: SUMMARY_POLICY_VERSION, nodeUids: r.ids,
-      expiresAt: new Date(r.expires), approvedGeneration: r.generation,
-    }).returning({ id: schema.mcpConnections.id });
+    // Lock the issuer's record alongside the approved job. Only persist
+    // the leaf from that ledger, never a fingerprint supplied by a client.
+    const [grant] = await tx.execute(sql`INSERT INTO auth.mcp_connections
+      (issuer_id,peer_hash,leaf_hash,scope,policy_version,node_uids,expires_at,approved_generation)
+      SELECT ${r.owner_id},${r.peer},i.leaf,${SUMMARY_SCOPE},${SUMMARY_POLICY_VERSION},
+        ${uuidArray(r.ids)},to_timestamp(${r.expires} / 1000.0),${r.generation}
+      FROM enrollment.issued i WHERE i.request_id = ${id}
+        AND i.binding = ${r.approved_scope} AND i.leaf = ${r.leaf}
+      FOR SHARE OF i RETURNING id`);
+    requireThat(grant);
     await tx.execute(sql`UPDATE enrollment.jobs SET connection_id = ${grant.id} WHERE request_id = ${id}`);
     await audit(tx, "activated", id, r.owner_id);
     await finish(tx, r);

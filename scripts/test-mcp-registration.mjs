@@ -124,6 +124,7 @@ async function tests() {
   const [empty] = await sql`SELECT to_regnamespace('auth') IS NULL AS fresh`;
   assert(empty.fresh);
   await runMigrations();
+  await sql.unsafe(readFileSync("/test-input/mcp-lab/leaf-pin.sql", "utf8"));
   await sql.unsafe(readFileSync("/test-input/mcp-lab/registration.sql", "utf8"));
   [{ id: user }] = await sql`INSERT INTO auth.users(username,password_hash)
     VALUES ('registration-lab',${random()}) RETURNING id`;
@@ -212,12 +213,22 @@ async function tests() {
     ["activated","denied"]);
   assert.deepEqual(await totals(a.id), [1,1,1,1,1]);
   await expect(inspect(cookie, a.id), "completed");
+  assert.equal((await issueMcpSession({ ...peer(device), leafHash: random() })).status, 403);
   const session = await issueMcpSession(peer(device));
   assert.equal(session.status, 200);
   assert.equal(session.session.count, winner.ids.length);
   const read = () => mcpSummary({ ...peer(device), token: session.session.token });
   assert.equal((await read()).summary.unmonitored, winner.ids.length);
-  const [grant] = await sql`SELECT id FROM auth.mcp_connections WHERE peer_hash = ${a.peer}`;
+  const [grant] = await sql`SELECT id, leaf_hash FROM auth.mcp_connections WHERE peer_hash = ${a.peer}`;
+  assert.equal(grant.leaf_hash, leaf);
+
+  mark("R4a issuer ledger must still match the collected certificate and approved scope");
+  for (const field of ["leaf", "binding"]) {
+    const drift = await signed();
+    await sql`UPDATE enrollment.issued SET ${sql(field)} = ${random()} WHERE request_id = ${drift.id}`;
+    await deny(activate(drift.id, drift));
+    await blocked(drift);
+  }
 
   mark("R5 overlap, fresh counts, changed grant sets and archived/restored UID");
   const overlap = await ready(cookie, [first]);
