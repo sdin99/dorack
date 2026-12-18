@@ -34,6 +34,8 @@ test("certificate alert merges once, opens settings and keeps paused recovery di
   await expect(page.getByTestId("summary-tls-warning")).toBeVisible();
   await expect(page.locator(".sk-cert")).toContainText("summary.example.com");
   stage = "recovered";
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("settings-window")).toHaveCount(0);
   await bell.click();
   await expect(page.locator('[data-alert-group="history"]')).toContainText("긴급 중단");
   await expect(bell.locator(".alert-badge")).toHaveText("1");
@@ -42,6 +44,8 @@ test("certificate alert merges once, opens settings and keeps paused recovery di
   await expect(page.locator(".sk h2").first()).toBeFocused();
   await expect(page.locator(".sk-control-dialog")).not.toBeVisible();
   stage = "unknown";
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("settings-window")).toHaveCount(0);
   await bell.click();
   await expect(page.locator(".alerts-list")).toContainText("확인할 수 없습니다");
   await expect(row).toHaveCount(0);

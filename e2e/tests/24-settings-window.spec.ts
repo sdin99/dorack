@@ -1,0 +1,75 @@
+import { test, expect, login } from "./fixtures.js";
+
+test.use({ trace: "off", screenshot: "off", video: "off" });
+
+test("settings stays above the same workspace and Back closes one history entry", async ({ page, isMobile }) => {
+  await login(page);
+  await page.goto("/?view=workspace");
+  const open = async () => {
+    if (isMobile) await page.locator(".topbar-menu").click();
+    await page.locator(".drawer-settings").last().click();
+  };
+  const modal = page.getByTestId("settings-window");
+  await expect(page.locator(".shell")).toBeVisible();
+  const shell = await page.locator(".shell").elementHandle();
+  await open();
+  await expect(modal).toBeVisible();
+  const search = page.locator(".settings-search input");
+  await search.fill("API");
+  await expect(page.locator(".settings-nav-item")).toHaveCount(2);
+  await search.press("Escape");
+  await expect(search).toHaveValue("");
+  await page.getByTestId("settings-account").click();
+  const password = page.locator(".settings-content input").first();
+  await password.fill("draft-only");
+  if (!isMobile) {
+    const size = page.getByTestId("settings-size");
+    const bounds = await modal.boundingBox();
+    await size.click();
+    await expect(size).toHaveAttribute("aria-pressed", "true");
+    expect((await modal.boundingBox())!.width).toBe(page.viewportSize()!.width);
+    await size.click();
+    await expect(size).toHaveAttribute("aria-pressed", "false");
+    expect((await modal.boundingBox())!.width).toBe(bounds!.width);
+    await expect(password).toHaveValue("draft-only");
+  }
+  await page.goBack();
+  await expect(page.getByTestId("settings-discard")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(password).toHaveValue("draft-only");
+  await expect(page).toHaveURL(/settings\/account$/);
+  await page.keyboard.press("Escape");
+  await page.getByTestId("settings-discard").click();
+  await expect(modal).toHaveCount(0);
+  await expect(page).toHaveURL(/\/\?view=workspace$/);
+  expect(await shell!.evaluate(el => el.isConnected)).toBe(true);
+  await open();
+  if (isMobile) await page.getByTestId("settings-appearance").click();
+  else {
+    await expect(password).toHaveValue("");
+    await page.getByTestId("settings-appearance").click();
+  }
+  await page.locator(".settings-select").click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await expect(modal).toBeVisible();
+  if (isMobile) await page.locator(".settings-tools .settings-mobile").last().click();
+  else await page.mouse.click(5, 5);
+  await expect(modal).toHaveCount(0);
+  await expect(page).toHaveURL(/\/\?view=workspace$/);
+});
+
+test("switching settings keeps a draft until discard is confirmed", async ({ page, isMobile }) => {
+  await login(page);
+  await page.goto("/settings/api-keys");
+  await page.getByTestId("summary-new").click();
+  await page.getByTestId("summary-name").fill("example");
+  if (isMobile) await page.locator(".settings-tools .settings-mobile").first().click();
+  await page.getByTestId("legacy-tab").click();
+  await expect(page.getByTestId("settings-discard")).toBeVisible();
+  await page.getByTestId("settings-discard").click();
+  await expect(page.getByTestId("apikey-name")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("settings-window")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/$/);
+});

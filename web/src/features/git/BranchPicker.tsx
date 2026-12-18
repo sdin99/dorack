@@ -115,7 +115,7 @@ export function BranchPicker() {
         })}
       </div>
 
-      <form className="git-branch-create" onSubmit={doCreate}>
+      <form className="git-branch-create" onSubmit={doCreate} data-leave={busy ? "busy" : newName ? "draft" : undefined}>
         <input
           className="settings-input"
           value={newName}

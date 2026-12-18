@@ -28,6 +28,10 @@ test("preview a fixed selection, issue once and revoke a restricted key", async 
     await control("consent").check();
     await control("issue").click();
     await expect(control("secret")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("settings-discard")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(control("secret")).toBeVisible();
     await control("done").click();
     await expect(control("secret")).toHaveCount(0);
     await control("row").filter({ hasText: name }).click();

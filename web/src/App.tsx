@@ -190,9 +190,8 @@ function GitBadge({ status, onClick }: { status: any; onClick: () => void }) {
 }
 
 // ─── TopBar ────────────────────────────────────────────────────────
-function TopBar({ onMenu, onSearch, onAlerts, alertsCount, alertsOpen, breadcrumb, onCrumb, onRunbooks, mode, collapsed, theme, setTheme }) {
+function TopBar({ onMenu, onSearch, onAlerts, alertsCount, alertsOpen, breadcrumb, onCrumb, onRunbooks, onGitSettings, mode, collapsed, theme, setTheme }) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const { gitStatus } = useSorack();
   const crumbsRef = useRefA(null);
   const dragRef = useRefA(null);
@@ -248,7 +247,7 @@ function TopBar({ onMenu, onSearch, onAlerts, alertsCount, alertsOpen, breadcrum
         onClickCapture={onCrumbsClickCapture}
       >
         {breadcrumb.length === 0 ? (
-          mode !== 'map' && <span className="crumb-name">{t(mode === 'settings' ? 'settings.title' : 'runbook.title')}</span>
+          mode !== 'map' && <span className="crumb-name">{t('runbook.title')}</span>
         ) : breadcrumb.map((n, i) => (
           <React.Fragment key={n.id}>
             {i > 0 && <span className="crumb-sep">{Ic.chevR}</span>}
@@ -275,7 +274,7 @@ function TopBar({ onMenu, onSearch, onAlerts, alertsCount, alertsOpen, breadcrum
           aria-label={t(theme === 'light' ? 'settings.themeDark' : 'settings.themeLight')}>
           {theme === 'light' ? Ic.moon : Ic.sun}
         </button>
-        <GitBadge status={gitStatus} onClick={() => navigate('/settings/runbook')} />
+        <GitBadge status={gitStatus} onClick={onGitSettings} />
       </div>
     </header>
   );
@@ -1358,25 +1357,6 @@ function Splitter({ side, value, onChange }) {
 }
 
 // ─── Routed page wrappers ─────────────────────────────────────────
-// Small helpers that exist so the page-level URL params (settings
-// category, runbook id) can be read via useParams() from inside a
-// Route element. Keeps App.tsx itself routing-aware without forcing
-// the big shared state in App to be split into pieces.
-
-function SettingsRoute({ theme, setTheme }: { theme: 'dark'|'light'; setTheme: (t: 'dark'|'light') => void }) {
-  const { category } = useParams();
-  const navigate = useNavigate();
-  return (
-    <SettingsView
-      theme={theme}
-      setTheme={setTheme}
-      category={(category as any) || 'appearance'}
-      onCategoryChange={(c) => navigate(`/settings/${c}`)}
-      onClose={() => navigate('/')}
-    />
-  );
-}
-
 // /runbooks with no id.
 //
 // Desktop jumps straight to the first runbook: the list is a permanent
@@ -1403,8 +1383,13 @@ function RunbookIndexRoute({ onJumpNode, onClose }: { onJumpNode: (id: string) =
 function RunbookRoute({ onJumpNode, onClose }: { onJumpNode: (id: string) => void; onClose: () => void }) {
   const { id } = useParams();
   const navigate = useNavigate();
+  const background = useLocation();
+  const { t } = useTranslation();
   return (
     <RunbookScreen
+      settingsAction={<button className="fs-back" data-testid="runbook-settings"
+        aria-label={t("settings.window.storage")} title={t("settings.window.storage")}
+        onClick={() => navigate("/settings/runbook", { state: { background } })}>{Ic.gear}</button>}
       runbookId={id || null}
       onClose={onClose}
       onJumpNode={onJumpNode}
@@ -1420,8 +1405,23 @@ export function App() {
           saveConnection, searchAll, bulkUpdate } = useSorack();
   const isDesktop = useIsDesktop();
   const navigate = useNavigate();
-  const location = useLocation();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const route = useLocation();
+  const isSettings = /^\/settings(?:\/|$)/.test(route.pathname);
+  // Keep the same Routes tree mounted, including its node selection, branch
+  // scroll position, map viewport and runbook editor, under the modal.
+  const background = isSettings ? route.state?.background : undefined;
+  const location = isSettings ? background ?? { pathname: "/", search: "" } : route;
+  const [, setSearchParams] = useSearchParams();
+  const searchParams = useMemoA(() => new URLSearchParams(location.search), [location.search]);
+  const lastSettings = useRefA("appearance");
+  const category = route.pathname.split("/")[2];
+  useEffectA(() => {
+    if (isSettings && category) lastSettings.current = category;
+  }, [isSettings, category]);
+  const openSettings = (target = lastSettings.current, focusTls = false) => {
+    setDrawerOpen(false);
+    navigate("/settings/" + target, { state: { background: location, focusTls } });
+  };
 
   const [theme, setTheme] = useTheme();
   const [drawerOpen, setDrawerOpen] = useStateA(false);
@@ -1485,9 +1485,8 @@ export function App() {
   // Single source of truth = the URL. mainView, runbook id, and the
   // selected node are all read off location/searchParams so deep
   // links, refresh, and back-nav all do the right thing.
-  const isSettings = location.pathname.startsWith('/settings');
   const isRunbook = location.pathname.startsWith('/runbooks');
-  const onMap = !isSettings && !isRunbook;
+  const onMap = !isRunbook;
   const selectedId = onMap ? (searchParams.get('node') || null) : null;
 
   // Keep list filters and scroll in this history entry, including on browser Back.
@@ -1833,7 +1832,7 @@ export function App() {
   // App-level keyboard shortcuts. Component-local handlers (NodeDetail's Esc,
   // search overlay's own Cmd+K close) stay where they are — they own the
   // state they cancel. Everything here is global to the app shell.
-  useKeyboardShortcuts([
+  useKeyboardShortcuts(isSettings ? [] : [
     // Search overlay toggle
     { key: 'k', cmd: true, handler: () => setSearchOpen((o) => !o) },
     // Undo / redo. Cmd+Z = undo, Shift+Cmd+Z or Cmd+Y = redo. Skipped while
@@ -2147,6 +2146,7 @@ export function App() {
   return (
     <div className="app" style={appStyle}>
       <TopBar
+        onGitSettings={() => openSettings("runbook")}
         onMenu={toggleDrawer}
         collapsed={hideDrawer}
         theme={theme}
@@ -2166,7 +2166,7 @@ export function App() {
         alertsCount={alertsCount}
         breadcrumb={breadcrumb}
         onCrumb={openView}
-        mode={isRunbook ? 'runbook' : isSettings ? 'settings' : 'map'}
+        mode={isRunbook ? 'runbook' : 'map'}
       />
 
       {onMap && isDesktop && (
@@ -2199,7 +2199,7 @@ export function App() {
             onJumpNode={onJumpNode}
             currentId={selectedId}
             settingsActive={isSettings}
-            onOpenSettings={() => { navigate('/settings/appearance'); if (!isDesktop) setDrawerOpen(false); }}
+            onOpenSettings={() => openSettings(isDesktop ? lastSettings.current : "")}
             onCreateNode={() => openCreate()}
             onNodeContextMenu={(nodeId, position) => openActions('node', { nodeId, position })}
             isDimmed={hasActiveFilters ? isDimmed : undefined}
@@ -2210,15 +2210,17 @@ export function App() {
           />
         )}
         {isDesktop && !hideDrawer && <Splitter side="left" value={colL} onChange={setColL} />}
-        <Routes>
+        <Routes location={location}>
           <Route path="/" element={mapPane} />
-          <Route path="/settings" element={<Navigate to="/settings/appearance" replace />} />
-          <Route path="/settings/:category" element={<SettingsRoute theme={theme} setTheme={setTheme} />} />
           <Route path="/runbooks" element={<RunbookIndexRoute onJumpNode={onJumpNode} onClose={onCloseRunbook} />} />
           <Route path="/runbooks/:id" element={<RunbookRoute onJumpNode={onJumpNode} onClose={onCloseRunbook} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </div>
+      {isSettings && <SettingsView theme={theme} setTheme={setTheme}
+        category={category || lastSettings.current} initialList={!category}
+        onCategoryChange={next => navigate("/settings/" + next, { replace: true, state: { background } })}
+        onClose={() => background ? navigate(-1) : navigate("/", { replace: true })} />}
 
       {/* Mobile keeps the modal SearchOverlay; desktop uses the inline
           FilterBar above so the sidebar can narrow live. The filter props
@@ -2250,7 +2252,7 @@ export function App() {
         }}
         onSettings={() => {
           setAlertsOpen(false);
-          navigate("/settings/api-keys", { state: { focusTls: true } });
+          openSettings("api-keys", true);
         }}
       />}
 

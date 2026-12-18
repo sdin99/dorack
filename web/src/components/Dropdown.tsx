@@ -221,7 +221,8 @@ export function Dropdown({
         </button>
       ))}
     </div>,
-    document.body,
+    // A native modal makes every element outside its subtree inert.
+    triggerRef.current?.closest("dialog[open]") ?? document.body,
   ) : null;
 
   return (

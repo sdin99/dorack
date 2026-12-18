@@ -35,7 +35,7 @@ test("language menu stays anchored and keyboard focus returns to its trigger", a
   expect((await bounds(trigger)).width).toBe(initial.width);
 });
 
-test("settings fields share edges and scope selection does not require issuing a key", async ({ page }) => {
+test("settings fields share edges and scope selection does not require issuing a key", async ({ page, isMobile }) => {
   await login(page);
   await page.goto("/settings/appearance");
   const language = await bounds(page.locator(".settings-select"));
@@ -45,6 +45,7 @@ test("settings fields share edges and scope selection does not require issuing a
   expect(Math.abs(language.height - theme.height)).toBeLessThan(1);
 
   await page.goto("/settings/api-keys");
+  if (isMobile) await page.locator(".settings-tools .settings-mobile").first().click();
   await page.getByTestId("legacy-tab").click();
   const name = await bounds(page.getByTestId("apikey-name"));
   const scope = page.getByTestId("apikey-scope");

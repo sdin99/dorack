@@ -63,6 +63,16 @@ test("topology modes keep selection and aligned controls across panels", async (
   await expect(page.locator('.react-flow__node[data-id="core-api"]')).toHaveClass(/selected/);
   await expect(page.locator(".sheet-head-name")).toHaveText("core-api");
   if (!mobile) {
+    const viewport = page.locator(".react-flow__viewport").first();
+    const transform = await viewport.evaluate(el => el.getAttribute("style"));
+    const selection = page.url();
+    await page.locator(".drawer-settings").last().click();
+    await page.getByTestId("settings-size").click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("settings-window")).toHaveCount(0);
+    await expect(page).toHaveURL(selection);
+    await expect(page.locator(".sheet-head-name")).toHaveText("core-api");
+    expect(await viewport.evaluate(el => el.getAttribute("style"))).toBe(transform);
     await page.locator(".drawer-stat-chip--err").click();
     await expect(page.locator(".tree-name")).toHaveText("redis");
     await page.locator(".map-toolbar > button").click();

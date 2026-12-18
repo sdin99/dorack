@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/lib/auth/AuthProvider";
@@ -19,65 +19,168 @@ import { useGitActions } from "@/features/git/use-git-actions";
 import { BranchPicker } from "@/features/git/BranchPicker";
 import { LanguageSelect } from "@/components/LanguageSelect";
 import { Dropdown } from "@/components/Dropdown";
+import { dismissChild, GuardSettings, useSettingsGuard } from "./SettingsGuard";
 import { SummaryKeys } from "./SummaryKeys";
 
-export type SettingsCategory = "appearance" | "account" | "runbook" | "api-keys";
+export type SettingsCategory = "appearance" | "account" | "runbook" | "api-keys" | "automation";
 
-const KNOWN_CATEGORIES: SettingsCategory[] = ["appearance", "account", "runbook", "api-keys"];
+const KNOWN_CATEGORIES: SettingsCategory[] = ["appearance", "account", "runbook", "api-keys", "automation"];
 
 interface Props {
   theme: "dark" | "light";
   setTheme: (t: "dark" | "light") => void;
-  // The active category is owned by the URL (`/settings/:category`),
-  // so the parent (router wrapper) feeds it in and gets a callback
-  // when the user clicks another category.
+  // Each category is addressable, but all share one history entry.
   category: SettingsCategory;
+  initialList: boolean;
   onCategoryChange: (c: SettingsCategory) => void;
   onClose: () => void;
 }
 
-// Grafana-style settings: fills the main (map) pane rather than a modal.
-// Left rail picks a category; the panel on the right shows its fields.
-export function SettingsView({ theme, setTheme, category, onCategoryChange, onClose }: Props) {
+const icons = {
+  appearance: "M3 6h6m5 0h7M3 18h10m5 0h3M9 3h5v6H9zM13 15h5v6h-5z",
+  account: "M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21q0-6 8-6t8 6",
+  runbook: "M5 2h9l5 5v15H5zM14 2v6h5M9 12h6m-6 4h4",
+  "api-keys": "M14 4a6 6 0 1 1-1 10l-3 3H7v3H3v-4l6-6a6 6 0 0 1 5-6M16 8h.5",
+  automation: "M3 4h18v16H3zM6 8l4 4-4 4m7 0h5",
+  search: "M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0M16 16l6 6",
+  back: "M4 12h16M11 5l-7 7 7 7", close: "M5 5l14 14M19 5 5 19",
+  expand: "M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5",
+  restore: "M3 8h13v13H3zM8 8V3h13v13h-5",
+};
+function Icon({ name }: { name: keyof typeof icons }) {
+  return <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
+    stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+    <path d={icons[name]} />
+  </svg>;
+}
+
+export function SettingsView({ theme, setTheme, category, initialList, onCategoryChange, onClose }: Props) {
   const { t } = useTranslation();
-  // Unknown category in the URL falls back to appearance — easier than a
-  // route guard, and means typoed deep links still land somewhere useful.
-  const cat: SettingsCategory = KNOWN_CATEGORIES.includes(category) ? category : "appearance";
-
-  const cats: { key: SettingsCategory; label: string }[] = [
-    { key: "appearance", label: t("settings.appearance") },
-    { key: "account", label: t("settings.account") },
-    { key: "runbook", label: t("settings.runbook") },
-    { key: "api-keys", label: t("settings.apiKeys.nav", { defaultValue: "API keys" }) },
+  const root = useRef<HTMLDialogElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const menuTitle = useRef<HTMLElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const outside = useRef(false);
+  const [list, setList] = useState(initialList);
+  const [expanded, setExpanded] = useState(false);
+  const [query, setQuery] = useState("");
+  const { guard, confirmation } = useSettingsGuard(root);
+  const cat = KNOWN_CATEGORIES.includes(category) ? category : "appearance";
+  const items: [SettingsCategory, string, string, string][] = [
+    ["appearance", "personal", t("settings.window.appearance"), t("settings.theme") + " " + t("lang.label")],
+    ["account", "personal", t("settings.account"), t("settings.changePassword") + " " + t("auth.signOut")],
+    ["runbook", "operations", t("settings.window.storage"), "Git " + t("runbook.storageMode")],
+    ["api-keys", "access", t("restricted.tab"), "API TLS HTTPS " + t("restricted.external")],
+    ["automation", "access", t("restricted.legacy"), "API " + t("settings.apiKeys.scope")],
   ];
+  const current = items.find(([key]) => key === cat)!;
+  const matches = items.filter(([, group, title, words]) =>
+    [title, words, t("settings.window." + group)].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
 
-  return (
-    <div className="settings-view">
-      <header className="settings-topbar">
-        <div className="settings-topbar-title">{t("settings.title")}</div>
-        <button className="settings-close" onClick={onClose} aria-label={t("action.close")}>✕</button>
-      </header>
+  useLayoutEffect(() => {
+    const modal = root.current!;
+    modal.showModal();
+    return () => modal.close();
+  }, []);
+  useLayoutEffect(() => {
+    if (list && window.matchMedia("(max-width: 759px)").matches) menuTitle.current?.focus();
+    else {
+      content.current?.scrollTo(0, 0);
+      content.current?.focus({ preventScroll: true });
+    }
+  }, [cat, list]);
+
+  function choose(key: SettingsCategory) {
+    if (key !== cat) onCategoryChange(key);
+    setQuery("");
+    setList(false);
+  }
+
+  return <GuardSettings.Provider value={guard}>
+    <dialog className="settings-view" ref={root} aria-label={t("settings.title")}
+      data-expanded={expanded} data-list={list} data-testid="settings-window"
+      onKeyDownCapture={e => {
+        // Browsers can group multiple native close requests under one Escape.
+        // Resolve just the innermost settings dialog before native dismissal.
+        if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
+        const child = (e.target as Element).closest<HTMLDialogElement>("dialog[open]");
+        if (child && child !== e.currentTarget) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!e.repeat) dismissChild(child);
+        }
+      }}
+      onKeyDown={e => {
+        e.stopPropagation();
+        if (e.key === "Escape" && !e.defaultPrevented && !e.nativeEvent.isComposing) {
+          e.preventDefault();
+          if (e.repeat) return;
+          if (e.target === search.current && query) setQuery("");
+          else onClose();
+        }
+      }}
+      onCancel={e => {
+        if (e.target !== e.currentTarget) return;
+        e.preventDefault();
+        onClose();
+      }}
+      onPointerDown={e => { outside.current = e.target === e.currentTarget; }}
+      onClick={e => {
+        if (outside.current && e.target === e.currentTarget) onClose();
+        outside.current = false;
+      }}>
       <div className="settings-shell">
-        <nav className="settings-nav">
-          {cats.map((c) => (
-            <button
-              key={c.key}
-              className={`settings-nav-item ${cat === c.key ? "settings-nav-item--on" : ""}`}
-              onClick={() => onCategoryChange(c.key)}
-            >
-              {c.label}
+        <nav className="settings-nav" aria-label={t("settings.title")}>
+          <div className="settings-nav-title">
+            <strong ref={menuTitle} tabIndex={-1}>{t("settings.title")}</strong>
+            <button className="settings-mobile" onClick={onClose}>{t("settings.window.return")}</button>
+          </div>
+          <label className="settings-search">
+            <Icon name="search" />
+            <input ref={search} aria-label={t("settings.window.search")} placeholder={t("settings.window.search")}
+              value={query} onChange={e => setQuery(e.target.value)}
+              onKeyDown={e => {
+                if (!e.nativeEvent.isComposing && e.key === "Enter" && matches[0]) choose(matches[0][0]);
+              }} />
+          </label>
+          {!matches.length && <p role="status">{t("restricted.noMatch")}</p>}
+          {matches.map(([key, group, title], i) => <Fragment key={key}>
+            {group !== matches[i - 1]?.[1] && <div className="settings-group">{t("settings.window." + group)}</div>}
+            <button className={"settings-nav-item" + (cat === key ? " settings-nav-item--on" : "")}
+              data-testid={key === "automation" ? "legacy-tab" : "settings-" + key}
+              aria-current={cat === key ? "page" : undefined} onClick={() => choose(key)}>
+              <Icon name={key} />{title}
             </button>
-          ))}
+          </Fragment>)}
+          <button className="settings-return" onClick={onClose}><Icon name="back" />{t("settings.window.return")}</button>
         </nav>
-        <div className="settings-content">
-          {cat === "appearance" && <AppearancePanel theme={theme} setTheme={setTheme} />}
-          {cat === "account" && <AccountPanel />}
-          {cat === "runbook" && <RunbookPanel />}
-          {cat === "api-keys" && <SummaryKeys><ApiKeysPanel /></SummaryKeys>}
+        <div className="settings-main">
+          <div className="settings-tools">
+            <span className="settings-path">{t("settings.window." + current[1])}　›　{current[2]}</span>
+            <button className="settings-mobile" onClick={() => setList(true)}>
+              <Icon name="back" />{t("settings.title")}
+            </button>
+            <button className="settings-mobile" onClick={onClose}>{t("settings.window.return")}</button>
+            <button className="settings-size" data-testid="settings-size" aria-pressed={expanded}
+              title={t(expanded ? "settings.window.restore" : "settings.window.maximize")}
+              aria-label={t(expanded ? "settings.window.restore" : "settings.window.maximize")}
+              onClick={() => setExpanded(!expanded)}><Icon name={expanded ? "restore" : "expand"} /></button>
+            <button className="settings-close" onClick={onClose} aria-label={t("action.close")}>
+              <kbd>Esc</kbd><Icon name="close" />
+            </button>
+          </div>
+          <div className="settings-content" ref={content} tabIndex={-1}>
+            {cat === "appearance" && <AppearancePanel theme={theme} setTheme={setTheme} />}
+            {cat === "account" && <AccountPanel />}
+            {cat === "runbook" && <RunbookPanel />}
+            {cat === "api-keys" && <SummaryKeys onLegacy={() => choose("automation")} />}
+            {cat === "automation" && <ApiKeysPanel />}
+          </div>
         </div>
       </div>
-    </div>
-  );
+      {confirmation}
+    </dialog>
+  </GuardSettings.Provider>;
 }
 
 // ── Appearance ───────────────────────────────────────────────────────
@@ -85,37 +188,46 @@ function AppearancePanel({ theme, setTheme }: { theme: "dark" | "light"; setThem
   const { t } = useTranslation();
 
   return (
-    <section className="settings-panel">
-      <h2 className="settings-panel-title">{t("settings.appearance")}</h2>
-
-      <div className="settings-field">
-        <div className="settings-field-text">
-          <div className="settings-field-label">{t("settings.theme")}</div>
-          <div className="settings-field-hint">{t("settings.themeHint")}</div>
+    <section className="settings-panel settings-appearance">
+      <h2 className="settings-panel-title">{t("settings.window.appearance")}</h2>
+      <div>
+        <div className="settings-field">
+          <div className="settings-field-text">
+            <div className="settings-field-label">{t("settings.theme")}</div>
+            <div className="settings-field-hint">{t("settings.themeHint")}</div>
+          </div>
+          <div className="settings-seg">
+            <button aria-pressed={theme === "light"} className={`settings-seg-btn ${theme === "light" ? "settings-seg-btn--on" : ""}`} onClick={() => setTheme("light")}>
+              {t("settings.themeLight")}
+            </button>
+            <button aria-pressed={theme === "dark"} className={`settings-seg-btn ${theme === "dark" ? "settings-seg-btn--on" : ""}`} onClick={() => setTheme("dark")}>
+              {t("settings.themeDark")}
+            </button>
+          </div>
         </div>
-        <div className="settings-seg">
-          <button aria-pressed={theme === "light"} className={`settings-seg-btn ${theme === "light" ? "settings-seg-btn--on" : ""}`} onClick={() => setTheme("light")}>
-            {t("settings.themeLight")}
-          </button>
-          <button aria-pressed={theme === "dark"} className={`settings-seg-btn ${theme === "dark" ? "settings-seg-btn--on" : ""}`} onClick={() => setTheme("dark")}>
-            {t("settings.themeDark")}
-          </button>
+
+        <div className="settings-field">
+          <div className="settings-field-text">
+            <div className="settings-field-label">{t("lang.label")}</div>
+            <div className="settings-field-hint">{t("settings.langHint")}</div>
+          </div>
+          <LanguageSelect className="settings-select" />
         </div>
       </div>
-
-      <div className="settings-field">
-        <div className="settings-field-text">
-          <div className="settings-field-label">{t("lang.label")}</div>
-          <div className="settings-field-hint">{t("settings.langHint")}</div>
+      <aside className="settings-preview">
+        <strong>{t("settings.window.preview")}</strong>
+        <div className="settings-sample">
+          <div><Icon name="search" />{t("stats.nodes")}</div>
+          <div><Icon name="appearance" />core-api <span>{t("status.ok")}</span></div>
         </div>
-        <LanguageSelect className="settings-select" />
-      </div>
+      </aside>
     </section>
   );
 }
 
 // ── Account ──────────────────────────────────────────────────────────
 function AccountPanel() {
+  const guard = useContext(GuardSettings);
   const { t } = useTranslation();
   const { username, logout } = useAuth();
   const [cur, setCur] = useState("");
@@ -151,7 +263,8 @@ function AccountPanel() {
         <div className="settings-field-value">{username}</div>
       </div>
 
-      <form className="settings-subcard" onSubmit={submit}>
+      <form className="settings-subcard" onSubmit={submit}
+        data-leave={state === "busy" ? "busy" : cur || next || confirm ? "draft" : undefined}>
         <div className="settings-subcard-title">{t("settings.changePassword")}</div>
         <label className="settings-input-row">
           <span className="settings-input-label">{t("settings.currentPassword")}</span>
@@ -174,7 +287,7 @@ function AccountPanel() {
         </div>
       </form>
 
-      <button className="settings-signout" onClick={() => logout()}>{t("auth.signOut")}</button>
+      <button className="settings-signout" onClick={() => guard(() => logout())}>{t("auth.signOut")}</button>
     </section>
   );
 }
@@ -185,6 +298,7 @@ function AccountPanel() {
 // category leaves room for retention / template-source / attachment
 // settings without piling onto Appearance or Account.
 function RunbookPanel() {
+  const guard = useContext(GuardSettings);
   const { t } = useTranslation();
   const qc = useQueryClient();
   const cfgQ = useQuery({ queryKey: ["git-config"], queryFn: fetchGitConfig });
@@ -217,7 +331,7 @@ function RunbookPanel() {
 
   return (
     <section className="settings-panel">
-      <h2 className="settings-panel-title">{t("settings.runbook")}</h2>
+      <h2 className="settings-panel-title">{t("settings.window.storage")}</h2>
 
       <div className="settings-field">
         <div className="settings-field-text">
@@ -232,7 +346,7 @@ function RunbookPanel() {
         <div className="settings-seg">
           <button
             className={`settings-seg-btn ${!enabled ? "settings-seg-btn--on" : ""}`}
-            onClick={() => setMode(false)}
+            onClick={() => guard(() => setMode(false))}
             disabled={envPinnedMode}
           >{t("runbook.storageLocal")}</button>
           <button
@@ -364,7 +478,10 @@ function GitPanel() {
         {pullMsg && <div className="settings-field-hint">{pullMsg}</div>}
       </div>
 
-      <form className="settings-subcard" onSubmit={submit}>
+      <form className="settings-subcard" onSubmit={submit}
+        data-leave={savingState === "busy" ? "busy" :
+          tokenDraft || (["remote", "branch", "username", "authorName", "authorEmail"] as const)
+            .some(k => (draft[k] ?? "") !== (cfgQ.data?.[k] ?? "")) ? "draft" : undefined}>
         <div className="settings-subcard-title">{t("git.config")}</div>
 
         <GitField
@@ -526,8 +643,9 @@ function ApiKeysPanel() {
   };
 
   return (
-    <div className="settings-panel">
-      <div className="settings-panel-title">{t("settings.apiKeys.title", { defaultValue: "API keys" })}</div>
+    <div className="settings-panel" data-leave={busy ? "busy" : issued ? "secret" : name ? "draft" : undefined}>
+      <h2 className="settings-panel-title">{t("restricted.legacy")}</h2>
+      <div className="settings-caution">{t("restricted.caution")}</div>
       <p className="settings-field-hint">
         {t("settings.apiKeys.intro", {
           defaultValue: "Credentials for callers that are not a person: sync scripts, reconcilers.",
@@ -573,7 +691,7 @@ function ApiKeysPanel() {
           </span>
         </div>
         <button className="settings-btn settings-btn--primary" data-testid="apikey-create"
-          disabled={busy || !name.trim()} onClick={create}>
+          disabled={busy || !!issued || !name.trim()} onClick={create}>
           {t("settings.apiKeys.create", { defaultValue: "Create" })}
         </button>
         {err && <div className="settings-err">{err}</div>}

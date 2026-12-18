@@ -1171,53 +1171,122 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 .drawer-settings--on { background: var(--accent-soft); color: var(--accent); }
 .drawer-settings-icon { display: inline-flex; align-items: center; }
 
-/* ── Settings view (fills the main/map pane, grafana-style) ── */
+/* The native dialog keeps the inventory or runbook mounted and inert. */
 .settings-view {
-  /* sits in the map column of the shell grid (drawer | splitter | here) */
-  display: flex; flex-direction: column;
-  min-height: 0; height: 100%;
-  background: var(--bg);
+  --settings-inset: clamp(24px, 2.2vw, 44px);
+  padding: 0; margin: auto;
+  width: min(100vw - 72px, clamp(1264px, 62vw, 1440px));
+  height: min(100dvh - 56px, clamp(742px, 70dvh, 840px));
+  max-width: none; max-height: none; overflow: hidden;
+  border: 1px solid var(--border-strong); border-radius: 14px;
+  color: var(--fg-1); background: var(--bg); box-shadow: var(--shadow-lg);
+  text-align: left; overflow-wrap: anywhere;
 }
-.settings-topbar {
-  flex: 0 0 auto;
-  display: flex; align-items: center; justify-content: space-between;
-  padding: var(--space-4) var(--panel-inset);
-  border-bottom: 1px solid var(--border);
+.settings-view::backdrop { background: var(--scrim); }
+.settings-view[data-expanded=true] { width: 100vw; height: 100dvh; border: none; border-radius: 0; }
+.settings-shell { display: flex; height: 100%; }
+.settings-nav, .settings-main {
+  display: flex; flex-direction: column; min-width: 0; min-height: 0;
 }
-.settings-topbar-title { font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
-.settings-close {
-  width: 36px; height: 36px; min-width: 0; min-height: 0;
-  border-radius: var(--radius-sm); color: var(--fg-3); font-size: 16px;
-}
-.settings-close:hover { background: var(--hover-bg); color: var(--fg-1); }
-
-.settings-shell { flex: 1; min-height: 0; display: flex; }
-
-/* left category rail */
 .settings-nav {
-  flex: 0 0 200px;
-  display: flex; flex-direction: column; gap: 2px;
-  padding: var(--space-4) var(--space-3);
-  border-right: 1px solid var(--border);
-  overflow-y: auto;
+  flex: 0 0 232px; padding: 22px 16px 12px; background: var(--surface-1);
+  border-right: 1px solid var(--border); overflow: auto;
 }
-.settings-nav-item {
-  display: flex; align-items: center;
-  padding: var(--space-2) var(--control-inset); min-height: var(--option-h);
-  border-radius: var(--radius-sm);
-  font-size: var(--text-body); line-height: var(--control-line); color: var(--fg-2);
-  text-align: left; justify-content: flex-start; width: 100%;
+.settings-nav > * { flex-shrink: 0; }
+.settings-nav-title, .settings-tools, .settings-search, .settings-nav-item, .settings-return, .settings-tools button {
+  display: flex; align-items: center; gap: 10px;
 }
-.settings-nav-item:hover { background: var(--hover-bg); color: var(--fg-1); }
-.settings-nav-item--on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-
+.settings-nav-title { justify-content: space-between; padding-inline: 10px; min-height: 36px; font-size: 20px; }
+.settings-search {
+  margin-top: 16px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: var(--radius);
+  color: var(--fg-3); background: var(--bg);
+}
+.settings-search:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.settings-search input {
+  min-width: 0; width: 100%; padding: 0; border: 0; outline: none; background: transparent;
+  color: var(--fg-1); height: var(--control-h); font: inherit;
+}
+.settings-group {
+  font-weight: 560; font-size: 12px; color: var(--fg-3); padding-inline: 12px;
+  margin: 24px 0 6px;
+}
+.settings-nav-item, .settings-return {
+  text-align: left; justify-content: flex-start; min-height: 42px; padding: 8px 12px;
+  color: var(--fg-2); border-radius: var(--radius); font-size: var(--text-body);
+}
+.settings-nav svg, .settings-tools svg { flex-shrink: 0; }
+.settings-return { margin-top: auto; border-top: 1px solid var(--border); min-height: 52px; border-radius: 0; }
+.settings-nav-item:hover, .settings-return:hover, .settings-tools button:hover {
+  background: var(--hover-bg); color: var(--fg-1);
+}
+.settings-nav-item--on { background: var(--accent-soft); color: var(--accent); font-weight: 620; }
+.settings-main { flex: 1; }
+.settings-tools {
+  gap: 4px; padding: 18px var(--settings-inset) 12px;
+  font-size: var(--text-sm); color: var(--fg-3);
+}
+.settings-path { margin-right: auto; }
+.settings-tools button {
+  min-width: var(--control-h); min-height: var(--control-h); padding-inline: 8px;
+  border-radius: var(--radius); color: var(--fg-2); justify-content: center;
+}
+.settings-tools kbd { font: 11px var(--sans); border: 1px solid var(--border-strong); padding: 2px 5px; border-radius: 4px; }
+.settings-view .settings-mobile { display: none; }
 .settings-content {
-  flex: 1; min-width: 0; overflow-y: auto;
-  padding: var(--group-gap) var(--space-8);
-  container-type: inline-size;
+  flex: 1; min-width: 0; overflow: auto; overscroll-behavior: contain;
+  padding: 4px var(--settings-inset) var(--space-8); container-type: inline-size;
+  outline: none;
 }
-.settings-panel { max-width: 620px; display: flex; flex-direction: column; }
-.settings-panel-title { font-size: 18px; font-weight: 650; margin: 0 0 var(--space-2); letter-spacing: -0.01em; }
+.settings-panel { max-width: 820px; display: flex; flex-direction: column; }
+.settings-panel-title {
+  font-size: 23px; line-height: 1.45; font-weight: 680; letter-spacing: -.02em;
+  margin: 0; padding-bottom: 20px; border-bottom: 1px solid var(--border);
+}
+.settings-preview {
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px;
+  padding: var(--panel-inset); display: grid; align-content: start; gap: 20px; min-width: 0;
+}
+.settings-appearance { max-width: 1280px; }
+.settings-sample { border: 1px solid var(--border); background: var(--bg); padding: 16px; border-radius: 6px; }
+.settings-sample div { display: flex; gap: 10px; align-items: center; color: var(--fg-3); }
+.settings-sample div + div {
+  background: var(--surface-1); color: var(--fg-1); margin-top: 16px; border: 1px solid var(--border);
+  border-radius: 6px; padding: 16px; font-weight: 620;
+}
+.settings-sample span { margin-left: auto; color: var(--ok); font-size: var(--text-sm); }
+.settings-caution {
+  padding: 14px 18px; border-radius: var(--radius-lg); color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 10%, var(--bg)); margin-top: 20px;
+}
+.settings-discard h2 { font-size: 18px; margin: 0; }
+.settings-discard p { margin: 0; color: var(--fg-3); }
+@container (width >= 850px) {
+  .settings-appearance { display: grid; grid-template-columns: 1.2fr 1fr; gap: 24px 32px; align-items: start; }
+  .settings-appearance h2 { grid-column: 1 / -1; }
+  .settings-appearance .settings-field:first-child { padding-top: 0; }
+}
+@container (width < 850px) {
+  .settings-appearance .settings-preview { margin-top: 24px; }
+}
+@media (max-width: 1023px) {
+  .settings-view { width: calc(100vw - 24px); height: calc(100dvh - 24px); }
+  .settings-nav { flex-basis: 202px; }
+}
+@media (max-width: 759px) {
+  .settings-view { --settings-inset: 16px; width: 100vw; height: 100dvh; border: none; border-radius: 0; }
+  .settings-view[data-list=false] .settings-nav, .settings-view[data-list=true] .settings-main,
+  .settings-view .settings-return, .settings-view .settings-path,
+  .settings-tools .settings-size, .settings-tools .settings-close { display: none; }
+  .settings-nav { flex-basis: 100%; border: none; padding: calc(12px + var(--safe-t)) 16px calc(16px + var(--safe-b)); }
+  .settings-nav-item { min-height: 46px; }
+  .settings-tools {
+    justify-content: space-between; border-bottom: 1px solid var(--border);
+    padding: calc(4px + var(--safe-t)) 12px 4px;
+  }
+  .settings-view .settings-mobile { display: flex; align-items: center; min-height: 44px; font-size: var(--text-body); color: var(--fg-2); }
+  .settings-content { padding-block: 18px calc(24px + var(--safe-b)); }
+  .settings-panel-title { font-size: 20px; padding-bottom: 16px; }
+}
 .settings-field {
   display: flex; align-items: center; justify-content: space-between; gap: var(--group-gap);
   flex-wrap: wrap; padding: var(--space-4) 0;
@@ -1271,9 +1340,7 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 }
 .settings-field-value { font-family: var(--mono); font-size: 12.5px; color: var(--fg-1); }
 
-/* Commit-push modal — portal-mounted from SettingsView via React state
-   (not a true createPortal here; the .settings-view itself is rendered
-   inline so a normal-z modal works). */
+/* Commit and push is shared by settings and the runbook editor. */
 .git-modal-overlay {
   position: fixed; inset: 0; z-index: 90;
   background: var(--scrim);
@@ -1403,21 +1470,6 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
   border-radius: var(--radius-sm); background: transparent;
 }
 .settings-signout:hover { background: color-mix(in oklab, var(--err) 10%, transparent); }
-
-/* mobile: nav becomes an even-split segmented tab bar across the top */
-@media (max-width: 1023px) {
-  .settings-shell { flex-direction: column; }
-  .settings-nav {
-    flex: 0 0 auto; flex-direction: row; gap: 4px;
-    border-right: none; border-bottom: 1px solid var(--border);
-    padding: 10px;
-  }
-  .settings-nav-item { flex: 1 0 auto; width: auto; justify-content: center; min-height: var(--control-h); }
-  .settings-content { padding: var(--space-5) var(--space-4); }
-}
-@media (max-width: 360px) {
-  .settings-nav-item { padding-inline: 4px; font-size: var(--text-sm); }
-}
 
 .fs-head {
   flex: 0 0 var(--topbar-h);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "react-router-dom";
@@ -9,6 +9,7 @@ import {
   tlsNoticeKey, type Preview, type Summary, type SummaryKey,
 } from "@/lib/data-source/summary-keys";
 import "./SummaryKeys.css";
+import { GuardSettings } from "./SettingsGuard";
 import { SummaryActivity } from "./SummaryActivity";
 import { SummaryControl } from "./SummaryControl";
 
@@ -52,6 +53,7 @@ function Facts({ name, count, expires }: { name: string; count: number; expires:
 function Wizard({ nodes, close, enabled, paused }: { nodes: ApiNode[]; close: () => void; enabled: boolean; paused: boolean }) {
   const { label, time } = useLabels();
   const [name, setName] = useState("");
+  const guard = useContext(GuardSettings);
   const [period, setPeriod] = useState("7");
   const [custom, setCustom] = useState("");
   const [start] = useState(Date.now);
@@ -95,7 +97,8 @@ function Wizard({ nodes, close, enabled, paused }: { nodes: ApiNode[]; close: ()
   }
 
   return <>
-    <div className="sk-top">
+    <div className="sk-top" data-leave={busy ? "busy" : issued ? "secret" :
+      name || selected.size || period !== "7" || custom ? "draft" : undefined}>
       <h2 ref={heading} tabIndex={-1}>{label(step)}</h2>
       {!issued && <span>{label("step")} {review ? 2 : 1} / 2</span>}
     </div>
@@ -181,7 +184,7 @@ function Wizard({ nodes, close, enabled, paused }: { nodes: ApiNode[]; close: ()
       </>}
       <div className="sk-actions">
         <button className="settings-btn" disabled={busy} onClick={() => {
-          if (!review) close();
+          if (!review) guard(close);
           else { setReview(undefined); setConfirmed(false); }
         }}>{label(review ? "back" : "cancel")}</button>
         <button className={primary} data-testid={review ? "summary-issue" : "summary-review"}
@@ -309,7 +312,8 @@ function Detail({ row, nodes, back, enabled, paused, refresh }: {
     cancel={leaveReview} busy={busy} submit={() => act("allow")} />;
 
   return <>
-    <div className="sk-top"><h2 tabIndex={-1} ref={heading}>{row.name}</h2>
+    <button className="sk-list-back sk-link" onClick={back} disabled={busy}>‹　{label("list")}</button>
+    <div className="sk-top" data-leave={busy ? "busy" : undefined}><h2 tabIndex={-1} ref={heading}>{row.name}</h2>
       {!row.revokedAt && <button className="settings-btn sk-danger" data-testid="summary-revoke"
         disabled={busy} onClick={() => dialog.current?.showModal()}>{label("revoke")}</button>}
     </div>
@@ -347,7 +351,6 @@ function Detail({ row, nodes, back, enabled, paused, refresh }: {
       </section>
       <SummaryActivity id={row.id} />
     </div>
-    <div className="sk-actions"><button className="settings-btn" onClick={back} disabled={busy}>{label("list")}</button></div>
     <dialog className="sk-dialog" ref={dialog} aria-labelledby="sk-revoke-title"
       onKeyDown={e => e.stopPropagation()} onCancel={e => { if (busy) e.preventDefault(); }}>
       <h2 id="sk-revoke-title">{label("sure")}</h2>
@@ -362,14 +365,44 @@ function Detail({ row, nodes, back, enabled, paused, refresh }: {
   </>;
 }
 
-export function SummaryKeys({ children }: { children: ReactNode }) {
+function GettingStarted({ onLegacy }: { onLegacy: () => void }) {
+  const { t } = useTranslation();
+  const sample = [
+    ["ok", 11], ["warn", 2], ["err", 1], ["unknown", 0], ["unmonitored", 1], ["maintenance", 1],
+  ] as const;
+  return <div className="sk-start">
+    <section>
+      <h3>{t("restricted.empty")}</h3>
+      <ol>
+        {["select", "check", "allow"].map(step => <li key={step}>
+          <strong>{t("settings.window." + step)}</strong>
+          <p>{t("settings.window." + step + "Hint")}</p>
+        </li>)}
+      </ol>
+      <button className="sk-link" onClick={onLegacy}>{t("settings.window.compare")}</button>
+    </section>
+    <aside className="settings-preview">
+      <div className="sk-top"><h3>{t("settings.window.sample")}</h3><span>{t("restricted.count", { count: 16 })}</span></div>
+      <div className="sk-scale" aria-hidden="true">
+        {sample.flatMap(([name, count]) => Array.from({ length: count }, (_, i) =>
+          <i key={name + i} className={"sk-tone-" + name} />))}
+      </div>
+      <dl>{sample.map(([name, count]) => <div key={name}>
+        <dt><i className={"sk-tone-" + name} />{t("status." + name)}</dt><dd>{count}</dd>
+      </div>)}</dl>
+      <p>{t("restricted.limited")}</p>
+    </aside>
+  </div>;
+}
+
+export function SummaryKeys({ onLegacy }: { onLegacy: () => void }) {
   const { label, time } = useLabels();
   const qc = useQueryClient();
   const location = useLocation();
   const [page, setPage] = useState("list");
   const panel = useRef<HTMLDivElement>(null);
   const keys = useQuery({ queryKey: ["summary-keys"], queryFn: listSummaryKeys,
-    enabled: page !== "legacy", refetchInterval: 15000, retry: false, gcTime: 0 });
+    refetchInterval: 15000, retry: false, gcTime: 0 });
   useEffect(() => {
     if (location.state?.focusTls) {
       setPage("list");
@@ -381,7 +414,7 @@ export function SummaryKeys({ children }: { children: ReactNode }) {
       return () => cancelAnimationFrame(frame);
     }
   }, [location.key, qc]);
-  const inventory = useQuery({ queryKey: ["inventory"], queryFn: fetchInventory, enabled: page !== "legacy" });
+  const inventory = useQuery({ queryKey: ["inventory"], queryFn: fetchInventory });
   const nodes = inventory.data?.nodes ?? [];
   const rows = keys.data?.rows ?? [];
   const paused = keys.data?.paused === true;
@@ -394,55 +427,62 @@ export function SummaryKeys({ children }: { children: ReactNode }) {
   }
   useEffect(() => {
     panel.current?.closest(".settings-content")?.scrollTo(0, 0);
-    if (page !== "new") panel.current?.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
+    if (page !== "new") panel.current?.querySelector<HTMLElement>(page === "list" ? "h2" : ".sk-selected h2")?.focus({ preventScroll: true });
   }, [page]);
 
   return <div ref={panel} className="sk">
     {page === "new" ? <Wizard nodes={nodes} close={back} enabled={enabled} paused={paused} /> :
-      detail ? <Detail row={detail} nodes={nodes} back={back} paused={paused} enabled={keys.isError ? undefined : enabled}
-        refresh={async () => { await keys.refetch(); }} /> : <>
-        <div className="sk-top">
-          <h2 tabIndex={-1}>{label("title")}</h2>
-          {page !== "legacy" && <button className={primary} data-testid="summary-new"
-            disabled={!inventory.data || !keys.data} onClick={() => setPage("new")}>
-            <span aria-hidden="true">＋ </span>{label("new")}</button>}
+      <>
+        <div className="sk-top sk-heading">
+          <div><h2 tabIndex={-1}>{label("tab")}</h2><p>{label("intro")}</p></div>
+          <button className={primary} data-testid="summary-new"
+            disabled={!inventory.data || !keys.data || keys.isError || inventory.isError} onClick={() => setPage("new")}>
+            <span aria-hidden="true">＋ </span>{label("new")}</button>
         </div>
-        <div className="sk-tabs">
-          <button aria-pressed={page !== "legacy"} onClick={() => setPage("list")}>
-            {label("tab")} {rows.length}</button>
-          <button aria-pressed={page === "legacy"} data-testid="legacy-tab"
-            onClick={() => setPage("legacy")}>{label("legacy")}</button>
-        </div>
-        {page === "legacy" ? <><div className="sk-warning">{label("caution")}</div>{children}</> : <>
-          {keys.data && !keys.isError && (keys.data.configured || paused || keys.data.transportError ?
-            <SummaryControl paused={paused} configured={keys.data.configured} transportError={keys.data.transportError}
-              details={keys.data.details}
-              canRecheck={keys.data.canRecheck} replacementError={keys.data.replacementError}
-              refresh={async () => {
-                await Promise.all([keys.refetch(), qc.invalidateQueries({ queryKey: tlsNoticeKey })]);
-              }} /> :
-            <div className="sk-info">
-              <strong>{label("offTitle")}</strong>
-              <p>{label("offline")}</p>
-              {resumable > 0 && <p>{label("resume", resumable)}</p>}
-            </div>)}
-          {keys.isError || inventory.isError ? <p role="alert" className="settings-err">{label(keys.isError ? "stateUnknown" : "failed")}
-            <button className="settings-btn" onClick={() => { void keys.refetch(); void inventory.refetch(); }}>{label("retry")}</button>
-          </p> : !keys.data ? <p>{label("loading")}</p> : !rows.length ?
-            <div className="sk-empty"><h3>{label("empty")}</h3><p>{label("caution")}</p></div> :
+        {keys.data && !keys.isError && (keys.data.configured || paused || keys.data.transportError ?
+          <SummaryControl paused={paused} configured={keys.data.configured} transportError={keys.data.transportError}
+            details={keys.data.details}
+            canRecheck={keys.data.canRecheck} replacementError={keys.data.replacementError}
+            refresh={async () => {
+              await Promise.all([keys.refetch(), qc.invalidateQueries({ queryKey: tlsNoticeKey })]);
+            }} /> :
+          <div className="sk-info sk-off">
+            <strong>{label("offTitle")}</strong>
+            <p>{label("offline")}</p>
+            {resumable > 0 && <p>{label("resume", resumable)}</p>}
+          </div>)}
+        {(keys.isError || inventory.isError) && <p role="alert" className="settings-err">{label(keys.isError ? "stateUnknown" : "failed")}
+          <button className="settings-btn" onClick={() => { void keys.refetch(); void inventory.refetch(); }}>{label("retry")}</button>
+        </p>}
+        {!keys.data ? (!keys.isError && <p>{label("loading")}</p>) : !rows.length ?
+          <GettingStarted onLegacy={onLegacy} /> :
+          <div className="sk-browse" data-detail={!!detail}>
             <div className="sk-table">
               <div className="sk-row sk-head">
                 <span>{label("name")}</span><span>{label("targets")}</span>
                 <span>{label("expires")}</span><span>{label("external")}</span>
               </div>
-              {rows.map(k => <button className="sk-row" key={k.id} data-testid="summary-row" onClick={() => setPage(k.id)}>
-                <strong>{k.name}</strong><span>{label("count", k.nodeUids.length)}</span>
-                <span>{time(k.expiresAt)}</span><span>{label(accessState(k, enabled))}</span>
+              {rows.map(k => <button className="sk-row" key={k.id} data-testid="summary-row" aria-current={page === k.id || undefined} onClick={() => setPage(k.id)}>
+                <strong title={k.name}>{k.name}</strong><span>{label("count", k.nodeUids.length)}</span>
+                <span>{time(k.expiresAt)}</span><span>{label(keys.isError ? "unverified" : accessState(k, enabled))}</span>
                 <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" stroke="currentColor" strokeWidth="1.5" fill="none" /></svg>
               </button>)}
               <p>{label("replace")}</p>
-            </div>}
-        </>}
+            </div>
+            {detail ? <section className="sk-selected" key={detail.id}>
+              <Detail row={detail} nodes={nodes} back={back} paused={paused} enabled={keys.isError ? undefined : enabled}
+                refresh={async () => { await keys.refetch(); }} />
+            </section> : <aside className="sk-first settings-preview">
+              <h3>{rows[0].name}</h3>
+              <dl className="sk-facts">
+                <dt>{label("external")}</dt><dd>{label(keys.isError ? "unverified" : accessState(rows[0], enabled))}</dd>
+                <dt>{label("targets")}</dt><dd>{label("count", rows[0].nodeUids.length)}</dd>
+                <dt>{label("lastSuccess")}</dt><dd>{rows[0].lastUsedAt ? time(rows[0].lastUsedAt) : label("never")}</dd>
+                <dt>{label("expires")}</dt><dd>{time(rows[0].expiresAt)}</dd>
+              </dl>
+              <button className="settings-btn" onClick={() => setPage(rows[0].id)}>{label("events")}</button>
+            </aside>}
+          </div>}
       </>}
   </div>;
 }

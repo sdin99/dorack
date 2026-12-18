@@ -2214,7 +2214,7 @@ function RelatedDecisions({ node }: { node: any }) {
   );
 }
 
-export function RunbookScreen({ runbookId, onClose, onJumpNode, onJumpRunbook }) {
+export function RunbookScreen({ runbookId, onClose, onJumpNode, onJumpRunbook, settingsAction }) {
   const { t } = useTranslation();
   const isDesktop = useIsDesktop();
   const { NODES, RUNBOOKS, archivedNodes, createRunbook, updateRunbook, deleteRunbook } = useSorack();
@@ -2364,6 +2364,7 @@ export function RunbookScreen({ runbookId, onClose, onJumpNode, onJumpRunbook })
         )}
         <div className="fs-title">{rb && !showTree ? rb.title : t('runbook.title')}</div>
         <GitInline />
+        {settingsAction}
       </header>
 
       <div className={`rb-list-wrap ${showTree || !rb ? '' : 'rb-list-wrap--hidden-on-mobile'}`}>

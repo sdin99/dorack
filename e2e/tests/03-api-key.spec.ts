@@ -8,11 +8,12 @@ import { test, expect, login } from "./fixtures.js";
 // allowed to do this. A client that retries on both loops forever on the
 // second. Nothing but an end-to-end run checks that the two actually differ.
 test.describe("API keys", () => {
-  test("a read key can GET, cannot write, and says which", async ({ page, playwright }) => {
+  test("a read key can GET, cannot write, and says which", async ({ page, playwright, isMobile }) => {
     await login(page);
     // The route is part of the contract too — it moved from /settings/tokens
     // in v0.1.8 and the nav entry is the only other way here.
     await page.goto("/settings/api-keys");
+    if (isMobile) await page.locator(".settings-tools .settings-mobile").first().click();
     await page.getByTestId("legacy-tab").click();
 
     const name = `e2e-${Date.now()}`;

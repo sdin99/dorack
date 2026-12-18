@@ -46,6 +46,14 @@ test.describe("runbooks", () => {
     await page.goto("/runbooks");
     await expect(page).toHaveURL(/\/runbooks$/);
     await expect(page.getByTestId("runbooks-empty")).toBeVisible();
+    const screen = await page.locator(".rb-fs").elementHandle();
+    await page.getByTestId("runbook-settings").click();
+    await expect(page).toHaveURL(/\/settings\/runbook$/);
+    await expect(page.getByTestId("settings-window")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page).toHaveURL(/\/runbooks$/);
+    await expect(page.getByTestId("settings-window")).toHaveCount(0);
+    expect(await screen!.evaluate(el => el.isConnected)).toBe(true);
   });
 
   // ‼ The list is the only way to choose a runbook, and on a phone it and a
@@ -83,6 +91,15 @@ test.describe("runbooks", () => {
 
     await page.getByTestId(`runbook-item-${second}`).click();
     await expect(page).toHaveURL(new RegExp(`/runbooks/${second}$`));
+    // History can change before React swaps the list route for the editor.
+    await expect(page.locator(".rb-list-wrap--hidden-on-mobile")).toHaveCount(1);
+    const editorScreen = await page.locator(".rb-fs").elementHandle();
+    await page.getByTestId("runbook-settings").click();
+    await expect(page.getByTestId("settings-window")).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`/runbooks/${second}$`));
+    await expect(page.getByTestId("settings-window")).toHaveCount(0);
+    expect(await editorScreen!.evaluate(el => el.isConnected)).toBe(true);
 
     // The two viewports navigate differently on purpose, so assert the model
     // each is supposed to have rather than sniffing which one we got. An
