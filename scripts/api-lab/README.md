@@ -4,12 +4,14 @@ This lab runs the compiled TypeScript management handlers from the checkout agai
 
 ~~~powershell
 ./scripts/api-lab/run.ps1 -Mode Check
+./scripts/api-lab/run.ps1 -Mode Compare
 ./scripts/api-lab/run.ps1 -Mode Smoke
 ./scripts/api-lab/run.ps1 -Mode Full -Parallel 4
 ./scripts/api-lab/run.ps1 -Mode Full -Parallel 4 -Case eight -Rate 8
 ~~~
 
 - **Check** exercises the HTTP and database contracts for both data sizes. Run this first.
+- **Compare** runs those checks against each implementation, then tests both against the same database. Docker builds the Rust executable with the locked dependency graph. The first build needs registry access. The test and final compile steps run offline.
 - **Smoke** uses short windows to check all paths. Discard these measurements.
 - **Full** runs one baseline pass for each of 16 conditions. With four concurrent lanes allow about eight minutes plus build time. The default runs lanes consecutively. Use the same concurrency and CPU allocation for comparisons.
 
@@ -30,7 +32,15 @@ Each size uses 100 or 1,000 active virtual machines, another 10% archived and tw
 | all | Preview all active nodes. |
 | patch | Edit one tag per request with a fresh idempotency key and the last committed strong edit guard. Workers use distinct rows. |
 
-Contract checks include consistent inventory reads during archive, a revocation committed during a preview, denials and missing grants, two concurrent edits, five identical retries, a forced receipt insertion failure, rollback, replay and post-commit event counts. The contract pins synthetic edit and request digests for compatibility. An event count observes the process event bus before SSE delivery. This stage has one implementation and cannot verify cross-language replay.
+Contract checks include consistent inventory reads during archive, a revocation committed during a preview, denials and missing grants, two concurrent edits, five identical retries, a forced receipt insertion failure, rollback, replay and post-commit event counts. The contract pins synthetic edit and request digests for compatibility.
+
+## Rust compatibility checks
+
+The Compose override in `compare.yaml` adds the Rust executable to a separate test image. The Node harness owns migrations, fixture creation and the HTTP client. Axum and Hono listen on separate loopback ports in that container. They share the synthetic session and database in the paired checks. No host port is published. Only the comparison mode uses Rust. Smoke and Full still exercise TypeScript.
+
+The comparison sorts top-level inventory arrays by ID before comparing decoded JSON. It also checks selected HTTP statuses and cache headers, both directions of lost-response replay and recovery after transaction failure, concurrent requests with shared and distinct idempotency keys, and updated observations between retries. One event is expected per committed edit across both processes. The TypeScript observer listens to the event bus. The Rust harness increments a local counter after commit. This does not exercise SSE delivery.
+
+Scope is limited to the synthetic VM inventory, its existing-key administrator preview and tag-only edits. The fixture policy has a five-minute sweep, no configured PostgreSQL probe targets and no external access. Other node kinds, arbitrary metadata edits, production authentication configuration, streaming, deployment and performance parity are outside these checks.
 
 ## Reading a full run
 

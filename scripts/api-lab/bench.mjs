@@ -46,9 +46,14 @@ async function measure(c, kind, rate, seconds) {
 }
 
 async function main() {
-  assert(["check","smoke","full"].includes(mode));
+  assert(["check","compare","smoke","full"].includes(mode));
   const postgres = await init();
   report({ mode, postgres, node: process.version });
+  if (mode === "compare") {
+    const { compare } = await import("./compare.mjs");
+    for (const count of [100, 1000]) await compare(count, report);
+    return;
+  }
   if (mode === "check") {
     const { check } = await import("./contract.mjs");
     for (const count of [100,1000]) {

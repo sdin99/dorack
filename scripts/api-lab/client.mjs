@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { fork } from "node:child_process";
+import { createInterface } from "node:readline";
+import { fork, spawn } from "node:child_process";
 import { once } from "node:events";
 import http from "node:http";
 import { randomUUID } from "node:crypto";
@@ -7,16 +8,34 @@ import { setTimeout as delay } from "node:timers/promises";
 import { preview, expected } from "./fixture.mjs";
 
 export const inventory = "/api/inventory";
-const origin = "http://127.0.0.1:3001";
 export const guard = n => '"' + n.uid + ":" + n.editVersion + '"';
 
-export async function withServer(cookie, fn) {
-  const child = fork(new URL("./server.mjs", import.meta.url), [], { silent: true });
+export async function withServer(cookie, fn, implementation = "typescript") {
+  assert(["typescript", "rust"].includes(implementation));
+  const rust = implementation === "rust";
+  const origin = rust ? "http://127.0.0.1:3002" : "http://127.0.0.1:3001";
+  const child = rust ? spawn("/usr/local/bin/dorack-api-lab", []) :
+    fork(new URL("./server.mjs", import.meta.url), [], { silent: true });
   let noise = false;
-  for (const stream of [child.stdout, child.stderr]) stream.on("data", () => { noise = true; });
+  child.stderr.on("data", () => { noise = true; });
+  if (rust) {
+    const lines = createInterface({ input: child.stdout });
+    lines.on("line", line => {
+      if (line === "ready") child.emit("message", line);
+      else {
+        try { child.emit("message", JSON.parse(line)); }
+        catch { noise = true; }
+      }
+    });
+  } else child.stdout.on("data", () => { noise = true; });
   const agent = new http.Agent({ keepAlive: true, maxSockets: 10, maxFreeSockets: 10 });
   const receive = async () => (await once(child, "message", { signal: AbortSignal.timeout(10000) }))[0];
-  async function stats() { child.send("sample"); return receive(); }
+  async function stats() {
+    const reading = receive();
+    if (rust) child.stdin.write("sample\n");
+    else child.send("sample");
+    return reading;
+  }
   function request(path, extra = {}, data, discard = false) {
     const headers = { cookie, origin, "x-dorack-ui": "summary-keys", ...extra };
     const body = data && JSON.stringify(data);

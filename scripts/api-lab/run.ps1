@@ -1,11 +1,12 @@
 # PowerShell 7. Use a fresh, uniquely named internal project per lane.
 [CmdletBinding()]
-param([ValidateSet('Check','Smoke','Full')][string]$Mode = 'Check',
+param([ValidateSet('Check','Compare','Smoke','Full')][string]$Mode = 'Check',
       [ValidateSet(1,2,4)][int]$Parallel = 1,
       [ValidateSet('matrix','inventory','eight','all','patch')][string]$Case = 'matrix',
       [ValidateRange(0,1000)][int]$Rate = 0)
 $ErrorActionPreference = 'Stop'
-if ($Mode -eq 'Check' -and ($Case -ne 'matrix' -or $Rate)) { throw 'Load options require Smoke or Full' }
+$contract = $Mode -in 'Check','Compare'
+if ($contract -and ($Case -ne 'matrix' -or $Rate)) { throw 'Load options require Smoke or Full' }
 $compose = Join-Path $PSScriptRoot 'compose.yaml'
 $envBefore = $env:LAB_PASSWORD
 try {
@@ -13,16 +14,18 @@ try {
     $project = 'dorack-a1b-' + [guid]::NewGuid().ToString('N').Substring(0,12)
     $cores = docker info --format '{{.NCPU}}'
     if ($LASTEXITCODE -or [int]$cores -lt (3 * $Parallel)) { throw 'Each concurrent lane needs three logical CPUs' }
-    docker compose -p $project -f $compose build --quiet bench
+    $files = @('-f',$compose)
+    if ($Mode -eq 'Compare') { $files += @('-f',(Join-Path $PSScriptRoot 'compare.yaml')) }
+    docker compose -p $project @files build --quiet bench
     if ($LASTEXITCODE) { throw 'Image build failed' }
-    $cases = if ($Mode -eq 'Check') { 0 } else { 0..3 }
+    $cases = if ($contract) { 0 } else { 0..3 }
     $passed = $cases | ForEach-Object -Parallel {
         $ErrorActionPreference = 'Stop'
         $lane = $_
         $size = if ($lane -lt 2) { 100 } else { 1000 }
         $cap = if ($lane % 2) { 8 } else { 1 }
         $first = ($lane % $using:Parallel) * 3
-        $argsCompose = @('-p', "$using:project-$lane", '-f', $using:compose)
+        $argsCompose = @('-p', "$using:project-$lane") + $using:files
         $command = ($using:Mode).ToLowerInvariant()
         # Compose interpolation uses a separate process per lane.
         $start = [System.Diagnostics.ProcessStartInfo]::new('docker')
