@@ -1,0 +1,44 @@
+# Isolated permission tests. The existing 04 suite uses loopback inside the app.
+services:
+  postgres:
+    image: postgres:17.11-alpine@sha256:e5d2edd28b1f8d40a0a6c0c9cdc545b19b56a0d5d88f94bc11a97d970d4700d0
+    environment:
+      POSTGRES_USER: lab
+      POSTGRES_PASSWORD: ${LAB_PASSWORD:?use permissions.ps1}
+      POSTGRES_DB: summary_c1_test
+    command: ["postgres", "-c", "log_min_error_statement=panic", "-c", "log_min_messages=panic"]
+    tmpfs:
+      - /var/lib/postgresql/data:size=512m
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "lab", "-d", "summary_c1_test"]
+      interval: 1s
+      timeout: 3s
+      retries: 45
+  tests:
+    build: ../..
+    image: dorack-mcp-local:permissions
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_USERNAME: lab
+      POSTGRES_PASSWORD: ${LAB_PASSWORD:?use permissions.ps1}
+      POSTGRES_DB: summary_c1_test
+      SORACK_ADMIN_USERNAME: lab
+      SORACK_COOKIE_SECURE: "false"
+      SORACK_HEALTH_ENABLED: "false"
+      SORACK_SUMMARY_API_ENABLED: "false"
+      SUMMARY_TEST: disposable
+      SUMMARY_KEYS_TEST: disposable
+    volumes:
+      - ../:/test-input:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["node", "/test-input/mcp-lab/permissions.mjs"]
+networks:
+  default:
+    internal: true

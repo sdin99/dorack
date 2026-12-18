@@ -12,6 +12,7 @@ import { requireAuth, requireWrite } from "./middleware/auth.js";
 import { summaryApi } from "./middleware/summary-api.js";
 import { startSummaryTls, stopSummaryTls } from "./lib/summary-transport.js";
 import { pruneSummaryReads } from "./lib/summary-reads.js";
+import { pruneMcpHistory } from "./lib/mcp-reads.js";
 import { authRoutes } from "./routes/auth.js";
 import { nodesRoutes } from "./routes/nodes.js";
 import { topologyRoutes } from "./routes/topology.js";
@@ -108,7 +109,8 @@ const port = env.PORT;
 // by hand. Drizzle is idempotent: applied migrations are skipped.
 await runMigrations();
 // Keep expiring audit data even after the external endpoint is switched off.
-const prune = () => pruneSummaryReads().catch(() => console.warn("[summary] audit cleanup failed"));
+const prune = () => Promise.all([pruneSummaryReads(), pruneMcpHistory()])
+  .catch(() => console.warn("[summary] audit cleanup failed"));
 void prune();
 setInterval(prune, 60_000).unref();
 // Create the admin user on first boot before accepting traffic.

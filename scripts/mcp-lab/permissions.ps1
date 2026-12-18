@@ -1,0 +1,21 @@
+[CmdletBinding()]
+param([switch]$RegressionOnly)
+$ErrorActionPreference = 'Stop'
+$before = $env:LAB_PASSWORD
+$project = 'dorack-grants-' + [guid]::NewGuid().ToString('N').Substring(0,12)
+$compose = @('-p', $project, '-f', (Join-Path $PSScriptRoot 'permissions.yaml'))
+try {
+    $env:LAB_PASSWORD = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+    docker compose @compose build tests
+    if ($LASTEXITCODE) { throw 'Build failed' }
+    $suite = if ($RegressionOnly) { 'regression' } else { 'all' }
+    docker compose @compose run --rm -T tests $suite
+    if ($LASTEXITCODE) { throw 'Permission tests failed' }
+} finally {
+    try {
+        docker compose @compose down --volumes
+        if ($LASTEXITCODE) { throw 'Test project cleanup failed' }
+    } finally {
+        $env:LAB_PASSWORD = $before
+    }
+}

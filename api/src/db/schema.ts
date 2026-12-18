@@ -223,6 +223,7 @@ export const summaryKeys = auth.table("summary_keys", {
 
 // Single-row stop shared by every summary reader.
 export const summaryControl = auth.table("summary_control", {
+  stopGeneration: integer("stop_generation").notNull().default(0),
   id: integer("id").primaryKey(),
   revision: integer("revision").notNull().default(0),
   paused: boolean("paused").notNull().default(false),
@@ -230,6 +231,53 @@ export const summaryControl = auth.table("summary_control", {
   stoppedBy: uuid("stopped_by"),
   resumedAt: timestamp("resumed_at", { withTimezone: true }),
   resumedBy: uuid("resumed_by"),
+});
+
+// MCP registrations have a separate credential namespace and recovery state.
+export const mcpConnections = auth.table("mcp_connections", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  issuerId: uuid("issuer_id").notNull(),
+  peerHash: text("peer_hash").notNull().unique(),
+  scope: text("scope").notNull(),
+  policyVersion: integer("policy_version").notNull(),
+  nodeUids: uuid("node_uids").array().notNull(),
+  issuedAt: timestamp("issued_at", { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  revision: integer("revision").notNull().default(1),
+  approvedGeneration: integer("approved_generation"),
+  suspendedAt: timestamp("suspended_at", { withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  attemptTimes: bigint("attempt_times", { mode: "number" }).array().notNull().default([]),
+}, t => [index("mcp_connections_targets").using("gin", t.nodeUids)]);
+
+export const mcpSessions = auth.table("mcp_sessions", {
+  tokenHash: text("token_hash").primaryKey(),
+  connectionId: uuid("connection_id").notNull().references(() => mcpConnections.id),
+  revision: integer("revision").notNull(),
+  generation: integer("generation").notNull(),
+  issuedAt: timestamp("issued_at", { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+}, t => [index("mcp_sessions_expiry").on(t.expiresAt)]);
+
+export const mcpReads = auth.table("mcp_reads", {
+  requestId: uuid("request_id").primaryKey().defaultRandom(),
+  connectionId: uuid("connection_id"),
+  revision: integer("revision"),
+  policyVersion: integer("policy_version"),
+  occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+  reason: text("reason").notNull(),
+  minute: timestamp("minute", { withTimezone: true }),
+  attempts: integer("attempts").notNull().default(1),
+}, t => [index("mcp_reads_expiry").on(t.occurredAt)]);
+
+export const mcpActions = auth.table("mcp_actions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  connectionId: uuid("connection_id").notNull(),
+  actorId: uuid("actor_id").notNull(),
+  revision: integer("revision").notNull(),
+  action: text("action").notNull(),
+  occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
 });
 
 // One row per successful external read. Rejections share a minute bucket.

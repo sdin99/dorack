@@ -4,7 +4,8 @@
 // logout and "kill all sessions" actually revoke access (unlike stateless
 // JWT).
 import { createHash, randomBytes } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
+import type { Tx } from "./software-links.js";
 import { db } from "../db/index.js";
 import { sessions, users } from "../db/schema.js";
 import { env } from "./env.js";
@@ -47,6 +48,15 @@ export async function readSession(token: string): Promise<SessionUser | null> {
     return null;
   }
   return { id: user.id, username: user.username };
+}
+
+// Bind a high-impact change to a still-live admin session until commit.
+export async function lockSessionOwner(tx: Tx, token: string) {
+  const [row] = await tx.select({ id: users.id }).from(sessions)
+    .innerJoin(users, eq(users.id, sessions.userId))
+    .where(and(eq(sessions.tokenHash, hashToken(token)), gt(sessions.expiresAt, sql`clock_timestamp()`)))
+    .for("share");
+  return row?.id;
 }
 
 export async function destroySession(token: string): Promise<void> {
