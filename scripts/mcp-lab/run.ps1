@@ -13,7 +13,7 @@ $null = New-Item -ItemType Directory -Path $work
 Push-Location -LiteralPath $work
 try {
     foreach ($file in 'tool.json', 'fixtures.json', 'client.mjs', 'rust/Cargo.toml', 'rust/Cargo.lock',
-                      'rust/src/main.rs', 'typescript/main.ts', 'typescript/package.json', 'typescript/pnpm-lock.yaml') {
+                      'rust/src/main.rs', 'rust/src/mock.rs', 'typescript/main.ts', 'typescript/package.json', 'typescript/pnpm-lock.yaml') {
         $dest = Join-Path $work $file
         $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest))
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $dest

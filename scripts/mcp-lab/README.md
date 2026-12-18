@@ -32,7 +32,22 @@ The internal tests insert synthetic peer digests and short sessions. A second su
 - `GET /internal/mcp/v1/status-summary` also requires the bearer token. It returns the six counts only after the shared decision commits. Neither path accepts a query, caller-selected targets, cookies or forwarded identity headers. Neither exists on the management or 04 listener. The management server explicitly reserves the namespace to prevent SPA fallback.
 - The runner creates temporary credentials in PowerShell and passes test material over stdin. Signing keys stay in the generator. The test also starts the existing 04 listener with temporary files on container tmpfs. Allow about 40 seconds for the real client certificate expiry check in addition to build and regression time. Never pipe credentials to a log or use real certificates with these scripts.
 
-## Contract
+## Rust integration suite
+
+~~~powershell
+./scripts/mcp-lab/permissions.ps1 -WithRust
+~~~
+
+This runs the permission and HTTPS suites plus a Linux Rust stdio process in the disposable app container. The first Docker build needs the locked crates and the pinned Rust toolchain image. Compilation of the actual runner and its unit test then run offline. The default Rust build and Windows comparison still use fixtures.
+
+The optional `transport` build uses a dedicated one-shot Unix socket in a private tmpfs directory for the ephemeral leaf, key, trust root and port. The launcher supplies no application environment, database password or credentials on the command line or MCP stdin. This lab arrangement assumes trusted processes in the container. It does not test isolation from a malicious local user, an OS key store or device registration. Never use the launcher with actual infrastructure or real keys.
+
+- The Rust process connects only to loopback with a fixed test DNS identity, two hard-coded paths and a fresh TLS 1.3 connection per request. The client uses its explicit trust root, disables TLS session resumption and does not follow redirects, use environment proxies or retry reads.
+- Tool discovery does not establish a session. A read gets or refreshes an in-memory session under a mutex. The renewal margin is a quarter of its lifetime, capped at two seconds. Only a subsequent explicit call can retry after denial. Each call has a five-second deadline covering refresh and read. Cancellation drops the request and its connection.
+- The authenticated session supplies the expected total. A strict six-field decoder rejects malformed, excessive or inconsistent summaries. The response body is limited to 1 KiB and only the validated counts produce text and structured content.
+- The real TypeScript listener and PostgreSQL check grants of 1, 8 and 17 nodes, independent sessions, emergency stop, manual recovery and cancellation during a blocked read. An isolated HTTPS test double covers bad responses, near-expiry parallel calls, wrong identities, redirects, timeouts and abrupt termination. The suite checks for unexpected output and sentinel values without logging payloads.
+
+## Offline mock contract
 
 - The client tests both per-request version metadata with `server/discover` (2026-07-28) and the `initialize` handshake (2025-11-25). It logs the discovery list separately because the SDKs advertise different sets. The legacy handshake is exercised independently.
 - Both SDKs serve only `get_status_summary({})`. The guards before the SDK restrict request size to 16 KiB including LF and check for duplicate JSON keys before any lossy conversion. They implement only the subset used by this experiment. Protocol metadata cannot select a target.

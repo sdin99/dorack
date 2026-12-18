@@ -1,17 +1,21 @@
-//! Lab only: no credentials, network client, live backend or configurable targets.
+//! Lab only. The default executable remains offline. Only the isolated
+//! transport build receives a test identity over a separate Unix socket.
+#[cfg(feature = "transport")]
+mod transport;
+#[cfg(feature = "transport")]
+use transport::Backend;
+#[cfg(not(feature = "transport"))]
+mod mock;
+#[cfg(not(feature = "transport"))]
+use mock::Backend;
 use rmcp::{ErrorData, RoleServer, ServerHandler, ServiceExt, model::*, service::RequestContext};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{
-    borrow::Cow,
-    sync::atomic::{AtomicUsize, Ordering},
-    time::Duration,
-};
+use std::borrow::Cow;
 use tokio::io::{self, AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
 const MODERN: &str = "2026-07-28";
 const LEGACY: &str = "2025-11-25";
-const COUNT: u32 = 8;
 const LIMIT: usize = 16384;
 
 #[derive(Deserialize, Serialize)]
@@ -25,67 +29,25 @@ struct Summary {
     maintenance: u32,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Fixture {
-    body: String,
-    approved: Option<bool>,
-    revoked: Option<bool>,
-    expires_at: Option<u64>,
-    scope: Option<String>,
-    paused: Option<bool>,
-    audit: Option<bool>,
-    status: Option<u16>,
-    delay: Option<u64>,
-    oversize: Option<bool>,
-}
-
-impl Fixture {
-    async fn read(&self, slow: bool) -> Option<Value> {
-        if self.approved == Some(false)
-            || self.revoked == Some(true)
-            || self.paused == Some(true)
-            || self.expires_at.unwrap_or(u64::MAX) <= 1
-            || self.scope.as_deref().unwrap_or("status.summary.read") != "status.summary.read"
-            || self.status.unwrap_or(200) != 200
-        {
-            return None;
-        }
-        let ms = if slow { 250 } else { self.delay.unwrap_or(0) };
-        if ms > 0 {
-            tokio::time::sleep(Duration::from_millis(ms)).await;
-        }
-        let mut body = self.body.clone();
-        if self.oversize == Some(true) {
-            body.push_str(&" ".repeat(1024));
-        }
-        if body.len() > 1024 {
-            return None;
-        }
-        // Struct decoding rejects duplicate, absent, extra and non-u32 fields.
-        let s: Summary = serde_json::from_str(&body).ok()?;
-        let values = [s.ok, s.warn, s.err, s.unknown, s.unmonitored, s.maintenance];
-        if values.iter().any(|n| *n > 10000)
-            || values.iter().sum::<u32>() != COUNT
-            || self.audit == Some(false)
-        {
-            return None;
-        }
-        Some(json!(s))
+fn summary(body: &[u8], count: u32) -> Option<Value> {
+    if body.len() > 1024 || !(1..=10000).contains(&count) {
+        return None;
     }
+    let s: Summary = serde_json::from_slice(body).ok()?;
+    let values = [s.ok, s.warn, s.err, s.unknown, s.unmonitored, s.maintenance];
+    if values.iter().any(|n| *n > 10000) || values.iter().sum::<u32>() != count {
+        return None;
+    }
+    Some(json!(s))
 }
 
-struct Mock {
-    fixtures: Vec<Fixture>,
-    mode: String,
-    next: AtomicUsize,
-}
+struct Lab(Backend);
 
-impl ServerHandler for Mock {
+impl ServerHandler for Lab {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_protocol_version(ProtocolVersion::V_2025_11_25)
-            .with_server_info(Implementation::new("dorack-mock", "0.0.0"))
+            .with_server_info(Implementation::new(Backend::NAME, "0.0.0"))
     }
     fn supported_protocol_versions(&self) -> Cow<'static, [ProtocolVersion]> {
         Cow::Owned(vec![
@@ -109,16 +71,10 @@ impl ServerHandler for Mock {
         if req.name != "get_status_summary" || !req.arguments.is_some_and(|a| a.is_empty()) {
             return Err(ErrorData::invalid_params("Invalid request", None));
         }
-        let i = if self.mode == "suite" {
-            self.next.fetch_add(1, Ordering::Relaxed)
-        } else {
-            0
-        };
-        let slow = self.mode == "slow";
-        let read = async { self.fixtures.get(i)?.read(slow).await };
         let result = tokio::select! {
+            biased;
             _ = ctx.ct.cancelled() => None,
-            r = tokio::time::timeout(Duration::from_millis(if slow {500} else {80}), read) => r.ok().flatten(),
+            r = tokio::time::timeout(self.0.timeout(), self.0.read()) => r.ok().flatten(),
         };
         let result = match result {
             Some(value) if !ctx.ct.is_cancelled() => CallToolResult::structured(value),
@@ -254,11 +210,11 @@ async fn frames(mut writer: io::DuplexStream) -> io::Result<()> {
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
-    let server = Mock {
-        fixtures: serde_json::from_str(include_str!("../../fixtures.json")).unwrap(),
-        mode: std::env::var("DORACK_MOCK").unwrap_or_default(),
-        next: AtomicUsize::new(0),
+    std::panic::set_hook(Box::new(|_| {}));
+    let Some(backend) = Backend::load() else {
+        std::process::exit(1);
     };
+    let server = Lab(backend);
     let (writer, reader) = io::duplex(LIMIT);
     tokio::select! {
         _ = frames(writer) => (),

@@ -1,9 +1,15 @@
 [CmdletBinding()]
-param([switch]$RegressionOnly)
+param([switch]$RegressionOnly, [switch]$WithRust)
+if ($RegressionOnly -and $WithRust) { throw 'Choose one suite' }
 $ErrorActionPreference = 'Stop'
 $before = $env:LAB_PASSWORD
 $project = 'dorack-grants-' + [guid]::NewGuid().ToString('N').Substring(0,12)
 $compose = @('-p', $project, '-f', (Join-Path $PSScriptRoot 'permissions.yaml'))
+$transportArgs = @()
+if ($WithRust) {
+    $compose += @('-f', (Join-Path $PSScriptRoot 'transport.yaml'))
+    $transportArgs = @('--rust')
+}
 try {
     $env:LAB_PASSWORD = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
     docker compose @compose build tests
@@ -14,7 +20,7 @@ try {
     if (!$RegressionOnly) {
         . (Join-Path $PSScriptRoot 'test-pki.ps1')
         New-McpTestIdentities | ConvertTo-Json -Depth 4 -Compress |
-            docker compose @compose run --rm -T --entrypoint node tests test-mcp-transport.mjs
+            docker compose @compose run --rm -T --entrypoint node tests test-mcp-transport.mjs @transportArgs
         if ($LASTEXITCODE) { throw 'Transport tests failed' }
     }
 } finally {

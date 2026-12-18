@@ -19,7 +19,8 @@ function New-McpTestIdentities {
         $resources.Add($root)
         return $root
     }
-    function New-LabLeaf($issuer, [string]$role = 'client', [int]$from = -60, [int]$until = 1800, $key = (New-LabKey)) {
+    function New-LabLeaf($issuer, [string]$role = 'client', [int]$from = -60, [int]$until = 1800,
+                         $key = (New-LabKey), [string]$dnsName = 'mcp.example.com', [switch]$ipOnly) {
         $req = [CertificateRequest]::new('CN=lab.example.com', $key, [HashAlgorithmName]::SHA384)
         $req.CertificateExtensions.Add([X509BasicConstraintsExtension]::new($false,$false,0,$true))
         $req.CertificateExtensions.Add([X509KeyUsageExtension]::new([X509KeyUsageFlags]::DigitalSignature,$true))
@@ -29,7 +30,8 @@ function New-McpTestIdentities {
         $req.CertificateExtensions.Add([X509EnhancedKeyUsageExtension]::new($oids,$true))
         if ($role -eq 'server') {
             $san = [SubjectAlternativeNameBuilder]::new()
-            $san.AddDnsName('mcp.example.com')
+            if ($ipOnly) { $san.AddIpAddress([Net.IPAddress]::Parse('192.0.2.1')) }
+            else { $san.AddDnsName($dnsName) }
             $req.CertificateExtensions.Add($san.Build())
         }
         $leaf = $req.Create($issuer, $now.AddSeconds($from), $now.AddSeconds($until),
@@ -63,6 +65,11 @@ function New-McpTestIdentities {
             revoke = New-LabLeaf $clients
             expiredGrant = New-LabLeaf $clients
             shortGrant = New-LabLeaf $clients
+            rustOne = New-LabLeaf $clients
+            rustEight = New-LabLeaf $clients
+            rustMany = New-LabLeaf $clients
+            wrongName = New-LabLeaf $servers server -dnsName 'other.example.com'
+            wrongIp = New-LabLeaf $servers server -ipOnly
         }
     } finally {
         foreach ($resource in $resources) { $resource.Dispose() }

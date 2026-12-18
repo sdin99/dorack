@@ -146,6 +146,7 @@ async function tests() {
     return res.json();
   }
   const pause = () => admin("pause", { confirm: true });
+  const approve = async g => assert(await resumeMcpConnection(cookie, g.id, await previewMcpResume(cookie, g.id)));
   const resume04 = async () => {
     const { proof, until } = await admin("resume-preview", {});
     await admin("resume", { proof, until, confirm: true });
@@ -164,6 +165,17 @@ async function tests() {
     const mgmt = await fetch(origin + path, { method, headers: { cookie: "sorack_session=" + cookie } });
     assert.equal(mgmt.status, 404);
     assert.equal((await call({ port: 3443 }, null, { path, method })).status, 404);
+  }
+
+  if (process.argv[2] === "--rust") {
+    mark("B1-B5 Rust integration");
+    const { checkRust } = await import("/test-input/mcp-lab/rust-client.mjs");
+    const rustServer = await listener();
+    try {
+      await checkRust({ pki, server: rustServer, grant: (peer, n) => grant(user, peer, 3600, n),
+        sessions, successes, used, pause, approve, waitFor, sql });
+      await resume04();
+    } finally { await rustServer.close(); }
   }
 
   mark("A2 and A7 authenticated session, six counts, lifetimes and digests");
@@ -285,7 +297,6 @@ async function tests() {
   });
   await expect(waiting, 403);
   assert.equal(await successes(a), 1);
-  const approve = async g => assert(await resumeMcpConnection(cookie, g.id, await previewMcpResume(cookie, g.id)));
   await approve(a);
   await approve(b);
   await approve(short);
@@ -327,7 +338,9 @@ async function tests() {
   await issue(replaced, pki.other);
   await replaced.close();
   await replica.close();
-  for (const value of [first.token, active.token, current.token, a.peerHash, cookie,
+
+  // Include the Rust integration listener in the log scan below.
+  for (const value of ["dorack_mcp_", "PRIVATE_TEST_MARKER", first.token, active.token, current.token, a.peerHash, cookie,
     "BEGIN PRIVATE KEY", "BEGIN CERTIFICATE", "transport-marker", a.uids[0]]) {
     assert(!logs.includes(value), "unexpected server log marker");
   }
@@ -337,7 +350,7 @@ let code = 0;
 try { await tests(); }
 catch (err) {
   console.error(phase, err.name, err.code, err.cause?.code,
-    err.stack?.split("\n").filter(line => line.includes("at ") && line.includes("test-mcp-transport")).slice(0,5));
+    err.stack?.split("\n").filter(line => line.includes("at ") && /test-mcp-transport|rust-client/.test(line)).slice(0,5));
   code = 1;
 } finally {
   for (const child of children) child.kill();
