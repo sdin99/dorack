@@ -52,11 +52,12 @@ const matches = (r, g) => !g.locked && r.installation === g.installation &&
 // Only shared by the two isolated registration labs. The proof database
 // additionally requires immutable CSR evidence on every request.
 const proofLab = process.env.MCP_PROOF_TEST === "1";
+const issuerLab = proofLab && process.env.MCP_ISSUER_TEST === "1";
 function registrationCode() {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   return Array.from({ length: 8 }, () => alphabet[randomInt(alphabet.length)]).join("");
 }
-export { gate, matches, transaction, requireThat, registrationCode, hash };
+export { gate, matches, transaction, requireThat, registrationCode, hash, job, finish, audit };
 
 async function audit(tx, event, subject, actor) {
   await tx.execute(sql`INSERT INTO enrollment.audit(event,subject,actor) VALUES (${event},${subject},${actor})`);
@@ -183,12 +184,13 @@ async function scope(tx, r, ids, expires, includeCounts) {
     const [policy] = await tx.execute(sql`SELECT * FROM enrollment.proof_policy WHERE id = 1 FOR SHARE`);
     requireThat(policy && policy.issuer_hash === r.issuer_hash && policy.issuance_version === r.issuance_version &&
       r.proof_version === 1 && digest.test(r.csr_hash));
+    if (issuerLab) requireThat(expires % 1000 === 0 && expires <= Number(policy.expires_sec) * 1000);
     evidence.push(r.proof_version, r.csr_hash, r.issuance_version, r.issuer_hash);
   }
   const scopeHash = hash("register", r.id, ...identity(r), r.peer, ...evidence, r.owner_id, r.session_hash,
     grant.scope, grant.policyVersion, expires, versions.map(v => [v.uid, v.version]),
     overlaps.map(o => [o.kind, o.id, o.uid]));
-  if (!includeCounts) return { scopeHash };
+  if (!includeCounts) return { scopeHash, versions: versions.map(row => row.version).join(",") };
   const result = await readStatusSummary(tx, async () => access, collectorPolicy);
   requireThat(result.ok);
   return { scopeHash, binding: hash(scopeHash, result.summary), summary: result.summary,
@@ -202,6 +204,13 @@ export function preview(cookie, id, uids, expires) {
       new Set(uids).size === uids.length && Number.isSafeInteger(expires));
     const ids = [...uids].sort();
     const r = await pending(tx, await admin(tx, cookie), id);
+    const requestedExpires = expires;
+    if (issuerLab) {
+      const [policy] = await tx.execute(sql`SELECT expires_sec FROM enrollment.proof_policy WHERE id=1`);
+      requireThat(policy);
+      expires = Math.min(Math.floor(expires / 1000), Number(policy.expires_sec),
+        Math.floor((Date.now() + 30 * 86400000) / 1000)) * 1000;
+    }
     const snap = await scope(tx, r, ids, expires, true);
     const proof = secret();
     const [created] = await tx.execute(sql`INSERT INTO enrollment.reviews
@@ -213,6 +222,7 @@ export function preview(cookie, id, uids, expires) {
       RETURNING 1`);
     requireThat(created && matches(r, await gate(tx, true)));
     return { proof, peer: r.peer, installation: r.installation, ids, expires,
+      ...(issuerLab && { requestedExpires }),
       ...(proofLab && { csrHash: r.csr_hash, issuerHash: r.issuer_hash, issuanceVersion: r.issuance_version }),
       summary: snap.summary, mcp: snap.mcp, keys: snap.keys, single: snap.single };
   });
@@ -259,6 +269,14 @@ export function inspect(cookie, id) {
     // This reports completion, never ongoing authorization to read.
     if (row.connection_id) return "completed";
     if (row.expired || !matches(row, await gate(tx))) return "invalid";
+    if (issuerLab && row.leaf) {
+      const checked = await job(tx, id);
+      const [accepted] = await tx.execute(sql`SELECT 1 FROM signing.results s
+        JOIN enrollment.audit a ON a.subject = s.request_id AND a.event = 'issued'
+        WHERE s.request_id = ${id} AND s.leaf = ${checked.leaf}`);
+      requireThat(accepted);
+      await finish(tx, checked);
+    }
     return row.leaf ? "issued" : row.consumed ? "approved" : "pending";
   });
 }
@@ -279,7 +297,7 @@ async function job(tx, id) {
   const expires = Number(r.expires_ms);
   const current = await scope(tx, r, ids, expires, false);
   requireThat(current.scopeHash === r.approved_scope);
-  return { ...r, ids, expires };
+  return { ...r, ids, expires, versions: current.versions };
 }
 
 async function finish(tx, r) {

@@ -14,7 +14,7 @@ process.env.SORACK_ADMIN_PASSWORD = randomBytes(24).toString("hex");
 process.env.SORACK_AUTH_SECRET = randomBytes(32).toString("hex");
 process.env.SORACK_GIT_TOKEN_KEY = randomBytes(32).toString("base64");
 
-if (process.argv[2] === "registration" || process.argv[2] === "proof") {
+if (["registration","proof","issuer"].includes(process.argv[2])) {
   const child = spawn(process.execPath, ["test-mcp-" + process.argv[2] + ".mjs"], { stdio: "inherit" });
   const [code] = await once(child, "exit");
   process.exit(code ?? 1);

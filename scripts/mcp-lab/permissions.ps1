@@ -1,27 +1,47 @@
 [CmdletBinding()]
-param([switch]$RegressionOnly, [switch]$WithRust, [switch]$RegistrationOnly, [switch]$ProofOnly)
-if (@($RegressionOnly,$WithRust,$RegistrationOnly,$ProofOnly).Where({$_}).Count -gt 1) { throw 'Choose one suite' }
+param([switch]$RegressionOnly, [switch]$WithRust, [switch]$RegistrationOnly, [switch]$ProofOnly, [switch]$IssuerOnly)
+if (@($RegressionOnly,$WithRust,$RegistrationOnly,$ProofOnly,$IssuerOnly).Where({$_}).Count -gt 1) { throw 'Choose one suite' }
 $ErrorActionPreference = 'Stop'
 $before = $env:LAB_PASSWORD
 $project = 'dorack-grants-' + [guid]::NewGuid().ToString('N').Substring(0,12)
 $compose = @('-p', $project, '-f', (Join-Path $PSScriptRoot 'permissions.yaml'))
 $transportArgs = @()
-if ($WithRust -or $ProofOnly) {
+if ($WithRust -or $ProofOnly -or $IssuerOnly) {
     $compose += @('-f', (Join-Path $PSScriptRoot 'transport.yaml'))
     $transportArgs = @('--rust')
 }
-if ($ProofOnly) { $compose += @('-f', (Join-Path $PSScriptRoot 'proof.yaml')) }
+if ($ProofOnly -or $IssuerOnly) { $compose += @('-f', (Join-Path $PSScriptRoot 'proof.yaml')) }
+if ($IssuerOnly) { $compose += @('-f', (Join-Path $PSScriptRoot 'issuer.yaml')) }
 try {
     $env:LAB_PASSWORD = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
-    docker compose @compose build tests
+    $targets = @('tests')
+    if ($IssuerOnly) { $targets += 'issuer' }
+    docker compose @compose build @targets
     if ($LASTEXITCODE) { throw 'Build failed' }
-    if ($ProofOnly) {
+    if ($ProofOnly -or $IssuerOnly) {
+        $mode = 'proof'
+        if ($IssuerOnly) {
+            $mode = 'issuer'
+            docker compose @compose up --no-build --wait issuer
+            if ($LASTEXITCODE) { throw 'Issuer startup failed' }
+        }
         . (Join-Path $PSScriptRoot 'test-pki.ps1')
         $pki = New-McpTestIdentities
-        @{ serverCa=$pki.serverCa; server=$pki.server; clientCa=$pki.clientCa; wrongName=$pki.wrongName } |
+        $inputs = @{ serverCa=$pki.serverCa; server=$pki.server; clientCa=$pki.clientCa; wrongName=$pki.wrongName }
+        if ($IssuerOnly) { $inputs.tlsFixture = $pki.tlsFixture }
+        $inputs |
             ConvertTo-Json -Depth 4 -Compress |
-            docker compose @compose run --rm -T tests proof
+            docker compose @compose run --rm -T tests $mode
         if ($LASTEXITCODE) { throw 'Device proof tests failed' }
+        if ($IssuerOnly) {
+            $events = @(docker compose @compose logs --no-log-prefix issuer)
+            if ($LASTEXITCODE -or $events.Count -ne 13 -or $events[0] -ne 'ok: issuer peer restrictions and isolated CA' -or
+                $events.Where({ $_ -eq 'event: signing device certificate' }).Count -ne 6 -or
+                $events.Where({ $_ -eq 'ok: recorded device certificate' }).Count -ne 6) {
+                throw 'Unexpected signer output'
+            }
+            Write-Output 'ok: six device signing calls, six stored results, no extra signer output'
+        }
         return
     }
     $suite = if ($RegistrationOnly) { 'registration' } elseif ($RegressionOnly) { 'regression' } else { 'all' }

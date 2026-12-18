@@ -118,6 +118,43 @@ There is no certificate delivery, OS key store, MCP grant or product route.
 The verifier and device share an isolated test container with trusted
 processes. This is not host-level key isolation.
 
+## Isolated device issuer (05-A4-2b-2)
+
+~~~powershell
+./scripts/mcp-lab/permissions.ps1 -IssuerOnly
+~~~
+
+This option creates a fresh Linux Compose project. It uses the proof
+device and a separate, non-root Rust signer with networking disabled.
+The signer has a read-only mount of the disposable PostgreSQL socket
+directory. It needs no password, HTTP listener, management session, or
+device key. The Alpine database maps OS user nobody to mcp_signer via
+peer authentication. A different mapping fails closed. The fixture owner
+creates roles and injects faults. The registration modules use a separate
+restricted login. Keep these roles, HBA files and migrations in this lab.
+
+The signer creates an ephemeral P-256 root in memory. Only its public DER
+is published once, prior to opening registration. Restart with a new project
+if the signer exits. The issuer role can call three dedicated functions
+to publish the root, reserve a job and store the corresponding result.
+The server rechecks the approval before queuing and before acceptance.
+It fixes the expiry at preview, capped by the CA and 30 days, rounded
+down to whole seconds. Pending handoffs expire in five seconds.
+
+The signer revalidates the CSR and the approved SPKI, then signs a client
+certificate with an opaque subject, digitalSignature only, clientAuth only
+and explicit CA=false. A separate verifier without private keys checks
+the chain, exact DER profile and committed fields. The server also verifies
+the signature and key using Node crypto. Only a successful review and audit
+can set the job's certificate fingerprint. The ledger alone cannot do so.
+
+I1–I8 use real device proofs and disposable certificates. Two valid results
+and four post-signing fault cases account for six signing calls. A separate
+P-256 client fixture exercises TLS 1.3 without receiving a session. The
+enrolled device receives no certificate or MCP access. The test excludes
+host or database administrator compromise, persistent CA storage, delivery,
+activation and crash recovery. There is no production startup hook.
+
 ## Rust integration suite
 
 ~~~powershell

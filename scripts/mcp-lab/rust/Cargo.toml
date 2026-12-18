@@ -19,8 +19,11 @@ x509-parser = { version = "=0.18.1", features = ["verify"], optional = true }
 yasna = { version = "0.6", optional = true }
 ring = { version = "0.17", optional = true }
 uuid = { version = "1", optional = true }
+time = { version = "0.3", default-features = false, features = ["std"], optional = true }
+tokio-postgres = { version = "0.7", optional = true }
 
 [features]
+issuer = ["proof", "dep:time", "dep:tokio-postgres", "rcgen/x509-parser"]
 proof = ["transport", "dep:rcgen", "dep:x509-parser", "dep:yasna", "dep:ring", "dep:uuid"]
 transport = ["dep:http-body-util", "dep:hyper", "dep:hyper-util", "dep:tokio-rustls", "tokio/net", "tokio/sync"]
 
@@ -28,6 +31,11 @@ transport = ["dep:http-body-util", "dep:hyper", "dep:hyper-util", "dep:tokio-rus
 name = "dorack-proof"
 path = "src/proof.rs"
 required-features = ["proof"]
+
+[[bin]]
+name = "dorack-issuer"
+path = "src/issuer.rs"
+required-features = ["issuer"]
 
 [profile.release]
 strip = true

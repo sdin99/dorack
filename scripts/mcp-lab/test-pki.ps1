@@ -6,8 +6,9 @@ using namespace System.Security.Cryptography.X509Certificates
 function New-McpTestIdentities {
     $now = [DateTimeOffset]::UtcNow
     $resources = [Collections.Generic.List[IDisposable]]::new()
-    function New-LabKey {
-        $key = [ECDsa]::Create([ECCurve+NamedCurves]::nistP384)
+    function New-LabKey([switch]$P256) {
+        $curve = if ($P256) { [ECCurve+NamedCurves]::nistP256 } else { [ECCurve+NamedCurves]::nistP384 }
+        $key = [ECDsa]::Create($curve)
         $resources.Add($key)
         return $key
     }
@@ -52,6 +53,7 @@ function New-McpTestIdentities {
             rotated = New-LabLeaf $servers server
             a = New-LabLeaf $clients -key $shared
             sameKey = New-LabLeaf $clients -key $shared
+            tlsFixture = New-LabLeaf $clients -key (New-LabKey -P256)
             b = New-LabLeaf $clients
             unregistered = New-LabLeaf $clients
             other = New-LabLeaf $alternate

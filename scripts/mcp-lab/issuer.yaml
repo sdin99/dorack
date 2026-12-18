@@ -1,0 +1,35 @@
+# Only with -IssuerOnly. No host mounts of the database socket.
+services:
+  postgres:
+    command: ["postgres", "-c", "log_min_error_statement=panic", "-c", "log_min_messages=panic",
+              "-c", "hba_file=/lab-hba.conf", "-c", "ident_file=/lab-ident.conf"]
+    volumes:
+      - issuer-socket:/var/run/postgresql
+      - ./issuer-hba.conf:/lab-hba.conf:ro
+      - ./issuer-ident.conf:/lab-ident.conf:ro
+  issuer:
+    build:
+      context: .
+      target: issuer
+    image: dorack-mcp-local:issuer
+    user: "65534:65534"
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - issuer-socket:/var/run/postgresql:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+  tests:
+    image: dorack-mcp-local:issuer-tests
+    build:
+      target: issuer-tests
+    environment:
+      MCP_ISSUER_TEST: "1"
+    volumes:
+      - ../test-mcp-issuer.mjs:/app/test-mcp-issuer.mjs:ro
+      - ./issuance.mjs:/app/issuance.mjs:ro
+volumes:
+  issuer-socket:
