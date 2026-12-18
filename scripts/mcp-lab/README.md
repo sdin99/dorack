@@ -84,6 +84,40 @@ does not implement enrollment endpoints, global request throttling, a real
 certificate issuer or OS key storage.
 The separate transport suite exercises the existing temporary certificate path.
 
+## Device key proof (05-A4-2b-1)
+
+~~~powershell
+./scripts/mcp-lab/permissions.ps1 -ProofOnly
+~~~
+
+Use a fresh disposable project. This option builds the separate Linux
+`dorack-proof` binary with locked dependencies. Its device mode creates
+a P-256 key and one PKCS#10 request in memory. It checks the supplied
+server root and fixed hostname over loopback TLS 1.3. Bootstrap and the
+receipt use a private Unix socket. The device keeps the key until the
+approval test ends, then drops it without exporting it. The separate
+verifier mode receives only CSR bytes and emits verified public SPKI DER
+to a bounded server pipe.
+
+The v1 request has an empty subject and attributes. Re-encode the exact
+allowed DER profile and verify its signature before using the key. The
+second ECDSA/SHA-256 signature covers ASCII `dorack/enroll/v1`, installation
+and request UUIDs (16 bytes each, network order), SHA-256 of the original
+CSR DER and a 32-byte challenge. The server reconstructs the message.
+It stores the challenge digest, charges up to five verification attempts,
+and commits consumption and code creation together. Test limits are eight
+pending challenges and twenty starts per rolling minute. The 60-second
+challenge and ten-minute registration window share the original start time.
+
+D1–D6 cover server trust, approval evidence, substitution, replay, two
+competing processes, emergency stop during commit, rollback and limits.
+The approval binds the CSR and SPKI digests, issuer certificate digest
+and profile and issuance versions. Step-up is simulated. Synthetic
+registration, mock signing and activation are disabled in this suite.
+There is no certificate delivery, OS key store, MCP grant or product route.
+The verifier and device share an isolated test container with trusted
+processes. This is not host-level key isolation.
+
 ## Rust integration suite
 
 ~~~powershell

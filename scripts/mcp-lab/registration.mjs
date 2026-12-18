@@ -49,6 +49,15 @@ const identity = r => [r.installation, r.generation, r.epoch];
 const matches = (r, g) => !g.locked && r.installation === g.installation &&
   r.generation === g.generation && r.epoch === g.epoch;
 
+// Only shared by the two isolated registration labs. The proof database
+// additionally requires immutable CSR evidence on every request.
+const proofLab = process.env.MCP_PROOF_TEST === "1";
+function registrationCode() {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  return Array.from({ length: 8 }, () => alphabet[randomInt(alphabet.length)]).join("");
+}
+export { gate, matches, transaction, requireThat, registrationCode, hash };
+
 async function audit(tx, event, subject, actor) {
   await tx.execute(sql`INSERT INTO enrollment.audit(event,subject,actor) VALUES (${event},${subject},${actor})`);
 }
@@ -110,10 +119,10 @@ export function unlock(cookie, proof, auth) {
 // and claims a request for an authenticated admin. It cannot authorize a grant.
 export function request(installation, peer) {
   return transaction(async tx => {
+    requireThat(!proofLab);
     const g = await gate(tx);
     requireThat(!g.locked && installation === g.installation && digest.test(peer));
-    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    const code = Array.from({ length: 8 }, () => alphabet[randomInt(alphabet.length)]).join("");
+    const code = registrationCode();
     const id = randomUUID();
     const [created] = await tx.execute(sql`INSERT INTO enrollment.requests
       (id,installation,peer,code_hash,generation,epoch)
@@ -169,7 +178,14 @@ async function scope(tx, r, ids, expires, includeCounts) {
       AND node_uids && ${uids}
   ) all_targets WHERE uid = ANY(${uids}) ORDER BY kind, id, uid`);
   const count = kind => new Set(overlaps.filter(o => o.kind === kind).map(o => o.uid)).size;
-  const scopeHash = hash("register", r.id, ...identity(r), r.peer, r.owner_id, r.session_hash,
+  const evidence = [];
+  if (proofLab) {
+    const [policy] = await tx.execute(sql`SELECT * FROM enrollment.proof_policy WHERE id = 1 FOR SHARE`);
+    requireThat(policy && policy.issuer_hash === r.issuer_hash && policy.issuance_version === r.issuance_version &&
+      r.proof_version === 1 && digest.test(r.csr_hash));
+    evidence.push(r.proof_version, r.csr_hash, r.issuance_version, r.issuer_hash);
+  }
+  const scopeHash = hash("register", r.id, ...identity(r), r.peer, ...evidence, r.owner_id, r.session_hash,
     grant.scope, grant.policyVersion, expires, versions.map(v => [v.uid, v.version]),
     overlaps.map(o => [o.kind, o.id, o.uid]));
   if (!includeCounts) return { scopeHash };
@@ -197,6 +213,7 @@ export function preview(cookie, id, uids, expires) {
       RETURNING 1`);
     requireThat(created && matches(r, await gate(tx, true)));
     return { proof, peer: r.peer, installation: r.installation, ids, expires,
+      ...(proofLab && { csrHash: r.csr_hash, issuerHash: r.issuer_hash, issuanceVersion: r.issuance_version }),
       summary: snap.summary, mcp: snap.mcp, keys: snap.keys, single: snap.single };
   });
 }
@@ -286,6 +303,7 @@ export function prepareIssue(id) {
 
 export function mockSign(ticket) {
   return transaction(async tx => {
+    requireThat(!proofLab);
     const [row] = await tx.execute(sql`INSERT INTO enrollment.issued(request_id,binding,leaf)
       VALUES (${ticket.id},${ticket.binding},${secret()})
       ON CONFLICT (request_id) DO UPDATE SET leaf = enrollment.issued.leaf
@@ -297,6 +315,7 @@ export function mockSign(ticket) {
 
 export function collect(id) {
   return transaction(async tx => {
+    requireThat(!proofLab);
     const r = await job(tx, id);
     const [stored] = await tx.execute(sql`UPDATE enrollment.jobs j SET leaf = i.leaf
       FROM enrollment.issued i WHERE j.request_id = ${id} AND i.request_id = j.request_id
@@ -311,6 +330,7 @@ export function collect(id) {
 // certificate verification belong to the separate transport experiment.
 export function activate(id, device) {
   return transaction(async tx => {
+    requireThat(!proofLab);
     const r = await job(tx, id);
     requireThat(r.leaf && r.leaf === device.leaf && r.peer === device.peer &&
       r.installation === device.installation);

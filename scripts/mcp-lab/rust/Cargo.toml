@@ -14,9 +14,20 @@ http-body-util = { version = "0.1", optional = true }
 hyper = { version = "1", features = ["client", "http1"], optional = true }
 hyper-util = { version = "0.1", features = ["tokio"], optional = true }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring"], optional = true }
+rcgen = { version = "=0.14.12", default-features = false, features = ["ring", "zeroize"], optional = true }
+x509-parser = { version = "=0.18.1", features = ["verify"], optional = true }
+yasna = { version = "0.6", optional = true }
+ring = { version = "0.17", optional = true }
+uuid = { version = "1", optional = true }
 
 [features]
+proof = ["transport", "dep:rcgen", "dep:x509-parser", "dep:yasna", "dep:ring", "dep:uuid"]
 transport = ["dep:http-body-util", "dep:hyper", "dep:hyper-util", "dep:tokio-rustls", "tokio/net", "tokio/sync"]
+
+[[bin]]
+name = "dorack-proof"
+path = "src/proof.rs"
+required-features = ["proof"]
 
 [profile.release]
 strip = true
