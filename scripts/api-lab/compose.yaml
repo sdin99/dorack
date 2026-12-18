@@ -1,0 +1,45 @@
+# One disposable, internal-only network per lane. No host ports or persistent data.
+services:
+  db:
+    image: postgres:17.11-alpine@sha256:e5d2edd28b1f8d40a0a6c0c9cdc545b19b56a0d5d88f94bc11a97d970d4700d0
+    environment:
+      POSTGRES_USER: api_lab
+      POSTGRES_DB: api_lab_test
+      POSTGRES_PASSWORD: ${LAB_PASSWORD:?run via run.ps1}
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "log_min_error_statement=panic", "-c", "log_min_messages=panic"]
+    tmpfs:
+      - /var/lib/postgresql/data:size=1g
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "api_lab", "-d", "api_lab_test"]
+      interval: 1s
+      timeout: 3s
+      retries: 45
+    cpuset: "${LAB_DB_CPU:-2}"
+    mem_limit: 1536m
+  bench:
+    image: dorack-a1b-local:baseline
+    build:
+      context: ../..
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_DB: api_lab_test
+      POSTGRES_USERNAME: api_lab
+      POSTGRES_PASSWORD: ${LAB_PASSWORD:?run via run.ps1}
+      SORACK_COOKIE_SECURE: "false"
+      SORACK_SUMMARY_API_ENABLED: "false"
+      SORACK_HEALTH_ENABLED: "true"
+      LAB_DISPOSABLE: local-only
+    volumes:
+      - ./:/app/lab:ro
+    entrypoint: ["node", "lab/bench.mjs"]
+    cpuset: "${LAB_API_CPUS:-0,1}"
+    mem_limit: 1g
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+networks:
+  default:
+    internal: true
