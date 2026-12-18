@@ -11,6 +11,12 @@ try {
     $suite = if ($RegressionOnly) { 'regression' } else { 'all' }
     docker compose @compose run --rm -T tests $suite
     if ($LASTEXITCODE) { throw 'Permission tests failed' }
+    if (!$RegressionOnly) {
+        . (Join-Path $PSScriptRoot 'test-pki.ps1')
+        New-McpTestIdentities | ConvertTo-Json -Depth 4 -Compress |
+            docker compose @compose run --rm -T --entrypoint node tests test-mcp-transport.mjs
+        if ($LASTEXITCODE) { throw 'Transport tests failed' }
+    }
 } finally {
     try {
         docker compose @compose down --volumes

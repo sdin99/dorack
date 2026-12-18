@@ -1,6 +1,5 @@
-// Internal only. A future dedicated transport must verify the peer and
-// supply its SPKI digest from the TLS socket. No client-selected grant ID,
-// general API credential, endpoint or session issuance here.
+// Internal only. The dedicated transport supplies both digests from the
+// authenticated TLS socket. No caller-selected grant ID or 04 credential.
 import { and, eq, gt, isNull, lte, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { mcpConnections as grants, mcpSessions as sessions, mcpReads } from "../db/schema.js";
@@ -13,7 +12,17 @@ import { readStatusSummary, SUMMARY_POLICY_VERSION, SUMMARY_SCOPE } from "./stat
 
 type Grant = typeof grants.$inferSelect;
 type Credential = { peerHash: string; tokenHash: string };
-type Peer = { peerHash: string; token: string; isOpen: () => boolean };
+export type McpPeer = {
+  peerHash: string;
+  leafHash: string;
+  expiresAtMs: number;
+  isOpen: () => boolean;
+};
+
+// Even another certificate with the same SPKI cannot replay this session.
+export function mcpSessionDigest(leafHash: string, token: string) {
+  return summaryDigest("mcp-session:" + leafHash + ":" + token);
+}
 const clock = sql`clock_timestamp()`;
 const unavailable = { status: 503 } as const;
 class Invalidated extends Error {}
@@ -71,13 +80,14 @@ async function reserve(c: Credential) {
   });
 }
 
-export async function mcpSummary(peer: Peer) {
+export async function mcpSummary(peer: McpPeer & { token: string }) {
   try {
-    if (!peer.isOpen()) return unavailable;
+    if (!peer.isOpen() || !/^[a-f0-9]{64}$/.test(peer.leafHash) ||
+        !Number.isSafeInteger(peer.expiresAtMs) || peer.expiresAtMs <= Date.now()) return unavailable;
     if (!/^[a-f0-9]{64}$/.test(peer.peerHash) || !/^dorack_mcp_[A-Za-z0-9_-]{43}$/.test(peer.token)) {
       return db.transaction(tx => deny(tx, "denied")).catch(() => unavailable);
     }
-    const c = { peerHash: peer.peerHash, tokenHash: summaryDigest("mcp-session:" + peer.token) };
+    const c = { peerHash: peer.peerHash, tokenHash: mcpSessionDigest(peer.leafHash, peer.token) };
     const slot = await reserve(c);
     if (!("g" in slot)) return slot;
     const { g, generation } = slot;

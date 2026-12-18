@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import postgres from "postgres";
 import { createSession, destroySession } from "./dist/lib/session.js";
-import { summaryDigest } from "./dist/lib/summary-access.js";
+import { mcpSessionDigest } from "./dist/lib/mcp-reads.js";
 import { previewMcpResume, resumeMcpConnection, stopMcpConnection } from "./dist/lib/mcp-control.js";
 import { mcpSummary, pruneMcpHistory } from "./dist/lib/mcp-reads.js";
 
@@ -18,7 +18,8 @@ const sql = postgres({ host: "postgres", database: "summary_c1_test",
   username: process.env.POSTGRES_USERNAME, password: process.env.POSTGRES_PASSWORD, onnotice() {} });
 const children = [];
 const randomHash = () => randomBytes(32).toString("hex");
-const tokenHash = token => summaryDigest("mcp-session:" + token);
+const leafHash = randomHash();
+const tokenHash = token => mcpSessionDigest(leafHash, token);
 const status = async (request, expected) => {
   const r = await request;
   assert.equal(r.status, expected);
@@ -47,7 +48,7 @@ async function session(g, expired = false) {
       clock_timestamp() - interval '2 minutes',
       clock_timestamp() + ${expired ? -1 : 2} * interval '1 minute'
     FROM auth.mcp_connections WHERE id = ${g.id}`;
-  return { token, peerHash: g.peerHash };
+  return { token, peerHash: g.peerHash, leafHash, expiresAtMs: Date.now() + 300_000 };
 }
 async function state(g) {
   return (await sql`SELECT revision, approved_generation, last_used_at, suspended_at,
@@ -58,8 +59,8 @@ function reader() {
   children.push(child);
   child.stdin.end(`
     import { mcpSummary } from "./dist/lib/mcp-reads.js";
-    process.on("message", async ({ id, token, peerHash }) => {
-      const result = await mcpSummary({ token, peerHash, isOpen: () => true });
+    process.on("message", async ({ id, ...peer }) => {
+      const result = await mcpSummary({ ...peer, isOpen: () => true });
       process.send({ id, result });
     });
   `);

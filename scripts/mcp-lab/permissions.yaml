@@ -33,6 +33,7 @@ services:
       SUMMARY_KEYS_TEST: disposable
     volumes:
       - ../:/test-input:ro
+      - ../test-mcp-transport.mjs:/app/test-mcp-transport.mjs:ro
     read_only: true
     tmpfs:
       - /tmp

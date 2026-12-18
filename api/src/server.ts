@@ -38,6 +38,8 @@ const securityHeaders: MiddlewareHandler = async (c, next) => {
 };
 app.use("*", securityHeaders);
 app.use("*", summaryApi);
+// The private MCP paths must never reach the SPA fallback or access log.
+app.use("/internal/mcp/*", async c => c.body(null, 404, { "Cache-Control": "no-store" }));
 const requestLog = logger();
 // Hono's default formatter includes the raw query string.
 app.use("*", (c, next) => c.req.url.includes("?") ? next() : requestLog(c, next));
