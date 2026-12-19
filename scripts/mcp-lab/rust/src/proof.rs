@@ -27,6 +27,8 @@ mod csr;
 use csr::{MAX_CSR, sha, verified_spki};
 #[cfg(feature = "issuer")]
 mod certificate;
+#[cfg(feature = "issuer")]
+mod pickup;
 const HOST: &str = "mcp.example.com";
 
 // A bounded subprocess. Only verified public DER goes to the parent pipe.
@@ -45,6 +47,8 @@ struct Setup {
     port: u16,
     ca: String,
     installation: String,
+    #[cfg(feature = "issuer")]
+    issuer: Option<Vec<u8>>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -58,6 +62,8 @@ struct Challenge {
 struct Receipt {
     id: String,
     code: String,
+    #[cfg(feature = "issuer")]
+    ticket: Option<[u8; 32]>,
 }
 
 fn transcript(install: &str, id: &str, csr: &[u8], nonce: &[u8; 32]) -> Option<Vec<u8>> {
@@ -102,6 +108,17 @@ impl Client {
         path: &str,
         value: serde_json::Value,
     ) -> Option<T> {
+        self.request(path, value, 1024).await?.ok()
+    }
+
+    // Only a lost response can trigger a fresh pickup challenge. Protocol,
+    // trust and validation errors are terminal, including non-200 replies.
+    async fn request<T: serde::de::DeserializeOwned>(
+        &self,
+        path: &str,
+        value: serde_json::Value,
+        limit: usize,
+    ) -> Option<Result<T, ()>> {
         let tcp = TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, self.port))
             .await
             .ok()?;
@@ -123,7 +140,11 @@ impl Client {
             .body(Full::new(Bytes::from(serde_json::to_vec(&value).ok()?)))
             .ok()?;
         let receive = async {
-            let mut rsp = send.send_request(req).await.ok()?;
+            let mut rsp = match send.send_request(req).await {
+                Ok(rsp) => rsp,
+                Err(err) if lost_reply(&err) => return Some(Err(())),
+                Err(_) => return None,
+            };
             if rsp.status() != 200
                 || rsp.headers().get(header::CONTENT_TYPE)? != "application/json"
                 || rsp.headers().contains_key(header::CONTENT_ENCODING)
@@ -132,13 +153,17 @@ impl Client {
             }
             let mut data = Vec::new();
             while let Some(frame) = rsp.body_mut().frame().await {
-                let part = frame.ok()?.into_data().ok()?;
-                if part.len() > 1024 - data.len() {
+                let part = match frame {
+                    Ok(frame) => frame.into_data().ok()?,
+                    Err(err) if lost_reply(&err) => return Some(Err(())),
+                    Err(_) => return None,
+                };
+                if part.len() > limit - data.len() {
                     return None;
                 }
                 data.extend_from_slice(&part);
             }
-            serde_json::from_slice(&data).ok()
+            Some(Ok(serde_json::from_slice(&data).ok()?))
         };
         tokio::pin!(receive);
         tokio::select! {
@@ -148,14 +173,29 @@ impl Client {
     }
 }
 
+fn lost_reply(err: &hyper::Error) -> bool {
+    if err.is_incomplete_message() || err.is_closed() {
+        return true;
+    }
+    let mut cause = std::error::Error::source(err);
+    while let Some(e) = cause {
+        if let Some(io) = e.downcast_ref::<std::io::Error>() {
+            use std::io::ErrorKind::{ConnectionReset, UnexpectedEof};
+            return matches!(io.kind(), ConnectionReset | UnexpectedEof);
+        }
+        cause = e.source();
+    }
+    false
+}
+
 fn make_csr(key: &KeyPair) -> Option<Vec<u8>> {
     let mut params = CertificateParams::default();
     params.distinguished_name = DistinguishedName::new();
     Some(params.serialize_request(key).ok()?.der().to_vec())
 }
 
-async fn enroll(setup: Setup, key: &KeyPair) -> Option<serde_json::Value> {
-    let client = Client::new(&setup)?;
+async fn enroll(setup: &Setup, key: &KeyPair) -> Option<(Receipt, [u8; 32])> {
+    let client = Client::new(setup)?;
     let csr = make_csr(key)?;
     let c: Challenge = client
         .post(
@@ -187,12 +227,10 @@ async fn enroll(setup: Setup, key: &KeyPair) -> Option<serde_json::Value> {
     {
         return None;
     }
-    Some(
-        json!({"id":r.id,"code":r.code,"peer":sha(&key.subject_public_key_info()),"digest":sha(&csr)}),
-    )
+    Some((r, sha(&csr)))
 }
 
-async fn device() -> Option<()> {
+async fn device(pickup_mode: bool) -> Option<()> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     // Private socket in a fresh 0700 directory. No command-line secrets,
     // process environment, key files or MCP stdio.
@@ -203,16 +241,31 @@ async fn device() -> Option<()> {
     }
     let mut data = vec![0; size as usize];
     pipe.read_exact(&mut data).await.ok()?;
-    let setup = serde_json::from_slice(&data).ok()?;
+    let setup: Setup = serde_json::from_slice(&data).ok()?;
+    #[cfg(feature = "issuer")]
+    if pickup_mode {
+        certificate::check_root(setup.issuer.as_deref()?)?;
+    }
     let key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).ok()?;
-    let result = enroll(setup, &key).await?;
+    let (r, digest) = enroll(&setup, &key).await?;
+    #[cfg(feature = "issuer")]
+    if r.ticket.is_some() != pickup_mode || setup.issuer.is_some() != pickup_mode {
+        return None;
+    }
+    let result =
+        json!({"id":r.id,"code":r.code,"peer":sha(&key.subject_public_key_info()),"digest":digest});
     pipe.write_all(&serde_json::to_vec(&result).ok()?)
         .await
         .ok()?;
     pipe.shutdown().await.ok()?;
-    // Keep the key local through the approval test. A single end-of-test
-    // byte is the only remaining operation. No general signing interface.
+    // The UI may signal readiness, never choose the bytes to sign.
     if pipe.read_u8().await.ok()? != 0 {
+        return None;
+    }
+    if pickup_mode {
+        #[cfg(feature = "issuer")]
+        pickup::receive(&setup, &r, &key).await?;
+        #[cfg(not(feature = "issuer"))]
         return None;
     }
     drop(key);
@@ -226,7 +279,12 @@ async fn main() -> std::process::ExitCode {
         #[cfg(feature = "issuer")]
         Some("check") => certificate::inspect(),
         Some("verify") => verify(),
-        Some("device") => timeout(Duration::from_secs(8), device())
+        #[cfg(feature = "issuer")]
+        Some("pickup") => timeout(Duration::from_secs(18), device(true))
+            .await
+            .ok()
+            .flatten(),
+        Some("device") => timeout(Duration::from_secs(8), device(false))
             .await
             .ok()
             .flatten(),

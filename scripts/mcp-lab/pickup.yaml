@@ -1,0 +1,8 @@
+# Reuse the isolated issuer. No MCP listener or device key mount.
+services:
+  tests:
+    environment:
+      MCP_PICKUP_TEST: "1"
+    volumes:
+      - ../test-mcp-pickup.mjs:/app/test-mcp-pickup.mjs:ro
+      - ./pickup.mjs:/app/pickup.mjs:ro

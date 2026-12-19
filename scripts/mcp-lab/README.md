@@ -189,6 +189,40 @@ failures. There is no device delivery, active grant, session or successful
 read. The tests discard the CA at exit and do not cover persistent key
 storage or recovery after loss of the issuer process.
 
+## Certificate pickup (05-A4-2c-1)
+
+~~~powershell
+./scripts/mcp-lab/permissions.ps1 -PickupOnly
+~~~
+
+This separate suite runs an ephemeral issuer, a disposable database and a
+loopback HTTPS service. The Rust device keeps its registration key in the
+same process and pins the lab issuer before enrollment. The proof response
+also contains a random ticket. The database stores its hash and the device
+omits the ticket from the private UI receipt. Administrator reauthentication
+is simulated.
+
+Only an accepted, audited issuance is eligible. The ticket permits a nonce
+request. Each nonce lasts at most 60 seconds within the original deadlines.
+There is one outstanding nonce per request, up to five per request, five
+verification attempts per nonce and 20 new nonces per installation per
+minute. Rust signs a pickup-specific message binding the installation,
+request, public key, issuer, original certificate, nonce, deadline, validity
+and serial. The service verifies the proof outside the transaction, then
+rechecks eligibility and commits consumption and release permission together.
+
+Release permission records a server decision. The device separately checks
+the entire DER fingerprint, issuer, signature, key, validity and profile.
+After an interrupted original response it tries once with a new proof for
+the same original. Rejection or a bad certificate ends the attempt. The lab
+does not wait out a lost nonce or persist keys across process exits.
+
+C1-00 through C1-10 check concurrent requests, replay, reply loss, wrong
+keys and issuer, modified bytes, expiry, limits, missing approval, incomplete
+issuance, archive, audit failure and an emergency stop. Ten signing calls
+produce ten stored originals. No connection, session or successful read is
+created. The isolated device exits after verification.
+
 ## Rust integration suite
 
 ~~~powershell

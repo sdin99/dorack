@@ -5,16 +5,17 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { listen } from "./proof.mjs";
 
-// Only the temporary server trust root, port and installation go to the
-// device. Even the registration code comes back on the private UI socket.
-export async function device(identity, ca, installation, onReceipt) {
-  const server = await listen(identity);
+// Bootstrap trust before registration. Only public CA material goes in.
+// The code comes back on the private UI socket, never the pickup ticket.
+export async function device(identity, ca, installation, onReceipt, pickup) {
+  const server = await listen(identity,pickup);
   const cwd = mkdtempSync("/tmp/device-");
   let reply = "", output = 0, failure;
   const bootstrap = createServer({ allowHalfOpen: true }, socket => {
     socket.on("data", chunk => reply += chunk);
     socket.on("error", () => {});
-    const setup = Buffer.from(JSON.stringify({ port: server.address().port, ca, installation }));
+    const setup = Buffer.from(JSON.stringify({ port: server.address().port, ca, installation,
+      ...(pickup && {issuer:[...pickup.issuer]}) }));
     const size = Buffer.alloc(2);
     size.writeUInt16BE(setup.length);
     socket.write(Buffer.concat([size, setup]));
@@ -22,20 +23,26 @@ export async function device(identity, ca, installation, onReceipt) {
       try {
         if (reply) await onReceipt(JSON.parse(reply));
       } catch (err) { failure = err; }
-      finally { socket.end(Buffer.of(0)); }
+      finally { socket.end(Buffer.of(failure ? 1 : 0)); }
     });
   });
   try {
     bootstrap.listen(cwd + "/device.sock");
     await once(bootstrap, "listening");
-    const child = spawn("/usr/local/bin/dorack-proof", ["device"], { cwd, env: {},
-      stdio: ["ignore","pipe","pipe"], timeout: 11000 });
+    const child = spawn("/usr/local/bin/dorack-proof", [pickup ? "pickup" : "device"], { cwd, env: {},
+      stdio: ["ignore","pipe","pipe"], timeout: pickup ? 21000 : 11000 });
     for (const stream of [child.stdout,child.stderr]) stream.on("data", b => output += b.length);
     const [code] = await once(child, "close");
     await new Promise(resolve => bootstrap.close(resolve));
     if (failure) throw failure;
     assert.equal(output, 0);
     assert([0,1].includes(code));
+    if (pickup) {
+      assert(reply);
+      const receipt = JSON.parse(reply);
+      assert.deepEqual(Object.keys(receipt).sort(),["code","digest","id","peer"]);
+      return {...receipt,received:code===0};
+    }
     if (code) { assert(!reply); return null; }
     return JSON.parse(reply);
   } finally {

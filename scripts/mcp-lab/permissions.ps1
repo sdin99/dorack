@@ -1,7 +1,7 @@
 [CmdletBinding()]
-param([switch]$RegressionOnly, [switch]$WithRust, [switch]$RegistrationOnly, [switch]$ProofOnly, [switch]$IssuerOnly, [switch]$RecoveryOnly)
-if (@($RegressionOnly,$WithRust,$RegistrationOnly,$ProofOnly,$IssuerOnly,$RecoveryOnly).Where({$_}).Count -gt 1) { throw 'Choose one suite' }
-if ($RecoveryOnly) { $IssuerOnly = $true }
+param([switch]$RegressionOnly, [switch]$WithRust, [switch]$RegistrationOnly, [switch]$ProofOnly, [switch]$IssuerOnly, [switch]$RecoveryOnly, [switch]$PickupOnly)
+if (@($RegressionOnly,$WithRust,$RegistrationOnly,$ProofOnly,$IssuerOnly,$RecoveryOnly,$PickupOnly).Where({$_}).Count -gt 1) { throw 'Choose one suite' }
+if ($RecoveryOnly -or $PickupOnly) { $IssuerOnly = $true }
 $ErrorActionPreference = 'Stop'
 $before = $env:LAB_PASSWORD
 $project = 'dorack-grants-' + [guid]::NewGuid().ToString('N').Substring(0,12)
@@ -14,6 +14,7 @@ if ($WithRust -or $ProofOnly -or $IssuerOnly) {
 if ($ProofOnly -or $IssuerOnly) { $compose += @('-f', (Join-Path $PSScriptRoot 'proof.yaml')) }
 if ($IssuerOnly) { $compose += @('-f', (Join-Path $PSScriptRoot 'issuer.yaml')) }
 if ($RecoveryOnly) { $compose += @('-f', (Join-Path $PSScriptRoot 'recovery.yaml')) }
+if ($PickupOnly) { $compose += @('-f', (Join-Path $PSScriptRoot 'pickup.yaml')) }
 try {
     $env:LAB_PASSWORD = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
     $targets = @('tests')
@@ -52,12 +53,13 @@ try {
         }
         if ($IssuerOnly) {
             $events = @(docker compose @compose logs --no-log-prefix issuer)
-            if ($LASTEXITCODE -or $events.Count -ne 13 -or $events[0] -ne 'ok: issuer peer restrictions and isolated CA' -or
-                $events.Where({ $_ -eq 'event: signing device certificate' }).Count -ne 6 -or
-                $events.Where({ $_ -eq 'ok: recorded device certificate' }).Count -ne 6) {
+            $count = if ($PickupOnly) { 10 } else { 6 }
+            if ($LASTEXITCODE -or $events.Count -ne (1 + 2 * $count) -or $events[0] -ne 'ok: issuer peer restrictions and isolated CA' -or
+                $events.Where({ $_ -eq 'event: signing device certificate' }).Count -ne $count -or
+                $events.Where({ $_ -eq 'ok: recorded device certificate' }).Count -ne $count) {
                 throw 'Unexpected signer output'
             }
-            Write-Output 'ok: six device signing calls, six stored results, no extra signer output'
+            Write-Output "ok: $count device signing calls, $count stored results, no extra signer output"
         }
         return
     }

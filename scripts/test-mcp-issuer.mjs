@@ -30,8 +30,7 @@ async function until(fn) {
   throw Error("Lab timeout");
 }
 const denied = async attempt => assert.equal(await attempt,"denied");
-// Independent P-256 fixture only. Never give the Rust device the newly
-// issued leaf, or export its private key to run a handshake in this phase.
+// Independent P-256 fixture only. No handshake with the newly issued leaf.
 async function checkTls(pki) {
   const {listenMcp} = await import("./dist/lib/mcp-transport.js");
   const hostname = "mcp.example.com";
@@ -64,6 +63,9 @@ async function run() {
     await admin.unsafe(readFileSync("/test-input/mcp-lab/"+file+".sql","utf8"));
   }
   const recovery = process.env.MCP_RECOVERY_TEST === "1";
+  const pickup = process.env.MCP_PICKUP_TEST === "1";
+  assert(!(pickup && recovery));
+  if (pickup) await admin.unsafe(readFileSync("/test-input/mcp-lab/pickup.sql","utf8"));
   if (recovery) await admin.unsafe(readFileSync("/test-input/mcp-lab/recovery.sql","utf8"));
   mark("I1 non-network issuer, peer-only login and restricted app");
   const password = secret();
@@ -111,7 +113,7 @@ async function run() {
   const approveOne = v => approve(cookie,v.proof,mockReauth(cookie,"register",v.proof),{scope:true,single:true});
   await open();
   const certificate = id => until(async () => (await admin`SELECT * FROM signing.results WHERE request_id=${id}`)[0]);
-  async function prepared(callback, duration=3600000) {
+  async function prepared(callback, duration=3600000, delivery) {
     const [{uid}] = await admin`INSERT INTO inventory.nodes(id,name,type) VALUES
       (${randomUUID()},'issuer-sample','vm') RETURNING uid`;
     const receipt = await device(pki.server,pki.serverCa,installation,async r => {
@@ -123,12 +125,22 @@ async function run() {
       assert.equal(v.requestedExpires,requested);
       assert.equal(v.expires,Math.min(Math.floor(requested/1000),ca.expires)*1000);
       await denied(enqueue(r.id));
+      if (delivery?.skipApproval) return;
       assert.equal(await approveOne(v),"approved");
       assert.equal(await inspect(cookie,r.id),"approved");
       await callback(r.id,v,uid);
-    });
+    },delivery);
     assert(receipt);
+    if (delivery) return receipt;
     return receipt.id;
+  }
+  if (pickup) {
+    const {runPickup} = await import("./test-mcp-pickup.mjs");
+    const coordinator = postgres({...fixtureLogin,max:4});
+    try {
+      return await runPickup({admin:coordinator,prepared,certificate,until,mark,stop,open,
+        root,issueMcpSession,mcpSummary,activate});
+    } finally { await coordinator.end({timeout:2}); }
   }
   if (recovery) {
     const { runRecovery } = await import("./test-mcp-recovery.mjs");
@@ -259,7 +271,7 @@ async function run() {
 try { await run(); }
 catch(err) {
   console.error(phase,err.name,err.code,err.cause?.code,
-    err.stack?.split("\n").filter(s=>s.includes("at ") && /test-mcp-(issuer|recovery)\.mjs/.test(s)).slice(0,4).join(" "));
+    err.stack?.split("\n").filter(s=>s.includes("at ") && /test-mcp-(issuer|recovery|pickup)\.mjs/.test(s)).slice(0,4).join(" "));
   process.exitCode=1;
 } finally { await admin.end({timeout:2}); }
 process.exit(process.exitCode ?? 0);

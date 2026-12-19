@@ -1,4 +1,4 @@
-// Disposable issuer labs only. No device keys or certificate delivery.
+// Disposable issuer labs only. No device keys or transport operations.
 import { execFile } from "node:child_process";
 import { createHash, X509Certificate } from "node:crypto";
 import { sql } from "drizzle-orm";
@@ -48,12 +48,28 @@ export function enqueue(id) {
 }
 
 async function result(tx,id) {
-  const [row] = await tx.execute(sql`SELECT q.digest, a.issuer, a.serial, a.start_sec,
+  const [row] = await tx.execute(sql`SELECT q.digest, q.versions, a.issuer, a.serial, a.start_sec,
     encode(s.der,'hex') AS der, s.leaf, encode(c.der,'hex') AS ca
     FROM signing.queue q JOIN signing.reservations a USING(request_id)
     JOIN signing.results s USING(request_id) JOIN signing.root c ON c.fingerprint = a.issuer
     WHERE q.request_id = ${id}`);
   return row;
+}
+
+// Only the internal pickup service may consume this snapshot. Recheck it
+// under the job lock after verifying the fresh device proof.
+export async function accepted(tx,id) {
+  requireThat(process.env.MCP_PICKUP_TEST === "1");
+  const r = await job(tx,id);
+  const row = await result(tx,id);
+  requireThat(r.leaf && row && row.digest === binding(r) && row.versions === r.versions &&
+    row.issuer === r.issuer_hash &&
+    row.leaf === r.leaf && hash(Buffer.from(row.der,"hex")) === r.leaf &&
+    hash(Buffer.from(row.ca,"hex")) === r.issuer_hash);
+  const [issued] = await tx.execute(sql`SELECT 1 FROM enrollment.audit WHERE event='issued'
+    AND subject=${id} AND actor=${r.owner_id}`);
+  requireThat(issued);
+  return {r,row};
 }
 
 // Recovery never takes a reservation, signs, replays approval or releases DER.

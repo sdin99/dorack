@@ -16,6 +16,8 @@ const bytes = (a, min, max = min) => Array.isArray(a) && a.length >= min && a.le
 const fields = (value, names) => value && typeof value === "object" &&
   Object.keys(value).length === names.length && names.every(k => Object.hasOwn(value, k));
 
+export {sha, uuid, rawId, bytes, fields};
+
 export function challenge(input) {
   return transaction(async tx => {
     requireThat(fields(input, ["installation", "digest"]) && uuid(input.installation) && bytes(input.digest, 32));
@@ -93,11 +95,22 @@ export async function prove(input) {
     const [live] = await tx.execute(sql`SELECT FROM enrollment.challenges
       WHERE id = ${id} AND deadline > clock_timestamp()`);
     requireThat(live);
+    if (process.env.MCP_PICKUP_TEST === "1") {
+      const ticket = randomBytes(32);
+      await tx.execute(sql`INSERT INTO pickup.tickets(request_id,ticket_hash) VALUES(${id},${sha(ticket)})`);
+      return { id, code, ticket:[...ticket] };
+    }
     return { id, code };
   });
 }
 
-export async function listen(identity) {
+export async function listen(identity, pickup) {
+  if (pickup && process.env.MCP_PICKUP_TEST !== "1") throw Error("Pickup lab only");
+  const routes = new Map([["/challenge",challenge],["/prove",prove]]);
+  if (pickup) {
+    routes.set("/pickup/challenge",pickup.challenge);
+    routes.set("/pickup/collect",pickup.collect);
+  }
   const server = createServer({ ...identity, minVersion: "TLSv1.3", maxVersion: "TLSv1.3",
     maxHeaderSize: 4096, requestTimeout: 5000, headersTimeout: 3000 }, async (req, res) => {
     const reply = (status, data = {}) => {
@@ -105,7 +118,7 @@ export async function listen(identity) {
       res.end(JSON.stringify(data));
     };
     try {
-      if (req.method !== "POST" || !["/challenge", "/prove"].includes(req.url) ||
+      if (req.method !== "POST" || !routes.has(req.url) ||
           req.socket.servername !== "mcp.example.com" || req.socket.isSessionReused() ||
           req.headers.host !== "mcp.example.com:" + server.address().port ||
           req.headers["content-type"] !== "application/json" || req.headers["content-encoding"] ||
@@ -118,7 +131,8 @@ export async function listen(identity) {
         chunks.push(part);
       }
       const input = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-      const result = await (req.url === "/challenge" ? challenge(input) : prove(input));
+      const result = await routes.get(req.url)(input);
+      if (pickup && result === "drop-reply") return res.destroy();
       if (typeof result === "object") return reply(200, result);
       reply(result === "unknown" ? 503 : 403);
     } catch { reply(403); }
