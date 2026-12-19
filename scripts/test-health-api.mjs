@@ -9,7 +9,13 @@ process.env.SORACK_HEALTH_ENABLED = "true";
 process.env.SORACK_HEALTH_FRESHNESS_MULTIPLIER = "3";
 process.env.SORACK_HEALTH_INTERVAL_MS = "30000";
 const { db } = await import("./dist/db/index.js");
-const { nodesRoutes } = await import("./dist/routes/nodes.js");
+const { Hono } = await import("hono");
+const { nodesRoutes: nodeHandlers } = await import("./dist/routes/nodes.js");
+// Direct route tests omit server.ts. Archive impact needs the caller kind.
+const nodesRoutes = new Hono().use("*", async (c, next) => {
+  c.set("auth", { kind: "session", scope: "write" });
+  await next();
+}).route("/", nodeHandlers);
 const { inventoryRoutes } = await import("./dist/routes/inventory.js");
 const { archiveRoutes } = await import("./dist/routes/archive.js");
 const sql = db.$client;
