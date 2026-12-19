@@ -1,6 +1,7 @@
 //! Only runs in the disposable, network-disabled signer container.
 mod certificate;
 mod csr;
+mod recovery;
 use certificate::{Expected, check_leaf, check_root, hex, leaf, now, root};
 use csr::{sha, verified_spki};
 use rcgen::{
@@ -116,6 +117,18 @@ async fn connect(user: &str) -> Option<Client> {
     });
     Some(db)
 }
+async fn record(db: &Client, job: &Job, der: &[u8]) -> Result<Row, tokio_postgres::Error> {
+    let id = job
+        .payload
+        .split('|')
+        .nth(2)
+        .expect("validated issuer payload");
+    db.query_one(
+        "SELECT signing.record($1::text::uuid,$2,$3)",
+        &[&id, &job.digest, &der],
+    )
+    .await
+}
 async fn run() -> Option<()> {
     let deadline = Instant::now() + Duration::from_secs(75);
     let db = loop {
@@ -161,6 +174,9 @@ async fn run() -> Option<()> {
         .await
         .ok()?;
     println!("ok: issuer peer restrictions and isolated CA");
+    if std::env::args().nth(1).as_deref() == Some("recovery") {
+        return recovery::run(db, ca).await;
+    }
     loop {
         if let Some(r) = db
             .query_opt("SELECT * FROM signing.take()", &[])
@@ -169,13 +185,7 @@ async fn run() -> Option<()> {
         {
             let job = Job::from(r);
             if let Some(der) = ca.issue(&job) {
-                let id = job.payload.split('|').nth(2)?;
-                db.query_one(
-                    "SELECT signing.record($1::text::uuid,$2,$3)",
-                    &[&id, &job.digest, &der],
-                )
-                .await
-                .ok()?;
+                record(&db, &job, &der).await.ok()?;
                 println!("ok: recorded device certificate");
             }
         } else {
@@ -186,7 +196,10 @@ async fn run() -> Option<()> {
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> std::process::ExitCode {
     std::panic::set_hook(Box::new(|_| {}));
-    let _ = run().await;
+    if run().await.is_some() {
+        println!("ok: recovery issuer closed");
+        return std::process::ExitCode::SUCCESS;
+    }
     eprintln!("issuer stopped");
     std::process::ExitCode::FAILURE
 }

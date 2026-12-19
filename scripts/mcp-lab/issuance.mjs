@@ -1,8 +1,8 @@
-// Disposable 2b-2 only. This module cannot issue or retrieve a device key.
+// Disposable issuer labs only. No device keys or certificate delivery.
 import { execFile } from "node:child_process";
 import { createHash, X509Certificate } from "node:crypto";
 import { sql } from "drizzle-orm";
-import { transaction, job, finish, audit, requireThat } from "./registration.mjs";
+import { transaction, job, finish, audit, requireThat, admin } from "./registration.mjs";
 
 if (process.env.MCP_ISSUER_TEST !== "1" || process.env.MCP_PROOF_TEST !== "1" ||
     process.env.POSTGRES_USERNAME !== "registration_app") throw Error("Issuer lab only");
@@ -54,6 +54,48 @@ async function result(tx,id) {
     JOIN signing.results s USING(request_id) JOIN signing.root c ON c.fingerprint = a.issuer
     WHERE q.request_id = ${id}`);
   return row;
+}
+
+// Recovery never takes a reservation, signs, replays approval or releases DER.
+// A missing row is meaningful only after a successful read. Database errors
+// propagate as "unknown" via transaction(), including a lost commit response.
+function recoveryState(cookie, id) {
+  return transaction(async tx => {
+    const owner = await admin(tx,cookie);
+    const r = await job(tx,id);
+    requireThat(owner.actor === r.owner_id && owner.session === r.session_hash);
+    const [q] = await tx.execute(sql`SELECT q.digest, q.versions, q.until_at > clock_timestamp() AS fresh,
+      a.issuer, s.leaf,
+      EXISTS (SELECT FROM enrollment.audit WHERE event='issued' AND subject=q.request_id
+        AND actor=${owner.actor}) AS audited
+      FROM signing.queue q LEFT JOIN signing.reservations a USING(request_id)
+      LEFT JOIN signing.results s USING(request_id) WHERE q.request_id=${id}`);
+    await finish(tx,r);
+    if (!q) {
+      requireThat(!r.leaf);
+      return "unqueued";
+    }
+    requireThat(q.digest === binding(r) && q.versions === r.versions);
+    if (q.issuer) requireThat(q.issuer === r.issuer_hash);
+    if (r.leaf) {
+      requireThat(q.audited && q.leaf === r.leaf);
+      return "issued";
+    }
+    requireThat(!q.audited);
+    if (q.leaf) return "verify";
+    if (q.issuer) return "reserved";
+    return q.fresh ? "queued" : "expired";
+  });
+}
+
+export async function recover(cookie, id) {
+  const state = await recoveryState(cookie,id);
+  if (state !== "verify") return state;
+  const outcome = await acceptResult(id);
+  if (outcome !== "denied") return outcome;
+  // Another verifier may have committed first. Never repeat acceptance.
+  const current = await recoveryState(cookie,id);
+  return current === "issued" || current === "unknown" ? current : "denied";
 }
 
 export async function acceptResult(id) {

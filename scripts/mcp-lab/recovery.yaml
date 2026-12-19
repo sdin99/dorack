@@ -1,0 +1,9 @@
+# Same isolated issuer, opt-in fault harness. No device or CA key mount.
+services:
+  issuer:
+    command: ["recovery"]
+  tests:
+    environment:
+      MCP_RECOVERY_TEST: "1"
+    volumes:
+      - ../test-mcp-recovery.mjs:/app/test-mcp-recovery.mjs:ro

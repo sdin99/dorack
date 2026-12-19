@@ -57,7 +57,7 @@ function registrationCode() {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   return Array.from({ length: 8 }, () => alphabet[randomInt(alphabet.length)]).join("");
 }
-export { gate, matches, transaction, requireThat, registrationCode, hash, job, finish, audit };
+export { gate, matches, transaction, requireThat, registrationCode, hash, job, finish, audit, admin };
 
 async function audit(tx, event, subject, actor) {
   await tx.execute(sql`INSERT INTO enrollment.audit(event,subject,actor) VALUES (${event},${subject},${actor})`);
@@ -269,6 +269,8 @@ export function inspect(cookie, id) {
     // This reports completion, never ongoing authorization to read.
     if (row.connection_id) return "completed";
     if (row.expired || !matches(row, await gate(tx))) return "invalid";
+    if (issuerLab && (await tx.execute(sql`SELECT 1 FROM signing.abandoned WHERE request_id = ${id}`)).length)
+      return "invalid";
     if (issuerLab && row.leaf) {
       const checked = await job(tx, id);
       const [accepted] = await tx.execute(sql`SELECT 1 FROM signing.results s
@@ -289,6 +291,10 @@ async function job(tx, id) {
     WHERE r.id = ${id} AND j.connection_id IS NULL AND r.consumed IS NOT NULL
       AND v.used IS NOT NULL AND r.deadline > clock_timestamp() FOR UPDATE OF j`);
   requireThat(r && matches(r, await gate(tx)));
+  if (issuerLab) {
+    const ended = await tx.execute(sql`SELECT 1 FROM signing.abandoned WHERE request_id = ${id}`);
+    requireThat(!ended.length);
+  }
   const [live] = await tx.execute(sql`SELECT FROM auth.sessions s JOIN auth.users u ON s.user_id = u.id
     WHERE s.user_id = ${r.owner_id} AND s.token_hash = ${r.session_hash}
       AND s.expires_at > clock_timestamp() FOR SHARE`);

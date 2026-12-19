@@ -13,8 +13,9 @@ assert.equal(process.env.SUMMARY_TEST,"disposable");
 assert.equal(process.env.POSTGRES_HOST,"postgres");
 assert.equal(process.env.POSTGRES_DB,"summary_c1_test");
 assert.equal(process.env.POSTGRES_USERNAME,"lab");
-const admin = postgres({ host:"postgres", database:"summary_c1_test", username:"lab", max:1,
-  password:process.env.POSTGRES_PASSWORD, onnotice(){} });
+const fixtureLogin = { host:"postgres", database:"summary_c1_test", username:"lab",
+  password:process.env.POSTGRES_PASSWORD, onnotice(){} };
+const admin = postgres({...fixtureLogin,max:1});
 const digest = bytes => createHash("sha256").update(bytes).digest("hex");
 const secret = () => randomBytes(32).toString("hex");
 let phase = "setup";
@@ -62,6 +63,8 @@ async function run() {
   for (const file of ["leaf-pin","registration","proof","issuer"]) {
     await admin.unsafe(readFileSync("/test-input/mcp-lab/"+file+".sql","utf8"));
   }
+  const recovery = process.env.MCP_RECOVERY_TEST === "1";
+  if (recovery) await admin.unsafe(readFileSync("/test-input/mcp-lab/recovery.sql","utf8"));
   mark("I1 non-network issuer, peer-only login and restricted app");
   const password = secret();
   await admin.unsafe("ALTER ROLE registration_app PASSWORD '" + password + "'");
@@ -126,6 +129,13 @@ async function run() {
     });
     assert(receipt);
     return receipt.id;
+  }
+  if (recovery) {
+    const { runRecovery } = await import("./test-mcp-recovery.mjs");
+    const coordinator = postgres({...fixtureLogin,max:4});
+    try {
+      return await runRecovery({admin:coordinator,db,sql,prepared,certificate,until,mark,cookie,stop,open});
+    } finally { await coordinator.end({timeout:2}); }
   }
   mark("I3 real Rust request, exact key, immutable original and one reservation");
   const success = await prepared(async (id,v) => {
@@ -249,7 +259,7 @@ async function run() {
 try { await run(); }
 catch(err) {
   console.error(phase,err.name,err.code,err.cause?.code,
-    err.stack?.split("\n").filter(s=>s.includes("at ") && s.includes("test-mcp-issuer.mjs")).slice(0,4));
+    err.stack?.split("\n").filter(s=>s.includes("at ") && /test-mcp-(issuer|recovery)\.mjs/.test(s)).slice(0,4).join(" "));
   process.exitCode=1;
 } finally { await admin.end({timeout:2}); }
 process.exit(process.exitCode ?? 0);

@@ -18,7 +18,7 @@ CREATE TABLE signing.root (
 );
 ALTER TABLE enrollment.proof_policy ADD COLUMN expires_sec bigint NOT NULL;
 ALTER TABLE enrollment.audit DROP CONSTRAINT audit_event_check;
-ALTER TABLE enrollment.audit ADD CHECK (event IN ('approved','activated','unlocked','issued'));
+ALTER TABLE enrollment.audit ADD CHECK (event IN ('approved','activated','unlocked','issued','abandoned'));
 
 -- Only the registration server can stage an already approved job.
 CREATE TABLE signing.queue (
@@ -29,6 +29,7 @@ CREATE TABLE signing.queue (
 );
 CREATE TABLE signing.reservations (
   request_id uuid PRIMARY KEY REFERENCES signing.queue(request_id),
+  worker_pid integer NOT NULL DEFAULT pg_backend_pid(),
   issuer text NOT NULL,
   serial text NOT NULL DEFAULT '01' || replace(gen_random_uuid()::text,'-',''),
   start_sec bigint NOT NULL DEFAULT floor(extract(epoch FROM clock_timestamp())),
@@ -39,6 +40,31 @@ CREATE TABLE signing.results (
   der bytea NOT NULL CHECK (octet_length(der) BETWEEN 128 AND 2048),
   leaf text GENERATED ALWAYS AS (encode(sha256(der),'hex')) STORED UNIQUE
 );
+
+-- A lost worker's reservation stays consumed even if it never signed.
+CREATE TABLE signing.abandoned (
+  request_id uuid PRIMARY KEY REFERENCES signing.reservations(request_id)
+);
+
+-- Fixture coordinator only. The harness must first establish worker exit.
+-- A live (or reused) backend PID conservatively blocks abandonment.
+CREATE FUNCTION signing.abandon(job uuid) RETURNS text
+LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+DECLARE worker integer;
+BEGIN
+  IF current_setting('transaction_isolation') <> 'read committed' THEN
+    RAISE EXCEPTION 'fresh snapshot required';
+  END IF;
+  PERFORM 1 FROM enrollment.jobs WHERE request_id = job FOR UPDATE;
+  SELECT worker_pid INTO STRICT worker FROM signing.reservations WHERE request_id = job FOR UPDATE;
+  IF EXISTS (SELECT FROM signing.results WHERE request_id = job) THEN RETURN 'stored'; END IF;
+  IF EXISTS (SELECT FROM signing.abandoned WHERE request_id = job) THEN RETURN 'abandoned'; END IF;
+  IF EXISTS (SELECT FROM pg_stat_activity WHERE pid = worker) THEN RETURN 'waiting'; END IF;
+  INSERT INTO signing.abandoned VALUES (job);
+  INSERT INTO enrollment.audit(event,subject,actor)
+    SELECT 'abandoned',id,owner_id FROM enrollment.requests WHERE id = job;
+  RETURN 'abandoned';
+END $$;
 
 GRANT SELECT ON ALL TABLES IN SCHEMA enrollment,signing TO registration_app;
 GRANT SELECT ON inventory.nodes, auth.sessions, auth.summary_control, auth.mcp_sessions,
@@ -55,6 +81,9 @@ BEGIN
   IF current_user = 'registration_app' THEN RAISE EXCEPTION 'lock only'; END IF;
   RETURN NEW;
 END $$;
+CREATE TRIGGER coordinator_audit BEFORE INSERT ON enrollment.audit
+  FOR EACH ROW WHEN (NEW.event = 'abandoned')
+  EXECUTE FUNCTION signing.lock_only();
 DO $$
 DECLARE t text;
 BEGIN
@@ -70,6 +99,9 @@ GRANT UPDATE ON auth.mcp_reads TO registration_app;
 GRANT SELECT ON enrollment.jobs,enrollment.requests,enrollment.reviews,enrollment.proof_policy,
   enrollment.targets,auth.sessions,auth.summary_control,signing.root,signing.queue,signing.reservations TO issue_owner;
 GRANT INSERT ON signing.root,signing.reservations,signing.results TO issue_owner;
+GRANT SELECT ON signing.abandoned TO issue_owner;
+-- Only the non-login function owner needs a column privilege for row locking.
+GRANT UPDATE(worker_pid) ON signing.reservations TO issue_owner;
 GRANT CREATE ON SCHEMA signing TO issue_owner;
 SET LOCAL ROLE issue_owner;
 
@@ -121,6 +153,14 @@ $$;
 CREATE FUNCTION signing.record(job uuid, fingerprint text, certificate bytea) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
+  IF current_setting('transaction_isolation') <> 'read committed' THEN
+    RAISE EXCEPTION 'fresh snapshot required';
+  END IF;
+  -- Take the same lock as abandon, then read its decision in a new statement.
+  PERFORM 1 FROM signing.reservations WHERE request_id = job FOR UPDATE;
+  IF NOT FOUND OR EXISTS (SELECT FROM signing.abandoned WHERE request_id = job) THEN
+    RAISE EXCEPTION 'unavailable reservation';
+  END IF;
   INSERT INTO signing.results(request_id,der)
     SELECT q.request_id,certificate FROM signing.queue q
     JOIN signing.reservations a USING (request_id)

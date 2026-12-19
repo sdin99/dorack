@@ -155,6 +155,40 @@ enrolled device receives no certificate or MCP access. The test excludes
 host or database administrator compromise, persistent CA storage, delivery,
 activation and crash recovery. There is no production startup hook.
 
+## Issuance recovery (05-A4-2b-3)
+
+~~~powershell
+./scripts/mcp-lab/permissions.ps1 -RecoveryOnly
+~~~
+
+Run this separately from `-IssuerOnly`. Each run creates a new database
+and an ephemeral CA. Two Rust workers use independent PostgreSQL connections
+under the same CA. Only the recovery overlay loads the fault controls.
+The coordinator uses advisory locks to observe the race, interrupts a
+writer before commit and disconnects a reader. All affected backends belong
+to this disposable project. The final case ends the entire issuer process.
+
+The five-second queue cutoff bounds the start of signing. It never frees
+a reservation for reuse. Recovery checks the original administrator session,
+registration, scope, stop generation and ledger. A missing acknowledgement
+can lead to another verification of the stored DER or a status read. It
+cannot initiate another signature. A database error leaves the outcome
+unknown. The lab never resets an approval or extends its deadlines.
+
+Only the trusted fixture coordinator can abandon a reservation after
+observing worker exit. A live backend PID blocks that decision. Storage and
+abandonment serialize on the reservation row under Read Committed. If a
+result already exists, retain it for verification. Otherwise abandonment
+and its audit commit together, permanently blocking late writes. Neither
+a PID nor the test barriers provide a production failure detector.
+
+B4-01 through B4-10 exercise 11 signing calls, 8 stored originals (7 writes
+acknowledged), 5 abandoned reservations and 6 accepted results across
+independent requests. Counts include pre-signing exits and post-signing
+failures. There is no device delivery, active grant, session or successful
+read. The tests discard the CA at exit and do not cover persistent key
+storage or recovery after loss of the issuer process.
+
 ## Rust integration suite
 
 ~~~powershell
