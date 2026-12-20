@@ -330,6 +330,38 @@ This is a local compatibility test. It does not attest hardware to a server,
 restore a registration after reboot, isolate arbitrary programs running as
 the same user, or exercise another account or a locked desktop.
 
+## Windows recovery decisions and storage (05-A4-3b-1)
+
+~~~powershell
+./scripts/mcp-lab/windows-profile.ps1
+~~~
+
+This test-only target uses offline Cargo dependencies, in-memory device
+fixtures and a scripted completion transport. It creates an owner-only
+temporary directory and uses Windows user-scoped DPAPI and real file
+operations. It does not create a persisted device key or contact a server.
+
+The writer holds an exclusive lock on a separate file. The profile binds
+the installation, destination and issuer to independently supplied settings.
+The owner, ACL, public key and original certificate are checked on recovery.
+The writer stages a protected file in the same directory, flushes and reads
+it back, publishes it without overwriting a competing first file, then
+revalidates the active record. It never promotes leftover staging files.
+
+Fresh enrollment and restart have separate entry points. A pending restart
+checks status first. Only a confirmed pending response permits one final
+POST, with that opportunity consumed on disk before sending. A lost reply
+triggers a status read. A confirmed profile signals readiness for the next
+explicit tool call, not permission to reuse a session. A key reference with
+no persisted identity cannot authorize adoption or deletion.
+
+The tests include a second process that exits after persisting the final
+attempt and before sending, plus simulated failures at each save boundary.
+These checks assume a trusted local parent directory and the latest intact
+profile. They do not establish resistance to whole-profile rollback, power
+loss or arbitrary applications with the same Windows user privileges.
+Persisted platform keys and real completion requests are separate tests.
+
 ## Rust integration suite
 
 ~~~powershell
