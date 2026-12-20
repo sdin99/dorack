@@ -291,6 +291,45 @@ No probes, persistent key store, product endpoint or external AI are started.
 Run the recovery suite separately to check stops on either side of signing,
 and the permission suite for individual pause and resume decisions.
 
+## Windows platform key lab (05-A4-3a)
+
+Use PowerShell 7 on Windows with the locked crates cached. The script builds
+outside the checkout, offline. The default runs in-memory controls and asks
+the Microsoft Platform Crypto Provider about hardware and P-256 support.
+It does not create a persisted key.
+
+~~~powershell
+./scripts/mcp-lab/windows-key.ps1
+./scripts/mcp-lab/windows-key.ps1 -Exercise
+~~~
+
+Use the second command only on a designated test account. It creates two
+randomly named current-user test keys in succession, one for the signing
+checks and one to test cleanup on an injected error. Neither command changes
+TPM settings, enumerates existing keys or uses a network endpoint. The lab
+never requests machine scope, overwrite, import or a software fallback.
+
+Before signing, the lab reopens the key and checks the hardware provider,
+owner, access list, signing-only usage, exact P-256 public key and zero
+export policy. It asks for private export sizes in two formats with no output
+buffer. Refusal can include an unsupported format. The policy is checked
+independently. Inherited grants to additional principals require earlier
+explicit denials on this test key. The lab refuses unrecognized permissions
+or a conflicting group membership. It leaves the store and parent ACLs alone.
+
+The platform signer uses the same CSR, enrollment and pickup messages and
+rustls client adapter as the disposable device. A fixture CA and server use
+separate in-memory keys. The TLS 1.3 handshake runs over memory buffers.
+A second process receives only the random lab reference and expected public
+point over stdin, reopens the key and repeats the checks with fresh challenges.
+It returns only an exit status. The creator retains its cleanup handle,
+deletes its own key and checks that reopening fails. A forced termination or
+power loss can still leave an orphan. Do not bulk-delete keys by prefix.
+
+This is a local compatibility test. It does not attest hardware to a server,
+restore a registration after reboot, isolate arbitrary programs running as
+the same user, or exercise another account or a locked desktop.
+
 ## Rust integration suite
 
 ~~~powershell

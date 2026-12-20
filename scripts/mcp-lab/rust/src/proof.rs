@@ -3,10 +3,9 @@
 use http_body_util::{BodyExt, Full};
 use hyper::{Request, body::Bytes, client::conn::http1, header};
 use hyper_util::rt::TokioIo;
-use rcgen::{
-    CertificateParams, DistinguishedName, KeyPair, PKCS_ECDSA_P256_SHA256, PublicKeyData,
-    SigningKey,
-};
+#[cfg(test)]
+use rcgen::CertificateParams;
+use rcgen::{KeyPair, PKCS_ECDSA_P256_SHA256, PublicKeyData, SigningKey};
 use serde::Deserialize;
 use serde_json::json;
 use std::{
@@ -22,13 +21,16 @@ use tokio_rustls::{
         pki_types::{CertificateDer, ServerName, pem::PemObject},
     },
 };
-use uuid::Uuid;
+mod enrollment;
+use enrollment::{make_csr, transcript};
 mod csr;
 use csr::{MAX_CSR, sha, verified_spki};
 #[cfg(feature = "issuer")]
 mod certificate;
 #[cfg(feature = "issuer")]
 mod completion;
+#[cfg(feature = "issuer")]
+mod device_tls;
 #[cfg(feature = "issuer")]
 mod pickup;
 #[cfg(feature = "issuer")]
@@ -76,20 +78,6 @@ struct Receipt {
     code: String,
     #[cfg(feature = "issuer")]
     ticket: Option<[u8; 32]>,
-}
-
-fn transcript(install: &str, id: &str, csr: &[u8], nonce: &[u8; 32]) -> Option<Vec<u8>> {
-    let mut data = b"dorack/enroll/v1".to_vec();
-    for field in [install, id] {
-        let uuid = Uuid::parse_str(field).ok()?;
-        if uuid.to_string() != field {
-            return None;
-        }
-        data.extend_from_slice(uuid.as_bytes());
-    }
-    data.extend_from_slice(&sha(csr));
-    data.extend_from_slice(nonce);
-    Some(data)
 }
 
 struct Client {
@@ -211,12 +199,6 @@ fn lost_reply(err: &hyper::Error) -> bool {
         cause = e.source();
     }
     false
-}
-
-fn make_csr(key: &KeyPair) -> Option<Vec<u8>> {
-    let mut params = CertificateParams::default();
-    params.distinguished_name = DistinguishedName::new();
-    Some(params.serialize_request(key).ok()?.der().to_vec())
 }
 
 async fn enroll(setup: &Setup, key: &KeyPair) -> Option<(Receipt, [u8; 32])> {

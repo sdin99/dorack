@@ -1,47 +1,18 @@
 //! Only the existing in-memory registration key may sign the TLS handshake.
-use super::{Client, HOST, KeyPair, Setup, SigningKey as _, lost_reply};
+use super::{Client, HOST, KeyPair, Setup, lost_reply};
+use crate::device_tls::Device;
 use http_body_util::{BodyExt, Empty};
 use hyper::{Method, Request, body::Bytes, client::conn::http1, header};
 use hyper_util::rt::TokioIo;
-use std::{fmt, process::ExitCode, sync::Arc, time::Duration};
+use std::{process::ExitCode, sync::Arc, time::Duration};
 use tokio::{net::TcpStream, time::timeout};
 use tokio_rustls::{
     TlsConnector,
     rustls::{
-        self, SignatureAlgorithm, SignatureScheme,
         pki_types::{CertificateDer, ServerName},
-        sign::{CertifiedKey, Signer, SigningKey},
+        sign::CertifiedKey,
     },
 };
-
-struct Device(Arc<KeyPair>);
-impl fmt::Debug for Device {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("Device")
-    }
-}
-const SCHEME: SignatureScheme = SignatureScheme::ECDSA_NISTP256_SHA256;
-impl SigningKey for Device {
-    fn choose_scheme(&self, offered: &[SignatureScheme]) -> Option<Box<dyn Signer>> {
-        if !offered.contains(&SCHEME) {
-            return None;
-        }
-        Some(Box::new(Device(self.0.clone())))
-    }
-    fn algorithm(&self) -> SignatureAlgorithm {
-        SignatureAlgorithm::ECDSA
-    }
-}
-impl Signer for Device {
-    fn sign(&self, message: &[u8]) -> Result<Vec<u8>, rustls::Error> {
-        self.0
-            .sign(message)
-            .map_err(|_| rustls::Error::General("device unavailable".into()))
-    }
-    fn scheme(&self) -> SignatureScheme {
-        SCHEME
-    }
-}
 
 #[derive(PartialEq)]
 enum State {

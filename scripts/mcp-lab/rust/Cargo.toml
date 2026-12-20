@@ -22,10 +22,19 @@ uuid = { version = "1", optional = true }
 time = { version = "0.3", default-features = false, features = ["std"], optional = true }
 tokio-postgres = { version = "0.7", optional = true }
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.61.2", optional = true, features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_Threading"] }
+
 [features]
+windows-key = ["dep:windows-sys", "dep:tokio-rustls", "dep:rcgen", "dep:x509-parser", "dep:yasna", "dep:ring", "dep:uuid", "dep:time", "rcgen/x509-parser"]
 issuer = ["proof", "dep:time", "dep:tokio-postgres", "rcgen/x509-parser"]
 proof = ["transport", "dep:rcgen", "dep:x509-parser", "dep:yasna", "dep:ring", "dep:uuid"]
 transport = ["dep:http-body-util", "dep:hyper", "dep:hyper-util", "dep:tokio-rustls", "tokio/net", "tokio/sync"]
+
+[[bin]]
+name = "dorack-windows-key"
+path = "src/windows_key.rs"
+required-features = ["windows-key"]
 
 [[bin]]
 name = "dorack-proof"

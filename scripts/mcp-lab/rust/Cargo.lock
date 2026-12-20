@@ -244,6 +244,7 @@ dependencies = [
  "tokio-postgres",
  "tokio-rustls",
  "uuid",
+ "windows-sys 0.61.2",
  "x509-parser",
  "yasna",
 ]
