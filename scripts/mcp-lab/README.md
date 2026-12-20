@@ -362,6 +362,46 @@ profile. They do not establish resistance to whole-profile rollback, power
 loss or arbitrary applications with the same Windows user privileges.
 Persisted platform keys and real completion requests are separate tests.
 
+## Windows platform key restart lab (05-A4-3b-2)
+
+~~~powershell
+./scripts/mcp-lab/windows-profile.ps1 -Recovery
+./scripts/mcp-lab/windows-profile.ps1 -Recovery -Exercise
+~~~
+
+The first command runs offline controls and probes the platform provider.
+Use the second only on a designated Windows test account. It creates ten
+disposable platform keys in sequence, one per case. It never contacts a
+registration service. Completion responses are scripted. The device signs
+fresh mutual TLS 1.3 handshakes over memory buffers with resumption disabled.
+
+The initial case must pass normal exit, recovery and cleanup before any
+forced exit. The supervisor holds no device key handle. The creator sends
+its creation record over a private pipe. Both processes verify a separately
+stored, owner-only DPAPI receipt before switching off creator cleanup.
+The supervisor waits for process exit before starting recovery, including
+when it stops the creator at a specific checkpoint.
+
+The recovery process acquires the profile lock and reads the active profile.
+Its independent inputs include the trusted installation, public issuer and
+expected digests. The key reference and original device certificate come
+only from the profile. A fresh server fixture cannot reissue that certificate.
+The tests cover interruption after key binding, original storage, the first
+send marker, lost replies, the last attempt marker and just before local
+confirmation. They also reject a damaged profile and a second valid leaf
+for the same public key. The latter is injected by the creator for that
+negative control only.
+
+After both children exit, the supervisor verifies the live creation record,
+account, provider, exact key, permissions and public point. It deletes that
+test key and confirms absence before clearing the receipt. Profile contents
+cannot authorize deletion. Any uncertain result stops the suite. An existing
+`Dorack-Restart-Lab-3b2` directory under Local AppData blocks another run.
+Keep it for manual review after an interruption. Never delete keys by prefix
+or use an old receipt as automatic cleanup authority. An uncontrolled loss
+of the creator before handoff can still leave an orphan. The pre-handoff
+interruption case uses a mock only.
+
 ## Rust integration suite
 
 ~~~powershell

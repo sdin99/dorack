@@ -23,8 +23,8 @@ fn check(code: i32, op: &'static str) -> Result<()> {
     }
 }
 
-// Unique ownership of NCrypt handles. Only successfully finalized keys created
-// by this process can be deleted. A child that reopens a key never deletes it.
+// Unique ownership of NCrypt handles. Opening a key does not confer cleanup
+// authority. Only the restart supervisor can reclaim a handed-off test key.
 struct Handle(usize);
 impl Drop for Handle {
     fn drop(&mut self) {
@@ -61,10 +61,14 @@ impl Handle {
     }
 }
 
-pub struct Provider(Handle);
+pub struct Provider(Handle, &'static str);
 pub struct Key(Handle);
 pub struct Created(Option<Key>);
 impl Created {
+    #[cfg(feature = "windows-recovery")]
+    pub fn hand_off(mut self) {
+        drop(self.0.take());
+    }
     pub fn key(&self) -> &Key {
         self.0.as_ref().expect("live owner")
     }
@@ -90,8 +94,8 @@ impl Drop for Created {
     }
 }
 
-fn name(id: &[u8; 32]) -> Vec<u16> {
-    format!("Dorack-Lab-3a-{}\0", crate::certificate::hex(id))
+fn name(scope: &str, id: &[u8; 32]) -> Vec<u16> {
+    format!("Dorack-Lab-{scope}-{}\0", crate::certificate::hex(id))
         .encode_utf16()
         .collect()
 }
@@ -170,7 +174,42 @@ fn restrict_new_key(key: &Key, blocked: &[Sid]) -> Result<()> {
     }
 }
 
+#[cfg(feature = "windows-recovery")]
+pub fn account() -> Result<[u8; 32]> {
+    let mut buffer = [0usize; 64];
+    let sid = current_user(&mut buffer)?;
+    // The SID is contained in the live token information buffer.
+    unsafe {
+        Ok(sha(std::slice::from_raw_parts(
+            sid.cast(),
+            GetLengthSid(sid) as usize,
+        )))
+    }
+}
+
 impl Provider {
+    #[cfg(feature = "windows-recovery")]
+    pub fn restart() -> Result<Self> {
+        let mut provider = Self::open()?;
+        provider.1 = "3b2";
+        Ok(provider)
+    }
+
+    #[cfg(feature = "windows-recovery")]
+    pub fn cleanup(&self, proof: crate::profile::restart::Cleanup) -> Result<()> {
+        if self.1 != "3b2" {
+            return Err("wrong lab");
+        }
+        let (id, expected) = proof.target();
+        let key = self.lookup(&id)?.ok_or("missing cleanup key")?;
+        key.policy()?;
+        verify_cleanup_point(&key.public()?, expected)?;
+        // No retry on an ambiguous failure. Free the handle normally on error.
+        let mut handle = key.0;
+        check(unsafe { NCryptDeleteKey(handle.0, 0) }, "restart cleanup")?;
+        handle.0 = 0;
+        Ok(())
+    }
     pub fn open() -> Result<Self> {
         let mut h = 0;
         check(
@@ -186,13 +225,20 @@ impl Provider {
             unsafe { NCryptIsAlgSupported(h, NCRYPT_ECDSA_P256_ALGORITHM, 0) },
             "P-256 unsupported",
         )?;
-        Ok(Self(ksp))
+        Ok(Self(ksp, "3a"))
     }
 
     pub fn lookup(&self, id: &[u8; 32]) -> Result<Option<Key>> {
         let mut h = 0;
-        let status =
-            unsafe { NCryptOpenKey(self.0.0, &mut h, name(id).as_ptr(), 0, NCRYPT_SILENT_FLAG) };
+        let status = unsafe {
+            NCryptOpenKey(
+                self.0.0,
+                &mut h,
+                name(self.1, id).as_ptr(),
+                0,
+                NCRYPT_SILENT_FLAG,
+            )
+        };
         if matches!(status, NTE_BAD_KEYSET | NTE_NOT_FOUND) {
             return Ok(None);
         }
@@ -209,7 +255,7 @@ impl Provider {
                     self.0.0,
                     &mut h,
                     NCRYPT_ECDSA_P256_ALGORITHM,
-                    name(id).as_ptr(),
+                    name(self.1, id).as_ptr(),
                     0,
                     0,
                 )
@@ -250,6 +296,24 @@ impl Provider {
         restrict_new_key(owner.key(), &blocked)?;
         Ok(())
     }
+}
+
+#[cfg(feature = "windows-recovery")]
+fn verify_cleanup_point(point: &[u8; 65], expected: [u8; 32]) -> Result<()> {
+    if sha(point) != expected {
+        return Err("cleanup identity");
+    }
+    Ok(())
+}
+
+#[cfg(all(test, feature = "windows-recovery"))]
+#[test]
+fn reject_a_changed_cleanup_point() {
+    let mut point = [4; 65];
+    let expected = sha(&point);
+    assert!(verify_cleanup_point(&point, expected).is_ok());
+    point[1] ^= 1;
+    assert!(verify_cleanup_point(&point, expected).is_err());
 }
 
 // Aligned copy of a Windows SID, including up to 15 subauthorities.

@@ -1,8 +1,10 @@
-# Offline lab only. No persisted CNG keys or registration services.
+# Offline lab. Persisted test keys require both -Recovery and -Exercise.
 [CmdletBinding()]
-param()
+param([switch]$Recovery, [switch]$Exercise)
 $ErrorActionPreference = 'Stop'
+if ($Exercise -and !$Recovery) { throw 'Use -Recovery -Exercise for the platform restart lab.' }
 $previous = $env:DORACK_PROFILE_LAB
+$previousReceipt = $env:DORACK_RECEIPT_LAB
 if (!$IsWindows) { throw 'The profile lab requires Windows.' }
 $null = Get-Command cargo -CommandType Application -ErrorAction Stop
 $tempRoot = (Resolve-Path -LiteralPath ([IO.Path]::GetTempPath())).Path
@@ -36,10 +38,37 @@ try {
     Set-Acl -LiteralPath $extra -AclObject $acl
     $null = New-Item -ItemType Junction -Path (Join-Path $profiles 'redirect') -Target $extra
     $env:DORACK_PROFILE_LAB = $profiles
-    cargo test --manifest-path (Join-Path $work 'rust/Cargo.toml') --locked --offline --features windows-profile --test windows-profile --target-dir (Join-Path $work 'target') -j 4 --quiet
+    $build = @('--manifest-path',(Join-Path $work 'rust/Cargo.toml'),'--locked','--offline','--target-dir',(Join-Path $work 'target'),'-j','4','--quiet')
+    if (!$Recovery) {
+        cargo test @build --features windows-profile --test windows-profile
+        if ($LASTEXITCODE) { throw 'Windows profile checks failed' }
+        return
+    }
+    $build += @('--features','windows-recovery','--bin','dorack-windows-key')
+    cargo test @build
     if ($LASTEXITCODE) { throw 'Windows recovery checks failed' }
+    cargo build @build
+    if ($LASTEXITCODE) { throw 'Windows recovery build failed' }
+    $exe = Join-Path $work 'target/debug/dorack-windows-key.exe'
+    & $exe --probe
+    if ($LASTEXITCODE) { throw 'Platform probe failed' }
+    if (!$Exercise) {
+        Write-Output 'Controls only. No persisted key created.'
+        return
+    }
+    # Exclusive across runs. Never reuse a directory left by an interrupted lab.
+    $receipt = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Dorack-Restart-Lab-3b2'
+    if (Test-Path -LiteralPath $receipt) { throw 'Review the previous restart lab before proceeding.' }
+    $null = New-Item -ItemType Directory -Path $receipt
+    Set-Acl -LiteralPath $receipt -AclObject $security
+    $env:DORACK_RECEIPT_LAB = $receipt
+    & $exe --restart
+    if ($LASTEXITCODE) { throw 'Restart lab stopped. Review the protected lab directory before another run.' }
+    # Non-recursive. An unresolved record must survive build cleanup.
+    [IO.Directory]::Delete($receipt)
 } finally {
     $env:DORACK_PROFILE_LAB = $previous
+    $env:DORACK_RECEIPT_LAB = $previousReceipt
     Pop-Location
     $actual = (Resolve-Path -LiteralPath $work).Path
     if ($actual -ne $work -or (Split-Path -Parent $actual) -ne $tempRoot.TrimEnd('\') -or

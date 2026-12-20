@@ -222,6 +222,55 @@ fn open() -> OpenOptions {
     options
 }
 
+// Separate owner-only directory outside the temporary build and profile.
+// Only compare with a live supervisor's record. Never load a deletion target
+// from a previous run or from the active profile.
+#[cfg(feature = "windows-recovery")]
+pub(super) struct Receipt {
+    dir: File,
+    path: PathBuf,
+}
+
+#[cfg(feature = "windows-recovery")]
+impl Receipt {
+    pub(super) fn new(root: &Path) -> Result<Self> {
+        Ok(Self {
+            dir: checked_directory(root)?,
+            path: root.join("creation.bin"),
+        })
+    }
+    pub(super) fn save(&self, expected: &[u8]) -> Result<()> {
+        let data = dpapi(expected, true)?;
+        let mut file = open()
+            .write(true)
+            .create_new(true)
+            .open(&self.path)
+            .map_err(|_| "receipt exists")?;
+        private(&file, false)?;
+        file.write_all(&data)
+            .and_then(|_| file.sync_all())
+            .map_err(|_| "receipt write")?;
+        drop(file);
+        self.check(expected)
+    }
+    pub(super) fn check(&self, expected: &[u8]) -> Result<()> {
+        private(&self.dir, true)?;
+        let file = open().open(&self.path).map_err(|_| "receipt missing")?;
+        private(&file, false)?;
+        let mut data = Vec::new();
+        file.take(LIMIT as u64 + 1)
+            .read_to_end(&mut data)
+            .map_err(|_| "receipt read")?;
+        if dpapi(&data, false)? != expected {
+            return Err("receipt mismatch");
+        }
+        Ok(())
+    }
+    pub(super) fn finish(&self) -> Result<()> {
+        std::fs::remove_file(&self.path).map_err(|_| "receipt retained")
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Point {
     BeforeWrite,
@@ -277,6 +326,18 @@ impl<'a> Store<'a> {
 
     pub(super) fn read(&self) -> Result<Option<Profile>> {
         self.load(&self.root.join(ACTIVE))
+    }
+
+    #[cfg(feature = "windows-recovery")]
+    pub(super) fn damage_fixture(&self) -> Result<()> {
+        let file = open()
+            .write(true)
+            .open(self.root.join(ACTIVE))
+            .map_err(|_| "fixture open")?;
+        private(&file, false)?;
+        file.set_len(1)
+            .and_then(|_| file.sync_all())
+            .map_err(|_| "fixture damage")
     }
 
     pub(super) fn require_current(&self, p: &Profile) -> Result<()> {

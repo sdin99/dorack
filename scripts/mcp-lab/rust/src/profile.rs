@@ -1,5 +1,7 @@
 //! Offline recovery decisions. The caller supplies independently trusted
 //! installation data, a local public-key lookup and a completion transport.
+#[cfg(feature = "windows-recovery")]
+pub(crate) mod restart;
 mod store;
 use crate::{
     certificate::{Expected, check_leaf, hex, now},
@@ -20,6 +22,8 @@ pub(crate) struct Binding {
     pub issuer: Digest,
 }
 
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Trust {
     pub binding: Binding,
     pub ca: Vec<u8>,

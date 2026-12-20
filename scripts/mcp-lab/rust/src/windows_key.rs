@@ -11,6 +11,8 @@ mod device_tls;
 mod enrollment;
 #[cfg(windows)]
 mod key_checks;
+#[cfg(all(windows, feature = "windows-recovery"))]
+mod profile;
 
 type Result<T> = std::result::Result<T, &'static str>;
 
@@ -82,6 +84,12 @@ fn run() -> Result<()> {
     use std::io::Read;
     if std::env::args_os().len() != 2 {
         return Err("select --probe or --exercise");
+    }
+    #[cfg(feature = "windows-recovery")]
+    if let Some(mode @ ("--restart" | "--register-child" | "--resume-child")) =
+        std::env::args().nth(1).as_deref()
+    {
+        return profile::restart::run(mode);
     }
     let provider = cng::Provider::open()?;
     match std::env::args_os()

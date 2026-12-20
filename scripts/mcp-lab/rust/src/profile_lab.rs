@@ -2,4 +2,6 @@
 #![cfg(windows)]
 mod certificate;
 mod csr;
+// The combined lab runs these same tests under the key binary.
+#[cfg(not(feature = "windows-recovery"))]
 mod profile;

@@ -23,9 +23,17 @@ use tokio_rustls::rustls::{
     sign::{CertifiedKey, SingleCertAndKey},
 };
 
-struct Platform {
+pub(crate) struct Platform {
     handle: Key,
     point: [u8; 65],
+}
+impl Platform {
+    #[cfg(feature = "windows-recovery")]
+    pub(crate) fn verified(handle: Key) -> Result<Self> {
+        handle.policy()?;
+        let point = handle.public()?;
+        Ok(Self { handle, point })
+    }
 }
 impl PublicKeyData for Platform {
     fn der_bytes(&self) -> &[u8] {
@@ -109,17 +117,34 @@ fn verify_flow(key: impl SigningKey + Send + Sync + 'static) -> Result<()> {
         return Err("different issuer accepted");
     }
 
+    mutual_tls(
+        key,
+        leaf.der().clone(),
+        root.der().clone(),
+        root.der().clone(),
+        &ca,
+    )
+}
+
+pub(crate) fn mutual_tls(
+    key: impl SigningKey + Send + Sync + 'static,
+    leaf: CertificateDer<'static>,
+    device_root: CertificateDer<'static>,
+    server_root: CertificateDer<'static>,
+    ca: &Issuer<'_, impl SigningKey>,
+) -> Result<()> {
     let mut server =
         CertificateParams::new(vec!["mcp.example.com".into()]).map_err(|_| "server name")?;
     server.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
     let server_key =
         KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).map_err(|_| "fixture TLS key")?;
     let server_cert = server
-        .signed_by(&server_key, &ca)
+        .signed_by(&server_key, ca)
         .map_err(|_| "server certificate")?;
-    let client = CertifiedKey::new(vec![leaf.der().clone()], Arc::new(Device(Arc::new(key))));
+    let client = CertifiedKey::new(vec![leaf], Arc::new(Device(Arc::new(key))));
     handshake(
-        root.der().clone(),
+        device_root,
+        server_root,
         client,
         server_cert.der().clone(),
         server_key,
@@ -129,6 +154,7 @@ fn verify_flow(key: impl SigningKey + Send + Sync + 'static) -> Result<()> {
 
 fn handshake(
     root: CertificateDer<'static>,
+    server_root: CertificateDer<'static>,
     identity: CertifiedKey,
     server_cert: CertificateDer<'static>,
     server_key: KeyPair,
@@ -136,17 +162,19 @@ fn handshake(
     let mut roots = RootCertStore::empty();
     roots.add(root).ok()?;
     let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let verifier =
-        WebPkiClientVerifier::builder_with_provider(Arc::new(roots.clone()), provider.clone())
-            .build()
-            .ok()?;
+    let verifier = WebPkiClientVerifier::builder_with_provider(Arc::new(roots), provider.clone())
+        .build()
+        .ok()?;
     let versions = &[&rustls::version::TLS13];
     let expected = identity.cert.first()?.clone();
-    let client = ClientConfig::builder_with_provider(provider.clone())
+    let mut server_roots = RootCertStore::empty();
+    server_roots.add(server_root).ok()?;
+    let mut client = ClientConfig::builder_with_provider(provider.clone())
         .with_protocol_versions(versions)
         .ok()?
-        .with_root_certificates(roots)
+        .with_root_certificates(server_roots)
         .with_client_cert_resolver(Arc::new(SingleCertAndKey::from(identity)));
+    client.resumption = rustls::client::Resumption::disabled();
     let server = ServerConfig::builder_with_provider(provider)
         .with_protocol_versions(versions)
         .ok()?
