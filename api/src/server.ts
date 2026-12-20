@@ -24,6 +24,7 @@ import { eventsRoutes } from "./routes/events.js";
 import { gitRoutes } from "./routes/git.js";
 import { keysRoutes } from "./routes/keys.js";
 import { summaryKeysRoutes } from "./routes/summary-keys.js";
+import { aiConnections } from "./routes/ai-connections.js";
 import { bootstrapClone, startGitBackground, stopGitBackground } from "./git/runtime.js";
 
 const app = new Hono();
@@ -83,6 +84,7 @@ app.route("/api/events", eventsRoutes);
 app.route("/api/git", gitRoutes);
 app.route("/api/keys", keysRoutes);
 app.route("/api/summary-keys", summaryKeysRoutes);
+app.route("/api/ai", aiConnections);
 
 // ── static web bundle ── ORDER MATTERS: mounted AFTER every /api route so an
 // unmatched /api/* path still 404s as JSON instead of being answered with
@@ -96,6 +98,11 @@ if (env.STATIC_DIR) {
   const root = env.STATIC_DIR;
   app.use("/assets/*", serveStatic({ root }));
   app.get("/favicon.ico", serveStatic({ root }));
+  app.get("/dorack-pc.mjs", async (c, next) => {
+    c.header("Content-Disposition", 'attachment; filename="dorack-pc.mjs"');
+    c.header("Cache-Control", "no-store");
+    return serveStatic({ root })(c, next);
+  });
   app.get("*", async (c, next) => {
     // Never let the SPA fallback answer for the API surface.
     if (c.req.path.startsWith("/api/")) return next();

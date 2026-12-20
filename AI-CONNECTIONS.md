@@ -1,0 +1,107 @@
+# AI connections
+
+Open **Settings → AI connections** (`/settings/mcp`). Remote MCP is the first option.
+The server starts with external access disabled. You can preview a selection
+without creating a connection or contacting an AI provider.
+
+## Choose what to share
+
+1. Choose a parent to include it and its descendants. Narrow the results by
+   type or search for a name or ID. Add the matching nodes together. Repeat
+   with another branch, or remove only the matching nodes.
+2. Show selected nodes only and check the list. New descendants are excluded.
+   Select a duration of up to 30 days.
+3. Preview the six counts returned by `get_status_summary`. The tool accepts
+   no arguments. Node IDs, names, topology, addresses and runbooks stay in
+   Dorack. A single node or overlapping groups can still reveal individual
+   states. The AI provider may process and retain results.
+4. Start an actual request from the client. Verify the callback in Dorack,
+   choose the scope for that request, review the counts and reauthenticate.
+   The preview on its own grants nothing. Decline unexpected requests.
+   A loopback callback identifies a local process only.
+
+## Operator setup
+
+Use a separate HTTPS hostname for MCP. The browser needs access to the
+management site. Only the MCP client needs access to the MCP hostname.
+A cloud connector must be able to reach that hostname from the provider's
+network. For private networks, prefer a client running on that network.
+
+Example for a trusted reverse proxy, using documentation values only
+
+```ini
+SORACK_SUMMARY_API_ENABLED=true
+SORACK_SUMMARY_HOST=mcp.example.com
+SORACK_SUMMARY_TRANSPORT=proxy
+SORACK_SUMMARY_TRUSTED_PROXY_IP=192.0.2.10
+SORACK_COOKIE_SECURE=true
+SORACK_MCP_UI_ORIGIN=https://admin.example.com
+```
+
+Set a strong, persistent `SORACK_AUTH_SECRET` through the deployment's secret
+store. Use the exact UI origin without a path or trailing slash. Keep the
+management site private. The loopback test Compose file intentionally leaves
+the external listener off.
+
+- Preserve the original Host. Restrict backend access to the trusted proxy.
+  Replace incoming forwarding headers with one `X-Forwarded-Proto: https` and
+  one `X-Forwarded-For` containing the client IP. Disable request body,
+  authorization, query string and redirect logging. Disable caching.
+- On the external host route only `/mcp`, `/oauth/register`, `/oauth/authorize`,
+  `/oauth/token`, `/.well-known/oauth-authorization-server` and
+  `/.well-known/oauth-protected-resource` with and without the `/mcp` suffix.
+  Review existing restricted keys before enabling the shared listener.
+  Keep `/api/v1/status-summary` blocked at the proxy unless intended.
+- The existing direct TLS listener also works with a separate hostname.
+  It exposes the restricted summary path too. Check its certificate and
+  network policy before enabling it.
+- Check that discovery returns the expected HTTPS issuer, an unauthenticated
+  MCP call returns 401, and management paths on the MCP host return 404.
+
+## Connect a client
+
+The examples assume the endpoint shown in Settings is
+`https://mcp.example.com/mcp`. Check for an existing entry first. Setup prompts
+for terminal clients leave out the endpoint and credentials. Enter the URL
+directly in the client. Never paste passwords, API keys, approval URLs or
+tokens into chat.
+
+- **Claude connector** — add the URL as a custom connector with OAuth and
+  automatic registration (DCR).
+- **Codex CLI** — run `codex mcp add dorack --url https://mcp.example.com/mcp`
+  followed by `codex mcp login dorack`.
+- **Claude Code** — run `claude mcp add --transport http dorack https://mcp.example.com/mcp`
+  and authenticate through `/mcp`.
+
+This first version supports stateless Streamable HTTP with JSON responses,
+public clients using dynamic registration, one exact redirect URI, S256 PKCE,
+state and the exact MCP resource URL. Redirects are limited to the Claude
+callback or a supported HTTP loopback callback on a high port. Browser
+cross-origin requests, cookies on the external host, client secrets and
+client metadata URL registration are unsupported. Check compatibility with
+your client version before rollout. Integration tests use local clients.
+
+For a first question, ask “Check the approved Dorack summary once. How many
+nodes have errors or warnings?” The tool returns only counts.
+
+## Optional PC adapter
+
+For a client that launches stdio tools, download `dorack-pc.mjs` from Settings.
+Use Node.js 22 or newer. Set the program to `node` and supply two separate
+arguments, the absolute script path and the HTTPS MCP URL. The adapter needs
+the same server as remote clients. It opens the local browser on the first
+tool call. Approve there and ask again to read the summary.
+
+Credentials live in process memory. Restarting requires approval again.
+Closing the process does not revoke the server grant. The certificate-based
+device enrollment demo is separate and has no effect on permissions.
+
+## Stop access
+
+Open **My connections** to pause or permanently revoke a grant. Reconnecting
+requires a fresh approval. Emergency stop also invalidates restricted keys
+and pending requests. Unlocking new requests leaves old grants stopped.
+Requests expire in ten minutes, authorization codes in one minute and access
+tokens in at most five minutes. Refresh tokens rotate on use. Reuse revokes
+the connection. Removing the listener configuration disables access. Use
+emergency stop first to invalidate existing approvals before reconfiguration.

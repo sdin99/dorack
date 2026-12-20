@@ -24,6 +24,7 @@ node-linked runbooks alongside it — in one open-source dashboard.
   `system` (node_exporter). Adding a source is one file plus one register call.
 - **Runbooks** — markdown runbooks linked to nodes, with an in-app editor,
   `[[node:…]]` links, git sync and attachments.
+- **[AI connections](AI-CONNECTIONS.md)** — optional remote MCP for approved status counts, with a local stdio adapter for desktop clients.
 - **EN / KO** throughout.
 
 ## Architecture

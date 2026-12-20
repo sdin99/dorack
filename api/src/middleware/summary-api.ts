@@ -8,6 +8,7 @@ import { summaryState } from "../lib/summary-control.js";
 import { summaryStatus } from "../lib/summary-transport.js";
 import { SUMMARY_PREFIX } from "../lib/summary-access.js";
 import { externalSummary, recordDenial } from "../lib/summary-reads.js";
+import { remoteMcp, remotePaths } from "../routes/remote-mcp.js";
 
 const path = "/api/v1/status-summary";
 const bearer = new RegExp("^Bearer (" + SUMMARY_PREFIX + "[A-Za-z0-9_-]{43})$");
@@ -67,7 +68,8 @@ export const summaryApi: MiddlewareHandler = async (c, next) => {
   // A bare Host on the HTTP socket means port 80, not the default TLS
   // port 443. Keep that management route available on single-host installs.
   const isolated = https || (env.SUMMARY_TRANSPORT === "direct" ? dedicated && /:\d+$/.test(host) : reserved);
-  if (!isolated && c.req.path !== "/api/v1" && !c.req.path.startsWith("/api/v1/")) return next();
+  if (!isolated && !remotePaths.has(c.req.path) &&
+      c.req.path !== "/api/v1" && !c.req.path.startsWith("/api/v1/")) return next();
   c.header("Cache-Control", "no-store");
   function reject(status: keyof typeof errors, retryAfter?: number) {
     if (status === 401) c.header("WWW-Authenticate", "Bearer");
@@ -76,7 +78,17 @@ export const summaryApi: MiddlewareHandler = async (c, next) => {
   }
 
   try {
-    if (summaryStatus() !== "ready" || !dedicated || c.req.path !== path) return reject(404);
+    if (summaryStatus() !== "ready" || !dedicated) return reject(404);
+    if (remotePaths.has(c.req.path)) {
+      const ip = source(req);
+      if (!ip || req.headersDistinct.host?.length !== 1 || req.url?.split("?")[0] !== c.req.path ||
+          (req.headersDistinct.authorization?.length ?? 0) > 1 ||
+          (req.headersDistinct.origin?.length ?? 0) > 1) return reject(404);
+      const wait = throttle(ip);
+      if (wait) return reject(429, wait);
+      return remoteMcp(c);
+    }
+    if (c.req.path !== path) return reject(404);
     const ip = source(req);
     if (!ip || req.headersDistinct.host?.length !== 1 || req.url?.split("?")[0] !== path) return reject(404);
     if (req.method !== "GET") {

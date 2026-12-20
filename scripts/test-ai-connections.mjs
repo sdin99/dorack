@@ -1,0 +1,157 @@
+// Run only in the private, disposable permissions Compose project.
+import assert from "node:assert/strict";
+import { randomBytes, createHash } from "node:crypto";
+import { request } from "node:http";
+import { spawn } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
+import postgres from "postgres";
+
+assert.equal(process.env.SUMMARY_TEST,"disposable");
+assert.equal(process.env.POSTGRES_HOST,"postgres");
+assert.equal(process.env.POSTGRES_DB,"summary_c1_test");
+const sql=postgres({ host:"postgres",user:"lab",database:"summary_c1_test",password:process.env.POSTGRES_PASSWORD });
+const random=()=>randomBytes(32).toString("base64url");
+const password=random(), ui="https://admin.example.com", host="mcp.example.com", resource="https://"+host+"/mcp";
+const child=spawn(process.execPath,["dist/server.js"],{stdio:"ignore",env:{...process.env,
+  SORACK_ADMIN_PASSWORD:password,SORACK_AUTH_SECRET:random(),SORACK_COOKIE_SECURE:"true",
+  SORACK_SUMMARY_API_ENABLED:"true",SORACK_SUMMARY_HOST:host,SORACK_SUMMARY_TRUSTED_PROXY_IP:"127.0.0.1",
+  SORACK_MCP_UI_ORIGIN:ui}});
+let cookie="";
+async function call(path,status=200,data,extra={},external=true){
+  const encoded=data instanceof URLSearchParams;
+  const body=data===undefined?"":encoded?data.toString():JSON.stringify(data);
+  const response=await new Promise((resolve,reject)=>{
+    const req=request({hostname:"127.0.0.1",port:3001,method:data===undefined?"GET":"POST",path,
+      headers:{host:external?host:"admin.example.com",...(external?{"x-forwarded-proto":"https",
+        "x-forwarded-for":"192.0.2.8"}:{cookie,origin:ui,"x-dorack-ui":"ai"}),
+        ...(body?{"content-type":encoded?"application/x-www-form-urlencoded":"application/json"}:{}),...extra}},
+      res=>{let s="";res.on("data",x=>s+=x);res.on("end",()=>resolve({status:res.statusCode,
+        headers:res.headers,body:s?JSON.parse(s):null}))});
+    req.on("error",reject);req.end(body);
+  });
+  assert.equal(response.status,status,path.split("?")[0]);
+  return response;
+}
+const admin=async(path,data,status=200,headers={})=>(await call("/api/ai"+path,status,data,headers,false)).body;
+const redirect_uri="http://127.0.0.1:42312/callback";
+const verifier=random();
+const challenge=createHash("sha256").update(verifier).digest("base64url");
+const register=(uri,expected)=>call("/oauth/register",expected,{redirect_uris:[uri],token_endpoint_auth_method:"none"});
+const rpc=(token,method,params={},expected=200)=>call("/mcp",expected,{jsonrpc:"2.0",id:1,method,params},
+  {authorization:"Bearer "+token}).then(r=>r.body);
+const params={name:"get_status_summary",arguments:{}};
+try{
+  for(let n=0;n<100;n++){
+    if(child.exitCode!==null)throw Error("test server exited");
+    if(await fetch("http://127.0.0.1:3001/api/health").then(r=>r.ok).catch(()=>false))break;
+    await delay(100);
+  }
+  cookie=(await call("/api/auth/login",200,{username:"lab",password},{},false)).headers["set-cookie"][0].split(";")[0];
+  const rows=await sql`INSERT INTO inventory.nodes(id,type,name) VALUES ('ss-a','vm','private-a'),
+    ('ss-b','vm','private-b'),('ss-c','vm','private-c') RETURNING uid`;
+  const uids=rows.slice(0,2).map(x=>x.uid);
+  assert.equal((await admin("")).endpoint,resource);
+  await admin("",undefined,403,{"x-dorack-ui":"other"});
+  await admin("/preview",{uids,expires:Date.now()+60000},403,{origin:"https://other.example.com"});
+  await call("/api/inventory",404);
+  await call("/mcp",401,{});
+  await call("/mcp",403,{},{origin:"https://other.example.com"});
+  await call("/mcp",404,{},{"x-forwarded-proto":"http"});
+  assert.equal((await call("/.well-known/oauth-protected-resource/mcp")).body.resource,resource);
+  assert.equal((await call("/.well-known/oauth-authorization-server")).body.issuer,"https://"+host);
+  await register("https://other.example.com/callback",400);
+  await register("https://claude.ai/api/mcp/auth_callback",201);
+  const client_id=(await register(redirect_uri,201)).body.client_id;
+  const q={client_id,resource,redirect_uri,state:random(),code_challenge:challenge,
+    code_challenge_method:"S256",response_type:"code"};
+  const authorize=async(options={},status=302)=>{
+    const r=await call("/oauth/authorize?"+new URLSearchParams({...q,...options}),status);
+    if(status!==302)return;
+    const url=new URL(r.headers.location);
+    assert.equal(url.origin,ui);
+    return new URLSearchParams(url.hash.slice(1)).get("request");
+  };
+  await authorize({resource:ui},400);
+  await authorize({code_challenge_method:"plain"},400);
+  await authorize({redirect_uri:"https://other.example.com/"},400);
+  const ticket=await authorize();
+  assert.equal((await admin("/request",{ticket})).callback,redirect_uri);
+  const expires=Date.now()+3600000;
+  const preview=await admin("/preview",{ticket,uids,expires});
+  const approve={ticket,uids,expires,password,confirm:true,proof:preview.proof};
+  await admin("/approve",{...approve,password:"wrong"},403);
+  await admin("/approve",{...approve,uids:rows.map(x=>x.uid)},409);
+  const url=new URL((await admin("/approve",approve)).url);
+  assert.equal(url.searchParams.get("state"),q.state);
+  await admin("/approve",approve,409);
+  const grant={code:url.searchParams.get("code"),grant_type:"authorization_code",client_id,resource,redirect_uri,code_verifier:verifier};
+  const exchange=async (p,status=200)=>(await call("/oauth/token",status,new URLSearchParams(p))).body;
+  await exchange({...grant,code_verifier:random()},400);
+  const auth=await exchange(grant);
+  await exchange(grant,400);
+  await rpc(auth.access_token,"initialize");
+  assert.deepEqual((await rpc(auth.access_token,"tools/list")).result.tools.map(x=>x.name),[params.name]);
+  assert((await rpc(auth.access_token,"tools/call",{...params,arguments:{uids}})).error);
+  const result=await rpc(auth.access_token,"tools/call",params);
+  assert.deepEqual(result.result.structuredContent,{ok:0,warn:0,err:0,unknown:0,unmonitored:2,maintenance:0});
+  assert(!JSON.stringify(result).includes("private"));
+  const refresh={client_id,refresh_token:auth.refresh_token,grant_type:"refresh_token"};
+  const fresh=await exchange(refresh);
+  await rpc(auth.access_token,"tools/list",{},401);
+  await rpc(fresh.access_token,"tools/call",params);
+  const pending=await authorize();
+  await call("/api/summary-keys/pause",200,{confirm:true},{"x-dorack-ui":"summary-keys"},false);
+  await rpc(fresh.access_token,"tools/call",params,401);
+  await exchange({...refresh,refresh_token:fresh.refresh_token},400);
+  await admin("/request",{ticket:pending},409);
+  await authorize({},403);
+  const stopped=await admin("");
+  assert(stopped.locked && stopped.rows[0].paused);
+  await admin("/unlock",{generation:stopped.generation,password});
+  await rpc(fresh.access_token,"tools/list",{},401);
+  await admin("/deny",{ticket:await authorize()});
+  const another=await authorize();
+  const reviewed=await admin("/preview",{ticket:another,uids,expires});
+  const second=await admin("/approve",{...approve,ticket:another,proof:reviewed.proof,overlap:true});
+  const pair=await exchange({...grant,code:new URL(second.url).searchParams.get("code")});
+  const once={...refresh,refresh_token:pair.refresh_token};
+  const rotated=await exchange(once);
+  await rpc(rotated.access_token,"tools/list");
+  await exchange(once,400);
+  await rpc(rotated.access_token,"tools/list",{},401);
+  console.log("ok: rotated token reuse invalidates the entire connection");
+  // The launcher uses a real ephemeral loopback receiver. Only replace the
+  // system browser and route the HTTPS origin through our disposable proxy.
+  const { adapter }=await import("./public/dorack-pc.mjs");
+  let signIn;
+  const pc=adapter(resource, url=>{signIn=new URL(url)}, async (target,options)=>{
+    const u=new URL(target);
+    assert.equal(u.host,host);
+    const path=u.pathname;
+    const body=path==="/oauth/token"?new URLSearchParams(options.body):JSON.parse(options.body);
+    const r=await call(path,path==="/oauth/register"?201:200,body,options.headers);
+    return Response.json(r.body);
+  });
+  const message={jsonrpc:"2.0",id:1,method:"tools/call",params};
+  try{
+    await pc.handle({...message,method:"tools/list"});
+    assert(!signIn);
+    assert((await pc.handle(message)).result.isError);
+    const first=await call(signIn.pathname+signIn.search,302);
+    const localTicket=new URLSearchParams(new URL(first.headers.location).hash.slice(1)).get("request");
+    const localReview=await admin("/preview",{ticket:localTicket,uids,expires});
+    const redirect=await admin("/approve",{...approve,proof:localReview.proof,overlap:true,ticket:localTicket});
+    const callback=new URL(redirect.url);
+    assert.equal(callback.hostname,"127.0.0.1");
+    assert.equal((await fetch(callback)).status,200);
+    const reply=await pc.handle(message);
+    assert.equal(reply.result.structuredContent.unmonitored,2);
+    assert(!JSON.stringify(reply).includes("private"));
+    const id=(await admin("")).rows[0].id;
+    await admin("/pause",{id});
+    await admin("/revoke",{id});
+    assert((await admin("")).rows[0].revoked);
+  }finally{pc.close()}
+  console.log("ok: PC adapter, loopback state, explicit first read, pause and revoke");
+  console.log("ok: remote discovery, DCR, PKCE, authenticated scope, counts, rotation, stop, pending invalidation, separate unlock");
+}finally{child.kill();await sql.end()}

@@ -21,7 +21,7 @@ import { LanguageSelect } from "@/components/LanguageSelect";
 import { Dropdown } from "@/components/Dropdown";
 import { dismissChild, GuardSettings, useSettingsGuard } from "./SettingsGuard";
 import { SummaryKeys } from "./SummaryKeys";
-import { McpPreview } from "./McpPreview";
+import { AiConnections } from "./AiConnections";
 
 export type SettingsCategory = "appearance" | "account" | "runbook" | "api-keys" | "automation" | "mcp";
 
@@ -163,7 +163,6 @@ export function SettingsView({ theme, setTheme, category, initialList, onCategor
             <button className="settings-mobile" onClick={() => setList(true)}>
               <Icon name="back" />{t("settings.title")}
             </button>
-            {cat === "mcp" && <span className="mc-tag">{t("mcp.demo")}</span>}
             <button className="settings-mobile" onClick={onClose}>{t("settings.window.return")}</button>
             <button className="settings-size" data-testid="settings-size" aria-pressed={expanded}
               title={t(expanded ? "settings.window.restore" : "settings.window.maximize")}
@@ -178,7 +177,7 @@ export function SettingsView({ theme, setTheme, category, initialList, onCategor
             {cat === "account" && <AccountPanel />}
             {cat === "runbook" && <RunbookPanel />}
             {cat === "api-keys" && <SummaryKeys onLegacy={() => choose("automation")} />}
-            {cat === "mcp" && <McpPreview />}
+            {cat === "mcp" && <AiConnections />}
             {cat === "automation" && <ApiKeysPanel />}
           </div>
         </div>

@@ -1,0 +1,35 @@
+.ai-settings { overflow-wrap: anywhere; }
+.ai-settings .sk-block { align-content: start; gap: 16px; }
+.ai-settings .sk-top { gap: 12px; }
+.ai-settings code, .ai-text {
+  display: block; word-break: normal; overflow-wrap: anywhere; user-select: text;
+  border: 1px solid var(--border); background: var(--surface-1); padding: 14px;
+  border-radius: var(--radius-md); font-size: var(--text-sm); line-height: 1.65;
+}
+.ai-settings .sk-info code { margin: 12px 0; }
+.ai-buttons, .ai-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.ai-copy small, .ai-row small { color: var(--fg-2); font-size: var(--text-sm); }
+.ai-row { display: flex; align-items: center; gap: 16px; padding: 16px; border-bottom: 1px solid var(--border); }
+.ai-row > :first-child:not(svg), .ai-apps .ai-row > span:first-of-type { flex: 1; min-width: 0; }
+.ai-apps { border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+.ai-apps .ai-row { width: 100%; background: var(--surface-1); color: inherit; text-align: left; cursor: pointer; }
+.ai-apps .ai-row:last-child { border-bottom: 0; }
+.ai-apps .ai-row:hover { background: var(--hover-bg); }
+.ai-apps .ai-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.ai-apps .ai-row small { display: block; margin-top: 4px; line-height: 1.55; }
+.ai-apps .ai-row svg { color: var(--accent); background: var(--accent-soft); border-radius: 8px; flex-shrink: 0; }
+.ai-apps .ai-row:not(.ai-codex) svg { color: #d18459; background: #d1885a20; }
+.ai-apps .ai-row > :last-child { color: var(--accent); font-size: var(--text-sm); }
+.ai-filters { display:grid; gap:10px; grid-template-columns: repeat(2,minmax(0,1fr)); }
+.ai-filters > * { min-width: 0; width: 100%; }
+.ai-list { max-height: 210px; overflow: auto; }
+.ai-settings .sk-choices { max-height: 300px; }
+.ai-settings .mc-stack, .ai-settings .sk-top, .ai-settings .sk-pick { min-width: 0; }
+@container (width < 700px) {
+  .ai-settings > .ai-row { flex-direction: column; align-items: stretch; }
+  .ai-settings .ai-row { padding: 14px 12px; gap: 10px; }
+  .ai-apps .ai-row > :last-child { max-width: 24%; }
+  .ai-settings .settings-btn { min-height: 42px; white-space: normal; }
+  .ai-buttons .settings-btn { flex: 1 1 auto; }
+  .ai-settings .sk-choices { max-height: 34dvh; }
+}

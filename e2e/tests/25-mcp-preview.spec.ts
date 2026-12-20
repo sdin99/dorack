@@ -24,6 +24,8 @@ function controls(page: Page) {
 test.beforeEach(async ({ page }) => {
   await login(page);
   await page.goto("/settings/mcp");
+  await page.getByTestId("ai-pc").click();
+  await page.getByTestId("ai-demo").click();
   await expect(page.getByTestId("mcp-1")).toBeVisible();
 });
 

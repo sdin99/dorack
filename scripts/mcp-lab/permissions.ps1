@@ -1,11 +1,11 @@
 [CmdletBinding()]
-param([switch]$RegressionOnly, [switch]$WithRust, [switch]$RegistrationOnly, [switch]$ProofOnly, [switch]$IssuerOnly, [switch]$RecoveryOnly, [switch]$PickupOnly, [switch]$CompletionOnly, [switch]$FirstReadOnly, [string]$WindowsClient, [switch]$Exercise, [string]$WindowsCase='normal')
+param([switch]$RegressionOnly, [switch]$WithRust, [switch]$RegistrationOnly, [switch]$ProofOnly, [switch]$IssuerOnly, [switch]$RecoveryOnly, [switch]$PickupOnly, [switch]$CompletionOnly, [switch]$FirstReadOnly, [string]$WindowsClient, [switch]$Exercise, [string]$WindowsCase='normal', [switch]$RemoteOnly)
 if ($Exercise -and !$WindowsClient) { throw 'Use windows-profile.ps1 -Integration -Exercise.' }
 if ($WindowsClient) {
     if (!$IsWindows -or !$env:DORACK_PROFILE_LAB -or (Split-Path -Leaf $WindowsClient) -ne 'dorack-windows-key.exe') { throw 'Use windows-profile.ps1 -Integration.' }
     $FirstReadOnly = $true
 }
-if (@($RegressionOnly,$WithRust,$RegistrationOnly,$ProofOnly,$IssuerOnly,$RecoveryOnly,$PickupOnly,$CompletionOnly,$FirstReadOnly).Where({$_}).Count -gt 1) { throw 'Choose one suite' }
+if (@($RegressionOnly,$WithRust,$RegistrationOnly,$ProofOnly,$IssuerOnly,$RecoveryOnly,$PickupOnly,$CompletionOnly,$FirstReadOnly,$RemoteOnly).Where({$_}).Count -gt 1) { throw 'Choose one suite' }
 if ($FirstReadOnly) { $CompletionOnly = $true }
 if ($CompletionOnly) { $PickupOnly = $true }
 if ($RecoveryOnly -or $PickupOnly) { $IssuerOnly = $true }
@@ -91,10 +91,10 @@ try {
         }
         return
     }
-    $suite = if ($RegistrationOnly) { 'registration' } elseif ($RegressionOnly) { 'regression' } else { 'all' }
+    $suite = if ($RemoteOnly) { 'remote' } elseif ($RegistrationOnly) { 'registration' } elseif ($RegressionOnly) { 'regression' } else { 'all' }
     docker compose @compose run --rm -T tests $suite
     if ($LASTEXITCODE) { throw 'Permission tests failed' }
-    if (!$RegressionOnly -and !$RegistrationOnly) {
+    if (!$RegressionOnly -and !$RegistrationOnly -and !$RemoteOnly) {
         . (Join-Path $PSScriptRoot 'test-pki.ps1')
         New-McpTestIdentities | ConvertTo-Json -Depth 4 -Compress |
             docker compose @compose run --rm -T --entrypoint node tests test-mcp-transport.mjs @transportArgs

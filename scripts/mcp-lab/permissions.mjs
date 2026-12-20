@@ -28,6 +28,10 @@ async function run(name) {
   const [code] = await once(child, "exit");
   assert.equal(code, 0, name);
 }
+if (process.argv[2] === "remote") {
+  await run("ai-connections");
+  process.exit(0);
+}
 await run("status-summary");
 const app = spawn(process.execPath, ["dist/server.js"], { stdio: "ignore" });
 try {

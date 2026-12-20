@@ -1,5 +1,5 @@
-// Internal only. The dedicated transport supplies both digests from the
-// authenticated TLS socket. No caller-selected grant ID or 04 credential.
+// Certificate sessions and remote OAuth credentials have separate lookups.
+// Both use the same grant checks, quota and audit path. No caller selects a grant ID.
 import { and, eq, gt, isNull, lte, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { mcpConnections as grants, mcpSessions as sessions, mcpReads } from "../db/schema.js";
@@ -11,7 +11,7 @@ import { SUMMARY_READ_LIMIT } from "./summary-reads.js";
 import { readStatusSummary, SUMMARY_POLICY_VERSION, SUMMARY_SCOPE } from "./status-summary.js";
 
 type Grant = typeof grants.$inferSelect;
-type Credential = Pick<McpPeer, "peerHash" | "leafHash"> & { tokenHash: string };
+type Credential = (Pick<McpPeer, "peerHash" | "leafHash"> & { tokenHash: string }) | { remote: string };
 export type McpPeer = {
   peerHash: string;
   leafHash: string;
@@ -56,7 +56,7 @@ export function matchesMcpPeer(peer: Pick<McpPeer, "peerHash" | "leafHash">, gen
     eq(grants.approvedGeneration, generation));
 }
 
-function bound(c: Credential, generation: number) {
+function bound(c: Exclude<Credential, { remote: string }>, generation: number) {
   return and(matchesMcpPeer(c, generation),
     eq(sessions.tokenHash, c.tokenHash), eq(sessions.generation, generation),
     eq(sessions.revision, grants.revision), lte(sessions.issuedAt, clock), gt(sessions.expiresAt, clock));
@@ -65,6 +65,11 @@ function bound(c: Credential, generation: number) {
 // The immutable grant carries the fixed UID set. Recheck the session at
 // every step, including after waiting for the connection row lock.
 async function lookup(tx: Tx, c: Credential, generation: number, lock = false) {
+  if ("remote" in c) {
+    const query = tx.select().from(grants).where(remoteAccess(c.remote, generation));
+    const [grant] = await (lock ? query.for("update") : query);
+    return grant;
+  }
   const query = tx.select({ grant: grants }).from(grants)
     .innerJoin(sessions, eq(sessions.connectionId, grants.id)).where(bound(c, generation));
   const [row] = await (lock ? query.for("update") : query);
@@ -96,8 +101,34 @@ export async function mcpSummary(peer: McpPeer & { token: string }) {
     if (!/^[a-f0-9]{64}$/.test(peer.peerHash) || !/^dorack_mcp_[A-Za-z0-9_-]{43}$/.test(peer.token)) {
       return db.transaction(tx => deny(tx, "denied")).catch(() => unavailable);
     }
-    const c = { peerHash: peer.peerHash, leafHash: peer.leafHash,
-      tokenHash: mcpSessionDigest(peer.leafHash, peer.token) };
+    return await readBound({ peerHash: peer.peerHash, leafHash: peer.leafHash,
+      tokenHash: mcpSessionDigest(peer.leafHash, peer.token) }, peer.isOpen);
+  } catch {
+    return unavailable;
+  }
+}
+
+function remoteAccess(hash: string, generation: number) {
+  return and(isNull(grants.revokedAt), isNull(grants.suspendedAt),
+    eq(grants.scope, SUMMARY_SCOPE), eq(grants.policyVersion, SUMMARY_POLICY_VERSION),
+    eq(grants.approvedGeneration, generation), lte(grants.issuedAt, clock), gt(grants.expiresAt, clock),
+    sql`EXISTS (SELECT 1 FROM auth.ai_links l WHERE l.connection_id = ${grants.id}
+      AND l.revision = ${grants.revision} AND l.generation = ${generation}
+      AND l.access_hash = ${hash} AND l.access_until > clock_timestamp())`);
+}
+
+export async function hasRemoteAccess(hash: string) {
+  const { stopGeneration } = await summaryState();
+  const [grant] = await db.select({ id: grants.id }).from(grants).where(remoteAccess(hash, stopGeneration));
+  return !!grant;
+}
+
+export function remoteSummary(hash: string, isOpen: () => boolean) {
+  return readBound({ remote: hash }, isOpen);
+}
+
+async function readBound(c: Credential, isOpen: () => boolean) {
+  try {
     const slot = await reserve(c);
     if (!("g" in slot)) return slot;
     const { g, generation } = slot;
@@ -119,23 +150,25 @@ export async function mcpSummary(peer: McpPeer & { token: string }) {
       if (!await matched(true)) throw new Invalidated();
       const [updated] = await tx.update(grants).set({ lastUsedAt: clock }).where(and(
         eq(grants.id, g.id), eq(grants.revision, g.revision),
-        matchesMcpPeer(c, generation))).returning({ id: grants.id });
+        "remote" in c ? remoteAccess(c.remote, generation) : matchesMcpPeer(c, generation))).returning({ id: grants.id });
       if (!updated) throw new Invalidated();
       const control = await summaryState(tx, "share");
-      if (control.stopGeneration !== generation || !await matched() || !peer.isOpen()) throw new Invalidated();
+      if (control.stopGeneration !== generation || !await matched() || !isOpen()) throw new Invalidated();
       return { status: 200, summary: read.summary } as const;
     }).catch(err => {
       // The tentative success and last-use timestamp have rolled back.
       if (err instanceof Invalidated) return db.transaction(tx => deny(tx, "denied", g));
       throw err;
     });
-    return peer.isOpen() ? result : unavailable;
+    return isOpen() ? result : unavailable;
   } catch {
     return unavailable;
   }
 }
 
 export async function pruneMcpHistory() {
+  await db.execute(sql`DELETE FROM auth.ai_requests WHERE deadline <= clock_timestamp()`);
+  await db.execute(sql`DELETE FROM auth.ai_rotations WHERE expires_at <= clock_timestamp()`);
   await db.execute(sql`DELETE FROM auth.mcp_reads WHERE request_id IN (
     SELECT request_id FROM auth.mcp_reads WHERE occurred_at < now() - interval '30 days'
     ORDER BY occurred_at LIMIT 5000 FOR UPDATE SKIP LOCKED)`);
