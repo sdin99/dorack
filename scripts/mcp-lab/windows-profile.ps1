@@ -1,7 +1,19 @@
 # Isolated lab. Persisted test keys always require -Exercise.
 [CmdletBinding()]
-param([switch]$Recovery, [switch]$Integration, [switch]$Exercise)
+param([switch]$Recovery, [switch]$Integration, [switch]$Exercise, [switch]$CompletionRecovery, [string[]]$Cases)
 $ErrorActionPreference = 'Stop'
+$trials = @('normal')
+if ($CompletionRecovery) {
+    $Integration = $true
+    $trials = @('normal','lost','rollback','live-lost','unknown','before-publish','after-publish',
+        'stored','spent','retry-lost','expired','audit','restore','revoked','suspended')
+    if ($Cases) {
+        foreach ($item in $Cases) {
+            if ($item -cnotin $trials) { throw 'Unknown completion scenario.' }
+        }
+        $trials = $trials.Where({ $_ -cin $Cases })
+    }
+} elseif ($Cases) { throw 'Cases require -CompletionRecovery.' }
 if ($Integration -and $Recovery) { throw 'Choose one Windows suite.' }
 if ($Exercise -and !$Recovery -and !$Integration) { throw 'Choose -Recovery or -Integration for platform tests.' }
 $previous = $env:DORACK_PROFILE_LAB
@@ -71,7 +83,13 @@ try {
     Set-Acl -LiteralPath $receipt -AclObject $security
     $env:DORACK_RECEIPT_LAB = $receipt
     if ($Integration) {
-        & (Join-Path $PSScriptRoot 'permissions.ps1') -WindowsClient $exe -Exercise
+        foreach ($trial in $trials) {
+            Write-Output "Windows case: $trial"
+            & (Join-Path $PSScriptRoot 'permissions.ps1') -WindowsClient $exe -WindowsCase $trial -Exercise
+            if ($LASTEXITCODE -or [IO.Directory]::GetFileSystemEntries($receipt).Length) {
+                throw 'Completion lab stopped. Review the protected lab directory.'
+            }
+        }
     } else { & $exe --restart }
     if ($LASTEXITCODE) { throw 'Restart lab stopped. Review the protected lab directory before another run.' }
     # Non-recursive. An unresolved record must survive build cleanup.

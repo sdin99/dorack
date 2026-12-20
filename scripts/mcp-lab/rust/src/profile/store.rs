@@ -308,9 +308,7 @@ impl<'a> Store<'a> {
         })
     }
 
-    fn load(&self, path: &Path) -> Result<Option<Profile>> {
-        private(&self.directory, true)?;
-        private(&self.lock, false)?;
+    fn protected_bytes(path: &Path) -> Result<Option<Vec<u8>>> {
         let file = match open().open(path) {
             Ok(file) => file,
             Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
@@ -321,7 +319,48 @@ impl<'a> Store<'a> {
         file.take((LIMIT + 1) as u64)
             .read_to_end(&mut data)
             .map_err(|_| "profile read")?;
-        decode(&data, self.trust).map(Some)
+        Ok(Some(data))
+    }
+
+    fn load(&self, path: &Path) -> Result<Option<Profile>> {
+        private(&self.directory, true)?;
+        private(&self.lock, false)?;
+        Self::protected_bytes(path)?
+            .map(|data| decode(&data, self.trust))
+            .transpose()
+    }
+
+    // A rollback control only. Keep the exact sealed file in this process.
+    #[cfg(feature = "windows-live")]
+    pub(super) fn snapshot_sent(root: &Path, trust: &Trust) -> Result<Vec<u8>> {
+        let data = Self::protected_bytes(&root.join(ACTIVE))?.ok_or("snapshot missing")?;
+        if decode(&data, trust)?.stage != Stage::Sent {
+            return Err("snapshot stage");
+        }
+        Ok(data)
+    }
+
+    #[cfg(feature = "windows-live")]
+    pub(super) fn restore_fixture(&self, data: &[u8]) -> Result<()> {
+        let mut current = self.read()?.ok_or("missing active file")?;
+        if current.stage != Stage::Confirmed {
+            return Err("not confirmed");
+        }
+        current.stage = Stage::Sent;
+        if decode(data, self.trust)? != current {
+            return Err("unrelated snapshot");
+        }
+        let mut file = open()
+            .write(true)
+            .open(self.root.join(ACTIVE))
+            .map_err(|_| "restore open")?;
+        private(&file, false)?;
+        file.set_len(0)
+            .and_then(|_| file.write_all(data))
+            .and_then(|_| file.sync_all())
+            .map_err(|_| "restore write")?;
+        drop(file);
+        self.require_current(&current)
     }
 
     pub(super) fn read(&self) -> Result<Option<Profile>> {

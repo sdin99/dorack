@@ -64,11 +64,29 @@ impl Worker {
             .map_err(|_| "child event missing")?;
         serde_json::from_value(value).map_err(|_| "unknown child event")
     }
+    #[cfg(feature = "windows-live")]
+    fn receipts(&self, expected: &[faults::Receipt]) -> Result<()> {
+        for &value in expected {
+            if !matches!(self.next()?,Event::Received(actual) if actual==value) {
+                return Err("device trace");
+            }
+            println!("  device: {value:?}");
+        }
+        Ok(())
+    }
     fn write(&mut self, data: &impl Serialize) -> Result<()> {
         send(self.child.stdin.as_mut().ok_or("closed")?, data)
     }
     fn finish(mut self, cut: bool) -> Result<bool> {
         if cut {
+            if self
+                .child
+                .try_wait()
+                .map_err(|_| "premature exit check")?
+                .is_some()
+            {
+                return Ok(false);
+            }
             self.child.kill().map_err(|_| "termination request")?;
         }
         if !cut {
@@ -153,6 +171,32 @@ fn one(
             return Err("no handoff");
         }
         accepted = true;
+        #[cfg(feature = "windows-live")]
+        if let Integrated(trial) = case {
+            let Event::Pinned(pins) = a.next()? else {
+                return Err("missing original pin");
+            };
+            let trust = live::trust(settings.ok_or("missing setup")?)?;
+            if pins.trust.binding != trust.binding
+                || pins.trust.ca != trust.ca
+                || pins.reference_hash != sha(&held.as_ref().unwrap().claim.id)
+            {
+                return Err("pin binding");
+            }
+            a.write(&pins.original.ok_or("missing fingerprint")?)?;
+            if trial.hold() {
+                live::control("barrier")?;
+                return Ok((pins, true));
+            }
+            a.receipts(trial.creator().1)?;
+            let cut = trial.stop().is_some();
+            match (a.next()?, cut) {
+                (Event::Finished(_), false) | (Event::Checkpoint(_), true) => {
+                    return Ok((pins, cut));
+                }
+                _ => return Err("wrong live checkpoint"),
+            }
+        }
         let cut = matches!(
             case,
             Bound | Stored | Sent | Lost | BeforeConfirm | Spent | RetryLost
@@ -179,7 +223,20 @@ fn one(
             return Err("creator did not reach expected boundary");
         }
         println!("  creator exited, forced={cut}");
-        for _ in 0..if case == Spent { 3 } else { 1 } {
+        let count = match case {
+            Spent => 3,
+            #[cfg(feature = "windows-live")]
+            Integrated(trial) => {
+                live::control("restart")?;
+                match trial {
+                    faults::Trial::Spent => 3,
+                    faults::Trial::Audit => 0,
+                    _ => 1,
+                }
+            }
+            _ => 1,
+        };
+        for _ in 0..count {
             let mut b = Worker::spawn(&dir, "--resume-child")?;
             exited = false;
             let response = (|| {
@@ -187,6 +244,18 @@ fn one(
                 #[cfg(feature = "windows-live")]
                 if let Some(settings) = settings {
                     b.write(settings)?;
+                    let Integrated(trial) = case else {
+                        return Err("wrong trial");
+                    };
+                    let (stage, outcome, receipts) = trial.recovery();
+                    println!("  restart: {stage:?}");
+                    b.receipts(receipts)?;
+                    if outcome != Outcome::Ready {
+                        if !matches!(b.next()?, Event::Blocked) {
+                            return Err("unexpected MCP startup");
+                        }
+                        return Ok(Some(Event::Blocked));
+                    }
                     if !matches!(b.next()?, Event::Serving) {
                         return Err("MCP startup");
                     }
@@ -201,6 +270,8 @@ fn one(
                 Ok(Some(Event::Verified(report))) if success => {
                     println!("  recovery child exited, {report:?}")
                 }
+                #[cfg(feature = "windows-live")]
+                Ok(Some(Event::Blocked)) if success => println!("  blocked without MCP"),
                 Ok(None) if success => println!("  recovered process exited after first summary"),
                 Err(stage) => return Err(stage),
                 _ => return Err("recovery child"),
@@ -261,7 +332,7 @@ pub(super) fn suite() -> Result<()> {
 }
 
 #[cfg(feature = "windows-live")]
-pub(super) fn integrated(settings: &crate::wire::Setup) -> Result<()> {
+pub(super) fn integrated(settings: &crate::wire::Setup, trial: faults::Trial) -> Result<()> {
     let directory = |name| {
         env::var_os(name)
             .map(PathBuf::from)
@@ -270,7 +341,7 @@ pub(super) fn integrated(settings: &crate::wire::Setup) -> Result<()> {
     one(
         &directory("DORACK_PROFILE_LAB")?,
         &directory("DORACK_RECEIPT_LAB")?,
-        Case::Integrated,
+        Case::Integrated(trial),
         Some(settings),
     )
 }

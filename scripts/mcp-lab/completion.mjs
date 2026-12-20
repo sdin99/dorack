@@ -21,7 +21,7 @@ if (!issuer.ca || !identity.checkHost(host,{subject:"never",wildcards:false}) ||
 const [{actor}]=await db`SELECT current_user AS actor`;
 if(actor!=="completion_app") process.exit(1);
 
-let first=true;
+let posts=0, gets=0;
 const listener=createServer({...server,ca,requestCert:true,rejectUnauthorized:true,
   minVersion:"TLSv1.3",maxVersion:"TLSv1.3",maxHeaderSize:2048,handshakeTimeout:3000,
   headersTimeout:3000,requestTimeout:5000},(req,res)=>{
@@ -47,11 +47,12 @@ const listener=createServer({...server,ca,requestCert:true,rejectUnauthorized:tr
   const leaf=hash(cert.raw);
   const write=req.method==="POST";
   async function run(){
-    const inject=write && first;
-    if(write) first=false;
+    if(write) posts++; else gets++;
+    const inject=write && posts===1;
+    const retry=write && posts===2 && fault==="retry-lost";
     let status;
     try {
-      if (!write && fault==="unknown") throw Error("fixture unavailable");
+      if (!write && (fault==="unknown" || (fault==="transient" && gets===1))) throw Error("fixture unavailable");
       if (inject && fault==="before") {
         // The device has proved possession of the leaf on this connection.
         const resume=once(process,"message");
@@ -62,7 +63,9 @@ const listener=createServer({...server,ca,requestCert:true,rejectUnauthorized:tr
         const [row]=write
           ? await tx`SELECT completion.confirm(${peer},${leaf}) AS state`
           : await tx`SELECT completion.status(${peer},${leaf}) AS state`;
-        if(!valid() || (inject && fault==="rollback" && row.state==="complete")) throw Error("cancelled");
+        if(!valid()) throw Error("connection closed");
+        if(inject && ["rollback","hold-rollback","retry-lost"].includes(fault) && row.state==="complete")
+          throw Error("cancelled");
         return row.state;
       });
       status=state==="complete" ? 204 : !write && state==="pending" ? 202 : 403;
@@ -72,7 +75,14 @@ const listener=createServer({...server,ca,requestCert:true,rejectUnauthorized:tr
     }
     // Report only the method and decision to the fixture harness.
     process.send({verb:req.method,status});
-    if(inject && status===204 && ["lost","unknown"].includes(fault)){
+    // The coordinator checks committed state over an independent connection
+    // before terminating the creator. Never send an HTTP reply here.
+    if(inject && ["hold-commit","hold-rollback"].includes(fault)){
+      res.once("close",()=>process.send?.("held-closed"));
+      process.send("held");
+      return;
+    }
+    if(status===204 && (retry || (inject && ["lost","unknown","transient"].includes(fault)))){
       const resume=once(process,"message");
       process.send("committed");
       await resume;

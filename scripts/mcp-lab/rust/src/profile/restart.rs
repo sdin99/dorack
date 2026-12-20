@@ -1,6 +1,8 @@
 //! Windows-only restart lab. Scripted peer or an opt-in disposable Docker peer.
 //! Only the supervisor may delete a key after the creator hands it off.
 #[cfg(feature = "windows-live")]
+mod faults;
+#[cfg(feature = "windows-live")]
 mod live;
 mod supervisor;
 use super::{store::Point, *};
@@ -18,7 +20,7 @@ pub(crate) use supervisor::Cleanup;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum Case {
     #[cfg(feature = "windows-live")]
-    Integrated,
+    Integrated(faults::Trial),
     Normal,
     Bound,
     Stored,
@@ -52,6 +54,12 @@ struct Pins {
 
 #[derive(Serialize, Deserialize)]
 enum Event {
+    #[cfg(feature = "windows-live")]
+    Pinned(Box<Pins>),
+    #[cfg(feature = "windows-live")]
+    Received(faults::Receipt),
+    #[cfg(feature = "windows-live")]
+    Blocked,
     #[cfg(feature = "windows-live")]
     Serving,
     Created(Claim),
@@ -107,9 +115,9 @@ pub(crate) fn run(mode: &str) -> Result<()> {
         "--resume-child" => {
             let (pins, case) = receive(io::stdin().lock())?;
             #[cfg(feature = "windows-live")]
-            if case == Case::Integrated {
+            if let Case::Integrated(trial) = case {
                 let settings = receive(io::stdin().lock())?;
-                return live::resume(pins, settings);
+                return live::resume(pins, settings, trial);
             }
             let result = resume(pins, case)?;
             send(io::stdout().lock(), &Event::Verified(result))
@@ -251,9 +259,9 @@ fn register(run: Digest, case: Case, file: store::Receipt) -> Result<()> {
     let provider = cng::Provider::restart()?;
     let id = fresh()?;
     #[cfg(feature = "windows-live")]
-    if case == Integrated {
+    if let Integrated(trial) = case {
         let settings = receive(io::stdin().lock())?;
-        return live::register(run, file, &provider, id, settings);
+        return live::register(run, file, &provider, id, settings, trial);
     }
     let (params, key, ca) = authority()?;
     let trust = Trust {
@@ -371,7 +379,7 @@ fn resume(pins: Pins, case: Case) -> Result<Report> {
         Normal | Substitute => Stage::Confirmed,
         Corrupt => return Err("expected damage"),
         #[cfg(feature = "windows-live")]
-        Integrated => return Err("wrong transport"),
+        Integrated(_) => return Err("wrong transport"),
     };
     if current.stage != stage {
         return Err("unexpected restart stage");

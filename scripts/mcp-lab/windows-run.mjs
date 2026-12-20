@@ -5,7 +5,9 @@ import {once} from "node:events";
 import {createInterface} from "node:readline";
 import assert from "node:assert/strict";
 
-const [exe,mode,...compose]=process.argv.slice(2);
+import {trial} from "./windows-cases.mjs";
+const [exe,mode,name,...compose]=process.argv.slice(2);
+const scenario=trial(name);
 assert(process.platform==="win32" && ["live","probe"].includes(mode));
 assert(compose[0]==="-p" && /^dorack-grants-[a-f0-9]{12}$/.test(compose[1]));
 const container=compose[1]+"-windows";
@@ -13,7 +15,7 @@ const docker=(...args)=>execFileSync("docker",args,{encoding:"utf8",windowsHide:
 const endpoint=docker("context","inspect","--format","{{.Endpoints.docker.Host}}");
 assert(!process.env.DOCKER_HOST && !process.env.DOCKER_CONTEXT && endpoint.startsWith("npipe://"));
 const server=spawn("docker",["compose",...compose,"run","--rm","--name",container,"-T",
-  "-e","MCP_WINDOWS_TEST=1","tests","issuer"],{windowsHide:true,timeout:160000});
+  "-e","MCP_WINDOWS_TEST=1","-e","MCP_WINDOWS_CASE="+name,"tests","issuer"],{windowsHide:true,timeout:160000});
 const closed=once(server,"close");
 const lines=createInterface({input:server.stdout});
 const seen=[];
@@ -32,7 +34,7 @@ let failed=true;
 try{
   if(!await Promise.race([ready,closed.then(()=>false)]))throw Error("server setup");
   assert.equal(docker("inspect","--format","{{len .HostConfig.PortBindings}}",container),"0");
-  const env={DORACK_BRIDGE:container};
+  const env={DORACK_BRIDGE:container,DORACK_CASE:name};
   for(const key of ["PATH","USERPROFILE","SystemRoot","LOCALAPPDATA","TEMP","TMP","DORACK_PROFILE_LAB","DORACK_RECEIPT_LAB"]){
     if(process.env[key])env[key]=process.env[key];
   }
@@ -40,7 +42,7 @@ try{
   const [status]=await once(client,"close");
   if(status!==0)throw Error("Windows client");
   if((await closed)[0]!==0 || unsafe)throw Error("DB checks or unexpected server output");
-  const expected=mode==="live"?"ok: Windows one signature, link, activation, session and authorized read":"ok: Windows bridge control only";
+  const expected=mode==="live"?scenario.summary:"ok: Windows bridge control only";
   assert.deepEqual(seen,["ok: Windows lab ready",expected]);
   console.log(expected);
   failed=false;

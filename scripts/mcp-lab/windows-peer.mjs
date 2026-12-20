@@ -31,13 +31,25 @@ export async function windowsPeer(setup,onReceipt,pickup) {
       phase="issued";
       return true;
     }
-    if(phase==="issued" && data==="ready"){
+    if(phase==="issued" && data==="barrier" && pickup.trial.hold){
+      phase="checking";
+      await pickup.monitor.onBarrier();
+      phase="held";
+      return true;
+    }
+    if(phase===(pickup.trial.hold?"held":"issued") && data==="restart"){
+      phase="checking";
+      await pickup.monitor.onRestart();
+      phase="restarting";
+      return true;
+    }
+    if(phase==="restarting" && data==="ready" && !pickup.trial.blocked){
       phase="checking";
       await pickup.onReady();
       phase="reading";
       return true;
     }
-    if(phase==="reading" && data==="finish"){
+    if(phase===(pickup.trial.blocked?"restarting":"reading") && data==="finish"){
       phase="finished";
       return true;
     }
@@ -77,7 +89,7 @@ export async function windowsPeer(setup,onReceipt,pickup) {
           const final=phase;
           socket.end(JSON.stringify(answer),()=>{
             if(final==="probe") resolve({probe:true});
-            if(final==="finished") resolve({...receipt,completion:"complete"});
+            if(final==="finished") resolve({...receipt,completion:pickup.trial.blocked?"blocked":"complete"});
           });
         }).catch(()=>{socket.destroy();reject(Error("private control failed"));});
       });

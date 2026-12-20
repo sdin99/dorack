@@ -1,6 +1,6 @@
-//! One Windows enrollment, clean exit and first real read. Only public
+//! One Windows enrollment, restart and first real read. Only public
 //! settings cross the restart boundary. The DB owns issuance and grants.
-use super::*;
+use super::{faults::Trial, *};
 use crate::{
     channel::{self, Route},
     completion::{self, State},
@@ -26,7 +26,7 @@ fn runtime() -> Result<Runtime> {
         .map_err(|_| "runtime")
 }
 
-fn trust(s: &Setup) -> Result<Trust> {
+pub(super) fn trust(s: &Setup) -> Result<Trust> {
     let installation = uuid::Uuid::parse_str(&s.installation).map_err(|_| "installation")?;
     let ca = s.issuer.clone().ok_or("device issuer")?;
     certificate::check_root(&ca).ok_or("issuer profile")?;
@@ -133,7 +133,9 @@ pub(crate) fn integrate(exercise: bool) -> Result<()> {
     if !exercise {
         return control("probe");
     }
-    supervisor::integrated(&setup)?;
+    let case = std::env::var("DORACK_CASE").map_err(|_| "missing trial")?;
+    let trial: Trial = serde_json::from_value(json!(case)).map_err(|_| "invalid trial")?;
+    supervisor::integrated(&setup, trial)?;
     control("finish")
 }
 
@@ -188,7 +190,7 @@ impl Device for DeviceLink<'_> {
             hyper::Method::POST
         };
         // Exactly one exchange per call. Store::drive owns any next step.
-        match self.rt.block_on(async {
+        let reply = match self.rt.block_on(async {
             timeout(
                 Duration::from_secs(6),
                 completion::exchange(&tls, port, verb),
@@ -201,7 +203,12 @@ impl Device for DeviceLink<'_> {
             Ok(Some(State::Pending)) => Reply::Status(202),
             Ok(Some(State::Denied)) => Reply::Status(403),
             Ok(Some(State::Unknown)) => Reply::Lost,
+            Ok(Some(State::Unavailable)) => Reply::Status(503),
+        };
+        if faults::Receipt::observe(method, reply).is_err() {
+            return Reply::Invalid;
         }
+        reply
     }
 }
 
@@ -233,10 +240,11 @@ pub(super) fn register(
     provider: &cng::Provider,
     id: Digest,
     s: Setup,
+    trial: Trial,
 ) -> Result<()> {
     let trust = trust(&s)?;
     let dir = std::env::current_dir().map_err(|_| "directory")?;
-    let store = Store::lock(&dir, &trust)?;
+    let mut store = Store::lock(&dir, &trust)?;
     let mut device = DeviceLink {
         provider,
         settings: &s,
@@ -253,20 +261,54 @@ pub(super) fn register(
         .block_on(async { timeout(Duration::from_secs(24), enroll(&s, &key)).await })
         .map_err(|_| "enrollment timeout")??;
     device.leaf = Some(original.fingerprint);
-    if store.submit(original, &mut device)? != Outcome::Ready
-        || store.read()?.is_none_or(|p| p.stage != Stage::Confirmed)
-    {
-        return Err("completion");
-    }
     let pins = Pins {
         trust: trust.clone(),
         reference_hash: device.reference_hash,
         original: device.leaf,
     };
+    send(io::stdout().lock(), &Event::Pinned(Box::new(pins.clone())))?;
+    if receive::<Digest>(io::stdin().lock())? != original.fingerprint {
+        return Err("missing pin acknowledgement");
+    }
+    let snapshot = std::cell::RefCell::new(None);
+    let interrupt = |stage, point| {
+        if trial.stop() == Some((stage, point)) {
+            return checkpoint(&pins);
+        }
+        if trial.restore() && stage == Stage::Sent && point == Point::AfterVerify {
+            *snapshot.borrow_mut() = Some(Store::snapshot_sent(&dir, &trust)?);
+        }
+        Ok(())
+    };
+    store.checkpoint = &interrupt;
+    let outcome = store.submit(original, &mut device)?;
+    if trial.hold() || trial.stop().is_some() || outcome != trial.creator().0 {
+        return Err("unexpected creator outcome");
+    }
+    verify_stage(&store, &outcome)?;
+    if trial.restore() {
+        let data = snapshot.borrow();
+        store.restore_fixture(data.as_deref().ok_or("missing snapshot")?)?;
+    }
     send(io::stdout().lock(), &Event::Finished(Box::new(pins)))
 }
 
-pub(super) fn resume(pins: Pins, s: Setup) -> Result<()> {
+fn verify_stage(store: &Store<'_>, outcome: &Outcome) -> Result<Profile> {
+    let current = store.read()?.ok_or("missing current file")?;
+    let stage = match outcome {
+        Outcome::Ready => Stage::Confirmed,
+        Outcome::Exhausted => Stage::Spent,
+        Outcome::Denied => Stage::Refused,
+        Outcome::Pending => Stage::Sent,
+        _ => return Err("unexpected recovery action"),
+    };
+    if current.stage != stage {
+        return Err("wrong saved stage");
+    }
+    Ok(current)
+}
+
+pub(super) fn resume(pins: Pins, s: Setup, trial: Trial) -> Result<()> {
     let trust = trust(&s)?;
     if pins.trust.binding != trust.binding || pins.trust.ca != trust.ca {
         return Err("installation changed");
@@ -274,7 +316,7 @@ pub(super) fn resume(pins: Pins, s: Setup) -> Result<()> {
     let dir = std::env::current_dir().map_err(|_| "directory")?;
     let store = Store::lock(&dir, &trust)?;
     let active = store.read()?.ok_or("missing profile")?;
-    if active.stage != Stage::Confirmed {
+    if active.stage != trial.recovery().0 {
         return Err("unconfirmed registration");
     }
     let original = active.original.as_ref().ok_or("original missing")?;
@@ -288,10 +330,25 @@ pub(super) fn resume(pins: Pins, s: Setup) -> Result<()> {
         signer: None,
         rt: runtime()?,
     };
-    if store.resume(&mut device)? != Outcome::Ready {
-        return Err("not ready");
+    let outcome = store.resume(&mut device)?;
+    if outcome != trial.recovery().1 {
+        return Err("unexpected recovery outcome");
     }
-    store.require_current(&active)?;
+    let current = verify_stage(&store, &outcome)?;
+    let original = current.original.as_ref().ok_or("no current original")?;
+    bound(original, pins.original)?;
+    if current.reference != active.reference || current.peer != active.peer {
+        return Err("binding changed");
+    }
+    if outcome != Outcome::Ready {
+        return send(io::stdout().lock(), &Event::Blocked);
+    }
+    // A status exchange consumes the old TLS signer. Verify a fresh handle
+    // against the newly read confirmed file under the same exclusive lock.
+    if device.lookup(&current.reference)? != current.peer {
+        return Err("current key");
+    }
+    store.require_current(&current)?;
     let backend =
         Backend::connected(s.reads.as_deref().unwrap(), device.tls(original)?).ok_or("reader")?;
     send(io::stdout().lock(), &Event::Serving)?;

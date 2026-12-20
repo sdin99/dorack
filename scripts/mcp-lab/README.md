@@ -437,7 +437,41 @@ and test synchronization messages. The pickup ticket stays with the creator.
 The coordinator simulates administrator approval. This harness trusts
 the local Docker engine and the test account, including the ability of
 test processes to invoke Docker. It does not provision production access.
-Retry faults and stop ordering across this boundary are follow-up tests.
+Stop ordering across this boundary remains a follow-up test.
+
+## Windows completion recovery (05-A4-3b-3b)
+
+Use the same isolated prerequisites and cleanup rules as above. Run the
+Linux completion suite first for the two-listener lock and rollback controls.
+
+~~~powershell
+./scripts/mcp-lab/permissions.ps1 -CompletionOnly
+./scripts/mcp-lab/windows-profile.ps1 -CompletionRecovery
+./scripts/mcp-lab/windows-profile.ps1 -CompletionRecovery -Exercise
+~~~
+
+Without `-Exercise` the Windows command runs only the keyless controls.
+The last command runs 15 trials including the normal case. Each creates
+one disposable platform key and a fresh Compose project. A failure stops
+the sequence. To repeat a subset, append e.g. `-Cases lost,rollback`.
+Never remove an unresolved ownership receipt to start another run.
+
+Before storing the issued certificate the creator waits for the supervisor
+to acknowledge its fingerprint. The supervisor checks the installation,
+issuer and reference binding independently of the cleanup receipt. In
+`lost` and `rollback`, the listener withholds the HTTP reply. The coordinator
+checks the transaction from a separate DB connection before the supervisor
+terminates the creator. It verifies socket closure and the exact request
+prefix before restarting. Other trials drop replies with the client alive,
+interrupt profile publication, exhaust the last POST, expire approval,
+fail the activation audit or restore a sealed pre-confirmation file.
+
+Device receipts and server decisions are checked separately. The job link,
+grant identity, approved scope, targets, expiry and activation must agree.
+Only a locally confirmed device may serve MCP. Blocked cases must issue
+no session and perform no read. The supervisor survives all child exits.
+Restoring a whole older profile can rewind its local POST budget. Server
+deduplication does not guarantee a lifetime request limit across restores.
 
 ## Rust integration suite
 

@@ -25,7 +25,8 @@ export async function start(config,ctx,after) {
       try { await after?.(ctx); }
       catch(e){ctx.error??=e;}
       finally { if(child.connected) child.send("resume"); }
-    } else if(msg==="tlsDenied") ctx.tlsDenied=true;
+    } else if(msg==="held" || msg==="held-closed") ctx[msg]=true;
+    else if(msg==="tlsDenied") ctx.tlsDenied=true;
     else if(msg.sqlCode) ctx.codes.push(msg.sqlCode);
     else ctx.trace.push(msg.verb+" "+msg.status);
   });

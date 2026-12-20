@@ -23,6 +23,7 @@ pub(crate) enum State {
     Complete,
     Pending,
     Unknown,
+    Unavailable,
     Denied,
 }
 
@@ -63,7 +64,7 @@ pub(crate) async fn exchange(tls: &TlsConnector, port: u16, method: Method) -> O
             204 => Some(State::Complete),
             202 if query => Some(State::Pending),
             403 => Some(State::Denied),
-            503 => Some(State::Unknown),
+            503 => Some(State::Unavailable),
             _ => None,
         }
     };
@@ -78,7 +79,7 @@ async fn complete(tls: &TlsConnector, port: u16) -> Option<State> {
             .await
             .unwrap_or(Some(State::Unknown))?;
         match outcome {
-            State::Unknown => {
+            State::Unknown | State::Unavailable => {
                 let status = timeout(Duration::from_secs(3), exchange(tls, port, Method::GET))
                     .await
                     .ok()
@@ -137,6 +138,6 @@ pub(super) async fn run(
             ExitCode::SUCCESS
         }
         State::Denied => ExitCode::FAILURE,
-        State::Pending | State::Unknown => ExitCode::from(2),
+        State::Pending | State::Unknown | State::Unavailable => ExitCode::from(2),
     })
 }

@@ -10,6 +10,7 @@ import postgres from "postgres";
 import {challenge,collect} from "./pickup.mjs";
 import {enqueue,acceptResult} from "./issuance.mjs";
 import {start} from "./test-mcp-completion.mjs";
+import {trial,observe} from "/test-input/mcp-lab/windows-cases.mjs";
 import {exerciseDevice,unavailable} from "/test-input/mcp-lab/rust-client.mjs";
 
 const random=()=>randomBytes(32).toString("hex");
@@ -113,7 +114,10 @@ export async function runFirstRead({admin,prepared,certificate,until,mark,stop,o
       fault="none",after,duration=3600000,outcome="complete"}={}){
     mark(label);
     const ctx={codes:[],trace:[]};
-    const complete=await start({server:pki.server,ca,password:completionPassword,fault},ctx,after);
+    const test=windows && trial(process.env.MCP_WINDOWS_CASE);
+    const monitor=windows && observe(test,ctx,admin,until,actor);
+    const complete=await start({server:pki.server,ca,password:completionPassword,fault:windows?test.fault:fault},
+      ctx,windows?monitor.onDecision:after);
     const attempts=trace().filter(s=>s==="POST 403").length;
     try {
       const result=await prepared(async(id,v,uid)=>{
@@ -126,10 +130,12 @@ export async function runFirstRead({admin,prepared,certificate,until,mark,stop,o
         Object.assign(ctx,{id,v,uid,entry});
       },duration,{
         issuer:root.der,ports:[complete.port],reads:readers.map(r=>r.port),targets,challenge,
+        ...(windows?{trial:test,monitor,beforePreview:monitor.beforePreview}:{}),
         async collect(input){
           try{
             const out=await collect(input);
             assert(Buffer.from(out.der).equals(ctx.entry.der));
+            if(windows) await monitor.onCollect();
             ctx.delivered=true;
             return out;
           }catch(e){ctx.error??=e;return "denied";}
@@ -165,21 +171,28 @@ export async function runFirstRead({admin,prepared,certificate,until,mark,stop,o
         return;
       }
       assert(ctx.delivered);
-      assert.equal(result.completion,outcome);
-      assert.equal(ctx.trace[0],outcome==="denied"?"POST 403":"POST 204");
       if(windows) {
-        assert.deepEqual(ctx.trace,["POST 204"]);
+        assert.equal(result.completion,test.blocked?"blocked":"complete");
+        await monitor.finish();
         assert.equal(signatures,1);
         assert.equal((await admin`SELECT 1 FROM signing.results`).length,1);
-        assert.equal((await admin`SELECT 1 FROM auth.mcp_connections`).length,1);
-        assert.equal((await admin`SELECT 1 FROM enrollment.audit WHERE event='activated' AND subject=${ctx.id}`).length,1);
+        if(test.blocked){
+          assert.deepEqual(trace(),[]);
+          assert(!ctx.grant);
+          console.log(test.summary);
+          return;
+        }
         assert.equal((await sessions(ctx.grant)).length,1);
         const counts=await stats(ctx.grant);
         assert(counts.used && counts.allowed===1 && counts.attempts===1);
         await until(()=>trace().includes("GET 200"));
         assert.deepEqual(trace(),["POST 200","GET 200"]);
-        console.log("ok: Windows one signature, link, activation, session and authorized read");
-      } else await until(()=>trace().filter(s=>s==="POST 403").length>attempts);
+        console.log(test.summary);
+      } else {
+        assert.equal(result.completion,outcome);
+        assert.equal(ctx.trace[0],outcome==="denied"?"POST 403":"POST 204");
+        await until(()=>trace().filter(s=>s==="POST 403").length>attempts);
+      }
       const [job]=await admin`SELECT connection_id FROM enrollment.jobs WHERE request_id=${ctx.id}`;
       if(outcome==="denied") assert.equal(job.connection_id,null);
       if(outcome==="pending"){
