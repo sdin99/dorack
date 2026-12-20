@@ -1,28 +1,18 @@
-//! Disposable 05-A4-2b-1 device and isolated, keyless server verifier.
-//! Only first-read mode starts MCP, after confirmed enrollment.
-use http_body_util::{BodyExt, Full};
-use hyper::{Request, body::Bytes, client::conn::http1, header};
-use hyper_util::rt::TokioIo;
-#[cfg(test)]
-use rcgen::CertificateParams;
-use rcgen::{KeyPair, PKCS_ECDSA_P256_SHA256, PublicKeyData, SigningKey};
-use serde::Deserialize;
+//! Disposable device and isolated server verifier.
+use rcgen::{KeyPair, PKCS_ECDSA_P256_SHA256, PublicKeyData};
 use serde_json::json;
 use std::{
     io::{Read, Write},
     time::Duration,
 };
-use tokio::{net::TcpStream, time::timeout};
-use tokio_rustls::{
-    TlsConnector,
-    rustls::{
-        self, ClientConfig, RootCertStore,
-        client::Resumption,
-        pki_types::{CertificateDer, ServerName, pem::PemObject},
-    },
-};
+use tokio::time::timeout;
+mod channel;
+mod wire;
+use wire::{Setup, enroll};
+#[cfg(test)]
+use {enrollment::make_csr, rcgen::CertificateParams, wire::HOST};
 mod enrollment;
-use enrollment::{make_csr, transcript};
+
 mod csr;
 use csr::{MAX_CSR, sha, verified_spki};
 #[cfg(feature = "issuer")]
@@ -39,7 +29,6 @@ mod rpc;
 mod transport;
 #[cfg(feature = "issuer")]
 use transport::Backend;
-const HOST: &str = "mcp.example.com";
 
 // A bounded subprocess. Only verified public DER goes to the parent pipe.
 fn verify() -> Option<()> {
@@ -49,192 +38,6 @@ fn verify() -> Option<()> {
         .read_to_end(&mut input)
         .ok()?;
     std::io::stdout().write_all(verified_spki(&input)?).ok()
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Setup {
-    port: u16,
-    ca: String,
-    installation: String,
-    #[cfg(feature = "issuer")]
-    issuer: Option<Vec<u8>>,
-    #[cfg(feature = "issuer")]
-    completion: Option<Vec<u16>>,
-    #[cfg(feature = "issuer")]
-    reads: Option<Vec<u16>>,
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Challenge {
-    installation: String,
-    id: String,
-    nonce: [u8; 32],
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Receipt {
-    id: String,
-    code: String,
-    #[cfg(feature = "issuer")]
-    ticket: Option<[u8; 32]>,
-}
-
-struct Client {
-    port: u16,
-    tls: TlsConnector,
-}
-impl Client {
-    fn connector(
-        setup: &Setup,
-        identity: Option<rustls::sign::CertifiedKey>,
-    ) -> Option<TlsConnector> {
-        let mut roots = RootCertStore::empty();
-        roots
-            .add(CertificateDer::from_pem_slice(setup.ca.as_bytes()).ok()?)
-            .ok()?;
-        let builder =
-            ClientConfig::builder_with_provider(rustls::crypto::ring::default_provider().into())
-                .with_protocol_versions(&[&rustls::version::TLS13])
-                .ok()?
-                .with_root_certificates(roots);
-        let mut cfg = match identity {
-            Some(key) => builder.with_client_cert_resolver(std::sync::Arc::new(
-                rustls::sign::SingleCertAndKey::from(key),
-            )),
-            None => builder.with_no_client_auth(),
-        };
-        cfg.resumption = Resumption::disabled();
-        cfg.enable_early_data = false;
-        Some(TlsConnector::from(std::sync::Arc::new(cfg)))
-    }
-
-    fn new(setup: &Setup) -> Option<Self> {
-        Some(Self {
-            port: setup.port,
-            tls: Self::connector(setup, None)?,
-        })
-    }
-
-    async fn post<T: serde::de::DeserializeOwned>(
-        &self,
-        path: &str,
-        value: serde_json::Value,
-    ) -> Option<T> {
-        self.request(path, value, 1024).await?.ok()
-    }
-
-    // Only a lost response can trigger a fresh pickup challenge. Protocol,
-    // trust and validation errors are terminal, including non-200 replies.
-    async fn request<T: serde::de::DeserializeOwned>(
-        &self,
-        path: &str,
-        value: serde_json::Value,
-        limit: usize,
-    ) -> Option<Result<T, ()>> {
-        let tcp = TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, self.port))
-            .await
-            .ok()?;
-        let stream = self
-            .tls
-            .connect(ServerName::try_from(HOST).ok()?, tcp)
-            .await
-            .ok()?;
-        let (mut send, conn) = http1::Builder::new()
-            .max_headers(16)
-            .max_buf_size(8192)
-            .handshake(TokioIo::new(stream))
-            .await
-            .ok()?;
-        let req = Request::post(path)
-            .header(header::HOST, format!("{HOST}:{}", self.port))
-            .header(header::CONTENT_TYPE, "application/json")
-            .header(header::CONNECTION, "close")
-            .body(Full::new(Bytes::from(serde_json::to_vec(&value).ok()?)))
-            .ok()?;
-        let receive = async {
-            let mut rsp = match send.send_request(req).await {
-                Ok(rsp) => rsp,
-                Err(err) if lost_reply(&err) => return Some(Err(())),
-                Err(_) => return None,
-            };
-            if rsp.status() != 200
-                || rsp.headers().get(header::CONTENT_TYPE)? != "application/json"
-                || rsp.headers().contains_key(header::CONTENT_ENCODING)
-            {
-                return None;
-            }
-            let mut data = Vec::new();
-            while let Some(frame) = rsp.body_mut().frame().await {
-                let part = match frame {
-                    Ok(frame) => frame.into_data().ok()?,
-                    Err(err) if lost_reply(&err) => return Some(Err(())),
-                    Err(_) => return None,
-                };
-                if part.len() > limit - data.len() {
-                    return None;
-                }
-                data.extend_from_slice(&part);
-            }
-            Some(Ok(serde_json::from_slice(&data).ok()?))
-        };
-        tokio::pin!(receive);
-        tokio::select! {
-            r = &mut receive => r,
-            _ = conn => receive.await,
-        }
-    }
-}
-
-fn lost_reply(err: &hyper::Error) -> bool {
-    if err.is_incomplete_message() || err.is_closed() {
-        return true;
-    }
-    let mut cause = std::error::Error::source(err);
-    while let Some(e) = cause {
-        if let Some(io) = e.downcast_ref::<std::io::Error>() {
-            use std::io::ErrorKind::{ConnectionReset, UnexpectedEof};
-            return matches!(io.kind(), ConnectionReset | UnexpectedEof);
-        }
-        cause = e.source();
-    }
-    false
-}
-
-async fn enroll(setup: &Setup, key: &KeyPair) -> Option<(Receipt, [u8; 32])> {
-    let client = Client::new(setup)?;
-    let csr = make_csr(key)?;
-    let c: Challenge = client
-        .post(
-            "/challenge",
-            json!({"installation":setup.installation,"digest":sha(&csr)}),
-        )
-        .await?;
-    if c.installation != setup.installation {
-        return None;
-    }
-    let signature = key
-        .sign(&transcript(&setup.installation, &c.id, &csr, &c.nonce)?)
-        .ok()?;
-    let r: Receipt = client
-        .post(
-            "/prove",
-            json!({
-                "id": c.id, "installation": setup.installation,
-                "csr": csr, "nonce": c.nonce, "signature": signature
-            }),
-        )
-        .await?;
-    if r.id != c.id
-        || r.code.len() != 8
-        || !r
-            .code
-            .bytes()
-            .all(|b| b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789".contains(&b))
-    {
-        return None;
-    }
-    Some((r, sha(&csr)))
 }
 
 async fn device(pickup_mode: bool, _read_mode: bool) -> Option<std::process::ExitCode> {
@@ -277,7 +80,7 @@ async fn device(pickup_mode: bool, _read_mode: bool) -> Option<std::process::Exi
     if pickup_mode {
         #[cfg(feature = "issuer")]
         {
-            let der = pickup::receive(&setup, &r, &key).await?;
+            let (der, _) = pickup::receive(&setup, &r, &key).await?;
             if let Some(ports) = &setup.completion {
                 return completion::run(&setup, ports, key, der).await;
             }

@@ -9,6 +9,16 @@ import { listen } from "./proof.mjs";
 // The code comes back on the private UI socket, never the pickup ticket.
 export async function device(identity, ca, installation, onReceipt, pickup) {
   const server = await listen(identity,pickup);
+  if (process.env.MCP_WINDOWS_TEST==="1") {
+    try {
+      const {windowsPeer}=await import("/test-input/mcp-lab/windows-peer.mjs");
+      return await windowsPeer({port:server.address().port,ca,installation,issuer:[...pickup.issuer],
+        completion:pickup.ports,reads:[pickup.reads[0]]},onReceipt,pickup);
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
+  }
   const cwd = mkdtempSync("/tmp/device-");
   const read=pickup?.reads;
   if (read) assert.equal(process.env.MCP_FIRST_READ_TEST,"1");

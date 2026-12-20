@@ -1,11 +1,15 @@
-//! Windows-only, isolated restart lab. Real platform key, scripted peer.
+//! Windows-only restart lab. Scripted peer or an opt-in disposable Docker peer.
 //! Only the supervisor may delete a key after the creator hands it off.
+#[cfg(feature = "windows-live")]
+mod live;
 mod supervisor;
 use super::{store::Point, *};
 use crate::{
     certificate, cng, fresh,
     key_checks::{self, Platform},
 };
+#[cfg(feature = "windows-live")]
+pub(crate) use live::integrate;
 use rcgen::{Issuer, KeyPair, PKCS_ECDSA_P256_SHA256, PublicKeyData};
 use std::io::{self, Read, Write};
 
@@ -13,6 +17,8 @@ pub(crate) use supervisor::Cleanup;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum Case {
+    #[cfg(feature = "windows-live")]
+    Integrated,
     Normal,
     Bound,
     Stored,
@@ -46,6 +52,8 @@ struct Pins {
 
 #[derive(Serialize, Deserialize)]
 enum Event {
+    #[cfg(feature = "windows-live")]
+    Serving,
     Created(Claim),
     HandedOff,
     Checkpoint(Box<Pins>),
@@ -88,6 +96,8 @@ fn receive<T: serde::de::DeserializeOwned>(input: impl io::BufRead) -> Result<T>
 }
 pub(crate) fn run(mode: &str) -> Result<()> {
     match mode {
+        #[cfg(feature = "windows-live")]
+        "--check-mcp" => supervisor::rpc_control(),
         "--restart" => supervisor::suite(),
         "--register-child" => {
             let (run, case, path): (Digest, Case, std::path::PathBuf) =
@@ -96,6 +106,11 @@ pub(crate) fn run(mode: &str) -> Result<()> {
         }
         "--resume-child" => {
             let (pins, case) = receive(io::stdin().lock())?;
+            #[cfg(feature = "windows-live")]
+            if case == Case::Integrated {
+                let settings = receive(io::stdin().lock())?;
+                return live::resume(pins, settings);
+            }
             let result = resume(pins, case)?;
             send(io::stdout().lock(), &Event::Verified(result))
         }
@@ -235,6 +250,11 @@ fn register(run: Digest, case: Case, file: store::Receipt) -> Result<()> {
     use Case::*;
     let provider = cng::Provider::restart()?;
     let id = fresh()?;
+    #[cfg(feature = "windows-live")]
+    if case == Integrated {
+        let settings = receive(io::stdin().lock())?;
+        return live::register(run, file, &provider, id, settings);
+    }
     let (params, key, ca) = authority()?;
     let trust = Trust {
         binding: Binding {
@@ -253,31 +273,8 @@ fn register(run: Digest, case: Case, file: store::Receipt) -> Result<()> {
     let root = std::env::current_dir().map_err(|_| "directory")?;
     let mut store = Store::lock(&root, &pins.trust)?;
     let creation = store.plan(id, &mut Lab::new(&provider, &pins, case, false))?;
-    let owner = provider.create(&id)?;
-    provider.prepare(&owner, &id)?;
-    let point = owner.key().public()?;
-    let persisted = provider.lookup(&id)?.ok_or("missing persisted key")?;
-    if persisted.public()? != point {
-        return Err("different key");
-    }
-    let platform = Platform::verified(persisted)?;
+    let platform = create_and_hand_off(run, file, &provider, id)?;
     let peer = sha(&platform.subject_public_key_info());
-    let receipt = Claim {
-        run,
-        account: cng::account()?,
-        scope: SCOPE.into(),
-        id,
-        point_hash: sha(&point),
-    };
-    let expected = serde_json::to_vec(&receipt).map_err(|_| "receipt encoding")?;
-    send(io::stdout().lock(), &Event::Created(receipt))?;
-    if receive::<Digest>(io::stdin().lock())? != run {
-        return Err("receipt acknowledgement");
-    }
-    file.check(&expected)?;
-    drop(file);
-    owner.hand_off();
-    send(io::stdout().lock(), &Event::HandedOff)?;
     creation.bind(peer, &mut Lab::new(&provider, &pins, case, false))?;
     if case == Bound {
         return checkpoint(&pins);
@@ -319,6 +316,39 @@ fn register(run: Digest, case: Case, file: store::Receipt) -> Result<()> {
     )
 }
 
+fn create_and_hand_off(
+    run: Digest,
+    file: store::Receipt,
+    provider: &cng::Provider,
+    id: Digest,
+) -> Result<Platform> {
+    let owner = provider.create(&id)?;
+    provider.prepare(&owner, &id)?;
+    let point = owner.key().public()?;
+    let persisted = provider.lookup(&id)?.ok_or("missing persisted key")?;
+    if persisted.public()? != point {
+        return Err("different key");
+    }
+    let platform = Platform::verified(persisted)?;
+    let receipt = Claim {
+        run,
+        account: cng::account()?,
+        scope: SCOPE.into(),
+        id,
+        point_hash: sha(&point),
+    };
+    let expected = serde_json::to_vec(&receipt).map_err(|_| "receipt encoding")?;
+    send(io::stdout().lock(), &Event::Created(receipt))?;
+    if receive::<Digest>(io::stdin().lock())? != run {
+        return Err("receipt acknowledgement");
+    }
+    file.check(&expected)?;
+    drop(file);
+    owner.hand_off();
+    send(io::stdout().lock(), &Event::HandedOff)?;
+    Ok(platform)
+}
+
 fn resume(pins: Pins, case: Case) -> Result<Report> {
     use Case::*;
     use Method::*;
@@ -340,6 +370,8 @@ fn resume(pins: Pins, case: Case) -> Result<Report> {
         Spent | RetryLost => Stage::Spent,
         Normal | Substitute => Stage::Confirmed,
         Corrupt => return Err("expected damage"),
+        #[cfg(feature = "windows-live")]
+        Integrated => return Err("wrong transport"),
     };
     if current.stage != stage {
         return Err("unexpected restart stage");

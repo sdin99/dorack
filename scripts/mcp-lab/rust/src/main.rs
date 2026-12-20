@@ -1,6 +1,8 @@
 //! Lab only. The default executable remains offline. Only the isolated
 //! transport build receives a test identity over a separate Unix socket.
 #[cfg(feature = "transport")]
+mod channel;
+#[cfg(feature = "transport")]
 mod identity;
 #[cfg(feature = "transport")]
 mod transport;

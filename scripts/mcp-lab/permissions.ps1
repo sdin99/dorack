@@ -1,5 +1,10 @@
 [CmdletBinding()]
-param([switch]$RegressionOnly, [switch]$WithRust, [switch]$RegistrationOnly, [switch]$ProofOnly, [switch]$IssuerOnly, [switch]$RecoveryOnly, [switch]$PickupOnly, [switch]$CompletionOnly, [switch]$FirstReadOnly)
+param([switch]$RegressionOnly, [switch]$WithRust, [switch]$RegistrationOnly, [switch]$ProofOnly, [switch]$IssuerOnly, [switch]$RecoveryOnly, [switch]$PickupOnly, [switch]$CompletionOnly, [switch]$FirstReadOnly, [string]$WindowsClient, [switch]$Exercise)
+if ($Exercise -and !$WindowsClient) { throw 'Use windows-profile.ps1 -Integration -Exercise.' }
+if ($WindowsClient) {
+    if (!$IsWindows -or !$env:DORACK_PROFILE_LAB -or (Split-Path -Leaf $WindowsClient) -ne 'dorack-windows-key.exe') { throw 'Use windows-profile.ps1 -Integration.' }
+    $FirstReadOnly = $true
+}
 if (@($RegressionOnly,$WithRust,$RegistrationOnly,$ProofOnly,$IssuerOnly,$RecoveryOnly,$PickupOnly,$CompletionOnly,$FirstReadOnly).Where({$_}).Count -gt 1) { throw 'Choose one suite' }
 if ($FirstReadOnly) { $CompletionOnly = $true }
 if ($CompletionOnly) { $PickupOnly = $true }
@@ -41,9 +46,14 @@ try {
                 $inputs[$fixture] = $pki[$fixture]
             }
         }
-        $inputs |
-            ConvertTo-Json -Depth 4 -Compress |
-            docker compose @compose run --rm -T tests $mode
+        if ($WindowsClient) {
+            $action = if ($Exercise) { 'live' } else { 'probe' }
+            $inputs | ConvertTo-Json -Depth 4 -Compress |
+                node (Join-Path $PSScriptRoot 'windows-run.mjs') $WindowsClient $action @compose
+        } else {
+            $inputs | ConvertTo-Json -Depth 4 -Compress |
+                docker compose @compose run --rm -T tests $mode
+        }
         if ($LASTEXITCODE) { throw "Device $mode tests failed" }
         if ($RecoveryOnly) {
             $closed = @(docker compose @compose ps --all --status exited --format '{{.ExitCode}}' issuer)
@@ -63,6 +73,7 @@ try {
         if ($IssuerOnly) {
             $events = @(docker compose @compose logs --no-log-prefix issuer)
             $count = if ($FirstReadOnly) { 14 } elseif ($CompletionOnly) { 18 } elseif ($PickupOnly) { 10 } else { 6 }
+            if ($WindowsClient) { $count = [int]$Exercise.IsPresent }
             if ($LASTEXITCODE -or $events.Count -ne (1 + 2 * $count) -or $events[0] -ne 'ok: issuer peer restrictions and isolated CA' -or
                 $events.Where({ $_ -eq 'event: signing device certificate' }).Count -ne $count -or
                 $events.Where({ $_ -eq 'ok: recorded device certificate' }).Count -ne $count) {

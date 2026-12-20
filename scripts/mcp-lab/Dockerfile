@@ -7,7 +7,7 @@ RUN mkdir src && echo 'fn main() {}' > src/main.rs && cp src/main.rs src/proof.r
 
 FROM compiler AS proof-compiler
 RUN cargo build --release --locked --features proof --bin dorack-proof -j 4 && cargo clean --release -p dorack-mock
-COPY rust/src/proof.rs rust/src/csr.rs rust/src/enrollment.rs src/
+COPY rust/src/proof.rs rust/src/wire.rs rust/src/channel.rs rust/src/csr.rs rust/src/enrollment.rs src/
 RUN --network=none cargo test --offline --locked --release --features proof --bin dorack-proof -j 4 && \
     cargo build --offline --locked --release --features proof --bin dorack-proof -j 4
 

@@ -1,8 +1,13 @@
 //! One approved leaf, one in-memory key. No file, session or MCP output.
-use super::{Client, KeyPair, PublicKeyData, Receipt, Setup, SigningKey, json, sha};
 use crate::certificate::{Expected, check_leaf, hex};
 use crate::enrollment::Pickup;
+use crate::{
+    csr::sha,
+    wire::{Client, Receipt, Setup},
+};
+use rcgen::SigningKey;
 use serde::Deserialize;
+use serde_json::json;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -10,7 +15,11 @@ struct Original {
     der: Vec<u8>,
 }
 
-pub(super) async fn receive(setup: &Setup, receipt: &Receipt, key: &KeyPair) -> Option<Vec<u8>> {
+pub(super) async fn receive(
+    setup: &Setup,
+    receipt: &Receipt,
+    key: &impl SigningKey,
+) -> Option<(Vec<u8>, Expected)> {
     let client = Client::new(setup)?;
     let ticket = receipt.ticket?;
     let mut previous = None;
@@ -23,10 +32,10 @@ pub(super) async fn receive(setup: &Setup, receipt: &Receipt, key: &KeyPair) -> 
                 }),
             )
             .await?;
-        if let Some((nonce, leaf)) = previous {
-            if nonce == c.nonce || leaf != c.leaf {
-                return None;
-            }
+        if let Some((nonce, leaf)) = previous
+            && (nonce == c.nonce || leaf != c.leaf)
+        {
+            return None;
         }
         let data = c.transcript(
             &setup.installation,
@@ -52,7 +61,7 @@ pub(super) async fn receive(setup: &Setup, receipt: &Receipt, key: &KeyPair) -> 
             end: c.end,
         };
         check_leaf(setup.issuer.as_deref()?, &original.der, &expected)?;
-        return Some(original.der);
+        return Some((original.der, expected));
     }
     None
 }

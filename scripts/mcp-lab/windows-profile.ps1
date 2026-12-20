@@ -1,8 +1,9 @@
-# Offline lab. Persisted test keys require both -Recovery and -Exercise.
+# Isolated lab. Persisted test keys always require -Exercise.
 [CmdletBinding()]
-param([switch]$Recovery, [switch]$Exercise)
+param([switch]$Recovery, [switch]$Integration, [switch]$Exercise)
 $ErrorActionPreference = 'Stop'
-if ($Exercise -and !$Recovery) { throw 'Use -Recovery -Exercise for the platform restart lab.' }
+if ($Integration -and $Recovery) { throw 'Choose one Windows suite.' }
+if ($Exercise -and !$Recovery -and !$Integration) { throw 'Choose -Recovery or -Integration for platform tests.' }
 $previous = $env:DORACK_PROFILE_LAB
 $previousReceipt = $env:DORACK_RECEIPT_LAB
 if (!$IsWindows) { throw 'The profile lab requires Windows.' }
@@ -39,20 +40,27 @@ try {
     $null = New-Item -ItemType Junction -Path (Join-Path $profiles 'redirect') -Target $extra
     $env:DORACK_PROFILE_LAB = $profiles
     $build = @('--manifest-path',(Join-Path $work 'rust/Cargo.toml'),'--locked','--offline','--target-dir',(Join-Path $work 'target'),'-j','4','--quiet')
-    if (!$Recovery) {
+    if (!$Recovery -and !$Integration) {
         cargo test @build --features windows-profile --test windows-profile
         if ($LASTEXITCODE) { throw 'Windows profile checks failed' }
         return
     }
-    $build += @('--features','windows-recovery','--bin','dorack-windows-key')
+    $feature = if ($Integration) { 'windows-live' } else { 'windows-recovery' }
+    $build += @('--features',$feature,'--bin','dorack-windows-key')
     cargo test @build
     if ($LASTEXITCODE) { throw 'Windows recovery checks failed' }
+    if ($Integration) { $build += @('--bin','dorack-mock') }
     cargo build @build
     if ($LASTEXITCODE) { throw 'Windows recovery build failed' }
     $exe = Join-Path $work 'target/debug/dorack-windows-key.exe'
     & $exe --probe
     if ($LASTEXITCODE) { throw 'Platform probe failed' }
+    if ($Integration) {
+        & $exe --check-mcp
+        if ($LASTEXITCODE) { throw 'Offline MCP protocol checks failed' }
+    }
     if (!$Exercise) {
+        if ($Integration) { & (Join-Path $PSScriptRoot 'permissions.ps1') -WindowsClient $exe }
         Write-Output 'Controls only. No persisted key created.'
         return
     }
@@ -62,7 +70,9 @@ try {
     $null = New-Item -ItemType Directory -Path $receipt
     Set-Acl -LiteralPath $receipt -AclObject $security
     $env:DORACK_RECEIPT_LAB = $receipt
-    & $exe --restart
+    if ($Integration) {
+        & (Join-Path $PSScriptRoot 'permissions.ps1') -WindowsClient $exe -Exercise
+    } else { & $exe --restart }
     if ($LASTEXITCODE) { throw 'Restart lab stopped. Review the protected lab directory before another run.' }
     # Non-recursive. An unresolved record must survive build cleanup.
     [IO.Directory]::Delete($receipt)

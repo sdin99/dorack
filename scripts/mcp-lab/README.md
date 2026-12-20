@@ -402,6 +402,43 @@ or use an old receipt as automatic cleanup authority. An uncontrolled loss
 of the creator before handoff can still leave an orphan. The pre-handoff
 interruption case uses a mock only.
 
+## Windows enrollment through first summary (05-A4-3b-3a)
+
+Use PowerShell 7 with cached Rust dependencies, Node and a local Docker
+Desktop Linux engine on the current Windows test account.
+
+~~~powershell
+./scripts/mcp-lab/windows-profile.ps1 -Integration
+./scripts/mcp-lab/windows-profile.ps1 -Integration -Exercise
+~~~
+
+Both modes check MCP discovery, listing, invalid arguments and a valid
+summary against the offline mock before starting a disposable first-read
+project. The default checks rejection for the wrong TLS issuer, server name,
+HTTP authority and clients without a certificate. It expects no
+registration, device issuance, grant, session or read.
+
+Only the second command creates a persisted platform key. It repeats the
+controls before creating a single key. One creator enrolls, receives the
+original issued leaf, saves it and completes the connection. The supervisor
+waits for exit. A new process locks the profile, verifies the original and
+reopens the platform key. Discovery, listing tools and an invalid call must
+leave zero sessions and reads. The single valid call must yield exactly
+the six fixture counts for 21 targets with one activation and one read.
+The supervisor uses the same independent cleanup receipt as the restart
+lab. Preserve any unresolved record for manual review.
+
+The Windows test uses non-TTY Docker exec streams to reach fixed registration,
+completion and reader sockets inside the isolated tests container. TLS
+terminates at the existing listeners. No host port, private key mount,
+system trust change or application listener is needed. The separate control
+socket carries the public bootstrap settings, the private approval receipt
+and test synchronization messages. The pickup ticket stays with the creator.
+The coordinator simulates administrator approval. This harness trusts
+the local Docker engine and the test account, including the ability of
+test processes to invoke Docker. It does not provision production access.
+Retry faults and stop ordering across this boundary are follow-up tests.
+
 ## Rust integration suite
 
 ~~~powershell

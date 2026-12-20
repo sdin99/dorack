@@ -1,8 +1,12 @@
-//! Offline Windows key lab. No socket listener, key selector or signing API.
+//! Windows key lab. Only windows-live uses the disposable Docker relay.
 #[cfg(windows)]
 mod certificate;
+#[cfg(all(windows, feature = "windows-live"))]
+mod channel;
 #[cfg(windows)]
 mod cng;
+#[cfg(all(windows, feature = "windows-live"))]
+mod completion;
 #[cfg(windows)]
 mod csr;
 #[cfg(windows)]
@@ -11,8 +15,18 @@ mod device_tls;
 mod enrollment;
 #[cfg(windows)]
 mod key_checks;
+#[cfg(all(windows, feature = "windows-live"))]
+mod pickup;
 #[cfg(all(windows, feature = "windows-recovery"))]
 mod profile;
+#[cfg(all(windows, feature = "windows-live"))]
+mod transport;
+#[cfg(all(windows, feature = "windows-live"))]
+mod wire;
+#[cfg(all(windows, feature = "windows-live"))]
+use transport::Backend;
+#[cfg(all(windows, feature = "windows-live"))]
+mod rpc;
 
 type Result<T> = std::result::Result<T, &'static str>;
 
@@ -85,8 +99,12 @@ fn run() -> Result<()> {
     if std::env::args_os().len() != 2 {
         return Err("select --probe or --exercise");
     }
+    #[cfg(feature = "windows-live")]
+    if let Some(mode @ ("--live" | "--check-bridge")) = std::env::args().nth(1).as_deref() {
+        return profile::restart::integrate(mode == "--live");
+    }
     #[cfg(feature = "windows-recovery")]
-    if let Some(mode @ ("--restart" | "--register-child" | "--resume-child")) =
+    if let Some(mode @ ("--restart" | "--register-child" | "--resume-child" | "--check-mcp")) =
         std::env::args().nth(1).as_deref()
     {
         return profile::restart::run(mode);

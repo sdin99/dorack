@@ -78,6 +78,7 @@ async function roles(admin,password) {
 }
 
 export async function runFirstRead({admin,prepared,certificate,until,mark,stop,open,root,pki,actor}){
+  const windows=process.env.MCP_WINDOWS_TEST==="1";
   mark("C3-00 restricted reader logins and redaction control");
   assert.throws(()=>scan(marker));
   assert.throws(()=>scan(randomUUID()));
@@ -140,6 +141,12 @@ export async function runFirstRead({admin,prepared,certificate,until,mark,stop,o
           assert(grant && grant.leaf_hash===ctx.entry.leaf && grant.peer_hash===ctx.v.peer);
           assert.deepEqual(grant.node_uids,ctx.v.ids);
           ctx.grant=grant.id;
+          if(windows){
+            assert.equal((await sessions(ctx.grant)).length,0);
+            assert.deepEqual(await stats(ctx.grant),{used:null,attempts:0,allowed:0});
+            assert.equal((await admin`SELECT 1 FROM auth.mcp_reads`).length,0);
+            return;
+          }
           await exerciseDevice(child,legacy,async c=>{
             assert.equal((await c.request("tools/call",{...args,arguments:{uid:marker}})).error.code,-32602);
             assert.equal((await sessions(ctx.grant)).length,0);
@@ -149,10 +156,30 @@ export async function runFirstRead({admin,prepared,certificate,until,mark,stop,o
         }
       });
       if(ctx.error) throw ctx.error;
+      if(windows && result.probe){
+        assert.equal(signatures,0);
+        for(const table of ["enrollment.requests","auth.mcp_connections","auth.mcp_sessions","auth.mcp_reads"]){
+          assert.equal((await admin.unsafe("SELECT 1 FROM "+table)).length,0);
+        }
+        console.log("ok: Windows bridge control only");
+        return;
+      }
       assert(ctx.delivered);
       assert.equal(result.completion,outcome);
       assert.equal(ctx.trace[0],outcome==="denied"?"POST 403":"POST 204");
-      await until(()=>trace().filter(s=>s==="POST 403").length>attempts);
+      if(windows) {
+        assert.deepEqual(ctx.trace,["POST 204"]);
+        assert.equal(signatures,1);
+        assert.equal((await admin`SELECT 1 FROM signing.results`).length,1);
+        assert.equal((await admin`SELECT 1 FROM auth.mcp_connections`).length,1);
+        assert.equal((await admin`SELECT 1 FROM enrollment.audit WHERE event='activated' AND subject=${ctx.id}`).length,1);
+        assert.equal((await sessions(ctx.grant)).length,1);
+        const counts=await stats(ctx.grant);
+        assert(counts.used && counts.allowed===1 && counts.attempts===1);
+        await until(()=>trace().includes("GET 200"));
+        assert.deepEqual(trace(),["POST 200","GET 200"]);
+        console.log("ok: Windows one signature, link, activation, session and authorized read");
+      } else await until(()=>trace().filter(s=>s==="POST 403").length>attempts);
       const [job]=await admin`SELECT connection_id FROM enrollment.jobs WHERE request_id=${ctx.id}`;
       if(outcome==="denied") assert.equal(job.connection_id,null);
       if(outcome==="pending"){
@@ -216,6 +243,7 @@ export async function runFirstRead({admin,prepared,certificate,until,mark,stop,o
       [outside]=await admin`INSERT INTO inventory.nodes(id,name,type) VALUES(${randomUUID()},${marker},'vm') RETURNING uid`;
       return ids;
     }
+    if(windows) return await scenario("Windows device integration",null,{targets,expected:six});
     await scenario("C3-01 six unequal counts, fixed targets, shared read limit",async(c,id,ctx)=>{
       const pair=[c.write("tools/call",args),c.write("tools/call",args)];
       for(let i=0;i<2;i++){

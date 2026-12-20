@@ -1,4 +1,4 @@
-//! Test transport, confined to loopback. No URL parser, redirects, proxy
+//! Test transport to lab loopback. No URL parser, redirects, proxy
 //! discovery, system trust roots, connection pool or transparent retries.
 use http_body_util::{BodyExt, Empty};
 use hyper::{Request, body::Bytes, client::conn::http1, header};
@@ -10,7 +10,7 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
     time::{Duration, Instant},
 };
-use tokio::{net::TcpStream, sync::Mutex};
+use tokio::sync::Mutex;
 use tokio_rustls::{TlsConnector, rustls::pki_types::ServerName};
 
 const NAME: &str = "mcp.example.com";
@@ -95,9 +95,7 @@ impl Backend {
 
     async fn request(&self, session: Option<&Session>) -> Option<(u16, Vec<u8>)> {
         let port = self.ports[self.next.fetch_add(1, Ordering::Relaxed) % self.ports.len()];
-        let tcp = TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port))
-            .await
-            .ok()?;
+        let tcp = crate::channel::open(crate::channel::Route::Reader, port).await?;
         let stream = self
             .tls
             .connect(ServerName::try_from(NAME).ok()?, tcp)

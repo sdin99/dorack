@@ -1,31 +1,33 @@
-//! Only the existing in-memory registration key may sign the TLS handshake.
-use super::{Client, HOST, KeyPair, Setup, lost_reply};
-use crate::device_tls::Device;
+//! The Windows profile calls only exchange. It owns its retry budget.
+use crate::wire::{HOST, lost_reply};
+#[cfg(feature = "issuer")]
+use crate::{
+    device_tls::Device,
+    wire::{Client, Setup},
+};
 use http_body_util::{BodyExt, Empty};
 use hyper::{Method, Request, body::Bytes, client::conn::http1, header};
 use hyper_util::rt::TokioIo;
+#[cfg(feature = "issuer")]
+use rcgen::KeyPair;
+#[cfg(feature = "issuer")]
 use std::{process::ExitCode, sync::Arc, time::Duration};
-use tokio::{net::TcpStream, time::timeout};
-use tokio_rustls::{
-    TlsConnector,
-    rustls::{
-        pki_types::{CertificateDer, ServerName},
-        sign::CertifiedKey,
-    },
-};
+#[cfg(feature = "issuer")]
+use tokio::time::timeout;
+#[cfg(feature = "issuer")]
+use tokio_rustls::rustls::{pki_types::CertificateDer, sign::CertifiedKey};
+use tokio_rustls::{TlsConnector, rustls::pki_types::ServerName};
 
 #[derive(PartialEq)]
-enum State {
+pub(crate) enum State {
     Complete,
     Pending,
     Unknown,
     Denied,
 }
 
-async fn exchange(tls: &TlsConnector, port: u16, method: Method) -> Option<State> {
-    let tcp = TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port))
-        .await
-        .ok()?;
+pub(crate) async fn exchange(tls: &TlsConnector, port: u16, method: Method) -> Option<State> {
+    let tcp = crate::channel::open(crate::channel::Route::Completion, port).await?;
     let stream = tls
         .connect(ServerName::try_from(HOST).ok()?, tcp)
         .await
@@ -69,6 +71,7 @@ async fn exchange(tls: &TlsConnector, port: u16, method: Method) -> Option<State
     tokio::select! { r=&mut read=>r, _=conn=>read.await }
 }
 
+#[cfg(feature = "issuer")]
 async fn complete(tls: &TlsConnector, port: u16) -> Option<State> {
     for attempt in 0..2 {
         let outcome = timeout(Duration::from_secs(6), exchange(tls, port, Method::POST))
@@ -92,6 +95,7 @@ async fn complete(tls: &TlsConnector, port: u16) -> Option<State> {
     None
 }
 
+#[cfg(feature = "issuer")]
 pub(super) async fn run(
     setup: &Setup,
     ports: &[u16],

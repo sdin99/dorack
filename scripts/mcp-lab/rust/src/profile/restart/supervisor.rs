@@ -13,14 +13,34 @@ const LIMIT: Duration = Duration::from_secs(40);
 
 struct Worker {
     child: Child,
-    events: Receiver<Event>,
+    events: Receiver<serde_json::Value>,
 }
 impl Worker {
     fn spawn(dir: &Path, mode: &str) -> Result<Self> {
-        let mut child = Command::new(env::current_exe().map_err(|_| "executable")?)
-            .arg(mode)
-            .current_dir(dir)
-            .env_clear()
+        let executable = env::current_exe().map_err(|_| "executable")?;
+        let mut command = if mode == "offline-mcp" {
+            Command::new(executable.with_file_name("dorack-mock.exe"))
+        } else {
+            let mut child = Command::new(executable);
+            child.arg(mode);
+            child
+        };
+        command.current_dir(dir).env_clear();
+        #[cfg(feature = "windows-live")]
+        for name in [
+            "DORACK_BRIDGE",
+            "SystemRoot",
+            "PATH",
+            "USERPROFILE",
+            "LOCALAPPDATA",
+            "TEMP",
+            "TMP",
+        ] {
+            if let Some(value) = env::var_os(name) {
+                command.env(name, value);
+            }
+        }
+        let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -38,9 +58,11 @@ impl Worker {
         Ok(Self { child, events })
     }
     fn next(&self) -> Result<Event> {
-        self.events
+        let value = self
+            .events
             .recv_timeout(LIMIT)
-            .map_err(|_| "child event missing")
+            .map_err(|_| "child event missing")?;
+        serde_json::from_value(value).map_err(|_| "unknown child event")
     }
     fn write(&mut self, data: &impl Serialize) -> Result<()> {
         send(self.child.stdin.as_mut().ok_or("closed")?, data)
@@ -102,7 +124,12 @@ impl Held {
     }
 }
 
-fn one(root: &Path, evidence: &Path, case: Case) -> Result<()> {
+fn one(
+    root: &Path,
+    evidence: &Path,
+    case: Case,
+    #[cfg(feature = "windows-live")] settings: Option<&crate::wire::Setup>,
+) -> Result<()> {
     use Case::*;
     let file = &Receipt::new(evidence)?;
     let run = fresh()?;
@@ -113,6 +140,10 @@ fn one(root: &Path, evidence: &Path, case: Case) -> Result<()> {
     let mut accepted = false;
     let setup = (|| {
         a.write(&(run, case, evidence))?;
+        #[cfg(feature = "windows-live")]
+        if let Some(settings) = settings {
+            a.write(settings)?;
+        }
         let Event::Created(claim) = a.next()? else {
             return Err("missing claim");
         };
@@ -122,7 +153,10 @@ fn one(root: &Path, evidence: &Path, case: Case) -> Result<()> {
             return Err("no handoff");
         }
         accepted = true;
-        let cut = !matches!(case, Normal | Substitute | Corrupt);
+        let cut = matches!(
+            case,
+            Bound | Stored | Sent | Lost | BeforeConfirm | Spent | RetryLost
+        );
         match (a.next()?, cut) {
             (Event::Finished(pins), false) | (Event::Checkpoint(pins), true) => Ok((pins, cut)),
             _ => Err("wrong checkpoint"),
@@ -148,13 +182,27 @@ fn one(root: &Path, evidence: &Path, case: Case) -> Result<()> {
         for _ in 0..if case == Spent { 3 } else { 1 } {
             let mut b = Worker::spawn(&dir, "--resume-child")?;
             exited = false;
-            let response = b.write(&(&pins, case)).and_then(|_| b.next());
+            let response = (|| {
+                b.write(&(&pins, case))?;
+                #[cfg(feature = "windows-live")]
+                if let Some(settings) = settings {
+                    b.write(settings)?;
+                    if !matches!(b.next()?, Event::Serving) {
+                        return Err("MCP startup");
+                    }
+                    exercise_rpc(&mut b, true)?;
+                    return Ok(None);
+                }
+                b.next().map(Some)
+            })();
             let success = b.finish(false)?;
             exited = true;
             match response {
-                Ok(Event::Verified(report)) if success => {
+                Ok(Some(Event::Verified(report))) if success => {
                     println!("  recovery child exited, {report:?}")
                 }
+                Ok(None) if success => println!("  recovered process exited after first summary"),
+                Err(stage) => return Err(stage),
                 _ => return Err("recovery child"),
             }
         }
@@ -196,13 +244,138 @@ pub(super) fn suite() -> Result<()> {
     ];
     for case in cases {
         println!("restart: {case:?}");
-        one(&root, &evidence, case)?;
+        one(
+            &root,
+            &evidence,
+            case,
+            #[cfg(feature = "windows-live")]
+            None,
+        )?;
         println!("  verified");
     }
     println!(
         "ok: {} cases, one creation, deletion and absence check per case",
         cases.len()
     );
+    Ok(())
+}
+
+#[cfg(feature = "windows-live")]
+pub(super) fn integrated(settings: &crate::wire::Setup) -> Result<()> {
+    let directory = |name| {
+        env::var_os(name)
+            .map(PathBuf::from)
+            .ok_or("missing lab directory")
+    };
+    one(
+        &directory("DORACK_PROFILE_LAB")?,
+        &directory("DORACK_RECEIPT_LAB")?,
+        Case::Integrated,
+        Some(settings),
+    )
+}
+
+#[cfg(feature = "windows-live")]
+pub(super) fn rpc_control() -> Result<()> {
+    let dir = env::current_dir().map_err(|_| "directory")?;
+    let mut worker = Worker::spawn(&dir, "offline-mcp")?;
+    let result = exercise_rpc(&mut worker, false);
+    if !worker.finish(false)? {
+        return Err("offline MCP exit");
+    }
+    result?;
+    println!("ok: offline MCP discovery, list, argument rejection and summary");
+    Ok(())
+}
+
+#[cfg(feature = "windows-live")]
+fn exercise_rpc(b: &mut Worker, live: bool) -> Result<()> {
+    use serde_json::{Value, json};
+    let mut request = |id: u8, method: &str, mut p: Value| -> Result<Value> {
+        p["_meta"] = json!({
+            "io.modelcontextprotocol/protocolVersion":"2026-07-28",
+            "io.modelcontextprotocol/clientInfo":{"name":"lab","version":"1"},
+            "io.modelcontextprotocol/clientCapabilities":{}
+        });
+        b.write(&json!({"jsonrpc":"2.0","id":id,"method":method,"params":p}))?;
+        let reply = b
+            .events
+            .recv_timeout(LIMIT)
+            .map_err(|_| "missing MCP response")?;
+        if reply["id"] != id || reply["jsonrpc"] != "2.0" {
+            return Err("unexpected MCP response");
+        }
+        let text = reply.to_string();
+        if [
+            "C3_PRIVATE_",
+            "dorack_mcp_",
+            "BEGIN ",
+            "Bearer ",
+            "example.com",
+        ]
+        .iter()
+        .any(|s| text.contains(s))
+        {
+            return Err("private MCP output");
+        }
+        Ok(reply)
+    };
+    let discovery = request(0, "server/discover", json!({}))?;
+    if discovery["result"]["capabilities"] != json!({"tools":{}}) {
+        return Err("MCP discovery");
+    }
+    let list = request(1, "tools/list", json!({}))?;
+    let tool: Value =
+        serde_json::from_str(include_str!("../../../../tool.json")).map_err(|_| "tool")?;
+    if list["result"]["tools"] != json!([tool]) {
+        return Err("unexpected tools");
+    }
+    let invalid = request(
+        2,
+        "tools/call",
+        json!({"name":"get_status_summary","arguments":{"uid":"C3_PRIVATE_"}}),
+    )?;
+    if invalid["error"]["code"] != -32602 {
+        return Err("invalid arguments accepted");
+    }
+    if live {
+        live::control("ready")?;
+    }
+    let output = request(
+        3,
+        "tools/call",
+        json!({"name":"get_status_summary","arguments":{}}),
+    )?;
+    let summary = if live {
+        json!({"ok":1,"warn":2,"err":3,"unknown":4,"unmonitored":5,"maintenance":6})
+    } else {
+        json!({"ok":4,"warn":1,"err":1,"unknown":1,"unmonitored":1,"maintenance":0})
+    };
+    let result = &output["result"];
+    let text = result["content"][0]["text"]
+        .as_str()
+        .and_then(|s| serde_json::from_str::<Value>(s).ok());
+    if result["structuredContent"] != summary
+        || text.as_ref() != Some(&summary)
+        || result["content"].as_array().map(Vec::len) != Some(1)
+        || result["isError"] == true
+        || result["resultType"] != "complete"
+        || result["content"][0]["type"] != "text"
+        || result["content"][0].as_object().map(|o| o.len()) != Some(2)
+        || result.as_object().is_none_or(|o| {
+            o.keys().any(|k| {
+                !matches!(
+                    k.as_str(),
+                    "structuredContent" | "content" | "isError" | "resultType"
+                )
+            })
+        })
+    {
+        return Err("first summary mismatch");
+    }
+    if live {
+        println!("  MCP list and invalid arguments created no sessions; six counts verified");
+    }
     Ok(())
 }
 
