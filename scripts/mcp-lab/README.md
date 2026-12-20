@@ -504,6 +504,43 @@ device traces are checked separately. The coordinator retains the stop
 privilege. No device or reader receives an administrative credential.
 The independent receipt and cleanup rules of the restart lab still apply.
 
+## Windows resume and first-read decisions (05-A4-3b-3c-2 and 3c-3)
+
+Use the same disposable Windows account, local Docker engine and protected
+cleanup records. Run the permission and first-read controls before using
+persisted keys. The final command exercises four keys, one per project.
+
+~~~powershell
+./scripts/mcp-lab/permissions.ps1
+./scripts/mcp-lab/permissions.ps1 -FirstReadOnly
+./scripts/mcp-lab/windows-profile.ps1 -ReadRecovery
+./scripts/mcp-lab/windows-profile.ps1 -ReadRecovery -Exercise
+~~~
+
+The two-connection permissions test checks concurrent resume of A,
+one revision increment and one management action. Both old sessions
+and a new session request for B must fail. The Windows cases use one
+device each. Select a subset with e.g. `-Cases resume,lost-read`.
+
+| Case | Required result |
+| --- | --- |
+| `resume` | After the first summary, stop twice and resume only the reviewed connection. The same Rust process gets one 403 on its old session. The next explicit call gets a fresh session and one more summary. |
+| `stop-session` | A stop during session insertion rolls back issuance. No attempt, success audit or summary survives. |
+| `stop-read` | A stop during insertion of the success audit leaves one session and one reserved attempt. No successful release or last-use timestamp survives. |
+| `lost-read` | Drop the response after the first successful release. Verify one allowance and no receipt before requesting another summary. End with two allowances, one receipt and one session. |
+
+The stop cases check which database transaction is blocking the reader
+before committing the stop. The coordinator checks the exact request
+sequence and database state before authorizing each subsequent test call.
+Rust checks the generic error or the six expected counts independently.
+
+An isolated, non-listening child calls the management preview and resume
+functions. Its temporary reviewer role can approve a generation and write
+management actions. The coordinator disables that login and deletes the
+fixture session after review. The old preview must fail after the second
+stop. The registration and reader processes receive no reviewer credentials.
+This suite does not expose a management endpoint or configure a live AI client.
+
 ## Rust integration suite
 
 ~~~powershell

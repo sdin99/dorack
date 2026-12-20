@@ -362,9 +362,9 @@ pub(super) fn rpc_control() -> Result<()> {
 }
 
 #[cfg(feature = "windows-live")]
-fn unavailable(reply: &serde_json::Value) -> bool {
+fn unavailable(reply: &serde_json::Value, id: u8) -> bool {
     *reply
-        == serde_json::json!({"jsonrpc":"2.0","id":3,"result":{
+        == serde_json::json!({"jsonrpc":"2.0","id":id,"result":{
             "resultType":"complete","isError":true,
             "content":[{"type":"text","text":"Unavailable"}]
         }})
@@ -424,18 +424,53 @@ fn exercise_rpc(b: &mut Worker, trial: Option<faults::Trial>) -> Result<()> {
     if live {
         live::control("ready")?;
     }
-    let output = request(
-        3,
-        "tools/call",
-        json!({"name":"get_status_summary","arguments":{}}),
-    )?;
-    if trial == Some(faults::Trial::StopFirst) {
-        if !unavailable(&output) {
-            return Err("expected sanitized denial");
+    let mut call = |id| {
+        request(
+            id,
+            "tools/call",
+            json!({"name":"get_status_summary","arguments":{}}),
+        )
+    };
+    let first = call(3)?;
+    use faults::Trial::*;
+    match trial {
+        Some(Resume) => {
+            check_summary(&first, true)?;
+            // Keep the same process and cached session across both stops.
+            live::control("review")?;
+            if !unavailable(&call(4)?, 4) {
+                return Err("expected stale session rejection");
+            }
+            live::control("retry")?;
+            check_summary(&call(5)?, true)?;
+            println!("  MCP summaries received=2, one stale session denied");
         }
-        println!("  MCP list and invalid arguments passed; explicit call unavailable");
-        return Ok(());
+        Some(StopFirst | StopSession | StopRead | LostRead) => {
+            if !unavailable(&first, 3) {
+                return Err("expected sanitized failure");
+            }
+            println!("  MCP first call unavailable, summaries received=0");
+            if trial == Some(LostRead) {
+                live::control("retry")?;
+                check_summary(&call(4)?, true)?;
+                println!("  MCP explicit retry, summaries received=1");
+            }
+        }
+        _ => {
+            check_summary(&first, live)?;
+            if live {
+                println!(
+                    "  MCP list and invalid arguments created no sessions; six counts verified"
+                );
+            }
+        }
     }
+    Ok(())
+}
+
+#[cfg(feature = "windows-live")]
+fn check_summary(output: &serde_json::Value, live: bool) -> Result<()> {
+    use serde_json::{Value, json};
     let summary = if live {
         json!({"ok":1,"warn":2,"err":3,"unknown":4,"unmonitored":5,"maintenance":6})
     } else {
@@ -463,9 +498,6 @@ fn exercise_rpc(b: &mut Worker, trial: Option<faults::Trial>) -> Result<()> {
     {
         return Err("first summary mismatch");
     }
-    if live {
-        println!("  MCP list and invalid arguments created no sessions; six counts verified");
-    }
     Ok(())
 }
 
@@ -482,7 +514,8 @@ mod tests {
         )]));
         let response =
             json!({"jsonrpc":"2.0","id":3,"result":rmcp::model::ServerResult::from(error)});
-        assert!(unavailable(&response));
+        assert!(unavailable(&response, 3));
+        assert!(!unavailable(&response, 4));
         for (path, extra) in [
             ("/result/content/0/text", json!("denied")),
             ("/result/isError", json!(false)),
@@ -490,11 +523,11 @@ mod tests {
         ] {
             let mut other = response.clone();
             *other.pointer_mut(path).unwrap() = extra;
-            assert!(!unavailable(&other));
+            assert!(!unavailable(&other, 3));
         }
         let mut leaked = response;
         leaked["result"]["structuredContent"] = json!({"ok":0});
-        assert!(!unavailable(&leaked));
+        assert!(!unavailable(&leaked, 3));
     }
     fn directory() -> PathBuf {
         let dir =

@@ -11,6 +11,7 @@ import {challenge,collect} from "./pickup.mjs";
 import {enqueue,acceptResult} from "./issuance.mjs";
 import {completionBarrier,start} from "./test-mcp-completion.mjs";
 import {trial,observe} from "/test-input/mcp-lab/windows-cases.mjs";
+import {readRecovery,reviewAfterStops} from "/test-input/mcp-lab/read-recovery.mjs";
 import {exerciseDevice,unavailable} from "/test-input/mcp-lab/rust-client.mjs";
 
 const random=()=>randomBytes(32).toString("hex");
@@ -71,7 +72,7 @@ async function roles(admin,password) {
         "SELECT * FROM enrollment.requests","SELECT * FROM signing.results","SELECT completion.confirm(null,null)",
         "INSERT INTO auth.mcp_connections DEFAULT VALUES","UPDATE auth.mcp_connections SET revoked_at=now()",
         "UPDATE auth.users SET id=id","UPDATE auth.summary_control SET revision=revision",
-        "SET ROLE lab","SET ROLE registration_app","SET ROLE completion_app"]){
+        "SET ROLE lab","SET ROLE registration_app","SET ROLE completion_app","SET ROLE mcp_reviewer"]){
       await assert.rejects(async()=>test.unsafe(query),e=>e.code==="42501");
     }
   } finally { await test.end(); }
@@ -116,6 +117,7 @@ export async function runFirstRead({admin,prepared,certificate,until,mark,stop,o
     const ctx={codes:[],trace:[]};
     const test=windows && trial(process.env.MCP_WINDOWS_CASE);
     const monitor=windows && observe(test,ctx,{admin,until,actor,stop,open,completionBarrier,readerTrace:trace});
+    const calls=test.read?readRecovery(test.name,ctx,{admin,actor,stop,until,readers,readerTrace:trace}):null;
     const complete=await start({server:pki.server,ca,password:completionPassword,fault:windows?test.fault:fault},
       ctx,windows?monitor.onDecision:after);
     const attempts=trace().filter(s=>s==="POST 403").length;
@@ -130,7 +132,7 @@ export async function runFirstRead({admin,prepared,certificate,until,mark,stop,o
         Object.assign(ctx,{id,v,uid,entry});
       },duration,{
         issuer:root.der,ports:[complete.port],reads:readers.map(r=>r.port),targets,challenge,
-        ...(windows?{trial:test,monitor,beforePreview:monitor.beforePreview}:{}),
+        ...(windows?{trial:test,monitor,calls,beforePreview:monitor.beforePreview}:{}),
         async collect(input){
           try{
             const out=await collect(input);
@@ -176,6 +178,13 @@ export async function runFirstRead({admin,prepared,certificate,until,mark,stop,o
         await monitor.finish();
         assert.equal(signatures,1);
         assert.equal((await admin`SELECT 1 FROM signing.results`).length,1);
+        if(calls){
+          assert(ctx.grant);
+          await calls.finish();
+          for(const row of await sessions(ctx.grant))assert(row.expires_at.getTime()<=ctx.v.expires);
+          console.log(test.summary);
+          return;
+        }
         if(test.sessionDenied){
           assert(ctx.grant);
           await until(()=>trace().includes("POST 403"));
@@ -295,6 +304,11 @@ export async function runFirstRead({admin,prepared,certificate,until,mark,stop,o
       unavailable(await c.call());
       assert.equal((await sessions(id)).length,1);
       assert.deepEqual(await stats(id),saved);
+      // Exercise the isolated reviewer before any persisted Windows key.
+      await reviewAfterStops(admin,actor,id,stop);
+      assert.equal((await sessions(id)).length,1);
+      assert.deepEqual(await stats(id),saved);
+      await reset();
     },{legacy:true});
     await scenario("C3-03 revoke after reservation during inventory wait",async(c,id,{uid})=>{
       received(await c.call());

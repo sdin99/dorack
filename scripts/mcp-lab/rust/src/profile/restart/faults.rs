@@ -24,6 +24,10 @@ pub(super) enum Trial {
     StopCommitted,
     StopRetry,
     StopFirst,
+    Resume,
+    StopSession,
+    StopRead,
+    LostRead,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -102,9 +106,8 @@ impl Trial {
             }
             Spent => (Stage::Spent, Outcome::Exhausted, &[Get202]),
             Audit => (Stage::Spent, Outcome::Exhausted, &[Get202]),
-            Normal | LiveLost | AfterPublish | RetryLost | StopFirst => {
-                (Stage::Confirmed, Outcome::Ready, &[])
-            }
+            Normal | LiveLost | AfterPublish | RetryLost | StopFirst | Resume | StopSession
+            | StopRead | LostRead => (Stage::Confirmed, Outcome::Ready, &[]),
         }
     }
 }

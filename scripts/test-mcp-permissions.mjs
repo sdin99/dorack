@@ -8,6 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import postgres from "postgres";
 import { createSession, destroySession } from "./dist/lib/session.js";
 import { mcpSessionDigest } from "./dist/lib/mcp-reads.js";
+import { issueMcpSession } from "./dist/lib/mcp-session.js";
 import { previewMcpResume, resumeMcpConnection, stopMcpConnection } from "./dist/lib/mcp-control.js";
 import { mcpSummary, pruneMcpHistory } from "./dist/lib/mcp-reads.js";
 
@@ -151,6 +152,9 @@ async function tests() {
   console.log("ok: 6/12 across two independent processes and sessions, separate connection, rolling quota");
 
   const before = await generation();
+  const initialA = await state(a), initialB = await state(b);
+  const resumes = async g => sql`SELECT actor_id, revision FROM auth.mcp_actions
+    WHERE connection_id=${g.id} AND action='resume'`;
   await stop();
   await status(read(first), 403);
   await status(read(other), 403);
@@ -164,8 +168,21 @@ async function tests() {
   assert.equal(await resumeMcpConnection(second, a.id, plan), false);
   assert.equal(await resume(b, plan), false);
   assert.equal(await resume(a, { ...plan, until: Date.now() - 5 }), false);
+  assert.equal((await resumes(a)).length, 0);
   assert.deepEqual((await Promise.all([resume(a, plan), resume(a, plan)])).sort(), [false, true]);
+  const actions = await resumes(a);
+  assert.equal(actions.length, 1);
+  assert.equal(actions[0].actor_id, user);
+  assert.equal(actions[0].revision, initialA.revision + 1);
+  assert.equal((await state(a)).revision, initialA.revision + 1);
+  assert.equal((await state(a)).approved_generation, before + 2);
+  assert.equal((await resumes(b)).length, 0);
+  assert.deepEqual(await state(b), initialB);
   await status(read(first), 403);
+  await status(read(other), 403);
+  await status(issueMcpSession({ peerHash:b.peerHash, leafHash:b.leafHash,
+    expiresAtMs:Date.now()+300_000, isOpen:()=>true }), 403);
+  console.log("ok: one resume action and revision for A, neither old session nor fresh B issuance allowed");
   const renewed = await session(a);
   await status(read(renewed), 200);
   assert.equal((await sql`SELECT paused FROM auth.summary_control`)[0].paused, true);

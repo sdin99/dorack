@@ -1,13 +1,15 @@
 # Isolated lab. Persisted test keys always require -Exercise.
 [CmdletBinding()]
 param([switch]$Recovery, [switch]$Integration, [switch]$Exercise, [switch]$CompletionRecovery,
-    [switch]$StopOrdering, [string[]]$Cases)
+    [switch]$StopOrdering, [switch]$ReadRecovery, [string[]]$Cases)
 $ErrorActionPreference = 'Stop'
 $trials = @('normal')
-if ($CompletionRecovery -and $StopOrdering) { throw 'Choose one integration suite.' }
-if ($CompletionRecovery -or $StopOrdering) {
+if (@($CompletionRecovery,$StopOrdering,$ReadRecovery).Where({$_}).Count -gt 1) { throw 'Choose one integration suite.' }
+if ($CompletionRecovery -or $StopOrdering -or $ReadRecovery) {
     $Integration = $true
-    if ($StopOrdering) {
+    if ($ReadRecovery) {
+        $trials = @('resume','stop-session','stop-read','lost-read')
+    } elseif ($StopOrdering) {
         $trials = @('stop-audit','stop-committed','stop-retry','stop-first')
     } else {
         $trials = @('normal','lost','rollback','live-lost','unknown','before-publish','after-publish',
@@ -19,7 +21,7 @@ if ($CompletionRecovery -or $StopOrdering) {
         }
         $trials = $trials.Where({ $_ -cin $Cases })
     }
-} elseif ($Cases) { throw 'Cases require -CompletionRecovery or -StopOrdering.' }
+} elseif ($Cases) { throw 'Cases require -CompletionRecovery, -StopOrdering or -ReadRecovery.' }
 if ($Integration -and $Recovery) { throw 'Choose one Windows suite.' }
 if ($Exercise -and !$Recovery -and !$Integration) { throw 'Choose -Recovery or -Integration for platform tests.' }
 $previous = $env:DORACK_PROFILE_LAB

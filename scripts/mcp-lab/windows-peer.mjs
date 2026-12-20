@@ -54,10 +54,26 @@ export async function windowsPeer(setup,onReceipt,pickup) {
       phase="checking";
       await pickup.onReady();
       await pickup.monitor.onReady();
+      await pickup.calls?.ready();
       phase="reading";
       return true;
     }
-    if(phase===(pickup.trial.blocked?"restarting":"reading") && data==="finish"){
+    const resume=pickup.trial.name==="resume";
+    if(phase==="reading" && resume && data==="review"){
+      phase="checking";
+      await pickup.calls.review();
+      phase="reviewed";
+      return true;
+    }
+    const retry=resume || pickup.trial.name==="lost-read";
+    if(retry && data==="retry" && phase===(resume?"reviewed":"reading")){
+      phase="checking";
+      await pickup.calls.retry();
+      phase="retrying";
+      return true;
+    }
+    const done=retry?"retrying":pickup.trial.blocked?"restarting":"reading";
+    if(phase===done && data==="finish"){
       phase="finished";
       return true;
     }

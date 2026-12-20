@@ -298,7 +298,7 @@ async function run() {
 try { await run(); }
 catch(err) {
   console.error(phase,err.name,err.code,err.cause?.code,
-    err.stack?.split("\n").filter(s=>s.includes("at ") && /test-mcp-(issuer|recovery|pickup|completion|first-read)\.mjs/.test(s)).slice(0,4).join(" "));
+    err.stack?.split("\n").filter(s=>s.includes("at ") && /(?:test-mcp-(issuer|recovery|pickup|completion|first-read)|read-recovery)\.mjs/.test(s)).slice(0,4).join(" "));
   process.exitCode=1;
 } finally { await admin.end({timeout:2}); }
 process.exit(process.exitCode ?? 0);

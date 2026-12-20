@@ -23,13 +23,17 @@ const trials=new Map([
   ["stop-committed",{before:[post,"GET 403"],stopAt:"commit",fault:"lost",blocked:true}],
   ["stop-retry",   {before:[unavailable,pending,"POST 403"],stopAt:"spent",fault:"rollback",blocked:true}],
   ["stop-first",   {before:[post],stopAt:"call",sessionDenied:true}],
+  ["resume",       {before:[post],read:"two stops, old session denied, two summaries"}],
+  ["stop-session", {before:[post],read:"session rolled back, zero reads"}],
+  ["stop-read",    {before:[post],read:"one attempt, zero allowed reads"}],
+  ["lost-read",    {before:[post],read:"two allowed reads, one summary received"}],
 ]);
 export function trial(name){
   assert(trials.has(name));
   const t={after:[],fault:"none",...trials.get(name)};
   const trace=[...t.before,...t.after];
-  const summary=t.sessionDenied?"session denied, no read":
-    t.blocked?"blocked, no session or read":"one session and authorized read";
+  const summary=t.read??(t.sessionDenied?"session denied, no read":
+    t.blocked?"blocked, no session or read":"one session and authorized read");
   return {...t,name,trace,summary:"ok: Windows "+name+" "+trace.join(", ")+"; "+summary};
 }
 
@@ -148,6 +152,7 @@ export function observe(t,ctx,{admin,until,actor,stop,open,completionBarrier,rea
       assert.deepEqual(ctx.codes,t.name==="audit"?["23514","23514"]:t.stopAt==="audit"?["P0502"]:[]);
       if(t.stopAt)await verifyStop(!!t.blocked);
       await checkLink(t.trace.includes(post),true);
+      if(t.read)return; // The read coordinator checks each call and its sessions.
       if(t.blocked || t.sessionDenied)await idle();
       else {
         assert.equal((await admin`SELECT 1 FROM auth.mcp_sessions`).length,1);

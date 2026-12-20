@@ -8,3 +8,4 @@ services:
     volumes:
       - ../test-mcp-first-read.mjs:/app/test-mcp-first-read.mjs:ro
       - ./first-read.mjs:/app/first-read.mjs:ro
+      - ./resume-review.mjs:/app/resume-review.mjs:ro
