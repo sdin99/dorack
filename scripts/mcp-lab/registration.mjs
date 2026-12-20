@@ -194,6 +194,10 @@ async function scope(tx, r, ids, expires, includeCounts) {
   const result = await readStatusSummary(tx, async () => access, collectorPolicy);
   requireThat(result.ok);
   return { scopeHash, binding: hash(scopeHash, result.summary), summary: result.summary,
+    ...(process.env.MCP_COMPLETION_TEST === "1" && {
+      versions: versions.map(v => v.version).join(","),
+      overlaps: overlaps.map(o => [o.kind, o.id, o.uid])
+    }),
     mcp: count("mcp"), keys: count("key"), single: ids.length === 1 };
 }
 
@@ -249,6 +253,10 @@ export function approve(cookie, proof, auth, consent) {
     requireThat(won);
     await tx.execute(sql`INSERT INTO enrollment.jobs(request_id,proof,approved_scope)
       VALUES (${r.id},${v.proof},${current.scopeHash})`);
+    if (process.env.MCP_COMPLETION_TEST === "1") {
+      await tx.execute(sql`SELECT completion.freeze(${r.id},${current.versions},
+        ${JSON.stringify(current.overlaps)}::jsonb,${SUMMARY_POLICY_VERSION},${SUMMARY_SCOPE})`);
+    }
     await audit(tx, "approved", r.id, owner.actor);
     // No shared gate lock while waiting for the audit sink.
     requireThat(matches(r, await gate(tx, true)));

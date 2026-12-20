@@ -64,7 +64,7 @@ impl Challenge {
     }
 }
 
-pub(super) async fn receive(setup: &Setup, receipt: &Receipt, key: &KeyPair) -> Option<()> {
+pub(super) async fn receive(setup: &Setup, receipt: &Receipt, key: &KeyPair) -> Option<Vec<u8>> {
     let client = Client::new(setup)?;
     let ticket = receipt.ticket?;
     let mut previous = None;
@@ -99,7 +99,8 @@ pub(super) async fn receive(setup: &Setup, receipt: &Receipt, key: &KeyPair) -> 
             start: c.start,
             end: c.end,
         };
-        return check_leaf(setup.issuer.as_deref()?, &original.der, &expected);
+        check_leaf(setup.issuer.as_deref()?, &original.der, &expected)?;
+        return Some(original.der);
     }
     None
 }

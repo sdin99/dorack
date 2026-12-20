@@ -1,0 +1,8 @@
+# Disposable issuer and pickup overlays. No host listener.
+services:
+  tests:
+    environment:
+      MCP_COMPLETION_TEST: "1"
+    volumes:
+      - ../test-mcp-completion.mjs:/app/test-mcp-completion.mjs:ro
+      - ./completion.mjs:/app/completion.mjs:ro

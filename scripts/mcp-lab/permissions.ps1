@@ -1,6 +1,7 @@
 [CmdletBinding()]
-param([switch]$RegressionOnly, [switch]$WithRust, [switch]$RegistrationOnly, [switch]$ProofOnly, [switch]$IssuerOnly, [switch]$RecoveryOnly, [switch]$PickupOnly)
-if (@($RegressionOnly,$WithRust,$RegistrationOnly,$ProofOnly,$IssuerOnly,$RecoveryOnly,$PickupOnly).Where({$_}).Count -gt 1) { throw 'Choose one suite' }
+param([switch]$RegressionOnly, [switch]$WithRust, [switch]$RegistrationOnly, [switch]$ProofOnly, [switch]$IssuerOnly, [switch]$RecoveryOnly, [switch]$PickupOnly, [switch]$CompletionOnly)
+if (@($RegressionOnly,$WithRust,$RegistrationOnly,$ProofOnly,$IssuerOnly,$RecoveryOnly,$PickupOnly,$CompletionOnly).Where({$_}).Count -gt 1) { throw 'Choose one suite' }
+if ($CompletionOnly) { $PickupOnly = $true }
 if ($RecoveryOnly -or $PickupOnly) { $IssuerOnly = $true }
 $ErrorActionPreference = 'Stop'
 $before = $env:LAB_PASSWORD
@@ -15,6 +16,7 @@ if ($ProofOnly -or $IssuerOnly) { $compose += @('-f', (Join-Path $PSScriptRoot '
 if ($IssuerOnly) { $compose += @('-f', (Join-Path $PSScriptRoot 'issuer.yaml')) }
 if ($RecoveryOnly) { $compose += @('-f', (Join-Path $PSScriptRoot 'recovery.yaml')) }
 if ($PickupOnly) { $compose += @('-f', (Join-Path $PSScriptRoot 'pickup.yaml')) }
+if ($CompletionOnly) { $compose += @('-f', (Join-Path $PSScriptRoot 'completion.yaml')) }
 try {
     $env:LAB_PASSWORD = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
     $targets = @('tests')
@@ -32,6 +34,11 @@ try {
         $pki = New-McpTestIdentities
         $inputs = @{ serverCa=$pki.serverCa; server=$pki.server; clientCa=$pki.clientCa; wrongName=$pki.wrongName }
         if ($IssuerOnly) { $inputs.tlsFixture = $pki.tlsFixture }
+        if ($CompletionOnly) {
+            foreach ($fixture in 'a','sameKey','expired','wrongPurpose','other') {
+                $inputs[$fixture] = $pki[$fixture]
+            }
+        }
         $inputs |
             ConvertTo-Json -Depth 4 -Compress |
             docker compose @compose run --rm -T tests $mode
@@ -53,7 +60,7 @@ try {
         }
         if ($IssuerOnly) {
             $events = @(docker compose @compose logs --no-log-prefix issuer)
-            $count = if ($PickupOnly) { 10 } else { 6 }
+            $count = if ($CompletionOnly) { 18 } elseif ($PickupOnly) { 10 } else { 6 }
             if ($LASTEXITCODE -or $events.Count -ne (1 + 2 * $count) -or $events[0] -ne 'ok: issuer peer restrictions and isolated CA' -or
                 $events.Where({ $_ -eq 'event: signing device certificate' }).Count -ne $count -or
                 $events.Where({ $_ -eq 'ok: recorded device certificate' }).Count -ne $count) {

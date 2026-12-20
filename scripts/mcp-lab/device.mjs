@@ -15,7 +15,7 @@ export async function device(identity, ca, installation, onReceipt, pickup) {
     socket.on("data", chunk => reply += chunk);
     socket.on("error", () => {});
     const setup = Buffer.from(JSON.stringify({ port: server.address().port, ca, installation,
-      ...(pickup && {issuer:[...pickup.issuer]}) }));
+      ...(pickup && {issuer:[...pickup.issuer],completion:pickup.ports}) }));
     const size = Buffer.alloc(2);
     size.writeUInt16BE(setup.length);
     socket.write(Buffer.concat([size, setup]));
@@ -36,11 +36,12 @@ export async function device(identity, ca, installation, onReceipt, pickup) {
     await new Promise(resolve => bootstrap.close(resolve));
     if (failure) throw failure;
     assert.equal(output, 0);
-    assert([0,1].includes(code));
+    assert([0,1].includes(code) || (pickup?.ports && code===2));
     if (pickup) {
       assert(reply);
       const receipt = JSON.parse(reply);
       assert.deepEqual(Object.keys(receipt).sort(),["code","digest","id","peer"]);
+      if (pickup.ports) return {...receipt,completion:["complete","denied","pending"][code]};
       return {...receipt,received:code===0};
     }
     if (code) { assert(!reply); return null; }

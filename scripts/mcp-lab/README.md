@@ -223,6 +223,44 @@ issuance, archive, audit failure and an emergency stop. Ten signing calls
 produce ten stored originals. No connection, session or successful read is
 created. The isolated device exits after verification.
 
+## First device connection (05-A4-2c-2)
+
+~~~powershell
+./scripts/mcp-lab/permissions.ps1 -CompletionOnly
+~~~
+
+The isolated Rust device carries the verified DER directly from pickup into
+a fresh TLS 1.3 handshake. A rustls signer delegates to the same in-memory
+key. The fixture never exports that key. The enrollment listener still has
+no completion route. Separate loopback HTTPS children accept only an empty
+POST to complete or an empty GET to check the outcome. They return only an
+HTTP status, without tokens or grant data. Resumption is disabled.
+
+Each child gets a temporary server identity, trusted public issuer and
+restricted database login over IPC. The database trusts this service to
+derive both fingerprints from the verified socket. The login can call only
+the two completion functions in the private schema. A non-login owner
+checks the original approval snapshot, signing ledger, release evidence,
+administrator session, membership, overlaps, policy, deadline and stop
+generation. Approval snapshots are captured with the existing application
+approval. The listener never receives its HMAC secret.
+
+The connection, job link and completion event commit together. A duplicate
+checks the stored link and current eligibility without changing the grant
+or reapplying first-use versions. A missing response triggers a status
+check. Only a confirmed pending request permits a single new POST. An
+unknown outcome or exhausted retry stays pending (device exit code 2).
+Revocation, archive and stop still block a completed grant. A completed
+registration survives administrator logout.
+
+C2-00 through C2-18 include two independent listeners waiting on one job,
+commit and response faults, audit failure, expiry and both stop orders.
+Every run checks 18 signatures, eight linked historical grants, eight
+completion events and zero sessions or successful reads. The coordinator
+injects faults only inside this disposable project. Administrator step-up is
+simulated. The process discards the key on exit, including pending outcomes.
+There is no live MCP client, production listener or migration in this suite.
+
 ## Rust integration suite
 
 ~~~powershell

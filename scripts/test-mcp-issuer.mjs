@@ -66,6 +66,16 @@ async function run() {
   const pickup = process.env.MCP_PICKUP_TEST === "1";
   assert(!(pickup && recovery));
   if (pickup) await admin.unsafe(readFileSync("/test-input/mcp-lab/pickup.sql","utf8"));
+  const completion = process.env.MCP_COMPLETION_TEST === "1";
+  if (completion) {
+    assert(pickup);
+    const schema=readFileSync("/test-input/mcp-lab/completion.sql","utf8");
+    try { await admin.unsafe(schema); }
+    catch(e) {
+      if (e.position) mark("setup completion.sql line "+schema.slice(0,e.position).split("\n").length);
+      throw e;
+    }
+  }
   if (recovery) await admin.unsafe(readFileSync("/test-input/mcp-lab/recovery.sql","utf8"));
   mark("I1 non-network issuer, peer-only login and restricted app");
   const password = secret();
@@ -110,7 +120,8 @@ async function run() {
   };
   const stop = tx => tx`UPDATE auth.summary_control SET paused=true,stopped_by=${actor},
     stopped_at=clock_timestamp(),revision=revision+1 WHERE id=1`;
-  const approveOne = v => approve(cookie,v.proof,mockReauth(cookie,"register",v.proof),{scope:true,single:true});
+  const approveOne = (v,overlap=false) => approve(cookie,v.proof,mockReauth(cookie,"register",v.proof),
+    {scope:true,single:true,overlap});
   await open();
   const certificate = id => until(async () => (await admin`SELECT * FROM signing.results WHERE request_id=${id}`)[0]);
   async function prepared(callback, duration=3600000, delivery) {
@@ -119,6 +130,7 @@ async function run() {
     const receipt = await device(pki.server,pki.serverCa,installation,async r => {
       await denied(enqueue(r.id));
       assert.equal(await claim(cookie,r.id,r.code),"claimed");
+      if (completion && delivery.beforePreview) await delivery.beforePreview(uid,r.id);
       const requested = Date.now()+duration;
       const v = await preview(cookie,r.id,[uid],requested);
       assert(v.proof && v.issuerHash === ca.fingerprint && v.peer === Buffer.from(r.peer).toString("hex"));
@@ -126,13 +138,21 @@ async function run() {
       assert.equal(v.expires,Math.min(Math.floor(requested/1000),ca.expires)*1000);
       await denied(enqueue(r.id));
       if (delivery?.skipApproval) return;
-      assert.equal(await approveOne(v),"approved");
+      assert.equal(await approveOne(v,completion && delivery.consentOverlap===true),"approved");
       assert.equal(await inspect(cookie,r.id),"approved");
       await callback(r.id,v,uid);
     },delivery);
     assert(receipt);
     if (delivery) return receipt;
     return receipt.id;
+  }
+  if (completion) {
+    const {runCompletion} = await import("./test-mcp-completion.mjs");
+    const coordinator = postgres({...fixtureLogin,max:5});
+    try {
+      return await runCompletion({admin:coordinator,db,sql,prepared,certificate,until,mark,stop,open,
+        root,pki,actor});
+    } finally { await coordinator.end({timeout:2}); }
   }
   if (pickup) {
     const {runPickup} = await import("./test-mcp-pickup.mjs");
@@ -271,7 +291,7 @@ async function run() {
 try { await run(); }
 catch(err) {
   console.error(phase,err.name,err.code,err.cause?.code,
-    err.stack?.split("\n").filter(s=>s.includes("at ") && /test-mcp-(issuer|recovery|pickup)\.mjs/.test(s)).slice(0,4).join(" "));
+    err.stack?.split("\n").filter(s=>s.includes("at ") && /test-mcp-(issuer|recovery|pickup|completion)\.mjs/.test(s)).slice(0,4).join(" "));
   process.exitCode=1;
 } finally { await admin.end({timeout:2}); }
 process.exit(process.exitCode ?? 0);

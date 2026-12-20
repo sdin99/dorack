@@ -1,5 +1,5 @@
 //! Disposable 05-A4-2b-1 device and isolated, keyless server verifier.
-//! The executable has no MCP, certificate issuance or activation operation.
+//! Optional lab pickup and completion. No MCP session or issuer operation.
 use http_body_util::{BodyExt, Full};
 use hyper::{Request, body::Bytes, client::conn::http1, header};
 use hyper_util::rt::TokioIo;
@@ -28,6 +28,8 @@ use csr::{MAX_CSR, sha, verified_spki};
 #[cfg(feature = "issuer")]
 mod certificate;
 #[cfg(feature = "issuer")]
+mod completion;
+#[cfg(feature = "issuer")]
 mod pickup;
 const HOST: &str = "mcp.example.com";
 
@@ -49,6 +51,8 @@ struct Setup {
     installation: String,
     #[cfg(feature = "issuer")]
     issuer: Option<Vec<u8>>,
+    #[cfg(feature = "issuer")]
+    completion: Option<Vec<u16>>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -85,21 +89,34 @@ struct Client {
     tls: TlsConnector,
 }
 impl Client {
-    fn new(setup: &Setup) -> Option<Self> {
+    fn connector(
+        setup: &Setup,
+        identity: Option<rustls::sign::CertifiedKey>,
+    ) -> Option<TlsConnector> {
         let mut roots = RootCertStore::empty();
         roots
             .add(CertificateDer::from_pem_slice(setup.ca.as_bytes()).ok()?)
             .ok()?;
-        let mut cfg =
+        let builder =
             ClientConfig::builder_with_provider(rustls::crypto::ring::default_provider().into())
                 .with_protocol_versions(&[&rustls::version::TLS13])
                 .ok()?
-                .with_root_certificates(roots)
-                .with_no_client_auth();
+                .with_root_certificates(roots);
+        let mut cfg = match identity {
+            Some(key) => builder.with_client_cert_resolver(std::sync::Arc::new(
+                rustls::sign::SingleCertAndKey::from(key),
+            )),
+            None => builder.with_no_client_auth(),
+        };
         cfg.resumption = Resumption::disabled();
+        cfg.enable_early_data = false;
+        Some(TlsConnector::from(std::sync::Arc::new(cfg)))
+    }
+
+    fn new(setup: &Setup) -> Option<Self> {
         Some(Self {
             port: setup.port,
-            tls: TlsConnector::from(std::sync::Arc::new(cfg)),
+            tls: Self::connector(setup, None)?,
         })
     }
 
@@ -230,7 +247,7 @@ async fn enroll(setup: &Setup, key: &KeyPair) -> Option<(Receipt, [u8; 32])> {
     Some((r, sha(&csr)))
 }
 
-async fn device(pickup_mode: bool) -> Option<()> {
+async fn device(pickup_mode: bool) -> Option<std::process::ExitCode> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     // Private socket in a fresh 0700 directory. No command-line secrets,
     // process environment, key files or MCP stdio.
@@ -249,7 +266,10 @@ async fn device(pickup_mode: bool) -> Option<()> {
     let key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).ok()?;
     let (r, digest) = enroll(&setup, &key).await?;
     #[cfg(feature = "issuer")]
-    if r.ticket.is_some() != pickup_mode || setup.issuer.is_some() != pickup_mode {
+    if r.ticket.is_some() != pickup_mode
+        || setup.issuer.is_some() != pickup_mode
+        || (!pickup_mode && setup.completion.is_some())
+    {
         return None;
     }
     let result =
@@ -264,21 +284,26 @@ async fn device(pickup_mode: bool) -> Option<()> {
     }
     if pickup_mode {
         #[cfg(feature = "issuer")]
-        pickup::receive(&setup, &r, &key).await?;
+        {
+            let der = pickup::receive(&setup, &r, &key).await?;
+            if let Some(ports) = &setup.completion {
+                return completion::run(&setup, ports, key, der).await;
+            }
+        }
         #[cfg(not(feature = "issuer"))]
         return None;
     }
     drop(key);
-    Some(())
+    Some(std::process::ExitCode::SUCCESS)
 }
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> std::process::ExitCode {
     std::panic::set_hook(Box::new(|_| {}));
-    let ok = match std::env::args().nth(1).as_deref() {
+    let outcome = match std::env::args().nth(1).as_deref() {
         #[cfg(feature = "issuer")]
-        Some("check") => certificate::inspect(),
-        Some("verify") => verify(),
+        Some("check") => certificate::inspect().map(|_| std::process::ExitCode::SUCCESS),
+        Some("verify") => verify().map(|_| std::process::ExitCode::SUCCESS),
         #[cfg(feature = "issuer")]
         Some("pickup") => timeout(Duration::from_secs(18), device(true))
             .await
@@ -290,11 +315,7 @@ async fn main() -> std::process::ExitCode {
             .flatten(),
         _ => None,
     };
-    if ok.is_some() {
-        std::process::ExitCode::SUCCESS
-    } else {
-        std::process::ExitCode::FAILURE
-    }
+    outcome.unwrap_or(std::process::ExitCode::FAILURE)
 }
 
 #[cfg(test)]
