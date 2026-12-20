@@ -10,7 +10,7 @@ import {enqueue,acceptResult} from "./issuance.mjs";
 
 const random=()=>randomBytes(32).toString("hex");
 const failure=e=>(e.cause?.code??e.code)==="42501";
-async function start(config,ctx,after) {
+export async function start(config,ctx,after) {
   const child=fork("/app/completion.mjs",[],{
     env:{MCP_COMPLETION_TEST:"1"},stdio:["ignore","pipe","pipe","ipc"]});
   let output=0;
@@ -21,7 +21,7 @@ async function start(config,ctx,after) {
   const [{port}]=await Promise.race([ready,exit.then(()=>{throw Error("No listener");})]);
   assert(port>0);
   child.on("message",async msg=>{
-    if(msg==="committed"){
+    if(msg==="committed" || msg==="before"){
       try { await after?.(ctx); }
       catch(e){ctx.error??=e;}
       finally { if(child.connected) child.send("resume"); }

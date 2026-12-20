@@ -132,6 +132,19 @@ pub(super) async fn run(
         Arc::new(Device(Arc::new(key))),
     );
     let tls = Client::connector(setup, Some(identity))?;
+    let backend = if let Some(reads) = &setup.reads {
+        if reads.iter().any(|p| *p == setup.port || ports.contains(p)) {
+            return None;
+        }
+        let backend = super::Backend::connected(reads, tls.clone())?;
+        // Negative control: the correct leaf alone must not earn a session.
+        if !backend.denied_before_completion().await {
+            return None;
+        }
+        Some(backend)
+    } else {
+        None
+    };
     let state = match ports {
         [port] => complete(&tls, *port).await,
         [a, b] if a != b => {
@@ -141,7 +154,13 @@ pub(super) async fn run(
         _ => None,
     }?;
     Some(match state {
-        State::Complete => ExitCode::SUCCESS,
+        State::Complete => {
+            if let Some(backend) = backend {
+                drop(tokio::net::UnixStream::connect("ready.sock").await.ok()?);
+                super::rpc::serve(backend).await;
+            }
+            ExitCode::SUCCESS
+        }
         State::Denied => ExitCode::FAILURE,
         State::Pending | State::Unknown => ExitCode::from(2),
     })

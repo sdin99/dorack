@@ -1,5 +1,5 @@
 //! Disposable 05-A4-2b-1 device and isolated, keyless server verifier.
-//! Optional lab pickup and completion. No MCP session or issuer operation.
+//! Only first-read mode starts MCP, after confirmed enrollment.
 use http_body_util::{BodyExt, Full};
 use hyper::{Request, body::Bytes, client::conn::http1, header};
 use hyper_util::rt::TokioIo;
@@ -31,6 +31,12 @@ mod certificate;
 mod completion;
 #[cfg(feature = "issuer")]
 mod pickup;
+#[cfg(feature = "issuer")]
+mod rpc;
+#[cfg(feature = "issuer")]
+mod transport;
+#[cfg(feature = "issuer")]
+use transport::Backend;
 const HOST: &str = "mcp.example.com";
 
 // A bounded subprocess. Only verified public DER goes to the parent pipe.
@@ -53,6 +59,8 @@ struct Setup {
     issuer: Option<Vec<u8>>,
     #[cfg(feature = "issuer")]
     completion: Option<Vec<u16>>,
+    #[cfg(feature = "issuer")]
+    reads: Option<Vec<u16>>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -247,7 +255,7 @@ async fn enroll(setup: &Setup, key: &KeyPair) -> Option<(Receipt, [u8; 32])> {
     Some((r, sha(&csr)))
 }
 
-async fn device(pickup_mode: bool) -> Option<std::process::ExitCode> {
+async fn device(pickup_mode: bool, _read_mode: bool) -> Option<std::process::ExitCode> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     // Private socket in a fresh 0700 directory. No command-line secrets,
     // process environment, key files or MCP stdio.
@@ -269,6 +277,8 @@ async fn device(pickup_mode: bool) -> Option<std::process::ExitCode> {
     if r.ticket.is_some() != pickup_mode
         || setup.issuer.is_some() != pickup_mode
         || (!pickup_mode && setup.completion.is_some())
+        || setup.reads.is_some() != _read_mode
+        || (_read_mode && setup.completion.is_none())
     {
         return None;
     }
@@ -305,11 +315,16 @@ async fn main() -> std::process::ExitCode {
         Some("check") => certificate::inspect().map(|_| std::process::ExitCode::SUCCESS),
         Some("verify") => verify().map(|_| std::process::ExitCode::SUCCESS),
         #[cfg(feature = "issuer")]
-        Some("pickup") => timeout(Duration::from_secs(18), device(true))
+        Some("first-read") => timeout(Duration::from_secs(60), device(true, true))
             .await
             .ok()
             .flatten(),
-        Some("device") => timeout(Duration::from_secs(8), device(false))
+        #[cfg(feature = "issuer")]
+        Some("pickup") => timeout(Duration::from_secs(18), device(true, false))
+            .await
+            .ok()
+            .flatten(),
+        Some("device") => timeout(Duration::from_secs(8), device(false, false))
             .await
             .ok()
             .flatten(),

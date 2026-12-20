@@ -23,6 +23,12 @@ async fn worker(ca: &Authority, mode: &str) -> Option<(i32, i32, i32)> {
     if matches!(mode, "reserved" | "exit") {
         return Some((1, 0, 0));
     }
+    if mode == "normal" {
+        // Observe a committed reservation before the signing call begins.
+        db.batch_execute("SELECT pg_advisory_xact_lock_shared(52435)")
+            .await
+            .ok()?;
+    }
     let der = ca.issue(&job)?;
     match mode {
         "signed" => return Some((1, 1, 0)),

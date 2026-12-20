@@ -201,9 +201,12 @@ export async function runRecovery({admin,db,sql,prepared,certificate,until,mark,
     assert.deepEqual(await Promise.all([status(id),status(id)]),["issued","issued"]);
     await check(id,1,1,0,1);
   });
-  mark("B4-09 stop during store, changed approval, no revival");
-  await prepared(async id => {
-    const done = await blocked(id,"normal",52434,async () => {
+  mark("B4-09 stop before signing or storing, changed approval, no revival");
+  // The signer's claim may already be irrevocable. Even a late original
+  // must remain ineligible for acceptance after a stop and unlock.
+  for (const gate of [52435,52434]) await prepared(async id => {
+    const done = await blocked(id,"normal",gate,async () => {
+      await check(id,1,0,0,0);
       assert.equal(await abandon(id),"waiting");
       await stop(admin);
       assert.equal(await status(id),"denied");
@@ -235,6 +238,6 @@ export async function runRecovery({admin,db,sql,prepared,certificate,until,mark,
     (SELECT count(*)::int FROM auth.mcp_connections) AS grants,
     (SELECT count(*)::int FROM auth.mcp_sessions) AS sessions,
     (SELECT count(*)::int FROM auth.mcp_reads WHERE reason='ok') AS reads`;
-  assert.deepEqual({...totals},{calls:11,stored:8,abandoned:5,issued:6,grants:0,sessions:0,reads:0});
-  console.log("ok: B4-01..10, 11 signing calls, 8 originals, 5 abandoned, 6 issued, no grants/sessions/reads");
+  assert.deepEqual({...totals},{calls:12,stored:9,abandoned:5,issued:6,grants:0,sessions:0,reads:0});
+  console.log("ok: B4-01..10, 12 signing calls, 9 originals, 5 abandoned, 6 issued, no grants/sessions/reads");
 }

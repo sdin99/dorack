@@ -182,7 +182,9 @@ result already exists, retain it for verification. Otherwise abandonment
 and its audit commit together, permanently blocking late writes. Neither
 a PID nor the test barriers provide a production failure detector.
 
-B4-01 through B4-10 exercise 11 signing calls, 8 stored originals (7 writes
+B4-09 stops both after reservation before signing and after signing before
+storage. A late original cannot be accepted even after registration reopens.
+B4-01 through B4-10 exercise 12 signing calls, 9 stored originals (8 writes
 acknowledged), 5 abandoned reservations and 6 accepted results across
 independent requests. Counts include pre-signing exits and post-signing
 failures. There is no device delivery, active grant, session or successful
@@ -260,6 +262,34 @@ completion events and zero sessions or successful reads. The coordinator
 injects faults only inside this disposable project. Administrator step-up is
 simulated. The process discards the key on exit, including pending outcomes.
 There is no live MCP client, production listener or migration in this suite.
+
+## First summary with an enrolled device (05-A4-2c-3)
+
+~~~powershell
+./scripts/mcp-lab/permissions.ps1 -FirstReadOnly
+~~~
+
+Run three times with fresh disposable projects for the integration check.
+The Rust process keeps its registration key in memory through pickup,
+completion and the first MCP call. It probes session denial before completion.
+Only a confirmed connection can enter the stdio loop. Listing tools or
+sending invalid arguments creates no session. The two loopback readers
+share a temporary session secret and a limited database role. They are
+trusted to read target metadata for aggregation. This is not row isolation.
+
+C3-00 through C3-15 check both protocol versions, six distinct counts for
+21 approved targets, scope changes, expiry and shared limits across readers
+and sessions. The coordinator waits for database locks to test stops,
+revocation and cancellation. It also drops a reply after the success audit
+commits. Each run expects 14 signatures, 13 linked grants, 22 authorized
+reads and 21 delivered summaries. A lost reply never triggers another read
+without an explicit call. One linked grant has an unknown completion outcome
+at the device and never starts MCP.
+
+Only disposable fixtures enable the health interpretation used by this test.
+No probes, persistent key store, product endpoint or external AI are started.
+Run the recovery suite separately to check stops on either side of signing,
+and the permission suite for individual pause and resume decisions.
 
 ## Rust integration suite
 

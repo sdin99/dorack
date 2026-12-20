@@ -18,6 +18,7 @@ FROM compiler AS issuer-deps
 RUN cargo build --release --locked --features issuer --bin dorack-issuer -j 4 && cargo clean --release -p dorack-mock
 
 FROM issuer-deps AS signer
+COPY tool.json /lab/
 COPY rust/src ./src
 RUN --network=none cargo test --offline --locked --release --features issuer --bin dorack-issuer -j 4 && \
     cargo build --offline --locked --release --features issuer --bin dorack-issuer --bin dorack-proof -j 4

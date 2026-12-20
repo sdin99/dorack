@@ -62,6 +62,7 @@ async function run() {
   for (const file of ["leaf-pin","registration","proof","issuer"]) {
     await admin.unsafe(readFileSync("/test-input/mcp-lab/"+file+".sql","utf8"));
   }
+  const firstRead = process.env.MCP_FIRST_READ_TEST === "1";
   const recovery = process.env.MCP_RECOVERY_TEST === "1";
   const pickup = process.env.MCP_PICKUP_TEST === "1";
   assert(!(pickup && recovery));
@@ -75,6 +76,10 @@ async function run() {
       if (e.position) mark("setup completion.sql line "+schema.slice(0,e.position).split("\n").length);
       throw e;
     }
+  }
+  if (firstRead) {
+    assert(completion && process.env.SORACK_HEALTH_ENABLED==="true");
+    await admin.unsafe(readFileSync("/test-input/mcp-lab/first-read.sql","utf8"));
   }
   if (recovery) await admin.unsafe(readFileSync("/test-input/mcp-lab/recovery.sql","utf8"));
   mark("I1 non-network issuer, peer-only login and restricted app");
@@ -132,7 +137,8 @@ async function run() {
       assert.equal(await claim(cookie,r.id,r.code),"claimed");
       if (completion && delivery.beforePreview) await delivery.beforePreview(uid,r.id);
       const requested = Date.now()+duration;
-      const v = await preview(cookie,r.id,[uid],requested);
+      const ids=firstRead ? await delivery.targets(uid) : [uid];
+      const v = await preview(cookie,r.id,ids,requested);
       assert(v.proof && v.issuerHash === ca.fingerprint && v.peer === Buffer.from(r.peer).toString("hex"));
       assert.equal(v.requestedExpires,requested);
       assert.equal(v.expires,Math.min(Math.floor(requested/1000),ca.expires)*1000);
@@ -147,10 +153,11 @@ async function run() {
     return receipt.id;
   }
   if (completion) {
-    const {runCompletion} = await import("./test-mcp-completion.mjs");
+    const runSuite = firstRead ? (await import("./test-mcp-first-read.mjs")).runFirstRead
+      : (await import("./test-mcp-completion.mjs")).runCompletion;
     const coordinator = postgres({...fixtureLogin,max:5});
     try {
-      return await runCompletion({admin:coordinator,db,sql,prepared,certificate,until,mark,stop,open,
+      return await runSuite({admin:coordinator,db,sql,prepared,certificate,until,mark,stop,open,
         root,pki,actor});
     } finally { await coordinator.end({timeout:2}); }
   }
@@ -291,7 +298,7 @@ async function run() {
 try { await run(); }
 catch(err) {
   console.error(phase,err.name,err.code,err.cause?.code,
-    err.stack?.split("\n").filter(s=>s.includes("at ") && /test-mcp-(issuer|recovery|pickup|completion)\.mjs/.test(s)).slice(0,4).join(" "));
+    err.stack?.split("\n").filter(s=>s.includes("at ") && /test-mcp-(issuer|recovery|pickup|completion|first-read)\.mjs/.test(s)).slice(0,4).join(" "));
   process.exitCode=1;
 } finally { await admin.end({timeout:2}); }
 process.exit(process.exitCode ?? 0);

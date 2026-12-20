@@ -6,33 +6,16 @@ use hyper_util::rt::TokioIo;
 use serde::Deserialize;
 use serde_json::Value;
 use std::{
-    io::Read,
-    os::unix::net::UnixStream,
     sync::Arc,
+    sync::atomic::{AtomicUsize, Ordering},
     time::{Duration, Instant},
 };
 use tokio::{net::TcpStream, sync::Mutex};
-use tokio_rustls::{
-    TlsConnector,
-    rustls::{
-        self, ClientConfig, RootCertStore,
-        client::Resumption,
-        pki_types::{CertificateDer, PrivateKeyDer, ServerName, pem::PemObject},
-    },
-};
+use tokio_rustls::{TlsConnector, rustls::pki_types::ServerName};
 
 const NAME: &str = "mcp.example.com";
 const SESSION: &str = "/internal/mcp/v1/session";
 const SUMMARY: &str = "/internal/mcp/v1/status-summary";
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Identity {
-    port: u16,
-    ca: String,
-    cert: String,
-    key: String,
-}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -80,7 +63,8 @@ impl Session {
 }
 
 pub struct Backend {
-    port: u16,
+    ports: Vec<u16>,
+    next: AtomicUsize,
     tls: TlsConnector,
     cached: Mutex<Option<Arc<Session>>>,
 }
@@ -88,39 +72,21 @@ pub struct Backend {
 impl Backend {
     pub const NAME: &str = "dorack-mcp-lab";
 
-    pub fn load() -> Option<Self> {
-        // The lab starts us in a private tmpfs directory containing
-        // only a one-shot Unix socket. MCP stdin carries JSON-RPC only.
-        let pipe = UnixStream::connect("identity.sock").ok()?;
-        pipe.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
-        let mut data = Vec::new();
-        pipe.take(16385).read_to_end(&mut data).ok()?;
-        if data.len() > 16384 {
+    pub(super) fn connected(ports: &[u16], tls: TlsConnector) -> Option<Self> {
+        if !(1..=2).contains(&ports.len()) || ports.contains(&0) {
             return None;
         }
-        let id: Identity = serde_json::from_slice(&data).ok()?;
-        if id.port == 0 {
-            return None;
-        }
-        let mut roots = RootCertStore::empty();
-        roots
-            .add(CertificateDer::from_pem_slice(id.ca.as_bytes()).ok()?)
-            .ok()?;
-        let cert = CertificateDer::from_pem_slice(id.cert.as_bytes()).ok()?;
-        let key = PrivateKeyDer::from_pem_slice(id.key.as_bytes()).ok()?;
-        let mut cfg =
-            ClientConfig::builder_with_provider(rustls::crypto::ring::default_provider().into())
-                .with_protocol_versions(&[&rustls::version::TLS13])
-                .ok()?
-                .with_root_certificates(roots)
-                .with_client_auth_cert(vec![cert], key)
-                .ok()?;
-        cfg.resumption = Resumption::disabled();
         Some(Self {
-            port: id.port,
-            tls: TlsConnector::from(Arc::new(cfg)),
+            ports: ports.to_vec(),
+            next: AtomicUsize::new(0),
+            tls,
             cached: Mutex::new(None),
         })
+    }
+
+    #[cfg(feature = "issuer")]
+    pub(super) async fn denied_before_completion(&self) -> bool {
+        matches!(self.request(None).await, Some((403, _)))
     }
 
     pub fn timeout(&self) -> Duration {
@@ -128,7 +94,8 @@ impl Backend {
     }
 
     async fn request(&self, session: Option<&Session>) -> Option<(u16, Vec<u8>)> {
-        let tcp = TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, self.port))
+        let port = self.ports[self.next.fetch_add(1, Ordering::Relaxed) % self.ports.len()];
+        let tcp = TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port))
             .await
             .ok()?;
         let stream = self
@@ -148,7 +115,7 @@ impl Backend {
             Request::post(SESSION).header(header::CONTENT_LENGTH, "0")
         };
         builder = builder
-            .header(header::HOST, format!("{}:{}", NAME, self.port))
+            .header(header::HOST, format!("{}:{}", NAME, port))
             .header(header::CONNECTION, "close");
         let request = builder.body(Empty::new()).ok()?;
         let response = async {
@@ -211,7 +178,7 @@ impl Backend {
         if code != 200 || Instant::now() >= session.expires {
             return None;
         }
-        super::summary(&body, session.count)
+        super::rpc::summary(&body, session.count)
     }
 }
 

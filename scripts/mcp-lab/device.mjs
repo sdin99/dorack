@@ -10,12 +10,15 @@ import { listen } from "./proof.mjs";
 export async function device(identity, ca, installation, onReceipt, pickup) {
   const server = await listen(identity,pickup);
   const cwd = mkdtempSync("/tmp/device-");
+  const read=pickup?.reads;
+  if (read) assert.equal(process.env.MCP_FIRST_READ_TEST,"1");
+  const ready=read && createServer(socket=>socket.end());
   let reply = "", output = 0, failure;
   const bootstrap = createServer({ allowHalfOpen: true }, socket => {
     socket.on("data", chunk => reply += chunk);
     socket.on("error", () => {});
     const setup = Buffer.from(JSON.stringify({ port: server.address().port, ca, installation,
-      ...(pickup && {issuer:[...pickup.issuer],completion:pickup.ports}) }));
+      ...(pickup && {issuer:[...pickup.issuer],completion:pickup.ports,reads:read}) }));
     const size = Buffer.alloc(2);
     size.writeUInt16BE(setup.length);
     socket.write(Buffer.concat([size, setup]));
@@ -29,13 +32,30 @@ export async function device(identity, ca, installation, onReceipt, pickup) {
   try {
     bootstrap.listen(cwd + "/device.sock");
     await once(bootstrap, "listening");
-    const child = spawn("/usr/local/bin/dorack-proof", [pickup ? "pickup" : "device"], { cwd, env: {},
-      stdio: ["ignore","pipe","pipe"], timeout: pickup ? 21000 : 11000 });
-    for (const stream of [child.stdout,child.stderr]) stream.on("data", b => output += b.length);
-    const [code] = await once(child, "close");
+    if (ready) {
+      ready.listen(cwd + "/ready.sock");
+      await once(ready,"listening");
+    }
+    const mode=read ? "first-read" : pickup ? "pickup" : "device";
+    const child = spawn("/usr/local/bin/dorack-proof", [mode], { cwd, env: {},
+      stdio: [read?"pipe":"ignore","pipe","pipe"], timeout: read ? 63000 : pickup ? 21000 : 11000 });
+    const exited=once(child,"close");
+    child.stderr.on("data",b=>output+=b.length);
+    let started=false;
+    child.stdout.on("data",b=>{if(!started) output+=b.length;});
+    if(ready){
+      started=await Promise.race([once(ready,"connection").then(()=>true),exited.then(()=>false)]);
+      if(started){
+        try { await pickup.onReady(child); }
+        catch(err){ failure??=err; child.kill(); }
+        finally { if(!child.stdin.writableEnded) child.stdin.end(); }
+      }
+    }
+    const [code] = await exited;
     await new Promise(resolve => bootstrap.close(resolve));
     if (failure) throw failure;
     assert.equal(output, 0);
+    if(read) assert.equal(started,code===0);
     assert([0,1].includes(code) || (pickup?.ports && code===2));
     if (pickup) {
       assert(reply);
@@ -47,6 +67,7 @@ export async function device(identity, ca, installation, onReceipt, pickup) {
     if (code) { assert(!reply); return null; }
     return JSON.parse(reply);
   } finally {
+    if(ready?.listening) ready.close();
     if (bootstrap.listening) bootstrap.close();
     server.closeAllConnections();
     server.close();

@@ -49,6 +49,15 @@ async function withClient({ port, ca, cert, key, legacy, proxy }, fn) {
     HTTPS_PROXY: proxy, HTTP_PROXY: proxy, https_proxy: proxy, http_proxy: proxy,
     ALL_PROXY: proxy, DORACK_MOCK: "suite", RUST_LOG: "trace",
   } });
+  try {
+    await exerciseDevice(child,legacy,fn);
+  } finally {
+    if (pipe.listening) pipe.close();
+    rmdirSync(cwd);
+  }
+}
+
+export async function exerciseDevice(child,legacy,fn,inspect) {
   const exited = once(child, "close");
   let stderr = false, id = 0, ended = false;
   child.stderr.on("data", () => { stderr = true; });
@@ -64,6 +73,7 @@ async function withClient({ port, ca, cert, key, legacy, proxy }, fn) {
     check(!done && !/dorack_mcp_|BEGIN |example\.com|127\.0\.0\.1|PRIVATE_TEST_MARKER|transport-marker/.test(value),
       "unexpected stdout or premature exit");
     let r;
+    inspect?.(value);
     try { r = JSON.parse(value); } catch { problem("non-protocol stdout"); }
     check(r.jsonrpc === "2.0", "protocol");
     return r;
@@ -88,15 +98,16 @@ async function withClient({ port, ca, cert, key, legacy, proxy }, fn) {
     assert.deepEqual(info.result.capabilities, { tools: {} });
     assert.deepEqual((await request("tools/list")).result.tools, [tool]);
     const proc = "/proc/" + child.pid;
-    check(readFileSync(proc + "/cmdline", "utf8") === executable + "\0", "unexpected process arguments");
-    check(!/PRIVATE KEY|dorack_mcp_|POSTGRES|SORACK_AUTH_SECRET/.test(readFileSync(proc + "/environ", "utf8")),
+    const command=inspect ? "/usr/local/bin/dorack-proof\0first-read\0" : executable+"\0";
+    check(readFileSync(proc + "/cmdline", "utf8") === command, "unexpected process arguments");
+    const env=readFileSync(proc + "/environ", "utf8");
+    if(inspect) assert.equal(env.length,0);
+    check(!/PRIVATE KEY|dorack_mcp_|POSTGRES|SORACK_AUTH_SECRET/.test(env),
       "credential in environment");
     await fn({ write, request, receive, close, call: () => request("tools/call", args) });
     if (!ended) await close();
   } finally {
     if (!ended && child.exitCode === null) child.kill();
-    if (pipe.listening) pipe.close();
-    rmdirSync(cwd);
   }
 }
 
@@ -109,7 +120,7 @@ function success(msg, n) {
   check(Object.keys(r).every(k => ["content","structuredContent","isError","resultType"].includes(k))
     && (!Object.hasOwn(r, "resultType") || r.resultType === "complete"), "unexpected result fields");
 }
-function unavailable(msg) {
+export function unavailable(msg) {
   const r = msg.result;
   check(r?.isError && !r.structuredContent && r.content?.length === 1 &&
     r.content[0].type === "text" && r.content[0].text === "Unavailable", "expected sanitized error");

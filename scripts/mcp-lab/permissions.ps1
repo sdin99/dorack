@@ -1,6 +1,7 @@
 [CmdletBinding()]
-param([switch]$RegressionOnly, [switch]$WithRust, [switch]$RegistrationOnly, [switch]$ProofOnly, [switch]$IssuerOnly, [switch]$RecoveryOnly, [switch]$PickupOnly, [switch]$CompletionOnly)
-if (@($RegressionOnly,$WithRust,$RegistrationOnly,$ProofOnly,$IssuerOnly,$RecoveryOnly,$PickupOnly,$CompletionOnly).Where({$_}).Count -gt 1) { throw 'Choose one suite' }
+param([switch]$RegressionOnly, [switch]$WithRust, [switch]$RegistrationOnly, [switch]$ProofOnly, [switch]$IssuerOnly, [switch]$RecoveryOnly, [switch]$PickupOnly, [switch]$CompletionOnly, [switch]$FirstReadOnly)
+if (@($RegressionOnly,$WithRust,$RegistrationOnly,$ProofOnly,$IssuerOnly,$RecoveryOnly,$PickupOnly,$CompletionOnly,$FirstReadOnly).Where({$_}).Count -gt 1) { throw 'Choose one suite' }
+if ($FirstReadOnly) { $CompletionOnly = $true }
 if ($CompletionOnly) { $PickupOnly = $true }
 if ($RecoveryOnly -or $PickupOnly) { $IssuerOnly = $true }
 $ErrorActionPreference = 'Stop'
@@ -17,6 +18,7 @@ if ($IssuerOnly) { $compose += @('-f', (Join-Path $PSScriptRoot 'issuer.yaml')) 
 if ($RecoveryOnly) { $compose += @('-f', (Join-Path $PSScriptRoot 'recovery.yaml')) }
 if ($PickupOnly) { $compose += @('-f', (Join-Path $PSScriptRoot 'pickup.yaml')) }
 if ($CompletionOnly) { $compose += @('-f', (Join-Path $PSScriptRoot 'completion.yaml')) }
+if ($FirstReadOnly) { $compose += @('-f', (Join-Path $PSScriptRoot 'first-read.yaml')) }
 try {
     $env:LAB_PASSWORD = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
     $targets = @('tests')
@@ -49,24 +51,32 @@ try {
                 throw 'Recovery issuer did not exit cleanly'
             }
             $events = @(docker compose @compose logs --no-log-prefix issuer)
-            if ($LASTEXITCODE -or $events.Count -ne 20 -or $events[0] -ne 'ok: issuer peer restrictions and isolated CA' -or
+            if ($LASTEXITCODE -or $events.Count -ne 22 -or $events[0] -ne 'ok: issuer peer restrictions and isolated CA' -or
                 $events[-1] -ne 'ok: recovery issuer closed' -or
-                $events.Where({ $_ -eq 'event: signing device certificate' }).Count -ne 11 -or
-                $events.Where({ $_ -eq 'ok: recorded device certificate' }).Count -ne 7) {
+                $events.Where({ $_ -eq 'event: signing device certificate' }).Count -ne 12 -or
+                $events.Where({ $_ -eq 'ok: recorded device certificate' }).Count -ne 8) {
                 throw 'Unexpected recovery signer output'
             }
-            Write-Output 'ok: eleven signing calls, seven acknowledged writes, issuer exited without extra output'
+            Write-Output 'ok: twelve signing calls, eight acknowledged writes, issuer exited without extra output'
             return
         }
         if ($IssuerOnly) {
             $events = @(docker compose @compose logs --no-log-prefix issuer)
-            $count = if ($CompletionOnly) { 18 } elseif ($PickupOnly) { 10 } else { 6 }
+            $count = if ($FirstReadOnly) { 14 } elseif ($CompletionOnly) { 18 } elseif ($PickupOnly) { 10 } else { 6 }
             if ($LASTEXITCODE -or $events.Count -ne (1 + 2 * $count) -or $events[0] -ne 'ok: issuer peer restrictions and isolated CA' -or
                 $events.Where({ $_ -eq 'event: signing device certificate' }).Count -ne $count -or
                 $events.Where({ $_ -eq 'ok: recorded device certificate' }).Count -ne $count) {
                 throw 'Unexpected signer output'
             }
             Write-Output "ok: $count device signing calls, $count stored results, no extra signer output"
+            if ($FirstReadOnly) {
+                $logs = @(docker compose @compose logs --no-log-prefix postgres)
+                if ($LASTEXITCODE -or !$logs.Count -or
+                    ($logs -match 'C3_PRIVATE_|dorack_mcp_|BEGIN (CERTIFICATE|.*PRIVATE KEY)|Bearer |password=|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}')) {
+                    throw 'Database log boundary check failed'
+                }
+                Write-Output 'ok: isolated database log boundary'
+            }
         }
         return
     }

@@ -52,6 +52,12 @@ const listener=createServer({...server,ca,requestCert:true,rejectUnauthorized:tr
     let status;
     try {
       if (!write && fault==="unknown") throw Error("fixture unavailable");
+      if (inject && fault==="before") {
+        // The device has proved possession of the leaf on this connection.
+        const resume=once(process,"message");
+        process.send("before");
+        await resume;
+      }
       const state=await db.begin(async tx=>{
         const [row]=write
           ? await tx`SELECT completion.confirm(${peer},${leaf}) AS state`

@@ -15,7 +15,7 @@ try {
     foreach ($file in 'tool.json', 'fixtures.json', 'client.mjs', 'rust/Cargo.toml', 'rust/Cargo.lock',
                       'rust/src/main.rs', 'rust/src/mock.rs', 'rust/src/proof.rs', 'rust/src/issuer.rs',
                       'rust/src/csr.rs', 'rust/src/certificate.rs', 'rust/src/recovery.rs', 'rust/src/pickup.rs',
-                      'rust/src/completion.rs',
+                      'rust/src/completion.rs', 'rust/src/identity.rs', 'rust/src/rpc.rs',
                       'typescript/main.ts', 'typescript/package.json', 'typescript/pnpm-lock.yaml') {
         $dest = Join-Path $work $file
         $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest))

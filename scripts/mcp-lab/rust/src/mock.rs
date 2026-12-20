@@ -42,7 +42,7 @@ impl Fixture {
         if self.audit == Some(false) {
             return None;
         }
-        super::summary(body.as_bytes(), 8)
+        super::rpc::summary(body.as_bytes(), 8)
     }
 }
 
