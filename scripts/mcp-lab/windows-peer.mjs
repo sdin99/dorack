@@ -37,7 +37,14 @@ export async function windowsPeer(setup,onReceipt,pickup) {
       phase="held";
       return true;
     }
-    if(phase===(pickup.trial.hold?"held":"issued") && data==="restart"){
+    if(phase==="issued" && data==="spent" && pickup.trial.stopAt==="spent"){
+      phase="checking";
+      await pickup.monitor.onSpent();
+      phase="spent";
+      return true;
+    }
+    const beforeRestart=pickup.trial.hold?"held":pickup.trial.stopAt==="spent"?"spent":"issued";
+    if(phase===beforeRestart && data==="restart"){
       phase="checking";
       await pickup.monitor.onRestart();
       phase="restarting";
@@ -46,6 +53,7 @@ export async function windowsPeer(setup,onReceipt,pickup) {
     if(phase==="restarting" && data==="ready" && !pickup.trial.blocked){
       phase="checking";
       await pickup.onReady();
+      await pickup.monitor.onReady();
       phase="reading";
       return true;
     }

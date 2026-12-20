@@ -259,7 +259,7 @@ fn one(
                     if !matches!(b.next()?, Event::Serving) {
                         return Err("MCP startup");
                     }
-                    exercise_rpc(&mut b, true)?;
+                    exercise_rpc(&mut b, Some(trial))?;
                     return Ok(None);
                 }
                 b.next().map(Some)
@@ -272,7 +272,9 @@ fn one(
                 }
                 #[cfg(feature = "windows-live")]
                 Ok(Some(Event::Blocked)) if success => println!("  blocked without MCP"),
-                Ok(None) if success => println!("  recovered process exited after first summary"),
+                Ok(None) if success => {
+                    println!("  recovered process exited after the explicit call")
+                }
                 Err(stage) => return Err(stage),
                 _ => return Err("recovery child"),
             }
@@ -350,7 +352,7 @@ pub(super) fn integrated(settings: &crate::wire::Setup, trial: faults::Trial) ->
 pub(super) fn rpc_control() -> Result<()> {
     let dir = env::current_dir().map_err(|_| "directory")?;
     let mut worker = Worker::spawn(&dir, "offline-mcp")?;
-    let result = exercise_rpc(&mut worker, false);
+    let result = exercise_rpc(&mut worker, None);
     if !worker.finish(false)? {
         return Err("offline MCP exit");
     }
@@ -360,8 +362,18 @@ pub(super) fn rpc_control() -> Result<()> {
 }
 
 #[cfg(feature = "windows-live")]
-fn exercise_rpc(b: &mut Worker, live: bool) -> Result<()> {
+fn unavailable(reply: &serde_json::Value) -> bool {
+    *reply
+        == serde_json::json!({"jsonrpc":"2.0","id":3,"result":{
+            "resultType":"complete","isError":true,
+            "content":[{"type":"text","text":"Unavailable"}]
+        }})
+}
+
+#[cfg(feature = "windows-live")]
+fn exercise_rpc(b: &mut Worker, trial: Option<faults::Trial>) -> Result<()> {
     use serde_json::{Value, json};
+    let live = trial.is_some();
     let mut request = |id: u8, method: &str, mut p: Value| -> Result<Value> {
         p["_meta"] = json!({
             "io.modelcontextprotocol/protocolVersion":"2026-07-28",
@@ -417,6 +429,13 @@ fn exercise_rpc(b: &mut Worker, live: bool) -> Result<()> {
         "tools/call",
         json!({"name":"get_status_summary","arguments":{}}),
     )?;
+    if trial == Some(faults::Trial::StopFirst) {
+        if !unavailable(&output) {
+            return Err("expected sanitized denial");
+        }
+        println!("  MCP list and invalid arguments passed; explicit call unavailable");
+        return Ok(());
+    }
     let summary = if live {
         json!({"ok":1,"warn":2,"err":3,"unknown":4,"unmonitored":5,"maintenance":6})
     } else {
@@ -453,6 +472,30 @@ fn exercise_rpc(b: &mut Worker, live: bool) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "windows-live")]
+    #[test]
+    fn first_call_denial_must_be_generic_and_empty_of_results() {
+        use rmcp::model::{CallToolResponse, CallToolResult, ContentBlock};
+        use serde_json::json;
+        let error = CallToolResponse::Complete(CallToolResult::error(vec![ContentBlock::text(
+            "Unavailable",
+        )]));
+        let response =
+            json!({"jsonrpc":"2.0","id":3,"result":rmcp::model::ServerResult::from(error)});
+        assert!(unavailable(&response));
+        for (path, extra) in [
+            ("/result/content/0/text", json!("denied")),
+            ("/result/isError", json!(false)),
+            ("/id", json!(4)),
+        ] {
+            let mut other = response.clone();
+            *other.pointer_mut(path).unwrap() = extra;
+            assert!(!unavailable(&other));
+        }
+        let mut leaked = response;
+        leaked["result"]["structuredContent"] = json!({"ok":0});
+        assert!(!unavailable(&leaked));
+    }
     fn directory() -> PathBuf {
         let dir =
             PathBuf::from(env::var_os("DORACK_PROFILE_LAB").unwrap()).join(hex(&fresh().unwrap()));

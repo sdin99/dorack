@@ -1,19 +1,25 @@
 # Isolated lab. Persisted test keys always require -Exercise.
 [CmdletBinding()]
-param([switch]$Recovery, [switch]$Integration, [switch]$Exercise, [switch]$CompletionRecovery, [string[]]$Cases)
+param([switch]$Recovery, [switch]$Integration, [switch]$Exercise, [switch]$CompletionRecovery,
+    [switch]$StopOrdering, [string[]]$Cases)
 $ErrorActionPreference = 'Stop'
 $trials = @('normal')
-if ($CompletionRecovery) {
+if ($CompletionRecovery -and $StopOrdering) { throw 'Choose one integration suite.' }
+if ($CompletionRecovery -or $StopOrdering) {
     $Integration = $true
-    $trials = @('normal','lost','rollback','live-lost','unknown','before-publish','after-publish',
-        'stored','spent','retry-lost','expired','audit','restore','revoked','suspended')
+    if ($StopOrdering) {
+        $trials = @('stop-audit','stop-committed','stop-retry','stop-first')
+    } else {
+        $trials = @('normal','lost','rollback','live-lost','unknown','before-publish','after-publish',
+            'stored','spent','retry-lost','expired','audit','restore','revoked','suspended')
+    }
     if ($Cases) {
         foreach ($item in $Cases) {
             if ($item -cnotin $trials) { throw 'Unknown completion scenario.' }
         }
         $trials = $trials.Where({ $_ -cin $Cases })
     }
-} elseif ($Cases) { throw 'Cases require -CompletionRecovery.' }
+} elseif ($Cases) { throw 'Cases require -CompletionRecovery or -StopOrdering.' }
 if ($Integration -and $Recovery) { throw 'Choose one Windows suite.' }
 if ($Exercise -and !$Recovery -and !$Integration) { throw 'Choose -Recovery or -Integration for platform tests.' }
 $previous = $env:DORACK_PROFILE_LAB

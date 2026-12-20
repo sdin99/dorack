@@ -75,6 +75,27 @@ async function checkListener(pki,password) {
   assert.deepEqual(ctx.codes,[]);
 }
 
+// Hold only the row/audit barrier; observe actual waiting transactions,
+// never rely on a sleep to choose which operation wins.
+export async function completionBarrier({admin,until,stop},ctx,parallel=false) {
+  let ready;
+  const started=new Promise(resolve=>{ready=resolve;});
+  ctx.wait=admin.begin(async tx=>{
+    if(parallel) await tx`SELECT request_id FROM enrollment.jobs WHERE request_id=${ctx.id} FOR UPDATE`;
+    else await tx`LOCK TABLE enrollment.audit IN SHARE MODE`;
+    ready();
+    await until(async()=>{
+      await tx`SELECT pg_stat_clear_snapshot()`;
+      const rows=await tx`SELECT pid FROM pg_stat_activity WHERE usename='completion_app'
+        AND wait_event_type='Lock' AND query ILIKE '%completion.confirm%'
+        AND (${parallel} OR pg_backend_pid()=ANY(pg_blocking_pids(pid)))`;
+      return rows.length===(parallel?2:1);
+    });
+    if(!parallel) await stop(tx);
+  }).catch(e=>{ctx.error??=e;ready();});
+  await started;
+}
+
 export async function runCompletion({admin,db,sql,prepared,certificate,until,mark,stop,open,root,pki,actor}){
   mark("C2-00 separate roles and immutable evidence");
   const password=random();
@@ -176,25 +197,7 @@ export async function runCompletion({admin,db,sql,prepared,certificate,until,mar
     }
   }
 
-  // Hold only the row/audit barrier; observe actual waiting transactions,
-  // never rely on a sleep to choose which operation wins.
-  async function barrier(ctx,parallel) {
-    let ready;
-    const started=new Promise(resolve=>{ready=resolve;});
-    ctx.wait=admin.begin(async tx=>{
-      if(parallel) await tx`SELECT request_id FROM enrollment.jobs WHERE request_id=${ctx.id} FOR UPDATE`;
-      else await tx`LOCK TABLE enrollment.audit IN SHARE MODE`;
-      ready();
-      await until(async()=>{
-        await tx`SELECT pg_stat_clear_snapshot()`;
-        const rows=await tx`SELECT pid FROM pg_stat_activity WHERE usename='completion_app'
-          AND wait_event_type='Lock' AND query ILIKE '%completion.confirm%'`;
-        return rows.length===(parallel?2:1);
-      });
-      if(!parallel) await stop(tx);
-    }).catch(e=>{ctx.error??=e;ready();});
-    await started;
-  }
+  const barrier=(ctx,parallel)=>completionBarrier({admin,until,stop},ctx,parallel);
   const first=await scenario("C2-01 one original device, ordinary status change, one completion",{
     success:true,trace:[post],
     before:({uid})=>admin`UPDATE inventory.nodes SET meta='{"maintenance":true}'::jsonb WHERE uid=${uid}`});

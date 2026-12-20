@@ -272,6 +272,11 @@ pub(super) fn register(
     }
     let snapshot = std::cell::RefCell::new(None);
     let interrupt = |stage, point| {
+        // The final request cannot leave until the coordinator has committed
+        // the stop. The store has already read back its spent marker.
+        if trial == Trial::StopRetry && (stage, point) == (Stage::Spent, Point::AfterVerify) {
+            return control("spent");
+        }
         if trial.stop() == Some((stage, point)) {
             return checkpoint(&pins);
         }
@@ -353,5 +358,7 @@ pub(super) fn resume(pins: Pins, s: Setup, trial: Trial) -> Result<()> {
         Backend::connected(s.reads.as_deref().unwrap(), device.tls(original)?).ok_or("reader")?;
     send(io::stdout().lock(), &Event::Serving)?;
     device.rt.block_on(rpc::serve(backend));
-    Ok(())
+    // A rejected session must never turn a confirmed registration into
+    // a refused one. Recheck the protected file after the worker sees EOF.
+    store.require_current(&current)
 }

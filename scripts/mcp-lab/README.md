@@ -437,7 +437,8 @@ and test synchronization messages. The pickup ticket stays with the creator.
 The coordinator simulates administrator approval. This harness trusts
 the local Docker engine and the test account, including the ability of
 test processes to invoke Docker. It does not provision production access.
-Stop ordering across this boundary remains a follow-up test.
+The stop-ordering suite below extends this boundary through the first
+session request.
 
 ## Windows completion recovery (05-A4-3b-3b)
 
@@ -472,6 +473,36 @@ Only a locally confirmed device may serve MCP. Blocked cases must issue
 no session and perform no read. The supervisor survives all child exits.
 Restoring a whole older profile can rewind its local POST budget. Server
 deduplication does not guarantee a lifetime request limit across restores.
+
+## Windows emergency stop during enrollment (05-A4-3b-3c-1)
+
+Use the same isolated Windows account and local Docker engine. Run
+`permissions.ps1 -CompletionOnly` and `permissions.ps1 -FirstReadOnly`
+first. The following commands run the keyless controls and the opt-in
+suite respectively.
+
+~~~powershell
+./scripts/mcp-lab/windows-profile.ps1 -StopOrdering
+./scripts/mcp-lab/windows-profile.ps1 -StopOrdering -Exercise
+~~~
+
+The second command creates four disposable platform keys, one per fresh
+Compose project. Use `-Cases stop-first` to select just one case. Each
+stop must advance the stop generation and lock new registrations.
+
+| Case | Stop point | Expected result |
+| --- | --- | --- |
+| `stop-audit` | The completion transaction is blocked by the coordinator's audit lock. | The completion transaction rolls back. No link or activation survives. |
+| `stop-committed` | The coordinator observes the committed link before the listener discards its reply. | One link and activation survive. The device observes a lost reply followed by GET 403. |
+| `stop-retry` | The device has read back its spent marker after GET 202. | The last POST gets 403. No link or activation survives. |
+| `stop-first` | The restarted device has listed tools and rejected invalid arguments. | The explicit call receives only a generic error. The single session request gets 403 and the confirmed file stays unchanged. |
+
+The first three cases reopen only the registration gate before restarting
+the refused device. There must be no new completion request or tool startup.
+All four require zero issued sessions and zero reads. The listener and
+device traces are checked separately. The coordinator retains the stop
+privilege. No device or reader receives an administrative credential.
+The independent receipt and cleanup rules of the restart lab still apply.
 
 ## Rust integration suite
 

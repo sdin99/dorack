@@ -9,7 +9,7 @@ import {request} from "node:https";
 import postgres from "postgres";
 import {challenge,collect} from "./pickup.mjs";
 import {enqueue,acceptResult} from "./issuance.mjs";
-import {start} from "./test-mcp-completion.mjs";
+import {completionBarrier,start} from "./test-mcp-completion.mjs";
 import {trial,observe} from "/test-input/mcp-lab/windows-cases.mjs";
 import {exerciseDevice,unavailable} from "/test-input/mcp-lab/rust-client.mjs";
 
@@ -115,7 +115,7 @@ export async function runFirstRead({admin,prepared,certificate,until,mark,stop,o
     mark(label);
     const ctx={codes:[],trace:[]};
     const test=windows && trial(process.env.MCP_WINDOWS_CASE);
-    const monitor=windows && observe(test,ctx,admin,until,actor);
+    const monitor=windows && observe(test,ctx,{admin,until,actor,stop,open,completionBarrier,readerTrace:trace});
     const complete=await start({server:pki.server,ca,password:completionPassword,fault:windows?test.fault:fault},
       ctx,windows?monitor.onDecision:after);
     const attempts=trace().filter(s=>s==="POST 403").length;
@@ -176,6 +176,14 @@ export async function runFirstRead({admin,prepared,certificate,until,mark,stop,o
         await monitor.finish();
         assert.equal(signatures,1);
         assert.equal((await admin`SELECT 1 FROM signing.results`).length,1);
+        if(test.sessionDenied){
+          assert(ctx.grant);
+          await until(()=>trace().includes("POST 403"));
+          assert.deepEqual(trace(),["POST 403"]);
+          assert.deepEqual(await stats(ctx.grant),{used:null,attempts:0,allowed:0});
+          console.log(test.summary);
+          return;
+        }
         if(test.blocked){
           assert.deepEqual(trace(),[]);
           assert(!ctx.grant);

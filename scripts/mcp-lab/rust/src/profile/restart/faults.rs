@@ -20,6 +20,10 @@ pub(super) enum Trial {
     Restore,
     Revoked,
     Suspended,
+    StopAudit,
+    StopCommitted,
+    StopRetry,
+    StopFirst,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,7 +82,9 @@ impl Trial {
             Unknown => (Outcome::Pending, &[PostLost, Get503]),
             Spent => (Outcome::Pending, &[Post503, Get202]),
             RetryLost => (Outcome::Ready, &[Post503, Get202, PostLost, Get204]),
-            Expired => (Outcome::Denied, &[Post403]),
+            Expired | StopAudit => (Outcome::Denied, &[Post403]),
+            StopCommitted => (Outcome::Denied, &[PostLost, Get403]),
+            StopRetry => (Outcome::Denied, &[Post503, Get202, Post403]),
             Audit => (Outcome::Exhausted, &[Post503, Get202, Post503, Get202]),
             _ => (Outcome::Ready, &[Post204]),
         }
@@ -91,10 +97,14 @@ impl Trial {
             Rollback => (Stage::Sent, Outcome::Ready, &[Get202, Post204]),
             Lost | Unknown | BeforePublish | Restore => (Stage::Sent, Outcome::Ready, &[Get204]),
             Revoked | Suspended => (Stage::Sent, Outcome::Denied, &[Get403]),
-            Expired => (Stage::Refused, Outcome::Denied, &[]),
+            Expired | StopAudit | StopCommitted | StopRetry => {
+                (Stage::Refused, Outcome::Denied, &[])
+            }
             Spent => (Stage::Spent, Outcome::Exhausted, &[Get202]),
             Audit => (Stage::Spent, Outcome::Exhausted, &[Get202]),
-            Normal | LiveLost | AfterPublish | RetryLost => (Stage::Confirmed, Outcome::Ready, &[]),
+            Normal | LiveLost | AfterPublish | RetryLost | StopFirst => {
+                (Stage::Confirmed, Outcome::Ready, &[])
+            }
         }
     }
 }
