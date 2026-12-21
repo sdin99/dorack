@@ -41,6 +41,13 @@ const register=(uri,expected)=>call("/oauth/register",expected,{redirect_uris:[u
 const rpc=(token,method,params={},expected=200)=>call("/mcp",expected,{jsonrpc:"2.0",id:1,method,params},
   {authorization:"Bearer "+token}).then(r=>r.body);
 const params={name:"get_status_summary",arguments:{}};
+const version="2026-07-28";
+const _meta={"io.modelcontextprotocol/protocolVersion":version,"io.modelcontextprotocol/clientCapabilities":{}};
+const modernMessage=(method,input={})=>({jsonrpc:"2.0",id:"probe",method,params:{...input,_meta}});
+const modern=async(token,method,input={},status=200,headers={})=>
+  (await call("/mcp",status,modernMessage(method,input),{authorization:"Bearer "+token,
+    "mcp-protocol-version":version,"mcp-method":method,
+    ...(method==="tools/call"?{"mcp-name":input.name}:{}),...headers})).body;
 try{
   for(let n=0;n<100;n++){
     if(child.exitCode!==null)throw Error("test server exited");
@@ -100,6 +107,23 @@ try{
   const result=await rpc(auth.access_token,"tools/call",params);
   assert.deepEqual(result.result.structuredContent,{ok:0,warn:0,err:0,unknown:0,unmonitored:2,maintenance:0});
   assert(!JSON.stringify(result).includes("private"));
+  const token=auth.access_token;
+  assert.equal((await call("/mcp",405,undefined,{authorization:"Bearer "+token})).headers.allow,"POST");
+  const discovery=(await modern(token,"server/discover",{},200,{"content-type":"Application/JSON; charset=utf-8"})).result;
+  assert.equal(discovery.resultType,"complete");
+  assert.equal(discovery._meta["io.modelcontextprotocol/serverInfo"].websiteUrl,release.publicSource || undefined);
+  assert.equal(discovery.supportedVersions[0],version);
+  assert.equal(discovery.ttlMs,0);
+  const listing=(await modern(token,"tools/list")).result;
+  assert.deepEqual(listing.tools.map(t=>t.name),[params.name]);
+  assert.equal(listing.cacheScope,"private");
+  assert.equal((await modern(token,"unknown",{},404)).error.code,-32601);
+  await modern(token,"tools/list",{},415,{"content-type":"text/plain"});
+  assert.equal((await modern(token,"tools/call",params,400,{"mcp-name":"other"})).error.code,-32020);
+  assert.equal((await modern(token,"tools/call",{...params,arguments:{uids}},400)).error.code,-32602);
+  const counts=(await modern(token,"tools/call",params)).result;
+  assert.deepEqual(counts.structuredContent,result.result.structuredContent);
+  assert(!JSON.stringify(counts).includes("private"));
   const refresh={client_id,refresh_token:auth.refresh_token,grant_type:"refresh_token"};
   const fresh=await exchange(refresh);
   await rpc(auth.access_token,"tools/list",{},401);
@@ -107,6 +131,8 @@ try{
   const pending=await authorize();
   await call("/api/summary-keys/pause",200,{confirm:true},{"x-dorack-ui":"summary-keys"},false);
   await rpc(fresh.access_token,"tools/call",params,401);
+  await modern(fresh.access_token,"server/discover",{},401);
+  await modern(fresh.access_token,"tools/call",params,401);
   await exchange({...refresh,refresh_token:fresh.refresh_token},400);
   await admin("/request",{ticket:pending},409);
   await authorize({},403);
@@ -140,6 +166,10 @@ try{
   const message={jsonrpc:"2.0",id:1,method:"tools/call",params};
   try{
     await pc.handle({...message,method:"tools/list"});
+    const local=(await pc.handle(modernMessage("server/discover"))).result;
+    assert.deepEqual(local.supportedVersions,discovery.supportedVersions);
+    assert.deepEqual((await pc.handle(modernMessage("tools/list"))).result.tools.map(t=>t.name),[params.name]);
+    assert.equal((await pc.handle(modernMessage("tools/call",{...params,arguments:{uids}}))).error.code,-32602);
     assert(!signIn);
     assert((await pc.handle(message)).result.isError);
     const first=await call(signIn.pathname+signIn.search,302);
@@ -152,6 +182,9 @@ try{
     const reply=await pc.handle(message);
     assert.equal(reply.result.structuredContent.unmonitored,2);
     assert(!JSON.stringify(reply).includes("private"));
+    const localCounts=(await pc.handle(modernMessage("tools/call",params))).result;
+    assert.equal(localCounts.resultType,"complete");
+    assert.deepEqual(localCounts.structuredContent,counts.structuredContent);
     const id=(await admin("")).rows[0].id;
     await admin("/pause",{id});
     await admin("/revoke",{id});

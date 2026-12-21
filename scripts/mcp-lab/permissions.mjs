@@ -29,6 +29,7 @@ async function run(name) {
   assert.equal(code, 0, name);
 }
 if (process.argv[2] === "remote") {
+  await run("mcp-protocol");
   await run("ai-connections");
   process.exit(0);
 }

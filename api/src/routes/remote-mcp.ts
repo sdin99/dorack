@@ -8,6 +8,7 @@ import { summaryStatus } from "../lib/summary-transport.js";
 import { summaryDigest as digest } from "../lib/summary-access.js";
 import { summaryState } from "../lib/summary-control.js";
 import { hasRemoteAccess, remoteSummary } from "../lib/mcp-reads.js";
+import { decodeMcp, legacy, supportedVersions } from "../lib/mcp-protocol.js";
 import { SUMMARY_POLICY_VERSION, SUMMARY_SCOPE } from "../lib/status-summary.js";
 
 const protectedPath = "/.well-known/oauth-protected-resource";
@@ -44,16 +45,18 @@ function registration(uri: string) {
 function unique(params: URLSearchParams) {
   return new Set(params.keys()).size === params.size;
 }
+class InvalidBody extends Error {}
+const mediaType = (c: Context) => c.req.header("content-type")?.split(";", 1)[0].trim().toLowerCase();
 export async function limitedBody(c: Context, max = 32768) {
   const reader = c.req.raw.body?.getReader();
-  if (!reader) throw new Error("body required");
+  if (!reader) throw new InvalidBody();
   const chunks: Uint8Array[] = [];
   let size = 0;
   while (true) {
     const { value, done } = await reader.read();
     if (done) return Buffer.concat(chunks).toString("utf8");
     size += value.length;
-    if (size > max) { await reader.cancel(); throw new Error("too large"); }
+    if (size > max) { await reader.cancel(); throw new InvalidBody(); }
     chunks.push(value);
   }
 }
@@ -126,7 +129,6 @@ async function exchange(c: Context, p: URLSearchParams) {
   return c.json({ access_token: token, token_type: "Bearer", expires_in: result.ttl, refresh_token: next, scope });
 }
 
-const versions = ["2025-11-25", "2025-06-18", "2025-03-26"];
 const tool = { name: "get_status_summary", description: "Read only the six status counts for the approved nodes.",
   inputSchema: { type: "object", properties: {}, additionalProperties: false },
   annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false } };
@@ -138,39 +140,51 @@ async function rpc(c: Context) {
     return c.json({ error: "unauthorized" }, 401);
   };
   if (!token || !await hasRemoteAccess(hash(token))) return deny();
-  if (c.req.method !== "POST") return c.body(null, 405);
-  const version = c.req.header("mcp-protocol-version");
-  if ((version && !versions.includes(version)) || c.req.header("content-type")?.split(";")[0] !== "application/json") {
-    return c.body(null, 400);
+  if (c.req.method !== "POST") {
+    c.header("Allow", "POST");
+    return c.body(null, 405);
   }
-  const msg = JSON.parse(await limitedBody(c));
-  if (!msg || msg.jsonrpc !== "2.0" || typeof msg.method !== "string") return c.body(null, 400);
-  if (msg.id === undefined && msg.method.startsWith("notifications/")) return c.body(null, 202);
-  if (typeof msg.id !== "string" && !Number.isSafeInteger(msg.id)) return c.body(null, 400);
-  const result = (value: object) => c.json({ jsonrpc: "2.0", id: msg.id, result: value });
-  const error = (code: number, message: string) => c.json({ jsonrpc: "2.0", id: msg.id, error: { code, message } });
-  switch (msg.method) {
-    case "initialize": return result({
-      protocolVersion: versions.includes(msg.params?.protocolVersion) ? msg.params.protocolVersion : versions[0],
-      capabilities: { tools: {} },
-      serverInfo: {
-        name: "dorack", version: "1.0.0",
-        ...(distribution.publicSource && msg.params?.protocolVersion === "2025-11-25"
-          ? { websiteUrl: distribution.publicSource } : {}),
-      },
-    });
+  if (mediaType(c) !== "application/json") return c.body(null, 415);
+  const msg = decodeMcp(await limitedBody(c), c.env.incoming.headersDistinct);
+  if (msg.kind === "reject") return c.json(msg.body, 400);
+  if (msg.kind === "notification") return c.body(null, 202);
+  const { id, method, params, modern } = msg;
+  const serverInfo = {
+    name: "dorack", version: "1.0.0",
+    ...(distribution.publicSource ? { websiteUrl: distribution.publicSource } : {}),
+  };
+  const capabilities = { tools: {} };
+  const result = (value: object) => c.json({ jsonrpc: "2.0", id, result: modern
+    ? { resultType: "complete", _meta: { "io.modelcontextprotocol/serverInfo": serverInfo }, ...value }
+    : value });
+  const error = (code: number, message: string, status: 400 | 404) =>
+    c.json({ jsonrpc: "2.0", id, error: { code, message } }, modern ? status : 200);
+  const unknown = () => error(-32601, "Method not found", 404);
+  // Discovery and tool listings are specific to a live grant. Never cache
+  // a prior authorization decision or the returned counts.
+  const cache = { ttlMs: 0, cacheScope: "private" };
+  switch (method) {
+    case "server/discover":
+      return modern ? result({ supportedVersions, capabilities, ...cache }) : unknown();
+    case "initialize": {
+      if (modern) return unknown();
+      const v = params.protocolVersion;
+      const protocolVersion = typeof v === "string" && legacy.includes(v) ? v : legacy[0];
+      return result({ protocolVersion, capabilities, serverInfo: params.protocolVersion === legacy[0]
+        ? serverInfo : { name: serverInfo.name, version: serverInfo.version } });
+    }
     case "ping": return result({});
-    case "tools/list": return result({ tools: [tool] });
+    case "tools/list": return result({ tools: [tool], ...(modern ? cache : {}) });
     case "tools/call": {
-      const args = msg.params?.arguments;
-      if (msg.params?.name !== tool.name || (args !== undefined && (!args || typeof args !== "object" ||
-          Array.isArray(args) || Object.keys(args).length))) return error(-32602, "Invalid params");
+      const args = params.arguments;
+      if (params.name !== tool.name || (args !== undefined && (!args || typeof args !== "object" ||
+          Array.isArray(args) || Object.keys(args).length))) return error(-32602, "Invalid params", 400);
       const read = await remoteSummary(hash(token), () => !!endpoint());
       if (read.status === 403) return deny();
       if (!("summary" in read)) return c.body(null, read.status === 429 ? 429 : 503);
       return result({ content: [{ type: "text", text: JSON.stringify(read.summary) }], structuredContent: read.summary });
     }
-    default: return error(-32601, "Method not found");
+    default: return unknown();
   }
 }
 
@@ -191,9 +205,11 @@ export async function remoteMcp(c: Context) {
       if (path === "/oauth/authorize") return await authorize(c, new URL(c.req.url).searchParams);
     }
     if (method === "POST") {
-      const type = c.req.header("content-type")?.split(";")[0];
+      const type = mediaType(c);
       if (path === "/oauth/register" && type === "application/json") {
-        const body = JSON.parse(await limitedBody(c));
+        const raw = await limitedBody(c);
+        let body;
+        try { body = JSON.parse(raw); } catch { throw new InvalidBody(); }
         const uri = body?.redirect_uris?.[0];
         if (!Array.isArray(body?.redirect_uris) || body.redirect_uris.length !== 1 ||
             typeof uri !== "string" || !callback(uri) || (body.token_endpoint_auth_method ?? "none") !== "none") {
@@ -206,6 +222,12 @@ export async function remoteMcp(c: Context) {
         return await exchange(c, new URLSearchParams(await limitedBody(c)));
       }
     }
+    const allow = path === "/oauth/register" || path === "/oauth/token" ? "POST" : "GET";
+    if (method === allow) return c.json({ error: "invalid_request" }, 415);
+    c.header("Allow", allow);
     return c.body(null, 405);
-  } catch { return c.json({ error: "invalid_request" }, 400); }
+  } catch (err) {
+    if (err instanceof InvalidBody) return c.json({ error: "invalid_request" }, 400);
+    return c.json({ error: "unavailable" }, 503);
+  }
 }

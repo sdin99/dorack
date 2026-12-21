@@ -39,7 +39,9 @@ SORACK_MCP_UI_ORIGIN=https://admin.example.com
 ```
 
 Set a strong, persistent `SORACK_AUTH_SECRET` through the deployment's secret
-store. Use the exact UI origin without a path or trailing slash. Keep the
+store. Empty values and published example secrets disable the external
+listener. Keep the same secret on every replica and across restarts.
+Use the exact UI origin without a path or trailing slash. Keep the
 management site private. The loopback test Compose file intentionally leaves
 the external listener off.
 
@@ -47,6 +49,8 @@ the external listener off.
   Replace incoming forwarding headers with one `X-Forwarded-Proto: https` and
   one `X-Forwarded-For` containing the client IP. Disable request body,
   authorization, query string and redirect logging. Disable caching.
+  Forward `Authorization`, `Content-Type`, `MCP-Protocol-Version`, `Mcp-Method`
+  and `Mcp-Name` unchanged when supplied by the client.
 - On the external host route only `/mcp`, `/oauth/register`, `/oauth/authorize`,
   `/oauth/token`, `/.well-known/oauth-authorization-server` and
   `/.well-known/oauth-protected-resource` with and without the `/mcp` suffix.
@@ -73,7 +77,7 @@ tokens into chat.
 - **Claude Code** — run `claude mcp add --transport http dorack https://mcp.example.com/mcp`
   and authenticate through `/mcp`.
 
-This first version supports stateless Streamable HTTP with JSON responses,
+Dorack supports stateless Streamable HTTP with JSON responses,
 public clients using dynamic registration, one exact redirect URI, S256 PKCE,
 state and the exact MCP resource URL. Redirects are limited to the Claude
 callback or a supported HTTP loopback callback on a high port. Browser
@@ -83,6 +87,25 @@ your client version before rollout. Integration tests use local clients.
 
 For a first question, ask “Check the approved Dorack summary once. How many
 nodes have errors or warnings?” The tool returns only counts.
+
+### Check an MCP connection
+
+Clients using MCP `2026-07-28` can call `server/discover`, `tools/list` and
+`tools/call` with per-request metadata. All three require a live grant on
+the remote endpoint. Clients using `2025-11-25`, `2025-06-18` or `2025-03-26`
+can still start with `initialize`. Both paths expose the same single tool.
+
+| Response from `/mcp` | What to check |
+| --- | --- |
+| 400 · `-32020` | Check that the version and method headers match the JSON body. A tool call also needs a matching `Mcp-Name`. Check for duplicate or stripped headers at the proxy. |
+| 400 · `-32022` | Select a revision from the supported versions in the response. |
+| 400 · `-32602` | Check the client capabilities in `params._meta` for 2026 requests. Pass no arguments to `get_status_summary`. |
+| 401 | Sign in or check whether the grant expired, was paused or was revoked. |
+| 405 | Send a POST. Dorack does not open a standalone GET stream. |
+| 415 | Send JSON with `Content-Type: application/json`. |
+
+Use the status and error code for diagnosis. Keep tokens, headers and
+request bodies out of logs and support messages.
 
 ## Optional PC adapter
 

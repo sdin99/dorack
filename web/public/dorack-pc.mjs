@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 the Sorack authors (Dorack)
+// Updated 2026-12-21 to accept per-request MCP metadata on stdio.
 // Local stdio adapter for Dorack. Node 22+. No persistent token files.
 // The account running this process is the trust boundary. This does NOT
 // attest device identity. Do not pass keys or tokens on the command line.
@@ -22,6 +23,13 @@ function openBrowser(url) {
 
 const random = () => randomBytes(32).toString("base64url");
 const name = "get_status_summary";
+const current = "2026-07-28";
+const legacy = ["2025-11-25","2025-06-18","2025-03-26"];
+const supportedVersions = [current,...legacy];
+const serverInfo = {name:"dorack-pc",version:"1.0.0"};
+const capabilities = {tools:{}};
+const cache = {ttlMs:0,cacheScope:"private"};
+const object = value => value !== null && typeof value==="object" && !Array.isArray(value);
 const fields = ["ok","warn","err","unknown","unmonitored","maintenance"];
 const tool = { name, description:"Get the approved Dorack status counts. First use opens a local browser for approval.",
   inputSchema:{ type:"object",properties:{},additionalProperties:false },annotations:{readOnlyHint:true} };
@@ -96,19 +104,35 @@ export function adapter(resource, open = openBrowser, send = fetch) {
     async handle(msg) {
       if (!msg || msg.jsonrpc !== "2.0" || msg.id === undefined) return;
       const reply = { jsonrpc:"2.0",id:msg.id };
-      const ok = result => ({...reply,result});
-      const fail = text => ok({isError:true,content:[{type:"text",text}]});
-      if (msg.method === "initialize") {
-        const v = msg.params?.protocolVersion;
-        return ok({ protocolVersion:["2025-03-26","2025-06-18","2025-11-25"].includes(v)?v:"2025-11-25",
-          capabilities:{tools:{}}, serverInfo:{name:"dorack-pc",version:"1.0.0"} });
+      const error = (code,message,data) => ({...reply,error:{code,message,...(data?{data}:{})}});
+      const meta = msg.params?._meta;
+      const requested = meta?.["io.modelcontextprotocol/protocolVersion"];
+      const modern = requested === current;
+      if (requested !== undefined && !modern) {
+        if (typeof requested!=="string" || !/^\d{4}-\d{2}-\d{2}$/.test(requested)) return error(-32602,"Invalid params");
+        return error(-32022,"Unsupported protocol version",{requested,supported:supportedVersions});
       }
-      if (msg.method === "tools/list") return ok({tools:[tool]});
+      const caps = meta?.["io.modelcontextprotocol/clientCapabilities"];
+      if (modern ? !object(caps) : caps !== undefined) return error(-32602,"Invalid params");
+      const ok = result => ({...reply,result:modern
+        ? {resultType:"complete",_meta:{"io.modelcontextprotocol/serverInfo":serverInfo},...result}
+        : result});
+      const fail = text => ok({isError:true,content:[{type:"text",text}]});
+      if (msg.method === "server/discover") {
+        if (!modern) return error(-32602,"Invalid params");
+        return ok({supportedVersions,capabilities,...cache});
+      }
+      if (!modern && msg.method === "initialize") {
+        const v = msg.params?.protocolVersion;
+        return ok({protocolVersion:legacy.includes(v)?v:legacy[0],capabilities,serverInfo});
+      }
+      if (msg.method === "tools/list") return ok({tools:[tool],...(modern?cache:{})});
       if (msg.method === "ping") return ok({});
-      if (msg.method !== "tools/call") return {...reply,error:{code:-32601,message:"Method not found"}};
+      if (msg.method !== "tools/call") return error(-32601,"Method not found");
       const args = msg.params?.arguments;
-      if (msg.params?.name !== name || (args !== undefined && (!args || typeof args !== "object" ||
-          Array.isArray(args) || Object.keys(args).length))) return {...reply,error:{code:-32602,message:"Invalid params"}};
+      if (msg.params?.name !== name || (args !== undefined && (!object(args) || Object.keys(args).length))) {
+        return error(-32602,"Invalid params");
+      }
       try {
         if (!credentials) {
           await start();
