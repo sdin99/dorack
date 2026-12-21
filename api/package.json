@@ -21,7 +21,11 @@
     "gray-matter": "^4.0.3",
     "hono": "^4.12.25",
     "isomorphic-git": "^1.38.6",
-    "postgres": "^3.4.5"
+    "postgres": "^3.4.5",
+    "remark-directive": "4.0.0",
+    "remark-gfm": "4.0.1",
+    "remark-parse": "11.0.0",
+    "unified": "11.0.5"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

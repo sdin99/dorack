@@ -13,6 +13,7 @@ import chokidar, { type FSWatcher } from "chokidar";
 import { eq, notInArray } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { runbooks } from "../db/schema.js";
+import { withLock, treeLockKey } from "../lib/locks.js";
 import { env } from "../lib/env.js";
 import { loadFile, idFromPath, defaultMeta, type RunbookRow, type RunbookMeta } from "./loader.js";
 import { writeRow, pathForId } from "./writer.js";
@@ -78,6 +79,7 @@ export async function initialScan(): Promise<void> {
   // delete below becomes harmless.
   const dbRows = await db.select().from(runbooks);
   let migrated = 0;
+  const exportFailures: string[] = [];
   for (const r of dbRows) {
     if (await fileExists(pathForId(dir, r.id))) continue;
     try {
@@ -90,6 +92,7 @@ export async function initialScan(): Promise<void> {
       });
       migrated += 1;
     } catch (e) {
+      exportFailures.push(r.id);
       console.warn(`[runbooks] migration write failed for ${r.id}:`, (e as Error).message);
     }
   }
@@ -97,7 +100,8 @@ export async function initialScan(): Promise<void> {
 
   const entries = await readdir(dir);
   const mdFiles = entries.filter((f) => f.endsWith(".md") && !f.startsWith("."));
-  const ids: string[] = [];
+  // A transient export failure must not cascade-delete immutable versions.
+  const ids: string[] = exportFailures.slice();
   for (const f of mdFiles) {
     const filePath = path.join(dir, f);
     await loadAndUpsert(filePath);
@@ -128,18 +132,23 @@ export function startWatcher(): void {
     // already uses an atomic tmp→rename, so chunked-write reads aren't a
     // realistic risk; the extra 200ms it adds is the bulk of perceived lag.
   });
-  watcher.on("add", (p) => {
-    console.log("[runbooks] add:", p);
-    if (p.endsWith(".md")) loadAndUpsert(p);
-  });
-  watcher.on("change", (p) => {
-    console.log("[runbooks] change:", p);
-    if (p.endsWith(".md")) loadAndUpsert(p);
-  });
-  watcher.on("unlink", (p) => {
-    console.log("[runbooks] unlink:", p);
-    if (p.endsWith(".md")) deleteById(idFromPath(p));
-  });
+  // A delayed unlink must never delete the versions of a recreated document.
+  // Recheck under the same lock used by Git, edits and version confirmation.
+  const rescan = (file: string) => {
+    if (!file.endsWith(".md")) return;
+    void withLock(treeLockKey(dir), async () => {
+      try { await stat(file); }
+      catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        await deleteById(idFromPath(file));
+        return;
+      }
+      await loadAndUpsert(file);
+    }).catch(() => console.warn("[runbooks] watcher refresh failed"));
+  };
+  watcher.on("add", rescan);
+  watcher.on("change", rescan);
+  watcher.on("unlink", rescan);
   watcher.on("error", (e) => console.warn("[runbooks] watcher error:", e));
   console.log(`[runbooks] watching ${dir} (polling)`);
 }

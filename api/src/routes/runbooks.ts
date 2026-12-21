@@ -19,6 +19,7 @@ import { withLock, treeLockKey } from "../lib/locks.js";
 const TREE = () => treeLockKey(env.RUNBOOKS_DIR);
 import { writeRow } from "../runbooks/writer.js";
 import { defaultMeta, type RunbookRow, type RunbookMeta } from "../runbooks/loader.js";
+import { versionRoutes } from "../runbooks/versions.js";
 import { TEMPLATES } from "../runbooks/templates.js";
 import {
   AttachmentError,
@@ -33,6 +34,7 @@ import {
 const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024; // 25 MB
 
 export const runbooksRoutes = new Hono();
+runbooksRoutes.route("/", versionRoutes);
 
 runbooksRoutes.get("/", async (c) => {
   const rows = await db.select().from(runbooks);
@@ -225,7 +227,10 @@ runbooksRoutes.delete("/:id", async (c) => {
   if (!ID_RE.test(id)) return c.json({ error: "bad id" }, 400);
   return withLock(`runbook:${id}`, () => withLock(TREE(), async () => {
     const filePath = path.join(env.RUNBOOKS_DIR, `${id}.md`);
-    await unlink(filePath).catch(() => undefined);
+    try { await unlink(filePath); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") return c.json({ error: "delete_failed" }, 503);
+    }
     await db.delete(runbooks).where(eq(runbooks.id, id));
     return c.body(null, 204);
   }));

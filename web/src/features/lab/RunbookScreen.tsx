@@ -12,6 +12,7 @@ import { RunbookList, relativeTime } from "./RunbookList";
 import { RunbookEditor } from "./RunbookEditor";
 import { RunbookCreate } from "./RunbookCreate";
 import "@/styles/runbooks.css";
+import { RunbookVersions } from "./RunbookVersions";
 
 type Jump = (id: string) => void;
 type ScreenProps = {
@@ -140,6 +141,7 @@ function Reader({ rb, children, onNode, onOpen, nodeLabel }: {
   const body = useRef<HTMLDivElement>(null);
   const [titles, setTitles] = useState<string[]>([]);
   const [active, setActive] = useState(0);
+  const [versions, setVersions] = useState(false);
   const [sheet, setSheet] = useState(false);
   const headings = () => Array.from(body.current!.querySelectorAll<HTMLElement>(".md-h"));
   useLayoutEffect(() => {
@@ -187,10 +189,15 @@ function Reader({ rb, children, onNode, onOpen, nodeLabel }: {
       <div className="rw-scroll" ref={body} onScroll={track}>
         <article>
           <header>
-            <span className={"rw-category cat-" + rb.category}>{t("runbook.category." + rb.category)}</span>
-            {rb.meta?.severity && <span data-severity={rb.meta.severity}>{rb.meta.severity}</span>}
-            {hasStatus(rb.category) && <span className={"rw-" + rb.status}>{t("runbook.state." + rb.status)}</span>}
-            <time dateTime={rb.updatedAt}>{t("runbook.ui.modified", { time: relativeTime(rb.updatedAt, i18n.language) })}</time>
+            <div className="rv-meta">
+              <span className={"rw-category cat-" + rb.category}>{t("runbook.category." + rb.category)}</span>
+              {rb.meta?.severity && <span data-severity={rb.meta.severity}>{rb.meta.severity}</span>}
+              {hasStatus(rb.category) && <span className={"rw-" + rb.status}>{t("runbook.state." + rb.status)}</span>}
+              <time dateTime={rb.updatedAt}>{t("runbook.ui.modified", { time: relativeTime(rb.updatedAt, i18n.language) })}</time>
+              <button className="rw-btn rv-open" data-testid="runbook-versions" onClick={() => setVersions(true)}>
+                <Glyph name="copy" />{t("runbook.versions.open")}
+              </button>
+            </div>
             <h1>{rb.title}</h1>{rb.summary && <p>{rb.summary}</p>}
           </header>
           <div className="rb-content">{rb.markdown.trim() ? children : <p>{ui("noText")}</p>}</div>
@@ -202,6 +209,7 @@ function Reader({ rb, children, onNode, onOpen, nodeLabel }: {
       <button onClick={() => setSheet(true)}><Glyph name="list" />{titles.length ? ui("toc") + " · " + titles.length : ui("info")}</button>
       <button onClick={() => jump(active + 1)}>{ui(active + 1 < titles.length ? "next" : "top")}<Glyph name="next" /></button>
     </footer>
+    {versions && <RunbookVersions id={rb.id} onClose={() => setVersions(false)} />}
     {sheet && <Modal title={ui("info")} onCancel={() => setSheet(false)}>{context}</Modal>}
   </>;
 }

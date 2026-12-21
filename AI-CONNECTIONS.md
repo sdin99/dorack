@@ -20,6 +20,30 @@ without creating a connection or contacting an AI provider.
    The preview on its own grants nothing. Decline unexpected requests.
    A loopback callback identifies a local process only.
 
+## Preview a runbook privately
+
+Open a runbook and choose **Versions & AI sharing**. The preview works with
+external access disabled. There is no runbook tool in either MCP transport.
+
+1. Review the working copy and choose **Confirm version**. Autosave and Git
+   continue to update the working file. The confirmed snapshot, the SHA-256
+   of its Markdown body and the ordered code block hashes stay in PostgreSQL.
+2. From the latest confirmed version, choose **Choose sections**. Start with
+   an empty selection. Edit the title and the plain text of up to 50 sections.
+   Review names, addresses and credentials yourself. Automatic checks catch
+   only some patterns. Code, links and attachments are excluded. Documents
+   containing raw HTML cannot be prepared.
+3. Choose **Test sharing scope**. Try a word you left out, then clear the
+   search to inspect every field in the proposed copy. The test runs inside
+   Dorack. **Save copy** stores one preparation per account for this runbook.
+   Saving gives no AI client access. Use **Delete copy** to remove it.
+
+Confirming a new version clears all preparations for that runbook. Changing
+a node association can block a preview until you review and confirm the new
+working copy. Deleting the runbook, including a file removal picked up by
+the watcher, deletes its history and preparations. Back up both PostgreSQL
+and the runbook directory. Git alone holds no confirmed versions or preparations.
+
 ## Connect AI with Compose
 
 Start with the [private installation](README.md#docker-compose-on-one-computer).

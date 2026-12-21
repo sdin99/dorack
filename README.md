@@ -23,7 +23,8 @@ node-linked runbooks alongside it — in one open-source dashboard.
 - **Built-in adapters** — `tcp`, `http`, `k8s` (in-cluster), `proxmox` (PVE API),
   `system` (node_exporter). Adding a source is one file plus one register call.
 - **Runbooks** — markdown runbooks linked to nodes, with an in-app editor,
-  `[[node:…]]` links, git sync and attachments.
+  `[[node:…]]` links, Git sync, attachments, confirmed versions and a
+  [private sharing preview](AI-CONNECTIONS.md#preview-a-runbook-privately).
 - **[AI connections](AI-CONNECTIONS.md)** — optional remote MCP for approved status counts, with a local stdio adapter for desktop clients.
 - **EN / KO** throughout.
 

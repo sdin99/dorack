@@ -175,6 +175,20 @@ export const applyArchive = (plan: ArchivePlan, children: "parent" | "root", det
 export const fetchArchives = () => getJSON<ArchiveEntry[]>("/api/nodes/archive/list");
 export const changeArchive = (action: "restore" | "purge", { id, uid, archivedAt }: Omit<ArchivedNode, "name">, key?: string) =>
   nodeRequest<{ ok: true; editVersion?: string }>("POST", "/api/nodes/archive/" + action, { id, uid, archivedAt }, undefined, key);
+// Session-only review, never retry a confirmation or preparation implicitly.
+export async function runbookVersion<T>(id: string, path = "", data?: unknown): Promise<T> {
+  const post = data !== undefined;
+  const response = await fetch("/api/runbooks/" + encodeURIComponent(id) + "/versions" + path, {
+    method: post ? "POST" : "GET", credentials: "same-origin", cache: "no-store", redirect: "error",
+    headers: { "X-Dorack-UI": "runbooks", ...(post ? { "Content-Type": "application/json" } : {}) },
+    body: post ? JSON.stringify(data) : undefined,
+  });
+  if (response.status === 401) { onUnauthorized?.(); throw new UnauthorizedError(); }
+  const result = await response.json();
+  if (!response.ok) throw new WriteError(response.status, result.error);
+  return result;
+}
+
 export const fetchRunbooks = () => getJSON<ApiRunbook[]>("/api/runbooks");
 
 export interface RunbookCreatePayload {
