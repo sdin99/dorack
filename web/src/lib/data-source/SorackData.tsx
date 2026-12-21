@@ -61,7 +61,10 @@ interface SorackData {
   archivedNodes: ArchivedNode[];
   refreshNodes: () => Promise<unknown>;
   collector?: CollectorInfo;
-  RUNBOOKS: Record<string, any>;
+  RUNBOOKS: Record<string, ApiRunbook & { state: string; md: string; updated: string; tags: string[] }>;
+  runbookLoading: boolean;
+  runbookError: boolean;
+  retryRunbooks: () => void;
   ALERTS: any[];
   FAVORITES: string[];
 
@@ -91,7 +94,7 @@ interface SorackData {
   // these endpoints write the file + cache row, then react-query refetches.
   createRunbook: (payload: RunbookCreatePayload) => Promise<ApiRunbook>;
   updateRunbook: (id: string, patch: RunbookUpdatePayload) => Promise<ApiRunbook>;
-  deleteRunbook: (id: string) => Promise<any>;
+  deleteRunbook: (id: string) => Promise<void>;
   // Sets node.name. If the node was created with meta.idAuto (an
   // auto-named "New" placeholder), this also re-slugs the id from the
   // new name and cascades parentId updates to all children, so the
@@ -193,32 +196,18 @@ function DataInner({ children }: { children: ReactNode }) {
   });
 
   const invalidateRunbooks = () => qc.invalidateQueries({ queryKey: ["runbooks"] });
-  const createRunbookM = useMutation({ mutationFn: createRunbook, onSuccess: invalidateRunbooks });
+  // Local edits stay in the editor. The list and the external-change
+  // detector must only observe rows confirmed by the server.
+  const cacheRunbook = async (row: ApiRunbook) => {
+    await qc.cancelQueries({ queryKey: ["runbooks"] });
+    qc.setQueryData<ApiRunbook[]>(["runbooks"], rows => rows &&
+      [row, ...rows.filter(other => other.id !== row.id)]);
+    return invalidateRunbooks();
+  };
+  const createRunbookM = useMutation({ mutationFn: createRunbook, onSuccess: cacheRunbook });
   const updateRunbookM = useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: RunbookUpdatePayload }) => updateRunbook(id, patch),
-    // Optimistic: patch the cached runbook list immediately so toggles
-    // (category / status) and inline edits (title / summary / refs) render
-    // without waiting for the PATCH → chokidar → SSE refetch round-trip
-    // (~1–2s). Meta is shallow-merged so updating one key doesn't blow
-    // away its siblings. The refetch in onSettled reconciles drift.
-    onMutate: async ({ id, patch }: { id: string; patch: RunbookUpdatePayload }) => {
-      await qc.cancelQueries({ queryKey: ["runbooks"] });
-      const prev = qc.getQueryData<any[]>(["runbooks"]);
-      qc.setQueryData<any[]>(["runbooks"], (cur) => {
-        if (!cur) return cur;
-        return cur.map((rb) => {
-          if (rb.id !== id) return rb;
-          const next: any = { ...rb, ...patch };
-          if (patch.meta) next.meta = { ...(rb.meta ?? {}), ...patch.meta };
-          return next;
-        });
-      });
-      return { prev };
-    },
-    onError: (_e, _vars, ctx: any) => {
-      if (ctx?.prev) qc.setQueryData(["runbooks"], ctx.prev);
-    },
-    onSettled: invalidateRunbooks,
+    onSuccess: cacheRunbook,
   });
   const deleteRunbookM = useMutation({ mutationFn: deleteRunbook, onSuccess: invalidateRunbooks });
 
@@ -416,6 +405,9 @@ function DataInner({ children }: { children: ReactNode }) {
       refreshNodes,
       collector: inv.data?.collector,
       RUNBOOKS,
+      runbookLoading: rbs.isLoading,
+      runbookError: rbs.isError,
+      retryRunbooks: () => void rbs.refetch(),
       ALERTS,
       FAVORITES,
       gitStatus: gitQ.data,
@@ -478,7 +470,7 @@ function DataInner({ children }: { children: ReactNode }) {
       },
       loading: inv.isLoading || rbs.isLoading || als.isLoading,
     };
-  }, [inv.data, rbs.data, als.data, inv.isLoading, rbs.isLoading, als.isLoading,
+  }, [inv.data, rbs.data, rbs.isError, als.data, inv.isLoading, rbs.isLoading, als.isLoading,
       topologyM, updateNodeM, batchM,
       createRunbookM, updateRunbookM, deleteRunbookM]);
 

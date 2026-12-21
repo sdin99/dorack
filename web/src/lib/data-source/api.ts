@@ -130,6 +130,7 @@ async function sendJSON<T>(method: Method, url: string, body?: unknown, guard?: 
     try { detail = (await r.json()).error ?? ""; } catch { /* swallow */ }
     throw new WriteError(r.status, `${method} ${url} ${r.status}${detail ? `: ${detail}` : ""}`);
   }
+  if (r.status === 204) return undefined as T;
   return r.json();
 }
 
@@ -192,7 +193,7 @@ export const createRunbook = (payload: RunbookCreatePayload) =>
 export const updateRunbook = (id: string, patch: RunbookUpdatePayload) =>
   sendJSON<ApiRunbook>("PATCH", `/api/runbooks/${encodeURIComponent(id)}`, patch);
 export const deleteRunbook = (id: string) =>
-  sendJSON<{ ok: true }>("DELETE", `/api/runbooks/${encodeURIComponent(id)}`);
+  sendJSON<void>("DELETE", `/api/runbooks/${encodeURIComponent(id)}`);
 
 export interface ApiRunbookTemplate {
   id: string;

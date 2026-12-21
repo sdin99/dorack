@@ -84,22 +84,21 @@ test.describe("runbooks", () => {
     await page.goto("/");
     await page.getByTestId("topbar-runbooks").click();
 
-    // Both are listed. Desktop lands on a runbook with the list beside it,
-    // mobile lands on the list; either way the list is what you choose from.
+    // Both viewport sizes start in the library.
     await expect(page.getByTestId(`runbook-item-${first}`)).toBeVisible();
     await expect(page.getByTestId(`runbook-item-${second}`)).toBeVisible();
 
     await page.getByTestId(`runbook-item-${second}`).click();
     await expect(page).toHaveURL(new RegExp(`/runbooks/${second}$`));
-    // History can change before React swaps the list route for the editor.
+    // History can change before React swaps the list for the reader.
     await expect(page.locator(".rb-list-wrap--hidden-on-mobile")).toHaveCount(1);
-    const editorScreen = await page.locator(".rb-fs").elementHandle();
+    const readerScreen = await page.locator(".rb-fs").elementHandle();
     await page.getByTestId("runbook-settings").click();
     await expect(page.getByTestId("settings-window")).toBeVisible();
     await page.goBack();
     await expect(page).toHaveURL(new RegExp(`/runbooks/${second}$`));
     await expect(page.getByTestId("settings-window")).toHaveCount(0);
-    expect(await editorScreen!.evaluate(el => el.isConnected)).toBe(true);
+    expect(await readerScreen!.evaluate(el => el.isConnected)).toBe(true);
 
     // The two viewports navigate differently on purpose, so assert the model
     // each is supposed to have rather than sniffing which one we got. An
@@ -110,10 +109,7 @@ test.describe("runbooks", () => {
       // Two panes: choosing a runbook never takes the list away.
       await expect(page.getByTestId(`runbook-item-${first}`)).toBeVisible();
     } else {
-      // Master-detail: the runbook covers the list, and the back arrow is the
-      // only way back to it — the sidebar toggle is desktop-only and the sole
-      // setShowTree(true) in the code runs after deleting the runbook you are
-      // looking at.
+      // On mobile the reader occupies the available width.
       await expect(page.getByTestId(`runbook-item-${first}`)).toBeHidden();
       await page.getByTestId("runbook-back").click();
       await expect(page.getByTestId(`runbook-item-${first}`)).toBeVisible();
@@ -211,5 +207,157 @@ test.describe("runbooks", () => {
     const fetched = await page.request.get(`/api/runbooks/${encodeURIComponent(id)}`);
     expect(fetched.ok()).toBeTruthy();
     expect((await fetched.json()).markdown).toContain("stop consumers");
+  });
+
+  test("library filters and scroll survive reading and editing without writing on read", async ({ page }, info) => {
+    let writes = 0;
+    const docs = Array.from({ length: 32 }, (_, i) => ({
+      id: "guide-" + i, title: "Guide " + i, summary: "", category: "sop", status: "planned",
+      markdown: "## Checks\n\n- [ ] Verify\n\n## Result\n\nDone", nodeRefs: ["worker"],
+      meta: { tags: ["backup"], runbookRefs: [] }, updatedAt: new Date(10000000 - i * 1000).toISOString(),
+    }));
+    await page.route("**/api/runbooks", route => route.fulfill({ json: docs }));
+    page.on("request", req => {
+      if (req.method() === "PATCH" && req.url().includes("/api/runbooks/")) writes++;
+    });
+    await page.goto("/runbooks");
+    await expect(page.getByTestId("runbook-reader")).toHaveCount(0);
+    await page.getByTestId("runbook-search").fill("backup");
+    if (info.project.name === "mobile") {
+      await expect(page.locator(".rw-columns")).toBeHidden();
+      await page.locator(".rw-filter").click();
+    }
+    await page.getByTestId("runbook-filter-category").click();
+    await page.getByRole("option").nth(1).click();
+    const list = page.locator(".rb-list-body");
+    const pos = await list.evaluate(el => el.scrollTop = 900);
+    const target = page.getByTestId("runbook-item-guide-16");
+    await expect(target).toBeInViewport();
+    await target.click();
+    await expect(page.getByTestId("runbook-reader").getByRole("checkbox")).toBeDisabled();
+    await expect(page.locator(".cm-content")).toHaveCount(0);
+    await page.getByTestId("runbook-edit").click();
+    await expect(page.locator(".cm-content")).toHaveAccessibleName(/.+/);
+    await page.getByTestId("runbook-read").click();
+    await page.getByTestId("runbook-back").click();
+    await expect(page.getByTestId("runbook-search")).toHaveValue("backup");
+    await expect(page.locator(".rw-active .rw-chip")).toHaveCount(1);
+    await expect.poll(() => list.evaluate(el => el.scrollTop)).toBe(pos);
+    expect(writes).toBe(0);
+  });
+
+  test("unavailable storage has a retry action, not an empty library", async ({ page }) => {
+    let offline = true;
+    await page.route("**/api/runbooks", route => route.fulfill(offline
+      ? { status: 503, json: { error: "unavailable" } } : { json: [] }));
+    await page.goto("/runbooks");
+    await expect(page.locator(".rw-empty [role=alert]")).toBeVisible({ timeout: 14000 });
+    await expect(page.getByTestId("runbooks-empty")).toHaveCount(0);
+    offline = false;
+    await page.locator(".rw-empty button").click();
+    await expect(page.getByTestId("runbooks-empty")).toBeVisible();
+  });
+
+  test("failed save retains the draft on Back and retry persists it", async ({ page }) => {
+    const created = await page.request.post("/api/runbooks", { data: { title: "Saved guide", markdown: "Before" } });
+    const path = "/api/runbooks/" + (await created.json()).id;
+    let offline = true;
+    await page.route("**" + path, route => route.request().method() === "PATCH" && offline
+      ? route.fulfill({ status: 503, json: { error: "offline" } }) : route.continue());
+    await page.goto(path.slice(4));
+    await page.getByTestId("runbook-edit").click();
+    const editor = page.locator(".cm-content");
+    await editor.click();
+    await page.keyboard.press("Control+a");
+    await page.keyboard.insertText("Preserve this draft");
+    await page.keyboard.press("Control+s");
+    await expect(page.getByTestId("runbook-retry")).toBeVisible();
+    await page.goBack();
+    await page.getByTestId("runbook-stay").click();
+    await expect(editor).toContainText("Preserve this draft");
+    expect((await (await page.request.get(path)).json()).markdown).toContain("Before");
+    await page.getByTestId("runbook-read").click();
+    await page.getByTestId("runbook-save-leave").click();
+    await expect(page.locator("dialog[open] .rw-error")).toBeVisible();
+    await page.getByTestId("runbook-stay").click();
+    offline = false;
+    await page.getByTestId("runbook-retry").click();
+    await expect(page.locator(".rb-editor-status--saved")).toBeVisible();
+    await page.getByTestId("runbook-read").click();
+    await expect(page.getByTestId("runbook-reader")).toContainText("Preserve this draft");
+    await page.reload();
+    await expect(page.getByTestId("runbook-reader")).toContainText("Preserve this draft");
+  });
+
+  test("discard during debounce cancels the write and save-and-leave commits once", async ({ page }) => {
+    const res = await page.request.post("/api/runbooks", { data: { title: "Before", markdown: "Existing text" } });
+    const url = "/runbooks/" + (await res.json()).id;
+    let writes = 0;
+    page.on("request", req => { if (req.method() === "PATCH" && req.url().endsWith(url)) writes++; });
+    await page.goto(url);
+    const type = async (value: string) => {
+      await page.getByTestId("runbook-edit").click();
+      await page.locator(".cm-content").click();
+      await page.keyboard.insertText(value);
+      await page.getByTestId("runbook-read").click();
+    };
+    await type("Discard me");
+    await page.getByTestId("runbook-discard").click();
+    await expect(page.getByTestId("runbook-reader")).not.toContainText("Discard me");
+    await type("Keep me");
+    await page.getByTestId("runbook-save-leave").click();
+    await expect(page.getByTestId("runbook-reader")).toContainText("Keep me");
+    await expect(page.getByTestId("runbook-reader")).not.toContainText("Discard me");
+    expect(writes).toBe(1);
+  });
+
+  test("a node supplies the new runbook reference and keeps its map and docs tab", async ({ page }, info) => {
+    const nodes = [{ name: "Worker", id: "worker", type: "vm", parentId: null, status: "ok",
+      meta: {}, tags: [], position: { x: 0, y: 0 }, monitored: false }];
+    await page.route("**/api/inventory", route => route.fulfill({ json: { nodes, edges: [] } }));
+    await page.goto("/?node=worker");
+    if (info.project.name === "mobile") await page.locator(".sheet-expand").click();
+    await page.locator(".sheet-tabs button").last().click();
+    await page.getByTestId("node-new-runbook").click();
+    await expect(page.locator("dialog[open] .rw-chip")).toContainText("Worker");
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("node-new-runbook")).toBeVisible();
+    expect(await (await page.request.get("/api/runbooks")).json()).toEqual([]);
+    await page.getByTestId("node-new-runbook").click();
+    await page.getByTestId("template-sop").click();
+    await page.getByTestId("runbook-title").fill("Worker procedure");
+    await page.getByTestId("runbook-create").click();
+    await expect(page.locator(".cm-content")).toBeVisible();
+    await page.getByTestId("runbook-read").click();
+    const [doc] = await (await page.request.get("/api/runbooks")).json();
+    expect(doc.nodeRefs).toEqual(["worker"]);
+    expect(doc.category).toBe("sop");
+    await page.getByTestId("runbook-close").click();
+    const link = page.locator(".nd-runbook");
+    await expect(link).toContainText("Worker procedure");
+    const map = await page.locator(".react-flow__viewport").first().elementHandle();
+    const before = await map!.evaluate(el => el.style.transform);
+    await link.click();
+    await expect(page.getByTestId("runbook-reader")).toBeVisible();
+    await page.getByTestId("runbook-close").click();
+    await expect(page).toHaveURL(/\?node=worker$/);
+    await expect(link).toBeVisible();
+    expect(await map!.evaluate(el => el.isConnected && el.style.transform)).toBe(before);
+  });
+
+  test("a confirmed delete accepts an empty 204 response and returns to the library", async ({ page }) => {
+    const res = await page.request.post("/api/runbooks", { data: { title: "Temporary guide" } });
+    const path = "/runbooks/" + (await res.json()).id;
+    await page.goto(path);
+    const remove = page.locator(".rw-toolbar .rw-danger");
+    await remove.click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("runbook-reader")).toBeVisible();
+    await remove.click();
+    const response = page.waitForResponse(r => r.request().method() === "DELETE" && r.url().endsWith(path));
+    await page.locator("dialog[open] .rw-danger").click();
+    expect((await response).status()).toBe(204);
+    await expect(page).toHaveURL(/\/runbooks$/);
+    await expect(page.getByTestId("runbooks-empty")).toBeVisible();
   });
 });

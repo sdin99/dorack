@@ -11,6 +11,7 @@ import { AlertsOverlay, noticeSeverity } from "@/features/alerts/AlertsOverlay";
 import { fetchTlsNotice, tlsNoticeKey } from "@/lib/data-source/summary-keys";
 import { Routes, Route, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useSorack } from "@/lib/data-source/SorackData";
+import { RunbookScreen } from "@/features/lab/RunbookScreen";
 import { DorackLogo } from "@/components/DorackLogo";
 import { assigned, connectionPlan, relationTypes as EDGE_TYPE_CHOICES, type EditSession } from "@/lib/connection";
 import { BindingLoss } from "@/features/lab/ConnectionEditor";
@@ -22,7 +23,7 @@ import { ActionMenu, ConfirmDialog, type ActionMenuItem } from "@/features/node-
 import { history } from "@/lib/history";
 import { TopologyFlow } from "@/features/topology-flow/TopologyFlow";
 import { descendantRows, subtreeState, clusterIdFromVirtualPlatformGroupId, effectiveNamespaceTier, isNamespaceNode, nextManualTierForToggle } from "@/lib/topology-collapse";
-import { NodeDetail, RunbookScreen, EditableHeaderName, EditableHeaderType, HeaderIcon, MonitoringSlot } from "@/features/lab/LabDetail";
+import { NodeDetail, EditableHeaderName, EditableHeaderType, HeaderIcon, MonitoringSlot } from "@/features/lab/LabDetail";
 import { softwareForInfra, program, newProgramId, softwareIds } from "@/features/lab/node-detail-schema";
 import { customOf, customId } from "../../api/src/lib/custom-software";
 import { ProgramIcon } from "@/features/lab/CardGallery";
@@ -1015,7 +1016,7 @@ function BottomSheet({ branch, onBranchChange, onBranchPick, editor, closeEditor
     if (!nodeId) return;
     // Esc closes the sheet — but when editing a field, Esc should cancel the
     // edit (the input handles it), not close the panel. Skip if typing.
-    const h = (e) => { if (editor || isTypingEl(e.target) || e.defaultPrevented || document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) return; if (e.key === 'Escape') onClose(); };
+    const h = (e) => { if (document.querySelector('.rb-fs') || editor || isTypingEl(e.target) || e.defaultPrevented || document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) return; if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
   }, [nodeId, onClose, editor]);
@@ -1356,30 +1357,6 @@ function Splitter({ side, value, onChange }) {
   );
 }
 
-// ─── Routed page wrappers ─────────────────────────────────────────
-// /runbooks with no id.
-//
-// Desktop jumps straight to the first runbook: the list is a permanent
-// sidebar there, so landing on content loses nothing.
-//
-// ‼ Mobile shows the list. The runbook screen is master-detail and the list
-// is the master; jumping past it on a viewport where the two cannot both be
-// on screen meant the toolbar button opened one runbook and offered no way to
-// reach any other. With fifteen runbooks on the instance, fourteen of them
-// were unreachable from a phone.
-//
-// It also used to `<Navigate to="/" />` when the list was empty, which —
-// together with the no-op on the toolbar button — made the empty state
-// unreachable by either route. It was written, styled and translated, and no
-// installation could display it.
-function RunbookIndexRoute({ onJumpNode, onClose }: { onJumpNode: (id: string) => void; onClose: () => void }) {
-  const { RUNBOOKS } = useSorack();
-  const isDesktop = useIsDesktop();
-  const first = Object.keys(RUNBOOKS)[0];
-  if (first && isDesktop) return <Navigate to={`/runbooks/${encodeURIComponent(first)}`} replace />;
-  return <RunbookRoute onJumpNode={onJumpNode} onClose={onClose} />;
-}
-
 function RunbookRoute({ onJumpNode, onClose }: { onJumpNode: (id: string) => void; onClose: () => void }) {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -1393,7 +1370,6 @@ function RunbookRoute({ onJumpNode, onClose }: { onJumpNode: (id: string) => voi
       runbookId={id || null}
       onClose={onClose}
       onJumpNode={onJumpNode}
-      onJumpRunbook={(rid: string) => navigate(`/runbooks/${encodeURIComponent(rid)}`)}
     />
   );
 }
@@ -1412,7 +1388,12 @@ export function App() {
   const background = isSettings ? route.state?.background : undefined;
   const location = isSettings ? background ?? { pathname: "/", search: "" } : route;
   const [, setSearchParams] = useSearchParams();
-  const searchParams = useMemoA(() => new URLSearchParams(location.search), [location.search]);
+  const isRunbook = /^\/runbooks(?:\/|$)/.test(location.pathname);
+  // Keep the live map and node sheet mounted behind the reader. Only carry
+  // the map's query and branch, never a chain of prior history entries.
+  const mapFrom = isRunbook ? location.state?.mapFrom : undefined;
+  const mapLocation = isRunbook ? { pathname: "/", search: mapFrom?.search ?? "", state: mapFrom } : location;
+  const searchParams = useMemoA(() => new URLSearchParams(mapLocation.search), [mapLocation.search]);
   const lastSettings = useRefA("appearance");
   const category = route.pathname.split("/")[2];
   useEffectA(() => {
@@ -1433,7 +1414,7 @@ export function App() {
     window.addEventListener('resize', resize);
     return () => window.removeEventListener('resize', resize);
   }, []);
-  useEffectA(() => { setWide(false); setDrawerOpen(false); }, [location.pathname, isDesktop]);
+  useEffectA(() => { setWide(false); setDrawerOpen(false); }, [mapLocation.pathname, isDesktop]);
   // Desktop-only: collapse the left sidebar to give the map more room.
   // (Mobile already overlays the drawer, so collapsing isn't relevant there.)
   const [drawerCollapsed, setDrawerCollapsed] = useStateA(() => localStorage.getItem('sorack-drawer-collapsed') === '1');
@@ -1485,12 +1466,11 @@ export function App() {
   // Single source of truth = the URL. mainView, runbook id, and the
   // selected node are all read off location/searchParams so deep
   // links, refresh, and back-nav all do the right thing.
-  const isRunbook = location.pathname.startsWith('/runbooks');
   const onMap = !isRunbook;
-  const selectedId = onMap ? (searchParams.get('node') || null) : null;
+  const selectedId = searchParams.get('node') || null;
 
   // Keep list filters and scroll in this history entry, including on browser Back.
-  const branch = selectedId && location.state?.branch;
+  const branch = selectedId && mapLocation.state?.branch;
   useEffectA(() => {
     if (branch && selectedId) setSelectedIds(new Set([selectedId]));
   }, [selectedId, branch?.root]);
@@ -1528,7 +1508,7 @@ export function App() {
     setSearchParams(sp, { replace: true });
   };
 
-  const mapWide = wide && onMap && isDesktop;
+  const mapWide = wide && isDesktop;
   const compact = isDesktop && viewportWidth < 1280 && !!selectedId;
   const hideDrawer = isDesktop && (mapWide || ((drawerCollapsed || (compact && !drawerOpen)) && !searchOpen));
   const showDetail = !!selectedId && !!NODES[selectedId] && !mapWide;
@@ -1675,12 +1655,15 @@ export function App() {
     setDrawerOpen(false);
     navigate(id ? `/?node=${encodeURIComponent(id)}` : '/');
   };
-  const onOpenRunbook = (id) => {
+  const onOpenRunbook = (id?: string, createFor?: string) => {
     setSearchOpen(false);
     setAlertsOpen(false);
-    navigate(`/runbooks/${encodeURIComponent(id)}`);
+    const mapFrom = { search: mapLocation.search, branch: mapLocation.state?.branch };
+    navigate(id ? "/runbooks/" + encodeURIComponent(id) : "/runbooks", { state: { mapFrom, createFor } });
   };
-  const onCloseRunbook = () => navigate('/');
+  const onCloseRunbook = () => navigate({ pathname: "/", search: mapFrom?.search ?? "" }, {
+    state: { branch: mapFrom?.branch },
+  });
 
   const alertsCount = {
     err: ALERTS.some(a => a.active && a.severity === 'err') || noticeSeverity(tlsNotice) === "err",
@@ -1832,7 +1815,7 @@ export function App() {
   // App-level keyboard shortcuts. Component-local handlers (NodeDetail's Esc,
   // search overlay's own Cmd+K close) stay where they are — they own the
   // state they cancel. Everything here is global to the app shell.
-  useKeyboardShortcuts(isSettings ? [] : [
+  useKeyboardShortcuts(isSettings || isRunbook ? [] : [
     // Search overlay toggle
     { key: 'k', cmd: true, handler: () => setSearchOpen((o) => !o) },
     // Undo / redo. Cmd+Z = undo, Shift+Cmd+Z or Cmd+Y = redo. Skipped while
@@ -2144,7 +2127,8 @@ export function App() {
   );
 
   return (
-    <div className="app" style={appStyle}>
+    <>
+    <div className="app" style={appStyle} inert={isRunbook || undefined}>
       <TopBar
         onGitSettings={() => openSettings("runbook")}
         onMenu={toggleDrawer}
@@ -2157,12 +2141,7 @@ export function App() {
           if (!alertsOpen) void tlsQuery.refetch();
           setAlertsOpen(!alertsOpen);
         }}
-        // Always navigate; the route decides what to show. This used to be
-        // `if (firstId) navigate(...)` with no else, so on an install with no
-        // runbooks the button did nothing at all — not an empty screen, no
-        // feedback, nothing. A control that is missing and a control that is
-        // broken look the same from the outside, and the second is worse.
-        onRunbooks={() => navigate('/runbooks')}
+        onRunbooks={() => onOpenRunbook()}
         alertsCount={alertsCount}
         breadcrumb={breadcrumb}
         onCrumb={openView}
@@ -2182,7 +2161,7 @@ export function App() {
           onClearAll={clearAllFilters}
           hasActiveFilters={hasActiveFilters}
           runbookResults={runbookResults}
-          onPickRunbook={(id) => navigate(`/runbooks/${encodeURIComponent(id)}`)}
+          onPickRunbook={onOpenRunbook}
         />
       )}
 
@@ -2210,17 +2189,12 @@ export function App() {
           />
         )}
         {isDesktop && !hideDrawer && <Splitter side="left" value={colL} onChange={setColL} />}
-        <Routes location={location}>
+        <Routes location={mapLocation}>
           <Route path="/" element={mapPane} />
-          <Route path="/runbooks" element={<RunbookIndexRoute onJumpNode={onJumpNode} onClose={onCloseRunbook} />} />
-          <Route path="/runbooks/:id" element={<RunbookRoute onJumpNode={onJumpNode} onClose={onCloseRunbook} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </div>
-      {isSettings && <SettingsView theme={theme} setTheme={setTheme}
-        category={category || lastSettings.current} initialList={!category}
-        onCategoryChange={next => navigate("/settings/" + next, { replace: true, state: { background } })}
-        onClose={() => background ? navigate(-1) : navigate("/", { replace: true })} />}
+
 
       {/* Mobile keeps the modal SearchOverlay; desktop uses the inline
           FilterBar above so the sidebar can narrow live. The filter props
@@ -2327,6 +2301,14 @@ export function App() {
         )}
       </ConfirmDialog>
     </div>
+      {isRunbook && <Routes location={location}>
+        <Route path="/runbooks/:id?" element={<RunbookRoute onJumpNode={onJumpNode} onClose={onCloseRunbook} />} />
+      </Routes>}
+      {isSettings && <SettingsView theme={theme} setTheme={setTheme}
+        category={category || lastSettings.current} initialList={!category}
+        onCategoryChange={next => navigate("/settings/" + next, { replace: true, state: { background } })}
+        onClose={() => background ? navigate(-1) : navigate("/", { replace: true })} />}
+    </>
   );
 }
 
