@@ -52,7 +52,7 @@ function Setup({ app, url: endpoint }: { app: keyof typeof apps; url: string | n
       <button aria-pressed={!books} onClick={() => setBooks(false)}>{t("books.summary")}</button>
       <button data-testid="ai-book-url" aria-pressed={books} onClick={() => setBooks(true)}>{t("books.both")}</button>
     </div>
-    {books && <p className="sk-info">{t("books.request")}</p>}
+    {books && <p className="sk-info">{t("books.request")} {t("books.clientApproval")}</p>}
     <div className="sk-start">
       {app !== "claude" && <section className="sk-block">
         <h3>{t("ai.help")}</h3><div className="ai-text">{prompt}</div>

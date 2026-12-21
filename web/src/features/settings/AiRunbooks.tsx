@@ -50,7 +50,7 @@ export function AiRunbooks({ id, link, api, update }: Props) {
   }
   async function act(action: string, body = {}) {
     if (busy) return;
-    setBusy(true); setError(""); setMessage(""); setPassword("");
+    setBusy(true); setError(""); setMessage(""); setPassword(""); setConfirm("");
     try {
       const base = {id,revision:state?.revision};
       if (action === "preview") {
@@ -58,15 +58,17 @@ export function AiRunbooks({ id, link, api, update }: Props) {
       } else {
         if (action !== "reload") await api("/books-"+action,{...base,...body});
         replace(await api<State>("/books",{id}));
-        if (action !== "reload") setMessage(label("done"));
+        if (action !== "reload") setMessage(label(action === "apply" || action === "off" ? "refreshTools" : "done"));
         update();
       }
     } catch (err) {
-      setReview(undefined); setError(err instanceof Error && err.message==="changed" ? label("changed") : t("ai.error"));
+      setReview(undefined);
+      if (action === "review") setError(label("reviewFailed"));
+      else setError(err instanceof Error && err.message==="changed" ? label("changed") : t("ai.error"));
     } finally { setBusy(false); }
   }
   const feedback = error && <div className="ai-buttons"><p className="settings-err" role="alert">{error}</p>
-    <button className="settings-btn" onClick={()=>void act("reload")}>{t("ai.again")}</button></div>;
+    <button className="settings-btn" disabled={busy} onClick={()=>void act("reload")}>{t("ai.again")}</button></div>;
   if (!state) return feedback || <p>…</p>;
   const editable = !id || state.active;
   const selected = new Set(policy.uids);
@@ -130,14 +132,17 @@ export function AiRunbooks({ id, link, api, update }: Props) {
             <label className="ab-line"><strong>{label("auto")}</strong>
               <input type="checkbox" role="switch" className="ab-switch" checked={policy.auto} disabled={!policy.read}
                 onChange={()=>change({auto:!policy.auto})}/></label>
-            <small>{label(policy.auto ? "automatic" : "fixed")}</small>
+            <small>{label(!policy.read ? "readDisabled" : policy.auto ? "automatic" : "fixed")}</small>
+            {policy.read && !policy.auto && policy.create !== "off" && <small>{label("includeCreated")}</small>}
           </div>
           <div className="ab-section"><strong>{label("exclude")} · {excluded.size}</strong>
             <small>{label("excludeHint")}</small></div>
         </div>
       </section>
     </fieldset>
-    <p className={direct ? "sk-warning" : "sk-info"}>{label(direct ? "directHint" : "proposeHint")}</p>
+    <p className={direct ? "sk-warning" : "sk-info"}>
+      {label(direct ? "directHint" : "proposeHint")}{direct && " " + label("clientApproval")}
+    </p>
     <div className="ab-result" ref={result}>
     {message && <p role="status">{message}</p>}
     {feedback}

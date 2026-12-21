@@ -1,5 +1,5 @@
-// Wire format for Dorack's single stateless, argument-free tool. Both eras
-// share the same authentication, permission checks, read quota and audit.
+// Common wire format for Dorack's stateless tools. Each tool validates its
+// own arguments after decoding the request envelope.
 import type { IncomingMessage } from "node:http";
 
 export const legacy = ["2025-11-25", "2025-06-18", "2025-03-26"];

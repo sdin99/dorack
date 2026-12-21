@@ -34,6 +34,9 @@ status counts only.
 2. Under **My connections → Runbook permissions**, enable search and reading,
    creation or editing. Editing depends on reading. For each write operation,
    select **Off**, **Propose** or **Save directly**. All start off.
+   **Save directly** skips review in Dorack. Your AI app may still ask
+   for confirmation. A non-interactive client may stop before sending the
+   request. Confirm the individual action in the client when prompted.
 3. Narrow the approved nodes if needed. Every linked node, including inline
    mentions, must be in scope. Unbound documents are ineligible. Preview
    the titles and text and check **Always exclude** for any exceptions.
@@ -53,6 +56,12 @@ future documents in the chosen nodes. Exclusions win. Scope and document
 identity use persistent identifiers, so reusing a name does not transfer
 a pinned grant.
 
+For an applied creation, check `searchInclusion` before looking for the
+new document. With `automatic`, search includes it while it meets the scope
+and content checks. With `review_required`, the owner must enable reading
+if needed, preview the document and reapply permissions to include it.
+A missing search result alone is never a reason to create another copy.
+
 The projection exposes titles and plain text. It omits code, links and
 attachments, skips unsupported HTML and checks for known node names and
 some sensitive patterns. Automated checks can miss secrets. Review the
@@ -70,8 +79,12 @@ input. Dorack never runs commands or exposes a delete tool.
 
 Both writes require the advertised `mode` (`propose` or `direct`) and a
 unique `request_id` of 8–80 letters, digits, underscores or hyphens.
-Repeat the same ID and payload only to retry the same request. Results
-report `pending` or `applied`. The shared limit is six calls per minute
+A `pending` proposal awaits review. An `applied` change has been saved.
+Never retry a write automatically. If the outcome is unclear, check
+**AI change history** and the latest document first. For an intentional
+retry of the same request, keep the original ID and payload.
+
+The shared limit is six calls per minute
 per connection. The change history stores proposed text and previous
 paragraphs in PostgreSQL, including after a connection is revoked. Tool
 audit entries contain the connection, operation and time for 30 days.
@@ -206,14 +219,16 @@ Clients using MCP `2026-07-28` can call `server/discover`, `tools/list` and
 the remote endpoint. Clients using `2025-11-25`, `2025-06-18` or `2025-03-26`
 can still start with `initialize`. Both versions expose the same tools for a given permission set.
 
-| Response from `/mcp` | What to check |
+| Response from `/mcp` or `/mcp/runbooks` | What to check |
 | --- | --- |
+| 200 · `result.isError: true` | The runbook tool could not complete the request. Check permissions, refresh the tool list and review the current document and AI change history. This response hides whether a document exists. |
 | 400 · `-32020` | Check that the version and method headers match the JSON body. A tool call also needs a matching `Mcp-Name`. Check for duplicate or stripped headers at the proxy. |
 | 400 · `-32022` | Select a revision from the supported versions in the response. |
-| 400 · `-32602` | Check the client capabilities in `params._meta` for 2026 requests. Pass no arguments to `get_status_summary`. |
+| `-32602` · 400 or legacy 200 | Check tool names and arguments against the latest tool list. Check client capabilities in `params._meta` for 2026 requests. Pass no arguments to `get_status_summary`. |
 | 401 | Sign in or check whether the grant expired, was paused or was revoked. |
 | 405 | Send a POST. Dorack does not open a standalone GET stream. |
 | 415 | Send JSON with `Content-Type: application/json`. |
+| 429 | The connection reached its call limit. Wait for the limit to reset before making a new request. |
 
 Use the status and error code for diagnosis. Keep tokens, headers and
 request bodies out of logs and support messages.

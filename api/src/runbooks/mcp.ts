@@ -25,6 +25,11 @@ const specs = {
 };
 type Name = keyof typeof specs;
 
+const writeHelp = {
+  direct: " Saves without further Dorack review. The AI client may still require confirmation.",
+  propose: " Submits a proposal for human review in Dorack.",
+};
+
 function tools(p: Policy | null) {
   const names: Name[] = [];
   if (p?.read) names.push("search_runbooks","read_runbook");
@@ -37,7 +42,8 @@ function tools(p: Policy | null) {
       [field,{type:"string",maxLength}]));
     // A cached proposal must never become a direct write after a policy change.
     if (mode) Object.assign(properties,{mode:{type:"string",enum:[mode]}});
-    return {name,description:description + (mode ? mode === "direct" ? " Saves immediately." : " Submits a proposal for review." : ""),
+    const help = mode && mode !== "off" ? writeHelp[mode] + " Never retry a write automatically." : "";
+    return {name,description:description + help,
       inputSchema:{type:"object",additionalProperties:false,properties,required:mode ? [...required,"mode"] : required},
       annotations:{readOnlyHint:!mode,destructiveHint:mode === "direct",openWorldHint:false}};
   });
@@ -52,18 +58,32 @@ function valid(name: Name, args: unknown): args is Record<string,string> {
   const {fields, required} = specs[name];
   const write = name === "create_runbook" || name === "update_runbook";
   const sizes: Record<string, number> = write ? {...fields,mode:7} : fields;
+  if (write && args.mode !== "propose" && args.mode !== "direct") return false;
   return required.every(field => Object.hasOwn(args,field) && !!args[field]) &&
     Object.entries(args).every(([k,v]) => Object.hasOwn(sizes,k) && typeof v === "string" &&
       v.length <= sizes[k] && (k !== "offset" || /^\d+$/.test(v)) &&
       (k !== "request_id" || /^[\w-]{8,80}$/.test(v)));
 }
 
+// Describe the inclusion rule, never promise a particular document is still
+// readable. An idempotent retry may refer to a document that has since changed.
+function creationNotice(policy: Policy) {
+  if (policy.read && policy.auto) return {
+    searchInclusion: "automatic",
+    message: "Saved. Search can find the runbook while it meets the current scope and content checks. Do not create it again.",
+  };
+  return {
+    searchInclusion: "review_required",
+    message: "Saved. To include this runbook in search, ask the owner to review read access and reapply Runbook permissions in Dorack. Do not create it again.",
+  };
+}
+
 export async function callBook(token: string, method: unknown, input: unknown, open: () => boolean) {
   try {
-    if (typeof method !== "string" || !Object.hasOwn(specs,method)) return null;
+    if (typeof method !== "string" || !Object.hasOwn(specs,method)) return "invalid";
     const name = method as Name;
     const args = input === undefined ? {} : input;
-    if (!valid(name,args)) return null;
+    if (!valid(name,args)) return "invalid";
     const slot = await reserve({remote:token});
     if (!("g" in slot)) return slot.status === 429 ? "limited" : null;
     return await withBooks(async (tx,stage) => {
@@ -88,7 +108,10 @@ export async function callBook(token: string, method: unknown, input: unknown, o
       } else {
         const kind = name==="create_runbook" ? "create" : "edit";
         if (link.policy[kind] !== args.mode) return null;
-        result = await requestChange(tx,stage,link,inv,kind,args);
+        const change = await requestChange(tx,stage,link,inv,kind,args);
+        result = kind === "create" && change.state === "applied"
+          ? { ...change, ...creationNotice(link.policy) }
+          : change;
       }
       await tx.execute(sql`INSERT INTO auth.ai_book_calls(connection_id,tool) VALUES (${link.id},${name})`);
       await tx.execute(sql`UPDATE auth.mcp_connections SET last_used_at=clock_timestamp() WHERE id=${link.id}`);

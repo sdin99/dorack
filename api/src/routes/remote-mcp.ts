@@ -191,7 +191,14 @@ async function rpc(c: Context) {
       if (books && params.name !== tool.name) {
         const data = await callBook(hash(token),params.name,args,()=>!!endpoint());
         if (data === "limited") return c.body(null,429);
-        if (!data) return error(-32602,"Invalid params",400);
+        if (data === "invalid") return error(-32602,"Check the tool name and arguments against the latest tool list.",400);
+        if (!data) {
+          // Keep denied, missing, filtered and stale documents indistinguishable.
+          // Expose a tool error to the model even when the transport uses HTTP 200.
+          const text = "Dorack could not complete the runbook request. Check runbook permissions and refresh the tool list. " +
+            "Review the latest document and AI change history before trying again. Never retry a write automatically.";
+          return result({isError:true,content:[{type:"text",text}]});
+        }
         return result({content:[{type:"text",text:JSON.stringify(data)}],structuredContent:data});
       }
       if (params.name !== tool.name || (args !== undefined && (!args || typeof args !== "object" ||
