@@ -73,3 +73,40 @@ test("switching settings keeps a draft until discard is confirmed", async ({ pag
   await expect(page.getByTestId("settings-window")).toHaveCount(0);
   await expect(page).toHaveURL(/\/$/);
 });
+
+test("password checks, visibility, clearing and session impact", async ({page}) => {
+  await page.addInitScript(()=>localStorage.setItem("sorack-lang","ko"));
+  await login(page);
+  let requests = 0;
+  await page.route("**/api/auth/password", route=>{
+    requests++;
+    return route.fulfill({status: requests === 1 ? 503 : 200,json:{}});
+  });
+  await page.goto("/settings/account");
+  const panel = page.locator(".settings-account");
+  const current = panel.locator("#currentPassword");
+  const next = panel.locator("#newPassword");
+  const confirm = panel.locator("#confirmPassword");
+  const submit = panel.locator('button[type=submit]');
+  await expect(panel).toContainText("다른 기기");
+  await current.fill("temporary");
+  await panel.getByRole("button",{name:"현재 비밀번호 표시",exact:true}).click();
+  await expect(current).toHaveAttribute("type","text");
+  await panel.getByRole("button",{name:"입력 취소"}).click();
+  await expect(current).toHaveAttribute("type","password");
+  await expect(current).toHaveValue("");
+  await current.fill("temporary");
+  await next.fill("short");
+  await confirm.fill("short");
+  await expect(submit).toBeDisabled();
+  await next.fill("sample-only");
+  await expect(confirm).toHaveAttribute("aria-invalid","true");
+  await expect(submit).toBeDisabled();
+  await confirm.fill("sample-only");
+  await submit.click();
+  await expect(panel.getByRole("alert")).toContainText("연결 상태");
+  await submit.click();
+  await expect(panel.getByRole("status")).toContainText("변경되었습니다");
+  for (const input of [current,next,confirm]) await expect(input).toHaveValue("");
+  expect(requests).toBe(2);
+});

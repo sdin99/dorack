@@ -232,61 +232,86 @@ function AccountPanel() {
   const [cur, setCur] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [state, setState] = useState<"idle" | "busy" | "ok">("idle");
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [err, setErr] = useState("");
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErr("");
-    if (next !== confirm) { setErr(t("settings.passwordMismatch")); return; }
-    setState("busy");
-    try {
-      await changePassword(cur, next);
-      setState("ok");
-      setCur(""); setNext(""); setConfirm("");
-      setTimeout(() => setState("idle"), 2500);
-    } catch (ex: any) {
-      setState("idle");
-      setErr(ex?.status === 400 ? t("settings.passwordTooShort") : t("settings.currentWrong"));
-    }
+  const [shown, setShown] = useState<string[]>([]);
+  const dirty = !!(cur || next || confirm);
+  const valid = cur && next.length >= 8 && next === confirm;
+  const reset = () => {
+    setCur(""); setNext(""); setConfirm(""); setShown([]); setSaved(false); setErr("");
   };
 
-  return (
-    <section className="settings-panel">
-      <h2 className="settings-panel-title">{t("settings.account")}</h2>
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy || !valid) return;
+    setBusy(true);
+    setErr("");
+    setShown([]);
+    try {
+      await changePassword(cur, next);
+      reset();
+      setSaved(true);
+    } catch (ex) {
+      const status = (ex as { status?: number })?.status;
+      setErr(t(status === 400 ? "settings.passwordTooShort" :
+        status === 401 ? "settings.currentWrong" : "settings.passwordFailed"));
+    } finally { setBusy(false); }
+  }
 
-      <div className="settings-field">
-        <div className="settings-field-text">
-          <div className="settings-field-label">{t("auth.username")}</div>
-        </div>
-        <div className="settings-field-value">{username}</div>
+  function field(key: string, value: string, update: (v: string) => void, hint?: string, invalid = false) {
+    const visible = shown.includes(key);
+    const name = t("settings." + key);
+    return <div className="account-field">
+      <label htmlFor={key}>{name}</label>
+      <div className="account-input">
+        <input className="settings-input" id={key} name={key} required disabled={busy}
+          type={visible ? "text" : "password"} autoComplete={key === "currentPassword" ? "current-password" : "new-password"}
+          aria-invalid={invalid} aria-describedby={hint ? key + "-hint" : undefined}
+          value={value} onChange={e => { setErr(""); setSaved(false); update(e.target.value); }} />
+        <button type="button" disabled={busy}
+          aria-label={t(visible ? "settings.hidePassword" : "settings.showPassword", { name })}
+          onClick={() => setShown(list => visible ? list.filter(item => item !== key) : [...list, key])}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+            <path d="M2 12Q12 -4 22 12Q12 28 2 12Z" /><circle cx="12" cy="12" r="3" />
+            {visible && <path d="M3 3l18 18" />}
+          </svg>
+        </button>
       </div>
+      {hint && <div id={key + "-hint"} className={invalid ? "settings-err" :
+        key === "confirmPassword" ? "settings-ok" : "settings-field-hint"} aria-live="polite">{hint}</div>}
+    </div>;
+  }
 
-      <form className="settings-subcard" onSubmit={submit}
-        data-leave={state === "busy" ? "busy" : cur || next || confirm ? "draft" : undefined}>
-        <div className="settings-subcard-title">{t("settings.changePassword")}</div>
-        <label className="settings-input-row">
-          <span className="settings-input-label">{t("settings.currentPassword")}</span>
-          <input className="settings-input" type="password" autoComplete="current-password" value={cur} onChange={(e) => setCur(e.target.value)} />
-        </label>
-        <label className="settings-input-row">
-          <span className="settings-input-label">{t("settings.newPassword")}</span>
-          <input className="settings-input" type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
-        </label>
-        <label className="settings-input-row">
-          <span className="settings-input-label">{t("settings.confirmPassword")}</span>
-          <input className="settings-input" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
-        </label>
-        {err && <div className="settings-err">{err}</div>}
-        {state === "ok" && <div className="settings-ok">{t("settings.passwordChanged")}</div>}
+  return (
+    <section className="settings-panel settings-account">
+      <h2 className="settings-panel-title">{t("settings.account")}</h2>
+      <aside className="account-identity">
+        <div className="account-user">
+          <span className="account-avatar"><Icon name="account" /></span>
+          <div><div className="settings-field-hint">{t("settings.signedInAs")}</div><strong>{username}</strong></div>
+          <button className="settings-btn" disabled={busy} onClick={() => guard(() => logout())}>{t("auth.signOut")}</button>
+        </div>
+        <p className="account-note">{t("settings.loginImpact")}</p>
+      </aside>
+      <form className="account-password" onSubmit={submit}
+        data-leave={busy ? "busy" : dirty ? "draft" : undefined}>
+        <h3>{t("settings.changePassword")}</h3>
+        <input type="hidden" name="username" autoComplete="username" value={username ?? ""} />
+        {field("currentPassword", cur, setCur)}
+        {field("newPassword", next, setNext, t("settings.passwordTooShort"), !!next && next.length < 8)}
+        {field("confirmPassword", confirm, setConfirm, confirm && (confirm !== next || next.length >= 8) ?
+          t(confirm === next ? "settings.passwordMatch" : "settings.passwordMismatch") : undefined,
+          !!confirm && confirm !== next)}
+        {err && <div role="alert" className="settings-err">{err}</div>}
+        {saved && <div role="status" className="settings-ok">{t("settings.passwordChanged")}</div>}
         <div className="settings-subcard-actions">
-          <button className="settings-btn settings-btn--primary" type="submit" disabled={state === "busy" || !cur || !next || !confirm}>
-            {state === "busy" ? "…" : t("settings.changePassword")}
+          <button className="settings-btn" type="button" disabled={busy || !dirty} onClick={reset}>{t("settings.clearPassword")}</button>
+          <button className="settings-btn settings-btn--primary" type="submit" disabled={busy || !valid}>
+            {busy ? "…" : t("settings.changePassword")}
           </button>
         </div>
       </form>
-
-      <button className="settings-signout" onClick={() => guard(() => logout())}>{t("auth.signOut")}</button>
     </section>
   );
 }

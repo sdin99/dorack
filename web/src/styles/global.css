@@ -1282,9 +1282,43 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
   border-radius: 6px; padding: 16px; font-weight: 620;
 }
 .settings-sample span { margin-left: auto; color: var(--ok); font-size: var(--text-sm); }
-.settings-caution {
-  padding: 14px 18px; border-radius: var(--radius-lg); color: var(--warn);
-  background: color-mix(in srgb, var(--warn) 10%, var(--bg)); margin-top: 20px;
+.settings-account { max-width: 1200px; gap: 24px; }
+.account-password, .account-field { display: grid; gap: 18px; min-width: 0; }
+.account-password h3 { margin: 0; font-size: 17px; line-height: 1.5; }
+.account-field { gap: 6px; }
+.account-field label { font-size: 14px; font-weight: 600; }
+.account-input { position: relative; min-width: 0; }
+.account-input .settings-input { height: 44px; padding-right: 48px; }
+.account-input input[aria-invalid=true] { border-color: var(--err); }
+.account-input button {
+  position: absolute; right: 0; top: 0; width: 44px; height: 44px;
+  display: grid; place-items: center; color: var(--fg-3);
+}
+.account-input button:hover { color: var(--accent); }
+.account-user { display: flex; align-items: center; gap: 12px; }
+.account-user .settings-btn { flex-shrink: 0; margin-left: auto; }
+.account-user strong { font-size: 16px; }
+.account-avatar {
+  display: grid; place-items: center; width: 44px; height: 44px; flex: none;
+  border-radius: var(--radius-lg); color: var(--accent); background: var(--primary-soft);
+}
+.account-avatar svg { width: 22px; height: 22px; }
+.account-note { word-break: keep-all; text-wrap: pretty; border-top: 1px solid var(--border); padding-top: 16px; margin: 16px 0 0; color: var(--fg-2); font-size: 14px; line-height: 1.55; }
+.account-password .settings-subcard-actions { margin-top: 4px; }
+.account-password .settings-btn:disabled { opacity: 1; color: var(--fg-3); border-color: var(--border); }
+.account-password .settings-btn--primary:disabled { background: var(--primary-soft); }
+@container (width >= 800px) {
+  .settings-account { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(326px, 1fr); column-gap: clamp(28px, 4cqw, 56px); align-items: start; }
+  .settings-account h2 { grid-column: 1 / -1; }
+  .account-password { grid-area: 2 / 1; }
+  .account-identity { grid-area: 2 / 2; background: var(--surface-1); border: 1px solid var(--border); padding: 22px; border-radius: var(--radius-lg); }
+}
+@container (width < 480px) {
+  .settings-account { gap: 20px; }
+  .account-password { gap: 16px; }
+  .account-password .settings-btn--primary { flex: 1; }
+  .account-password .settings-btn { min-height: 44px; white-space: normal; }
+  .account-note { font-size: 13px; }
 }
 .settings-discard h2 { font-size: 18px; margin: 0; }
 .settings-discard p { margin: 0; color: var(--fg-3); }
@@ -1490,15 +1524,6 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 .git-branch-create .settings-input { flex: 1; }
 .settings-btn--primary:hover:not(:disabled) { filter: brightness(1.1); }
 .settings-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.settings-signout {
-  margin-top: 24px; min-height: 40px; padding: 9px 16px;
-  align-self: flex-start; padding-left: 18px; padding-right: 18px;
-  font-size: 13px; color: var(--err);
-  border: 1px solid color-mix(in oklab, var(--err) 30%, var(--border));
-  border-radius: var(--radius-sm); background: transparent;
-}
-.settings-signout:hover { background: color-mix(in oklab, var(--err) 10%, transparent); }
-
 .fs-head {
   flex: 0 0 var(--topbar-h);
   /* Flex (was grid: var(--touch) 1fr auto) so children can come and go

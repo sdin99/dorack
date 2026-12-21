@@ -748,7 +748,14 @@
     "passwordMismatch": "비밀번호가 일치하지 않습니다",
     "passwordTooShort": "비밀번호는 8자 이상이어야 합니다",
     "currentWrong": "현재 비밀번호가 올바르지 않습니다",
-    "runbook": "런북"
+    "runbook": "런북",
+    "signedInAs": "현재 계정",
+    "loginImpact": "비밀번호 변경 후에도 이 기기에서는 로그인이 유지됩니다. 다른 기기에서는 다시 로그인하세요.",
+    "passwordMatch": "새 비밀번호가 일치합니다.",
+    "passwordFailed": "비밀번호 변경 결과를 확인할 수 없습니다. 연결 상태를 확인하세요.",
+    "clearPassword": "입력 취소",
+    "showPassword": "{{name}} 표시",
+    "hidePassword": "{{name}} 숨기기"
   },
   "topbar": {
     "searchTrigger": "인프라·런북 검색"
