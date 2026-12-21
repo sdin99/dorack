@@ -27,6 +27,12 @@ export function NodeArchive({ ids, onClose, onArchived }: Props) {
   const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
   const review = ids.length > 0;
+  const startedOutside = useRef(false);
+  function outside(e: React.MouseEvent<HTMLDialogElement>) {
+    if (e.currentTarget !== e.target) return false;
+    const r = e.currentTarget.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom;
+  }
   useEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
@@ -72,6 +78,12 @@ export function NodeArchive({ ids, onClose, onArchived }: Props) {
 
   return <dialog ref={ref} className="node-archive" aria-labelledby="archive-title"
     onCancel={event => { event.preventDefault(); close(); }}
+    onPointerDown={e => { startedOutside.current = !busy && e.button === 0 && outside(e); }}
+    onPointerCancel={() => { startedOutside.current = false; }}
+    onClick={e => {
+      if (startedOutside.current && outside(e)) close();
+      startedOutside.current = false;
+    }}
     onKeyDown={e => e.stopPropagation()}>
     <header><strong id="archive-title">{title}</strong>
       <button disabled={busy} type="button" aria-label={t("action.close")} onClick={close}>

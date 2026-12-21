@@ -33,6 +33,14 @@ test("archive reviews links, protects referenced nodes and restores identity", a
   await expect(node).toHaveCount(0);
   if (info.project.name === "mobile") await page.locator("button.topbar-menu").click();
   await page.getByTestId("open-archive").click();
+  const outside = () => info.project.name === "mobile" ? page.touchscreen.tap(4, 4) : page.mouse.click(4, 4);
+  await expect(modal).toBeVisible();
+  await modal.locator("header").click();
+  await expect(modal).toBeVisible();
+  await outside();
+  await expect(modal).toHaveCount(0);
+  if (info.project.name === "mobile") await page.locator("button.topbar-menu").click();
+  await page.getByTestId("open-archive").click();
   const row = modal.locator(".na-group").filter({ hasText: id });
   await expect(row.getByRole("button", { name: "영구 삭제" })).toBeDisabled();
   await row.getByRole("button", { name: "복원" }).click();
@@ -48,6 +56,9 @@ test("archive reviews links, protects referenced nodes and restores identity", a
   await page.getByTestId("open-archive").click();
   await row.getByRole("button", { name: "영구 삭제" }).click();
   await expect(modal.locator("h2")).toContainText(id);
+  await outside();
+  await expect(row).toBeVisible();
+  await row.getByRole("button", { name: "영구 삭제" }).click();
   await modal.locator("footer .nf-btn--danger").click();
   await expect.poll(async () => {
     const rows = await (await page.request.get("/api/nodes/archive/list")).json();
