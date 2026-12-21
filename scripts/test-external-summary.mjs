@@ -72,8 +72,10 @@ try {
   await start(3002, true);
   await start(3003, false);
   await start(3004, true, "192.0.2.42");
-  await start(3005, true, "127.0.0.1", "");
-  await start(3006, true, "127.0.0.1", "replace-with-random-base64-secret");
+  const mcp = { SORACK_MCP_UI_ORIGIN: "https://admin.example.com", SORACK_COOKIE_SECURE: "true" };
+  await start(3005, true, "127.0.0.1", "", host, mcp);
+  await start(3006, true, "127.0.0.1", "replace-with-random-base64-secret", host, mcp);
+  await start(3009, true, "127.0.0.1", " change-me-random-secret\n", host, mcp);
   await start(3007, true, "127.0.0.1", undefined, "");
   const { createSession } = await import("./dist/lib/session.js");
   const [{ id: user }] = await sql`SELECT id FROM auth.users LIMIT 1`;
@@ -99,8 +101,12 @@ try {
   assert.equal(initial.external_allowed_at, null);
   await check(404, { ...requestKey, port: 3003 });
   await check(404, { ...requestKey, port: 3004 });
-  await check(404, { ...requestKey, port: 3005 });
-  await check(404, { ...requestKey, port: 3006 });
+  for (const port of [3005, 3006, 3009]) {
+    await check(404, { ...requestKey, port });
+    await check(404, { path: "/.well-known/oauth-protected-resource/mcp", port });
+    await check(404, { path: "/mcp", method: "POST", port });
+  }
+  console.log("ok: missing and sample secrets disable summary, discovery and MCP");
   await check(404, { ...requestKey, port: 3007 });
   await check(404, { headers: { ...headers, host: "admin.example.com", "x-forwarded-host": host } });
   await check(404, { path: "/", headers: { host: host + "." } });

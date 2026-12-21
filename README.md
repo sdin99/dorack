@@ -41,11 +41,14 @@ node-linked runbooks alongside it — in one open-source dashboard.
 git clone https://github.com/sdin99/sorack && cd sorack
 kubectl create namespace sorack
 
-# create the sorack-db / sorack-app Secrets (examples/ has templates), then:
+# Create sorack-db and sorack-app from examples/ with your own secrets.
+# Generate SORACK_AUTH_SECRET once per installation and keep it across restarts.
 kubectl apply -f deploy/postgres/
 
 # deploy/base is a Kustomize base — write an overlay that supplies your
-# namespace, image digest and storage class. Template and rationale:
+# namespace, image digest and storage class. With the database above use
+# POSTGRES_HOST=sorack-postgres.sorack.svc.cluster.local and POSTGRES_DB=sorack.
+# Template and rationale:
 #   deploy/base/README.md
 kubectl apply -k path/to/your/overlay
 

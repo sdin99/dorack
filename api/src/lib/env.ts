@@ -46,12 +46,26 @@ function required(name: string): string {
 // warning used to name sessions only; a script's key failing with 401 after
 // a routine restart is the more expensive surprise. Never ship a hardcoded
 // default.
+function configuredSecret(value: string | undefined) {
+  // Compare with both published examples, including older installs. Preserve
+  // the exact bytes of a real secret so existing sessions survive upgrades.
+  switch (value?.trim()) {
+    case undefined:
+    case "":
+    case "replace-with-random-base64-secret":
+    case "change-me-random-secret":
+      return undefined;
+    default:
+      return value;
+  }
+}
+
+const persistentSecret = configuredSecret(process.env.SORACK_AUTH_SECRET);
 function authSecret(): string {
-  const v = process.env.SORACK_AUTH_SECRET;
-  if (v) return v;
+  if (persistentSecret) return persistentSecret;
   // eslint-disable-next-line no-console
   console.warn(
-    "[auth] SORACK_AUTH_SECRET not set — generated a random one. " +
+    "[auth] SORACK_AUTH_SECRET missing or a placeholder — external reads disabled. Generated a random value. " +
       "Sessions and API keys will stop working on restart. " +
       "Set SORACK_AUTH_SECRET before creating API keys.",
   );
@@ -97,9 +111,7 @@ export const env = {
   // ── auth ──
   AUTH_SECRET: authSecret(),
   SUMMARY_REQUESTED: process.env.SORACK_SUMMARY_API_ENABLED === "true",
-  SUMMARY_CONFIG_VALID: !!summaryAuthority && validTransport &&
-    !!process.env.SORACK_AUTH_SECRET?.trim() &&
-    process.env.SORACK_AUTH_SECRET.trim() !== "replace-with-random-base64-secret",
+  SUMMARY_CONFIG_VALID: !!summaryAuthority && validTransport && !!persistentSecret,
   SUMMARY_TRANSPORT: summaryMode,
   SUMMARY_TLS_DIR: tlsDir,
   SUMMARY_TLS_BIND: tlsBind,

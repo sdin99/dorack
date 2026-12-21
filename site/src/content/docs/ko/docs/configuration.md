@@ -29,6 +29,10 @@ sorack은 설정을 환경변수에서 읽습니다. 쿠버네티스 Secret, `do
 | `SORACK_ALLOWED_ORIGINS` | —      | 쉼표로 구분한 CORS 허용 목록. 웹 UI를 api와 다른 origin에서 제공할 때만 필요합니다. |
 
 :::caution[API 키를 만들기 전에 `SORACK_AUTH_SECRET`을 설정하십시오]
+빈 값이나 Compose·Kubernetes 문서의 예시값은 미설정으로 처리합니다.
+이 경우 외부 상태 조회와 원격 MCP가 꺼집니다. 설치할 때 한 번 생성하고
+모든 복제본에서 같은 값을 사용하십시오.
+
 `SORACK_AUTH_SECRET` 값이 없으면 api가 시작할 때마다 새 값을 생성합니다. 재시작하면 모든
 세션이 끊기고 모든 API 키가 동작하지 않습니다(요청이 `401`을 돌려줍니다). 그러면 키를 새로
 만들고 그 키를 쓰는 도구를 모두 고쳐야 합니다.

@@ -29,6 +29,10 @@ The most common ones are below.
 | `SORACK_ALLOWED_ORIGINS` | —       | Comma-separated CORS allowlist. Needed only if the web UI is served from a different origin than the api. |
 
 :::caution[Set `SORACK_AUTH_SECRET` before you create API keys]
+Blank values and the published Compose and Kubernetes placeholders count
+as unset. External summary and MCP access stay off in that case. Use one
+secret per installation and share it across replicas.
+
 If `SORACK_AUTH_SECRET` is not set, the api generates a new value each time it
 starts. After a restart, every session ends and every API key stops working
 (requests return `401`). You then have to create new keys and update every tool
