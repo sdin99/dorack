@@ -2987,57 +2987,6 @@ a.nd-adr:focus-visible { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--focus-
 }
 .nd-adr-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* ─── API keys (Settings) ────────────────────────────────────────── */
-.settings-key-issued { border-color: var(--accent); }
-.settings-key-value {
-  display: block; font-family: var(--mono); font-size: 12px;
-  word-break: break-all; user-select: all;
-  background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
-  padding: 8px 10px; margin: 6px 0 10px; color: var(--fg-1);
-}
-/* label + value on one line: the header form is something to copy, not a
-   sentence to read. */
-.settings-key-header {
-  display: flex; align-items: baseline; gap: 8px;
-  margin: 0 0 10px;
-}
-.settings-key-header-label {
-  /* --fg-2, not --fg-3. The design team measured --fg-3 at 4.13:1 on dark
-     surfaces, and 10px uppercase does not qualify for WCAG's large-text
-     exemption (18.66px bold / 24px), so it needs 4.5:1 like body text. Not
-     adding another instance of a value already known to be short. */
-  font-family: var(--mono); font-size: 10px; letter-spacing: 0.08em;
-  text-transform: uppercase; color: var(--fg-2); flex: none;
-}
-.settings-key-header code {
-  font-family: var(--mono); font-size: 11.5px; color: var(--fg-2);
-  word-break: break-all;
-}
-/* Grid, not flex. With `flex: 1` on the name the scope chip floated to a
-   different x in every row — it sat wherever the name and the last-used text
-   happened to leave room — so the column you actually scan for (read vs
-   write) was ragged. Equal 1fr tracks line the chips up. */
-.settings-key-row {
-  display: grid; align-items: center; gap: 10px;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
-  padding: 7px 0; border-top: 1px solid var(--border);
-  font-size: 12.5px;
-}
-.settings-key-row:first-of-type { border-top: none; }
-.settings-key-name {
-  color: var(--fg-1);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.settings-key-scope {
-  font-family: var(--mono); font-size: 11px; color: var(--fg-2);
-  border: 1px solid var(--border-strong); border-radius: 3px; padding: 1px 6px;
-  justify-self: start;
-}
-.settings-key-used {
-  font-size: 11.5px; color: var(--fg-3); white-space: nowrap;
-  overflow: hidden; text-overflow: ellipsis;
-}
-
 /* ───── H1b: Topology right-edge branch toggle & expanded namespace box ───── */
 .sorack-branch-toggle, .sorack-branch-issues {
   position: absolute; left: calc(100% + 9px); top: 50%; transform: translateY(-50%);

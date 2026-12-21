@@ -3,7 +3,7 @@ import { test, expect, login } from "./fixtures.js";
 // All data is synthetic. Keep one-time values out of failure artifacts.
 test.use({ trace: "off", screenshot: "off", video: "off" });
 
-test("preview a fixed selection, issue once and revoke a restricted key", async ({ page }) => {
+test("preview a fixed selection, issue once and revoke a status summary API key", async ({ page }) => {
   await login(page);
   const name = "summary-e2e-" + Date.now();
   const node = await page.request.post("/api/nodes", { data: { id: name, name, type: "host" } });

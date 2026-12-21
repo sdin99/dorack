@@ -25,7 +25,7 @@ without creating a connection or contacting an AI provider.
 A summary client keeps its original `/mcp` resource. A runbook client uses
 `https://mcp.example.com/mcp/runbooks` (OAuth scope `runbooks`). The resources
 have separate discovery, approval and token audiences. Never substitute a
-summary token or a general automation key. The optional PC adapter handles
+summary token or an API key. The optional PC adapter handles
 status counts only.
 
 1. Select **Status summary + runbooks** in the client setup. Start a new
@@ -176,7 +176,7 @@ the external listener off.
   `/.well-known/oauth-protected-resource` with and without the `/mcp` suffix.
   For optional runbook access also forward `/mcp/runbooks` and
   `/.well-known/oauth-protected-resource/mcp/runbooks`.
-  Review existing restricted keys before enabling the shared listener.
+  Review existing status summary API keys before enabling the shared listener.
   Keep `/api/v1/status-summary` blocked at the proxy unless intended.
 - The existing direct TLS listener also works with a separate hostname.
   It exposes the restricted summary path too. Check its certificate and
@@ -253,7 +253,7 @@ device enrollment demo is separate and has no effect on permissions.
 ## Stop access
 
 Open **My connections** to pause or permanently revoke a grant. Reconnecting
-requires a fresh approval. Emergency stop also invalidates restricted keys
+requires a fresh approval. Emergency stop also invalidates status summary API keys
 and pending requests. Unlocking new requests leaves old grants stopped.
 Requests expire in ten minutes, authorization codes in one minute and access
 tokens in at most five minutes. Refresh tokens rotate on use. Reuse revokes

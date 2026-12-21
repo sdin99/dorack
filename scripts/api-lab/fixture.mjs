@@ -60,7 +60,7 @@ export async function reset(size) {
     target_id: "vm-" + ((i + (i < size ? 1 : 2)) % size), type: "depends",
   }));
   await sql.begin(async tx => {
-    await tx`truncate auth.sessions, auth.summary_keys, auth.users, auth.api_tokens,
+    await tx`truncate docs.runbook_preparations, auth.sessions, auth.summary_keys, auth.users,
       inventory.node_writes, inventory.edges, inventory.nodes`;
     await tx`insert into auth.users(id,username,password_hash) values
       (${uid(8000)},'owner','disabled'),(${uid(8001)},'other','disabled')`;

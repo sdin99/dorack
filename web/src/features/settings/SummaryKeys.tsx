@@ -365,7 +365,7 @@ function Detail({ row, nodes, back, enabled, paused, refresh }: {
   </>;
 }
 
-function GettingStarted({ onLegacy }: { onLegacy: () => void }) {
+function GettingStarted() {
   const { t } = useTranslation();
   const sample = [
     ["ok", 11], ["warn", 2], ["err", 1], ["unknown", 0], ["unmonitored", 1], ["maintenance", 1],
@@ -379,7 +379,6 @@ function GettingStarted({ onLegacy }: { onLegacy: () => void }) {
           <p>{t("settings.window." + step + "Hint")}</p>
         </li>)}
       </ol>
-      <button className="sk-link" onClick={onLegacy}>{t("settings.window.compare")}</button>
     </section>
     <aside className="settings-preview">
       <div className="sk-top"><h3>{t("settings.window.sample")}</h3><span>{t("restricted.count", { count: 16 })}</span></div>
@@ -395,7 +394,7 @@ function GettingStarted({ onLegacy }: { onLegacy: () => void }) {
   </div>;
 }
 
-export function SummaryKeys({ onLegacy }: { onLegacy: () => void }) {
+export function SummaryKeys() {
   const { label, time } = useLabels();
   const qc = useQueryClient();
   const location = useLocation();
@@ -455,7 +454,7 @@ export function SummaryKeys({ onLegacy }: { onLegacy: () => void }) {
           <button className="settings-btn" onClick={() => { void keys.refetch(); void inventory.refetch(); }}>{label("retry")}</button>
         </p>}
         {!keys.data ? (!keys.isError && <p>{label("loading")}</p>) : !rows.length ?
-          <GettingStarted onLegacy={onLegacy} /> :
+          <GettingStarted /> :
           <div className="sk-browse" data-detail={!!detail}>
             <div className="sk-table">
               <div className="sk-row sk-head">

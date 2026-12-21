@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { createApiKey } from "../dist/lib/api-key.js";
 import { sql, expected, uid, session, preview } from "./fixture.mjs";
 import { inventory, guard } from "./client.mjs";
 
@@ -35,10 +34,9 @@ export async function check({ request, stats }, size) {
   await denied(request(inventory, { cookie: "" }), 401);
   await denied(request(view, { origin: "https://example.com" }), 403);
   await denied(request(view, { cookie: await session(8001) }), 409);
-  const read = await createApiKey("synthetic", "read");
-  const bearer = { authorization: "Bearer " + read.key };
-  await denied(request("/api/nodes/vm-0", bearer, { tags: ["denied"] }), 403);
-  await denied(request(view, bearer), 403);
+  const bearer = { authorization: "Bearer sorack_key_" + randomUUID() };
+  await denied(request("/api/nodes/vm-0", bearer, { tags: ["denied"] }), 401);
+  await denied(request(view, bearer), 401);
   const inv = (await request(inventory)).json;
   assert.equal(inv.nodes.length, size);
   assert.equal(inv.edges.length, size * 2);

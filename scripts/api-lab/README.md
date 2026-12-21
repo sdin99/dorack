@@ -21,7 +21,7 @@ The script builds the existing Dockerfile under a lab-only image tag. A lane get
 
 ## Scope
 
-The child process binds to loopback and admits three routes. It loads the existing authentication and write guards, session lookup and route code. The fixture uses synthetic accounts, random per-run secrets and a local preview row without external access. No real key, network target, external summary endpoint, collector, Git worker, file watcher or public listener is needed. The health policy interval is five minutes so fresh readings stay valid for a whole case. HTTP logging, the full middleware stack, static files and background tasks are outside the measurement.
+The child process binds to loopback and admits three routes. It loads the existing session authentication gate, session lookup and route code. The fixture uses synthetic accounts, random per-run secrets and a local preview row without external access. No real key, network target, external summary endpoint, collector, Git worker, file watcher or public listener is needed. The health policy interval is five minutes so fresh readings stay valid for a whole case. HTTP logging, the full middleware stack, static files and background tasks are outside the measurement.
 
 Each size uses 100 or 1,000 active virtual machines, another 10% archived and two dependency edges per active node. The same eight-node pattern includes healthy, warning, failing, stale, unmonitored and maintenance states, plus a node with two failing secondary probes.
 

@@ -4,8 +4,9 @@ External reads are off by default. The local test Compose file does not pass
 the server settings through. Choose one transport at startup. Both require
 `SORACK_SUMMARY_API_ENABLED=true`, a stable private `SORACK_AUTH_SECRET`,
 the client-facing `SORACK_SUMMARY_HOST` and explicit per-key approval.
-Only restricted summary keys participate in this feature. Pausing these reads
-does not revoke sessions or block existing general automation keys.
+Use **Settings → API keys** to issue a status summary key. General inventory
+and write keys have been retired. An emergency stop also affects AI connections
+and leaves signed-in browser sessions intact.
 
 ## Direct HTTPS
 
@@ -79,8 +80,8 @@ for 24 hours or until another incident or process restart. Restarting
 recomputes current warnings. There is no email or push delivery.
 
 Only same-origin UI sessions can request the TLS notice. The bell response
-omits the host, file locations, keys and certificate data. General alerts,
-automation API keys and the external summary endpoint do not expose it.
+omits the host, file locations, keys and certificate data. General alerts
+and the external summary endpoint do not expose it.
 The bell refreshes on opening and every minute in the foreground. The key
 list refreshes every 15 seconds. Rechecking files refreshes both.
 
@@ -104,7 +105,7 @@ verify runtime errors separately from access logs.
   upstream connection against disclosure. Restrict direct network access
   to the application. Keep administration on a separate protected route.
   Do not send credentials to plaintext listeners or follow redirects.
-- For restricted keys alone, forward only the dedicated Host and exact path
+- For status summary keys alone, forward only the dedicated Host and exact path
   `/api/v1/status-summary`. For MCP, use the separate
   [MCP and OAuth path list](../AI-CONNECTIONS.md#operator-setup).
   Preserve Host. Do not use the normal UI catch-all on that hostname.
@@ -115,7 +116,7 @@ verify runtime errors separately from access logs.
 
 ## Common HTTPS contract
 
-- Only GET with one restricted Bearer key is supported. Reject ambiguous
+- Only GET with one status summary Bearer key is supported. Reject ambiguous
   credentials before any merging or dropping of duplicate headers. Preserve
   method, errors, `Cache-Control: no-store`, `WWW-Authenticate`, `Allow`
   and `Retry-After`. Do not cache responses. Exclude credentials, original

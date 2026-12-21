@@ -35,7 +35,7 @@ test("language menu stays anchored and keyboard focus returns to its trigger", a
   expect((await bounds(trigger)).width).toBe(initial.width);
 });
 
-test("settings fields share edges and scope selection does not require issuing a key", async ({ page, isMobile }) => {
+test("settings fields share edges and selecting a lifetime does not issue a key", async ({ page }) => {
   await login(page);
   await page.goto("/settings/appearance");
   const language = await bounds(page.locator(".settings-select"));
@@ -45,22 +45,18 @@ test("settings fields share edges and scope selection does not require issuing a
   expect(Math.abs(language.height - theme.height)).toBeLessThan(1);
 
   await page.goto("/settings/api-keys");
-  if (isMobile) await page.locator(".settings-tools .settings-mobile").first().click();
-  await page.getByTestId("legacy-tab").click();
-  const name = await bounds(page.getByTestId("apikey-name"));
-  const scope = page.getByTestId("apikey-scope");
-  const field = await bounds(scope);
-  expect(field.x).toBe(name.x);
-  expect(field.width).toBe(name.width);
-  expect(field.height).toBe(name.height);
-  await scope.click();
-  await page.getByRole("option", { name: "write", exact: true }).click();
-  await expect(scope).toHaveText("write");
-  await scope.press("ArrowDown");
-  await scope.press("Home");
-  await scope.press("Enter");
-  await expect(scope).toHaveText("read");
-  await expect(page.getByTestId("apikey-create")).toBeDisabled();
+  await page.getByTestId("summary-new").click();
+  const field = page.getByTestId("summary-duration");
+  const initial = await field.innerText();
+  await field.click();
+  await page.getByRole("option").last().click();
+  await expect(field).not.toHaveText(initial);
+  await expect(page.getByTestId("summary-expiry")).toBeVisible();
+  await field.press("ArrowDown");
+  await field.press("Home");
+  await field.press("Enter");
+  await expect(page.getByTestId("summary-expiry")).toHaveCount(0);
+  await expect(page.getByTestId("summary-review")).toBeDisabled();
 });
 
 test("connection menu fits the viewport and confirmation centers both endpoints", async ({ page }) => {

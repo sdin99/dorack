@@ -267,7 +267,7 @@ topologyRoutes.post("/changes", async c => {
     const plan: Plan = body.plan;
     validatePlan(plan);
     const auth = c.get("auth");
-    const proof = hash([auth?.kind, auth?.user?.id ?? auth?.keyName, plan]);
+    const proof = hash([auth?.kind, auth?.user?.id, plan]);
     return await nodeWrite(c, body, undefined, async tx => {
       let prior: ChangeReceipt | undefined;
       if (body.prior) {

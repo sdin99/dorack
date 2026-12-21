@@ -58,32 +58,11 @@ fn sha(bytes: impl AsRef<[u8]>) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
-enum Actor {
-    Session(Uuid),
-    Key(String, bool),
-}
 impl App {
-    async fn authenticate(&self, h: &HeaderMap) -> Result<Actor> {
+    async fn authenticate(&self, h: &HeaderMap) -> Result<Uuid> {
         let denied = || Error(StatusCode::UNAUTHORIZED, "unauthorized");
-        if let Some(raw) = header(h, "authorization").and_then(|v| v.strip_prefix("Bearer ")) {
-            let raw = raw.trim();
-            if !(raw.starts_with("sorack_key_") || raw.starts_with("sorack_pat_")) {
-                return Err(denied());
-            }
-            let (id, name, scope): (Uuid, String, String) =
-                sqlx::query_as("SELECT id,name,scope FROM auth.api_tokens WHERE token_hash=$1")
-                    .bind(sha(format!("{raw}{}", self.secret)))
-                    .fetch_optional(&self.db)
-                    .await?
-                    .ok_or_else(denied)?;
-            let db = self.db.clone();
-            tokio::spawn(async move {
-                let _ = sqlx::query("UPDATE auth.api_tokens SET last_used_at=now() WHERE id=$1")
-                    .bind(id)
-                    .execute(&db)
-                    .await;
-            });
-            return Ok(Actor::Key(name, scope == "write"));
+        if h.contains_key("authorization") {
+            return Err(denied());
         }
         let cookie = header(h, "cookie")
             .and_then(|v| {
@@ -110,7 +89,7 @@ impl App {
                 .await?;
             return Err(denied());
         }
-        Ok(Actor::Session(user))
+        Ok(user)
     }
 }
 

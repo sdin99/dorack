@@ -1,5 +1,5 @@
 use crate::{
-    Actor, App, Error, Result, header,
+    App, Error, Result, header,
     view::{self, FIELDS, hash},
 };
 use axum::{
@@ -46,11 +46,7 @@ pub async fn handler(
     h: HeaderMap,
     body: Bytes,
 ) -> Result<Json<Value>> {
-    let (kind, who) = match app.authenticate(&h).await? {
-        Actor::Session(user) => ("session", user.to_string()),
-        Actor::Key(name, true) => ("key", name),
-        _ => return Err(Error(StatusCode::FORBIDDEN, "this API key is read-only")),
-    };
+    let who = app.authenticate(&h).await?.to_string();
     let missing = Error(StatusCode::NOT_FOUND, "not found");
     if !id
         .strip_prefix("vm-")
@@ -78,7 +74,7 @@ pub async fn handler(
     let mut fingerprint = String::new();
     if let Some(key) = key {
         fingerprint =
-            hash(&json!([kind,who,"PATCH",format!("/api/nodes/{id}"),expected,{"tags":tags}]));
+            hash(&json!(["session",who,"PATCH",format!("/api/nodes/{id}"),expected,{"tags":tags}]));
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))")
             .bind(key.to_string())
             .execute(&mut *tx)

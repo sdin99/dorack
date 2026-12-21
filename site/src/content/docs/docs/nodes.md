@@ -4,10 +4,9 @@ description: The type vocabulary a node may take, and who owns each key under me
 ---
 
 A node has a `type` and a `meta` object. The type decides which fields the
-detail panel shows. `meta` holds data written by you, by the collector, and by
-any tool that syncs an inventory into sorack. This page is the reference for
-both. It is most useful if you are writing a tool that calls
-[`/api/nodes`](/docs/api/).
+detail panel shows. `meta` holds user settings and collector observations.
+This reference describes what the web UI reads and writes through the
+[management API](/docs/api/).
 
 ## The type vocabulary
 

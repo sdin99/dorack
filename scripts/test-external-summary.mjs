@@ -3,7 +3,7 @@
 // No published ports. The loopback peer simulates a TLS terminator.
 // Never run this fault-injection suite on a shared database.
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { request } from "node:http";
 import { setTimeout as delay } from "node:timers/promises";
@@ -96,7 +96,16 @@ try {
   const authorization = "Bearer " + key;
   const headers = { authorization };
   const requestKey = { headers };
-  const legacy = await admin("keys", { name: "automation", scope: "read" }, 201);
+  // Simulate an upgrade with a previously valid write key still in storage.
+  const retired = "sorack_key_" + randomUUID();
+  const digest = createHash("sha256").update(retired + process.env.SORACK_AUTH_SECRET).digest("hex");
+  await sql`INSERT INTO auth.api_tokens (name, scope, token_hash) VALUES ('retired', 'write', ${digest})`;
+  for (const extra of [{}, { cookie }]) {
+    const r = await call({ path: "/api/inventory", forward: false,
+      headers: { ...extra, authorization: "Bearer " + retired } });
+    assert.equal(r.status, 401);
+  }
+  assert.equal((await sql`SELECT last_used_at FROM auth.api_tokens WHERE token_hash=${digest}`)[0].last_used_at, null);
   const [initial] = await sql`SELECT external_allowed_at FROM auth.summary_keys WHERE id = ${id}`;
   assert.equal(initial.external_allowed_at, null);
   await check(404, { ...requestKey, port: 3003 });
@@ -163,7 +172,7 @@ try {
   await check(400, { path: endpoint + "?marker=private-query-fixture", headers });
   await check(400, { headers: { ...headers, "content-length": "2" }, body: "{}" });
   await check(400, { headers: { ...headers, "x-http-method-override": "POST" } });
-  for (const bad of [{}, { cookie }, { authorization, cookie }, { authorization: "Bearer " + legacy.key },
+  for (const bad of [{}, { cookie }, { authorization, cookie }, { authorization: "Bearer " + retired },
     { authorization: [authorization, authorization] }, { authorization: "Basic invalid" },
     { authorization: authorization + " extra" }, { authorization, origin: "https://example.com" },
     { authorization, "x-api-key": "unrelated" }]) await check(401, { headers: bad });
@@ -182,7 +191,7 @@ try {
     } });
   const otherSession = { cookie: "sorack_session=" + await createSession(user) };
   await admin("summary-keys/pause", { confirm: false }, 400);
-  assert.equal((await manage("pause", { confirm: true }, { authorization: "Bearer " + legacy.key })).status, 403);
+  assert.equal((await manage("pause", { confirm: true }, { authorization: "Bearer " + retired })).status, 401);
   assert.equal((await manage("pause", { confirm: true }, { cookie, authorization })).status, 401);
   // Pause while the first replica is blocked on a node. Even a complete
   // pause/resume cycle must prevent the old request from returning data.
@@ -229,7 +238,7 @@ try {
   await admin("summary-keys/" + id + "/activity?filter=unknown", undefined, 400, "GET");
   await admin("summary-keys/" + randomUUID() + "/activity", undefined, 404, "GET");
   assert.equal((await call({ path: "/api/summary-keys/" + id + "/activity", forward: false,
-    headers: { authorization: "Bearer " + legacy.key, "x-dorack-ui": "summary-keys" } })).status, 403);
+    headers: { authorization: "Bearer " + retired, "x-dorack-ui": "summary-keys" } })).status, 401);
   const events = await audit();
   assert.equal(events.filter(e => e.reason === "ok").length, 6);
   const limits = events.filter(e => e.reason === "rate_limited");
@@ -385,7 +394,7 @@ try {
     }
   }
   const saved = JSON.stringify([await activity("all"), await sql`SELECT * FROM auth.summary_reads`]);
-  for (const marker of [key, second.key, expired.key, held.key, beforeStop.key, preview.proof, cookie, legacy.key, node.uid, "private-fixture", "private-query-fixture",
+  for (const marker of [key, second.key, expired.key, held.key, beforeStop.key, preview.proof, cookie, retired, node.uid, "private-fixture", "private-query-fixture",
     "198.51.100.42", "192.0.2.20", "private-cookie-fixture", "unmonitored"]) {
     assert.ok(!saved.includes(marker) && !logs.includes(marker), "unexpected sensitive test marker");
   }

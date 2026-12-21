@@ -16,11 +16,11 @@ test("settings stays above the same workspace and Back closes one history entry"
   await expect(modal).toBeVisible();
   const search = page.locator(".settings-search input");
   await search.fill("API");
-  await expect(page.locator(".settings-nav-item")).toHaveCount(2);
+  await expect(page.locator(".settings-nav-item")).toHaveCount(1);
   await search.press("Escape");
   await expect(search).toHaveValue("");
   await page.getByTestId("settings-account").click();
-  const password = page.locator(".settings-content input").first();
+  const password = page.locator("input[autocomplete=current-password]").first();
   await password.fill("draft-only");
   if (!isMobile) {
     const size = page.getByTestId("settings-size");
@@ -65,10 +65,10 @@ test("switching settings keeps a draft until discard is confirmed", async ({ pag
   await page.getByTestId("summary-new").click();
   await page.getByTestId("summary-name").fill("example");
   if (isMobile) await page.locator(".settings-tools .settings-mobile").first().click();
-  await page.getByTestId("legacy-tab").click();
+  await page.getByTestId("settings-account").click();
   await expect(page.getByTestId("settings-discard")).toBeVisible();
   await page.getByTestId("settings-discard").click();
-  await expect(page.getByTestId("apikey-name")).toBeVisible();
+  await expect(page.locator("input[autocomplete=current-password]")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("settings-window")).toHaveCount(0);
   await expect(page).toHaveURL(/\/$/);

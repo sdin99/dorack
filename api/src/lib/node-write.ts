@@ -78,7 +78,7 @@ export async function nodeWrite(c: Context, body: unknown, target: Target | unde
     return c.json({ error: "expected UUID Idempotency-Key" }, 400);
   }
   const auth = c.get("auth");
-  const fingerprint = hash([auth?.kind, auth?.user?.id ?? auth?.keyName,
+  const fingerprint = hash([auth?.kind, auth?.user?.id,
     c.req.method, c.req.path, c.req.header("If-Match"), body]);
   let written = false;
   const response = await db.transaction(async tx => {

@@ -1,63 +1,30 @@
 ---
 title: API keys
-description: Calling the sorack api from a script with a bearer key.
+description: Read status counts for selected nodes and prepare for the retirement of general automation keys.
 ---
 
-Everything the web UI does goes through `/api/*`. Scripts can call the same
-API with an API key. Use a key for sync jobs, reconcilers, and other tools that
-run without a person at a browser.
+In **Settings → API keys**, choose a name, expiration and nodes. Preview
+the counts, then issue the key. Copy its value when it appears. It is shown
+only once. Enable external reads on the server and allow this key separately.
 
-## Issue a key
+## Read a status summary
 
-Go to **Settings → API keys** and select **New key**. Choose a scope, give the
-key a name you will recognize later, and copy the value. sorack stores only
-`sha256(key + AUTH_SECRET)`, so the value cannot be shown again.
+Send `GET /api/v1/status-summary` to the dedicated HTTPS host with one
+`Authorization: Bearer <key>` header. Omit session cookies. The response
+contains only counts by status for the selected nodes. It excludes names,
+addresses, relationships and runbooks. Authorize AI clients separately
+in **AI connections**.
 
-You can create keys only from a signed-in session. A key cannot create or
-revoke other keys.
+## Upgrading from general automation keys
 
-## Send it
+General key issuance and authentication have been retired. Management
+requests with `sorack_key_` or `sorack_pat_` credentials return `401`.
+Stored key records remain in the database. Rolling back to an earlier
+release can reactivate them.
 
-```bash
-curl -H "Authorization: Bearer $SORACK_API_KEY" \
-     https://sorack.example.com/api/inventory
-```
-
-## Scopes
-
-| Scope | Allows |
-|---|---|
-| `read` | `GET`, `HEAD`, `OPTIONS` |
-| `write` | Every API operation |
-
-Scopes are checked by HTTP method, not by a list of routes, so new routes are
-covered automatically.
-
-`POST /api/nodes/:id/probe/test` requires `write` even though it does not change
-stored data, because it opens a connection to an address supplied by the
-caller.
-
-## Telling the two failures apart
-
-```
-401  {"error":"unauthorized"}
-403  {"error":"this API key is read-only","scope":"read"}
-```
-
-`401` means the key is missing, malformed, or revoked, or that
-`SORACK_AUTH_SECRET` has changed since the key was created (see
-[Configuration](/docs/configuration/#auth)); create a new key. `403`
-means the key is valid but its scope does not allow the request; change the
-scope or use a different key. Do not retry on `403`: the result will not
-change.
-
-## Checking that requests arrive at all
-
-Each successful request updates the key's **last used** time, shown next to
-the key in Settings. If a key you just set up still shows *never used*, your
-requests are not reaching sorack. A common cause is an identity proxy in front
-of sorack that returns its login page with status `200`, which most clients
-treat as success.
+Check scheduled jobs before upgrading. For status counts, issue a new key
+and switch to the dedicated endpoint. Inventory synchronization and writes
+have no replacement key. The management API below serves signed-in web users.
 
 ## Attaching software to a node
 
@@ -66,17 +33,16 @@ node it runs on, in `meta.software` (the list of software ids) and
 `meta.softwareProbes` (the probe for each one). Set both with a `PATCH` to the
 node:
 
-```bash
-curl -X PATCH .../api/nodes/k8s-master -H 'content-type: application/json' -d '{
+```json
+{
   "meta": {
     "software": ["containerd", "kubelet", "cnpg"],
-    "softwareProbes": { "cnpg": { "type": "tcp", "host": "10.0.0.10", "port": 5432 } }
+    "softwareProbes": { "cnpg": { "type": "tcp", "host": "192.0.2.10", "port": 5432 } }
   }
-}'
+}
 ```
 
-`PATCH` merges `meta`, so keys you do not send are kept. Two exceptions matter
-for scripts:
+`PATCH` merges `meta`, so keys you do not send are kept. Two exceptions apply.
 
 - `meta.software` is an array and is replaced as a whole.
 - When you send `meta.software`, sorack deletes the probes of any software not
@@ -311,9 +277,5 @@ settings that cannot be safely kept in history are excluded from undo.
 
 ## Notes for callers
 
-- Keys do not expire. To stop using one, revoke it. Check its **last used**
-  time before you revoke it.
 - Validation errors return `400` and name the field. Conflicts return `409`,
   including duplicate node IDs or duplicate `(source, target, type)` combinations.
-- Keys created before this feature was renamed from "API tokens" start with
-  `sorack_pat_`. New keys start with `sorack_key_`. Both are accepted.

@@ -1,7 +1,6 @@
 // Both HTTP servers below share one throwaway database and synthetic session.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { createApiKey } from "../dist/lib/api-key.js";
 import { check } from "./contract.mjs";
 import { withServer, inventory, guard } from "./client.mjs";
 import { expected, preview, reset, sql, uid } from "./fixture.mjs";
@@ -45,11 +44,10 @@ async function compareLive(ts, rust, size, report) {
   await same(pair, preview(true).replace(uid(9001),uid(9998)), 409);
   await same(pair, path, 400, {}, { tags: ["invalid", 3] });
   await same(pair, path, 400, { "idempotency-key": "invalid" }, { tags: [] });
-  const read = await createApiKey("cross-read", "read");
-  const auth = { authorization: "Bearer " + read.key };
-  await same(pair, path, 403, auth, { tags: [] });
-  await same(pair, preview(true), 403, auth);
-  await same(pair, inventory, 200, auth);
+  const auth = { authorization: "Bearer sorack_key_" + randomUUID() };
+  await same(pair, path, 401, auth, { tags: [] });
+  await same(pair, preview(true), 401, auth);
+  await same(pair, inventory, 401, auth);
   report({ size, responses: "matched" });
 
   // Treat the first response as lost. Replay through the other implementation.
@@ -115,15 +113,13 @@ async function compareLive(ts, rust, size, report) {
     assert.deepEqual(again.json, await snapshot());
     assert.deepEqual(await counts(pair), events.map((n,i) => n + Number(pair[i] === recovery)));
   }
-  const write = await createApiKey("cross-write", "write");
   const before = await snapshot();
-  const headers = { authorization: "Bearer " + write.key, "if-match": guard(before),
-    "idempotency-key": randomUUID() };
-  const body = { tags: ["key-edit"] };
+  const headers = { "if-match": guard(before), "idempotency-key": randomUUID() };
+  const body = { tags: ["session-edit"] };
+  await same(pair, path, 401, { ...headers, ...auth }, body);
   const result = await same(pair, path, 200, headers, body);
   assert.deepEqual(result.tags, body.tags);
-  const { authorization, ...sessionHeaders } = headers;
-  await same(pair, path, 409, sessionHeaders, body);
+  await same(pair, path, 401, { ...headers, ...auth }, body);
   assert.equal((await counts(pair)).reduce((a,b) => a+b), 7);
   assert.equal((await sql`select count(*)::int as n from inventory.node_writes`)[0].n, 7);
   await sql`update auth.summary_keys set revoked_at=now() where id=${uid(9001)}`;

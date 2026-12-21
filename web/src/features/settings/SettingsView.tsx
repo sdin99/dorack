@@ -8,10 +8,6 @@ import {
   updateGitConfig,
   type GitConfigView,
   type GitFieldSource,
-  listApiKeys,
-  createApiKey,
-  revokeApiKey,
-  type ApiKey,
 } from "@/lib/data-source/api";
 import { useSorack } from "@/lib/data-source/SorackData";
 import { CommitPushModal } from "@/features/git/CommitPushModal";
@@ -19,14 +15,13 @@ import { useGitActions } from "@/features/git/use-git-actions";
 import { BranchPicker } from "@/features/git/BranchPicker";
 import { LanguageSelect } from "@/components/LanguageSelect";
 import { LicenseLinks } from "@/components/LicenseLinks";
-import { Dropdown } from "@/components/Dropdown";
 import { dismissChild, GuardSettings, useSettingsGuard } from "./SettingsGuard";
 import { SummaryKeys } from "./SummaryKeys";
 import { AiConnections } from "./AiConnections";
 
-export type SettingsCategory = "appearance" | "account" | "runbook" | "api-keys" | "automation" | "mcp";
+export type SettingsCategory = "appearance" | "account" | "runbook" | "api-keys" | "mcp";
 
-const KNOWN_CATEGORIES: SettingsCategory[] = ["appearance", "account", "runbook", "api-keys", "automation", "mcp"];
+const KNOWN_CATEGORIES: SettingsCategory[] = ["appearance", "account", "runbook", "api-keys", "mcp"];
 
 interface Props {
   theme: "dark" | "light";
@@ -43,7 +38,6 @@ const icons = {
   account: "M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21q0-6 8-6t8 6",
   runbook: "M5 2h9l5 5v15H5zM14 2v6h5M9 12h6m-6 4h4",
   "api-keys": "M14 4a6 6 0 1 1-1 10l-3 3H7v3H3v-4l6-6a6 6 0 0 1 5-6M16 8h.5",
-  automation: "M3 4h18v16H3zM6 8l4 4-4 4m7 0h5",
   mcp: "M8 3v5m8-5v5M5 8h14v2a7 7 0 0 1-14 0zM12 17v4",
   search: "M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0M16 16l6 6",
   back: "M4 12h16M11 5l-7 7 7 7", close: "M5 5l14 14M19 5 5 19",
@@ -68,14 +62,14 @@ export function SettingsView({ theme, setTheme, category, initialList, onCategor
   const [expanded, setExpanded] = useState(false);
   const [query, setQuery] = useState("");
   const { guard, confirmation } = useSettingsGuard(root);
-  const cat = KNOWN_CATEGORIES.includes(category) ? category : "appearance";
+  const cat = KNOWN_CATEGORIES.includes(category) ? category :
+    String(category) === "automation" ? "api-keys" : "appearance";
   const items: [SettingsCategory, string, string, string][] = [
     ["appearance", "personal", t("settings.window.appearance"), t("settings.theme") + " " + t("lang.label")],
     ["account", "personal", t("settings.account"), t("settings.changePassword") + " " + t("auth.signOut")],
     ["runbook", "operations", t("settings.window.storage"), "Git " + t("runbook.storageMode")],
     ["api-keys", "access", t("restricted.tab"), "API TLS HTTPS " + t("restricted.external")],
     ["mcp", "access", t("mcp.title"), "MCP AI " + t("mcp.device")],
-    ["automation", "access", t("restricted.legacy"), "API " + t("settings.apiKeys.scope")],
   ];
   const current = items.find(([key]) => key === cat)!;
   const matches = items.filter(([, group, title, words]) =>
@@ -151,7 +145,7 @@ export function SettingsView({ theme, setTheme, category, initialList, onCategor
           {matches.map(([key, group, title], i) => <Fragment key={key}>
             {group !== matches[i - 1]?.[1] && <div className="settings-group">{t("settings.window." + group)}</div>}
             <button className={"settings-nav-item" + (cat === key ? " settings-nav-item--on" : "")}
-              data-testid={key === "automation" ? "legacy-tab" : "settings-" + key}
+              data-testid={"settings-" + key}
               aria-current={cat === key ? "page" : undefined} onClick={() => choose(key)}>
               <Icon name={key} />{title}
             </button>
@@ -178,9 +172,8 @@ export function SettingsView({ theme, setTheme, category, initialList, onCategor
             {cat === "appearance" && <AppearancePanel theme={theme} setTheme={setTheme} />}
             {cat === "account" && <AccountPanel />}
             {cat === "runbook" && <RunbookPanel />}
-            {cat === "api-keys" && <SummaryKeys onLegacy={() => choose("automation")} />}
+            {cat === "api-keys" && <SummaryKeys />}
             {cat === "mcp" && <AiConnections />}
-            {cat === "automation" && <ApiKeysPanel />}
           </div>
         </div>
       </div>
@@ -608,123 +601,3 @@ function GitTokenField({
 
 // CommitPushModal moved to @/features/git/CommitPushModal — also used by
 // the runbook-screen inline git actions.
-
-// ── API keys ─────────────────────────────────────────────────────────
-// For callers that are not a person with a browser: sync scripts,
-// reconcilers, other tools. Issued here because a key must not be able to
-// mint another one — otherwise revoking the key you know about does not
-// actually revoke access.
-//
-// The copy here follows web/src/i18n/README.md. It used to be one paragraph
-// answering three questions (how to send it, what the scopes mean, whether
-// it expires), which meant someone looking for one of the three had to read
-// all three. Each answer now sits where its question is asked.
-function ApiKeysPanel() {
-  const { t } = useTranslation();
-  const [keys, setKeys] = useState<ApiKey[]>([]);
-  const [name, setName] = useState("");
-  const [scope, setScope] = useState<"read" | "write">("read");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  // Held in state, never re-fetchable: the server stores only a hash.
-  const [issued, setIssued] = useState<{ name: string; key: string } | null>(null);
-
-  const reload = () => { listApiKeys().then(setKeys).catch(() => setKeys([])); };
-  useEffect(reload, []);
-
-  const create = async () => {
-    setBusy(true); setErr(null);
-    try {
-      const r = await createApiKey(name.trim(), scope);
-      setIssued({ name: r.name, key: r.key });
-      setName("");
-      reload();
-    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
-    finally { setBusy(false); }
-  };
-
-  const revoke = async (id: string) => {
-    try { await revokeApiKey(id); reload(); }
-    catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
-  };
-
-  return (
-    <div className="settings-panel" data-leave={busy ? "busy" : issued ? "secret" : name ? "draft" : undefined}>
-      <h2 className="settings-panel-title">{t("restricted.legacy")}</h2>
-      <div className="settings-caution">{t("restricted.caution")}</div>
-      <p className="settings-field-hint">
-        {t("settings.apiKeys.intro", {
-          defaultValue: "Credentials for callers that are not a person: sync scripts, reconcilers.",
-        })}
-      </p>
-
-      {issued && (
-        <div className="settings-subcard settings-key-issued">
-          <div className="settings-subcard-title">
-            {t("settings.apiKeys.issued", { defaultValue: "Copy this now — it is not shown again" })}
-          </div>
-          <code className="settings-key-value" data-testid="apikey-value">{issued.key}</code>
-          <div className="settings-key-header">
-            <span className="settings-key-header-label">
-              {t("settings.apiKeys.headerLabel", { defaultValue: "header" })}
-            </span>
-            {/* Not translated: this is the literal text that goes on the
-                wire, so localising the placeholder would only invite someone
-                to type it. */}
-            <code>Authorization: Bearer &lt;key&gt;</code>
-          </div>
-          <button className="settings-btn" onClick={() => setIssued(null)}>
-            {t("action.close", { defaultValue: "Close" })}
-          </button>
-        </div>
-      )}
-
-      <div className="settings-subcard">
-        <div className="settings-subcard-title">{t("settings.apiKeys.new", { defaultValue: "New key" })}</div>
-        <label className="settings-input-row">
-          <span className="settings-input-label">{t("settings.apiKeys.name", { defaultValue: "name" })}</span>
-          <input className="settings-input" data-testid="apikey-name"
-            value={name} onChange={(e) => setName(e.target.value)}
-            placeholder={t("settings.apiKeys.namePlaceholder", { defaultValue: "e.g. topology-sync" })} />
-        </label>
-        <div className="settings-input-row">
-          <span className="settings-input-label">{t("settings.apiKeys.scope", { defaultValue: "scope" })}</span>
-          <Dropdown testId="apikey-scope" ariaLabel={t("settings.apiKeys.scope")}
-            options={[{ value: "read", label: "read" }, { value: "write", label: "write" }]}
-            value={scope} onChange={(v) => { if (v === "read" || v === "write") setScope(v); }} />
-          <span className="settings-field-hint">
-            {t("settings.apiKeys.scopeHint", { defaultValue: "read = GET only · write = any change" })}
-          </span>
-        </div>
-        <button className="settings-btn settings-btn--primary" data-testid="apikey-create"
-          disabled={busy || !!issued || !name.trim()} onClick={create}>
-          {t("settings.apiKeys.create", { defaultValue: "Create" })}
-        </button>
-        {err && <div className="settings-err">{err}</div>}
-      </div>
-
-      {keys.length > 0 && (
-        <div className="settings-subcard">
-          <div className="settings-subcard-title">{t("settings.apiKeys.existing", { defaultValue: "Issued" })}</div>
-          <span className="settings-field-hint">
-            {t("settings.apiKeys.existingHint", { defaultValue: "No expiry · revoking cuts access at once" })}
-          </span>
-          {keys.map((k) => (
-            <div key={k.id} className="settings-key-row">
-              <span className="settings-key-name">{k.name}</span>
-              <span className="settings-key-scope">{k.scope}</span>
-              <span className="settings-key-used">
-                {k.lastUsedAt
-                  ? t("settings.apiKeys.lastUsed", { date: new Date(k.lastUsedAt).toLocaleString(), defaultValue: "last used {{date}}" })
-                  : t("settings.apiKeys.neverUsed", { defaultValue: "never used" })}
-              </span>
-              <button className="settings-btn" onClick={() => revoke(k.id)}>
-                {t("settings.apiKeys.revoke", { defaultValue: "Revoke" })}
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}

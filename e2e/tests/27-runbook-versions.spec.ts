@@ -148,23 +148,19 @@ test("preparations are session-only and recheck linked nodes", async ({ page, pl
   });
   expect((await preview("Internal Service")).status()).toBe(422);
   expect((await preview("Status")).status()).toBe(200);
-  const issued = await page.request.post("/api/keys", { data: { name: id, scope: "write" } });
-  expect(issued.status()).toBe(201);
-  const key = await issued.json();
   const legacy = await playwright.request.newContext({
-    baseURL: new URL(page.url()).origin, extraHTTPHeaders: { ...headers, authorization: "Bearer " + key.key },
+    baseURL: new URL(page.url()).origin, extraHTTPHeaders: { ...headers, authorization: "Bearer sorack_key_retired" },
   });
   try {
-    expect((await legacy.get(path)).status()).toBe(200);
-    expect((await legacy.get(root)).status()).toBe(403);
-    expect((await legacy.get(root + "/1")).status()).toBe(403);
-    expect((await legacy.post(root + "/1/prepare", { data: {} })).status()).toBe(403);
+    expect((await legacy.get(path)).status()).toBe(401);
+    expect((await legacy.get(root)).status()).toBe(401);
+    expect((await legacy.get(root + "/1")).status()).toBe(401);
+    expect((await legacy.post(root + "/1/prepare", { data: {} })).status()).toBe(401);
     expect((await page.request.patch(path, { data: { markdown: "Detached" } })).ok()).toBeTruthy();
     expect((await preview("Status")).status()).toBe(409);
     expect((await (await page.request.get(root + "/1", { headers })).json()).ready).toBe(false);
   } finally {
     await legacy.dispose();
-    await page.request.delete("/api/keys/" + key.id);
     await page.request.delete(path);
     await page.request.delete("/api/nodes/" + id);
   }

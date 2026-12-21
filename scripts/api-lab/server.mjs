@@ -1,7 +1,7 @@
 // Exercise the production handlers and guards without starting background jobs.
 import { Hono } from "hono";
 import { serve } from "@hono/node-server";
-import { requireAuth, requireWrite } from "../dist/middleware/auth.js";
+import { requireAuth } from "../dist/middleware/auth.js";
 import { inventoryRoutes } from "../dist/routes/inventory.js";
 import { nodesRoutes } from "../dist/routes/nodes.js";
 import { summaryKeysRoutes } from "../dist/routes/summary-keys.js";
@@ -17,7 +17,7 @@ const allowed = new Map([
   ["PATCH", /^\/api\/nodes\/vm-\d+$/],
 ]);
 app.use("*", (c, next) => allowed.get(c.req.method)?.test(c.req.path) ? next() : c.notFound());
-app.use("/api/*", requireAuth, requireWrite);
+app.use("/api/*", requireAuth);
 app.route("/api/inventory", inventoryRoutes);
 app.route("/api/nodes", nodesRoutes);
 app.route("/api/summary-keys", summaryKeysRoutes);

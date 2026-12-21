@@ -1,4 +1,4 @@
-use crate::{Actor, App, Error, Result, header, view};
+use crate::{App, Error, Result, header, view};
 use axum::{
     Json,
     extract::{Path, State},
@@ -68,11 +68,8 @@ async fn access(tx: &mut PgConnection, id: Uuid, user: Uuid) -> Result<Grant> {
     Ok(Grant { uids, expires })
 }
 
-async fn read(app: &App, auth: Actor, id: &str, h: &HeaderMap) -> Result<Value> {
+async fn read(app: &App, user: Uuid, id: &str, h: &HeaderMap) -> Result<Value> {
     let denied = || Error(StatusCode::FORBIDDEN, "session_required");
-    let Actor::Session(user) = auth else {
-        return Err(denied());
-    };
     let host = header(h, "host").ok_or_else(denied)?;
     if h.contains_key("authorization")
         || header(h, "x-dorack-ui") != Some("summary-keys")

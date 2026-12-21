@@ -8,7 +8,7 @@ import { ensureAdminUser } from "./lib/bootstrap.js";
 import { runMigrations } from "./db/migrate.js";
 import { startCollector, stopCollector } from "./health/collector.js";
 import { initialScan, startWatcher, stopWatcher } from "./runbooks/sync.js";
-import { requireAuth, requireWrite } from "./middleware/auth.js";
+import { requireAuth } from "./middleware/auth.js";
 import { summaryApi } from "./middleware/summary-api.js";
 import { startSummaryTls, stopSummaryTls } from "./lib/summary-transport.js";
 import { pruneSummaryReads } from "./lib/summary-reads.js";
@@ -22,7 +22,6 @@ import { alertsRoutes } from "./routes/alerts.js";
 import { inventoryRoutes } from "./routes/inventory.js";
 import { eventsRoutes } from "./routes/events.js";
 import { gitRoutes } from "./routes/git.js";
-import { keysRoutes } from "./routes/keys.js";
 import { summaryKeysRoutes } from "./routes/summary-keys.js";
 import { aiConnections } from "./routes/ai-connections.js";
 import { bootstrapClone, startGitBackground, stopGitBackground } from "./git/runtime.js";
@@ -70,9 +69,9 @@ app.route("/api/auth", authRoutes); // login/logout public; /me self-guards
 // ── auth gate ── ORDER MATTERS: everything mounted below requires a valid
 // session. New data routes MUST be added after this line.
 app.use("/api/*", requireAuth);
-// Read-only keys may GET; everything else needs write scope. Method-keyed
-// so a route added later is covered without anyone remembering to add it.
-app.use("/api/*", requireWrite);
+// Never let the SPA fallback serve an HTML success for retired API paths.
+app.all("/api/keys", c => c.notFound());
+app.all("/api/keys/*", c => c.notFound());
 
 app.route("/api/nodes", nodesRoutes);
 app.route("/api/edges", edgesRoutes);
@@ -82,7 +81,6 @@ app.route("/api/alerts", alertsRoutes);
 app.route("/api/inventory", inventoryRoutes);
 app.route("/api/events", eventsRoutes);
 app.route("/api/git", gitRoutes);
-app.route("/api/keys", keysRoutes);
 app.route("/api/summary-keys", summaryKeysRoutes);
 app.route("/api/ai", aiConnections);
 
