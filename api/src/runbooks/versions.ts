@@ -53,7 +53,7 @@ function review<T>(id: string, fn: (tx: Tx, draft: Draft | undefined, head: numb
   })));
 }
 
-async function synchronized(draft: Draft) {
+export async function synchronized(draft: Draft) {
   const file = pathForId(env.RUNBOOKS_DIR, draft.snapshot.id);
   try {
     const stat = await lstat(file);
@@ -65,7 +65,7 @@ async function synchronized(draft: Draft) {
   }
 }
 
-function targets(row: RunbookRow) {
+export function targets(row: RunbookRow) {
   const ids = new Set(row.nodeRefs);
   for (const m of row.markdown.matchAll(/\[\[(node:)?([\w/-]+)\]\]|sorack-node:([\w/-]+)/g)) {
     if (m[3] || m[1] || !m[2].startsWith("rb-")) ids.add(m[3] ?? m[2]);

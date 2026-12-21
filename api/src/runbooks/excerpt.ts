@@ -118,3 +118,18 @@ export function simulate(copy: Preparation, query: string) {
   return fields.some(s => s.normalize("NFKC").toLowerCase().includes(needle))
     ? { title: copy.title, sections } : null;
 }
+
+// Edits address a whole visible literal paragraph, never text embedded in
+// code, a link destination, a directive, a heading or an inline reference.
+export function replaceParagraph(markdown: string, before: string, after: string) {
+  const matches = parser.parse(markdown).children.filter(node => node.type === "paragraph" &&
+    node.children.length === 1 && node.children[0].type === "text" && node.children[0].value === before &&
+    markdown.slice(node.position?.start.offset, node.position?.end.offset) === before);
+  const pos = matches[0]?.position;
+  if (matches.length !== 1 || pos?.start.offset == null || pos.end.offset == null) return null;
+  return markdown.slice(0, pos.start.offset) + after + markdown.slice(pos.end.offset);
+}
+
+export function literalParagraph(text: string) {
+  return replaceParagraph(text, text, text) === text;
+}

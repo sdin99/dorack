@@ -20,29 +20,65 @@ without creating a connection or contacting an AI provider.
    The preview on its own grants nothing. Decline unexpected requests.
    A loopback callback identifies a local process only.
 
-## Preview a runbook privately
+## Runbook access
 
-Open a runbook and choose **Versions & AI sharing**. The preview works with
-external access disabled. There is no runbook tool in either MCP transport.
+A summary client keeps its original `/mcp` resource. A runbook client uses
+`https://mcp.example.com/mcp/runbooks` (OAuth scope `runbooks`). The resources
+have separate discovery, approval and token audiences. Never substitute a
+summary token or a general automation key. The optional PC adapter handles
+status counts only.
 
-1. Review the working copy and choose **Confirm version**. Autosave and Git
-   continue to update the working file. The confirmed snapshot, the SHA-256
-   of its Markdown body and the ordered code block hashes stay in PostgreSQL.
-2. From the latest confirmed version, choose **Choose sections**. Start with
-   an empty selection. Edit the title and the plain text of up to 50 sections.
-   Review names, addresses and credentials yourself. Automatic checks catch
-   only some patterns. Code, links and attachments are excluded. Documents
-   containing raw HTML cannot be prepared.
-3. Choose **Test sharing scope**. Try a word you left out, then clear the
-   search to inspect every field in the proposed copy. The test runs inside
-   Dorack. **Save copy** stores one preparation per account for this runbook.
-   Saving gives no AI client access. Use **Delete copy** to remove it.
+1. Select **Status summary + runbooks** in the client setup. Start a new
+   connection from the client. Check the callback, nodes and expiry. At
+   first the connection has only the status tool.
+2. Under **My connections → Runbook permissions**, enable search and reading,
+   creation or editing. Editing depends on reading. For each write operation,
+   select **Off**, **Propose** or **Save directly**. All start off.
+3. Narrow the approved nodes if needed. Every linked node, including inline
+   mentions, must be in scope. Unbound documents are ineligible. Preview
+   the titles and text and check **Always exclude** for any exceptions.
+   Reauthenticate to apply. Refresh the client's tool list after changes.
+4. Under **AI change history**, inspect proposals and accept or reject them.
+   Direct saves immediately update the working file and database. Undo an
+   edit while its saved revision is still current. Remove an unwanted new
+   runbook through the standard, human-operated Runbooks screen.
+5. **Disable runbook access** leaves status counts available. Pausing,
+   revoking, expiring or stopping the connection also stops runbook calls.
 
-Confirming a new version clears all preparations for that runbook. Changing
-a node association can block a preview until you review and confirm the new
-working copy. Deleting the runbook, including a file removal picked up by
-the watcher, deletes its history and preparations. Back up both PostgreSQL
-and the runbook directory. Git alone holds no confirmed versions or preparations.
+**What the client sees.** The projection follows saved working drafts.
+Confirming a version is optional and independent. By default only the
+documents reviewed on application are included. Edits to those documents
+are reflected on later reads. Automatic inclusion also covers eligible
+future documents in the chosen nodes. Exclusions win. Scope and document
+identity use persistent identifiers, so reusing a name does not transfer
+a pinned grant.
+
+The projection exposes titles and plain text. It omits code, links and
+attachments, skips unsupported HTML and checks for known node names and
+some sensitive patterns. Automated checks can miss secrets. Review the
+preview, exclude private documents and consider provider retention before
+allowing access. Drafts over 128 KiB and projections over 32,000 characters
+are skipped. Files must match their indexed drafts. AI text is untrusted
+input. Dorack never runs commands or exposes a delete tool.
+
+| Tool | Inputs and behavior |
+| --- | --- |
+| `search_runbooks` | Optional `query` and decimal string `offset`. Returns at most 20 titles with opaque references and a `next` offset. |
+| `read_runbook` | A current `ref` from search. Returns the title and visible sections. |
+| `create_runbook` | Plain `title` and `text`, with blank lines between paragraphs. Creates a planned task linked to every selected runbook node. |
+| `update_runbook` | Current `ref`, exact `before` and replacement `after`. Changes one unique, plain, top-level paragraph. Search again after edits or permission changes. |
+
+Both writes require the advertised `mode` (`propose` or `direct`) and a
+unique `request_id` of 8–80 letters, digits, underscores or hyphens.
+Repeat the same ID and payload only to retry the same request. Results
+report `pending` or `applied`. The shared limit is six calls per minute
+per connection. The change history stores proposed text and previous
+paragraphs in PostgreSQL, including after a connection is revoked. Tool
+audit entries contain the connection, operation and time for 30 days.
+Back up the database and the runbook directory together.
+
+The runbook reader's **Version history** keeps confirmed snapshots and
+SHA-256 values. Legacy private preparations are never served by these tools.
 
 ## Connect AI with Compose
 
@@ -58,7 +94,7 @@ before enabling access. If you do not have a trusted proxy, see
    management site to the local app at `127.0.0.1:18301`. Verify that you can
    reach the site over HTTPS before switching. After the switch, use that
    HTTPS address to sign in. Plain HTTP will no longer carry the session.
-2. On the separate MCP hostname, forward only the seven paths under
+2. On the separate MCP hostname, forward only the required paths under
    [Operator setup](#operator-setup) to the same app. Keep management routes
    and the summary API blocked there. A local client can use private HTTPS.
    Claude's web connector needs an address reachable from Anthropic.
@@ -125,6 +161,8 @@ the external listener off.
 - On the external host route only `/mcp`, `/oauth/register`, `/oauth/authorize`,
   `/oauth/token`, `/.well-known/oauth-authorization-server` and
   `/.well-known/oauth-protected-resource` with and without the `/mcp` suffix.
+  For optional runbook access also forward `/mcp/runbooks` and
+  `/.well-known/oauth-protected-resource/mcp/runbooks`.
   Review existing restricted keys before enabling the shared listener.
   Keep `/api/v1/status-summary` blocked at the proxy unless intended.
 - The existing direct TLS listener also works with a separate hostname.
@@ -166,7 +204,7 @@ nodes have errors or warnings?” The tool returns only counts.
 Clients using MCP `2026-07-28` can call `server/discover`, `tools/list` and
 `tools/call` with per-request metadata. All three require a live grant on
 the remote endpoint. Clients using `2025-11-25`, `2025-06-18` or `2025-03-26`
-can still start with `initialize`. Both paths expose the same single tool.
+can still start with `initialize`. Both versions expose the same tools for a given permission set.
 
 | Response from `/mcp` | What to check |
 | --- | --- |

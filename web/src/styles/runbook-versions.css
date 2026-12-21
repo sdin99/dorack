@@ -1,4 +1,4 @@
-.rv-meta, .rv-line, .rv-saved, .rv-feedback {
+.rv-meta, .rv-feedback {
   display: flex; align-items: center; gap: 12px; justify-content: space-between;
 }
 .rv-meta { justify-content: flex-start; flex-wrap: wrap; gap: 8px 12px; }
@@ -17,17 +17,9 @@
 .rv-main { min-height: 0; flex: 1; overflow: auto; padding: var(--rv-pad); overscroll-behavior: contain; line-height: 1.6; }
 .rv-main h3 { font-size: 17px; margin: 0; line-height: 1.45; }
 .rv-main :is(p, pre) { color: var(--fg-2); margin: 12px 0; }
-.rv-main small, .rv-main ~ footer small, .rv-main label { color: var(--fg-3); font-size: 13px; }
+.rv-main small, .rv-main ~ footer small { color: var(--fg-3); font-size: 13px; }
 .rv-main small, .rv-main ~ footer small { padding: 0; background: none; }
 .rv-main ~ footer small { margin-right: auto; }
-.rv-main :is(input:not([type=checkbox]), textarea) {
-  display: block; width: 100%; min-width: 0; color: var(--fg-1); padding: 10px 12px;
-  background: var(--bg); font-size: 15px; line-height: 1.55; border: 1px solid var(--border-strong);
-  border-radius: var(--radius-lg); font-family: var(--sans);
-}
-.rv-main textarea { min-height: 96px; resize: vertical; }
-.rv-main label :is(input:not([type=checkbox]), textarea) { margin-top: 6px; }
-.rv-main label { display: block; }
 .rv-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 24px; }
 .rv-grid > section { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
 .rv-grid .rv-panel {
@@ -36,8 +28,6 @@
 .rv-panel > :first-child { margin-top: 0; }
 .rv-panel > :last-child { margin-bottom: 0; }
 .rv-panel h3 { font-size: 19px; margin: 6px 0 12px; }
-.rv-main .rv-note { background: var(--primary-soft); padding: 12px 16px; border-radius: var(--radius-lg); margin: 0; }
-.rv-main > .rv-note { margin-bottom: 24px; }
 .rv-history { grid-template-columns: minmax(248px, 28%) minmax(0, 1fr); }
 .rv-history p { margin: 0; }
 .rv-history .sd-dropdown { width: 100%; }
@@ -46,21 +36,9 @@
 .rv-history code { display: block; white-space: pre-wrap; font: 12px/1.65 var(--mono); margin: 4px 0 10px; }
 .rv-history pre { font: 14px/1.8 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .rv-history .rv-panel { display: block; }
-.rv-saved { color: var(--ok); }
-.rv-history pre, .rv-edit, .rv-check, .rv-excerpt, .rv-test form {
+.rv-history pre {
   margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--border);
 }
-.rv-main .rv-check { display: flex; align-items: flex-start; gap: 12px; font-size: 14px; color: var(--fg-1); cursor: pointer; }
-.rv-check input { flex: none; width: 18px; height: 18px; margin: 2px 0; accent-color: var(--primary); }
-.rv-check:has(:checked) strong { color: var(--accent); }
-.rv-check + small { display: block; margin-top: 16px; }
-.rv-text { display: block; margin-top: 6px; white-space: pre-wrap; color: var(--fg-2); line-height: 1.75; }
-.rv-edit label + label { margin-top: 14px; }
-.rv-grid > section:nth-child(2) > .rv-line small, .rv-test .rv-line small + small { color: var(--ok); }
-.rv-test { grid-template-columns: minmax(0, 36%) minmax(0, 1fr); }
-.rv-test form .rv-line { margin-top: 6px; }
-.rv-test .rv-line > button { min-height: 44px; }
-.rv-test h3 + small { display: block; margin-top: 22px; width: fit-content; }
 .rv-feedback { padding: 12px var(--rv-pad); color: var(--ok); background: var(--surface-1); }
 .rv-feedback.rw-error, .rv-main .rw-error { color: var(--err); }
 @media (max-width: 760px) {
@@ -72,11 +50,7 @@
   .rv-main ~ footer small { width: 100%; font-size: 12px; }
   .rv-main .rv-grid { grid-template-columns: minmax(0,1fr); }
   .rv-grid .rv-panel { padding: 16px; }
-  .rv-main :is(input:not([type=checkbox]), textarea) { font-size: 16px; }
   .rv-meta { gap: 8px; }
-  .rv-main .rv-line { gap: 8px; flex-wrap: wrap; }
-  .rv-main form .rv-line { flex-wrap: nowrap; }
-  .rv-main .rv-note { font-size: 13px; }
   .rv-feedback { font-size: 13px; padding-block: 8px; }
   .rv-grid > section { gap: 12px; }
 }

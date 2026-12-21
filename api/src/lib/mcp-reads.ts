@@ -76,7 +76,7 @@ async function lookup(tx: Tx, c: Credential, generation: number, lock = false) {
   return row?.grant;
 }
 
-async function reserve(c: Credential) {
+export async function reserve(c: Credential) {
   return db.transaction(async tx => {
     const { stopGeneration: generation } = await summaryState(tx);
     const locked = await lookup(tx, c, generation, true);
@@ -108,7 +108,7 @@ export async function mcpSummary(peer: McpPeer & { token: string }) {
   }
 }
 
-function remoteAccess(hash: string, generation: number) {
+export function remoteAccess(hash: string, generation: number) {
   return and(isNull(grants.revokedAt), isNull(grants.suspendedAt),
     eq(grants.scope, SUMMARY_SCOPE), eq(grants.policyVersion, SUMMARY_POLICY_VERSION),
     eq(grants.approvedGeneration, generation), lte(grants.issuedAt, clock), gt(grants.expiresAt, clock),
@@ -167,6 +167,7 @@ async function readBound(c: Credential, isOpen: () => boolean) {
 }
 
 export async function pruneMcpHistory() {
+  await db.execute(sql`DELETE FROM auth.ai_book_calls WHERE at < now() - interval '30 days'`);
   await db.execute(sql`DELETE FROM auth.ai_requests WHERE deadline <= clock_timestamp()`);
   await db.execute(sql`DELETE FROM auth.ai_rotations WHERE expires_at <= clock_timestamp()`);
   await db.execute(sql`DELETE FROM auth.mcp_reads WHERE request_id IN (

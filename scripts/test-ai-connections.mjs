@@ -128,9 +128,117 @@ try{
   const fresh=await exchange(refresh);
   await rpc(auth.access_token,"tools/list",{},401);
   await rpc(fresh.access_token,"tools/call",params);
+  const bookResource=resource+"/runbooks";
+  const bookRpc=async (token,method,params={},status=200)=>(await call("/mcp/runbooks",status,
+    {jsonrpc:"2.0",id:2,method,params},{authorization:"Bearer "+token,"x-forwarded-for":"192.0.2.18"})).body;
+  assert.equal((await call("/.well-known/oauth-protected-resource/mcp/runbooks")).body.resource,bookResource);
+  await bookRpc(fresh.access_token,"tools/list",{},401);
+  await admin("/books",{id:(await admin("")).rows[0].id},409);
+  const bTicket=await authorize({resource:bookResource,scope:"runbooks"});
+  assert.equal((await admin("/request",{ticket:bTicket})).books,true);
+  const bPreview=await admin("/preview",{ticket:bTicket,uids,expires});
+  const consent={...approve,ticket:bTicket,proof:bPreview.proof,overlap:true};
+  await admin("/approve",consent,409);
+  const bUrl=new URL((await admin("/approve",{...consent,books:true})).url);
+  const bGrant={...grant,code:bUrl.searchParams.get("code")};
+  await exchange(bGrant,400);
+  const bAuth=await exchange({...bGrant,resource:bookResource});
+  const bt=bAuth.access_token;
+  await rpc(bt,"tools/list",{},401);
+  assert.equal(bAuth.scope,"runbooks");
+  const list=async()=>(await bookRpc(bt,"tools/list")).result.tools.map(t=>t.name);
+  assert.deepEqual(await list(),[params.name]);
+  const id=(await admin("")).rows.find(r=>r.books).id;
+  const currentBooks=()=>admin("/books",{id});
+  const book=async(name,args={})=>{
+    const result=await bookRpc(bt,"tools/call",{name,arguments:args});
+    return result.result?.structuredContent ?? result.error.code;
+  };
+  const seed=async(title,markdown,nodeRefs=["ss-a"])=>
+    (await call("/api/runbooks",201,{title,markdown,nodeRefs},{},false)).body.id;
+  const source="Check usage.\n\n~~~\nprivate-code\n~~~\n\n[private-link](https://example.com)";
+  const doc=await seed("Restore service",source);
+  await seed("Outside","See also [[node:ss-c]]");
+  await seed("Mixed","Both.",["ss-a","ss-c"]);
+  await seed("Orphan","No target.",[]);
+  await seed("Filtered","Check 192.0.2.1");
+  await seed("Excluded","Never read.");
+  const base={id,revision:(await currentBooks()).revision,policy:{read:true,create:"propose",edit:"direct",
+    auto:false,uids:[uids[0]],exclude:[]}};
+  const available=await admin("/books-preview",base);
+  assert.deepEqual(available.docs.map(d=>d.title).sort(),["Excluded","Restore service"]);
+  assert(!/private-code|private-link|example\.com/.test(JSON.stringify(available)));
+  base.policy.exclude=[available.docs.find(d=>d.title==="Excluded").uid];
+  await admin("/books-apply",{...base,proof:available.proof,password},409);
+  const apply=async()=>{
+    const {proof}=await admin("/books-preview",base);
+    await admin("/books-apply",{...base,proof,password:random()},403);
+    await admin("/books-apply",{...base,proof,password});
+    base.revision=(await currentBooks()).revision;
+  };
+  await apply();
+  await seed("Next document","Check backlog.");
+  assert.deepEqual(await list(),[params.name,"search_runbooks","read_runbook","create_runbook","update_runbook"]);
+  const found=await book("search_runbooks");
+  assert.deepEqual(found.items.map(x=>x.title),["Restore service"]);
+  const ref=found.items[0].ref;
+  const read=await book("read_runbook",{ref});
+  assert.equal(read.sections[0].text,"Check usage.");
+  assert(!/private-|ss-a|example\.com/.test(JSON.stringify(read)));
+  const patch={mode:"direct",request_id:random(),ref,before:"Check usage.",after:"Observe the trend."};
+  assert.equal((await book("update_runbook",patch)).state,"applied");
+  assert.equal((await book("update_runbook",patch)).state,"applied");
+  assert.equal(await book("read_runbook",{ref}),-32602);
+  const content=async()=>(await sql`SELECT markdown FROM docs.runbooks WHERE id=${doc}`)[0].markdown;
+  assert.equal(await content(),source.replace(patch.before,patch.after));
+  const create={mode:"propose",request_id:random(),title:"New checklist",text:"Review the queue."};
+  assert.equal((await book("create_runbook",create)).state,"pending");
+  await bookRpc(bt,"tools/call",{name:"search_runbooks"},429);
+  const history=(await currentBooks()).history;
+  assert.equal(history.length,2);
+  const decide=(change,decision,status)=>admin("/books-review",{id,change,decision,revision:base.revision},status);
+  await decide(history[1].id,"undo");
+  assert.equal(await content(),source);
+  await decide(history[0].id,"approve");
+  await decide(history[0].id,"approve",409);
+  assert.equal((await sql`SELECT id FROM docs.runbooks WHERE title=${create.title}`).length,1);
+  // Start another quota window in this disposable fixture.
+  await sql`UPDATE auth.mcp_connections SET attempt_times='{}' WHERE id=${id}`;
+  base.policy={...base.policy,auto:true,edit:"propose",create:"direct"};
+  await apply();
+  const future=await seed("Later guide","Before.");
+  const modernSearch=(await call("/mcp/runbooks",200,modernMessage("tools/call",
+    {name:"search_runbooks",arguments:{}}),{authorization:"Bearer "+bt,
+    "mcp-protocol-version":version,"mcp-method":"tools/call","mcp-name":"search_runbooks",
+    "x-forwarded-for":"192.0.2.18"})).body.result;
+  assert.equal(modernSearch.resultType,"complete");
+  const results=modernSearch.structuredContent;
+  assert(!results.items.some(d=>d.title==="Excluded"));
+  const later=results.items.find(d=>d.title==="Later guide");
+  assert(later);
+  assert.equal(await book("create_runbook",{...create,request_id:random()}),-32602);
+  assert.equal(await book("create_runbook",{...create,mode:"direct",request_id:random(),text:"token=sample"}),-32602);
+  assert.equal((await book("create_runbook",{...create,mode:"direct",request_id:random(),title:"Direct guide"})).state,"applied");
+  assert.equal((await book("update_runbook",{...patch,request_id:random(),ref:later.ref,
+    mode:"propose",before:"Before."})).state,"pending");
+  const proposal=(await currentBooks()).history[0].id;
+  await sql`UPDATE docs.runbooks SET markdown='Human edit' WHERE id=${future}`;
+  await decide(proposal,"approve",409);
+  await decide(proposal,"reject");
+  await admin("/books-off",{id,revision:base.revision});
+  assert.deepEqual(await list(),[params.name]);
+  assert.equal(await book("read_runbook",{ref:later.ref}),-32602);
+  const rotateBooks={...refresh,refresh_token:bAuth.refresh_token};
+  await exchange({...rotateBooks,resource},400);
+  const newBooks=await exchange(rotateBooks);
+  assert.equal(newBooks.scope,"runbooks");
+  await bookRpc(bt,"tools/list",{},401);
+  await bookRpc(newBooks.access_token,"tools/list");
+  console.log("ok: separate OAuth resource, scoped projection, proof, proposals, safe edit, retry, quota, undo and disable");
   const pending=await authorize();
   await call("/api/summary-keys/pause",200,{confirm:true},{"x-dorack-ui":"summary-keys"},false);
   await rpc(fresh.access_token,"tools/call",params,401);
+  await bookRpc(newBooks.access_token,"tools/list",{},401);
   await modern(fresh.access_token,"server/discover",{},401);
   await modern(fresh.access_token,"tools/call",params,401);
   await exchange({...refresh,refresh_token:fresh.refresh_token},400);

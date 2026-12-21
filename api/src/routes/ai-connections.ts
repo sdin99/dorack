@@ -16,6 +16,8 @@ import { collectorPolicy } from "../lib/node-write.js";
 import { readStatusSummary, SUMMARY_POLICY_VERSION, SUMMARY_SCOPE, uidPattern } from "../lib/status-summary.js";
 import { clientLabel, endpoint, hash, limitedBody, opaque } from "./remote-mcp.js";
 
+import { manageBooks } from "./runbook-access.js";
+
 export const aiConnections = new Hono();
 const ticketPattern = /^[\w-]{43}$/;
 const maxAge = 30 * 86400000;
@@ -43,6 +45,8 @@ aiConnections.get("/", async c => {
   const rows = await db.execute(sql`SELECT g.id, g.node_uids AS uids, g.expires_at AS expires, g.last_used_at AS last,
     g.revoked_at IS NOT NULL AS revoked, g.suspended_at IS NOT NULL AS suspended,
     g.approved_generation IS DISTINCT FROM ${state.stopGeneration} AS paused,
+    l.books, l.book_policy IS NOT NULL AS "booksOn",
+    (SELECT count(*)::integer FROM docs.ai_changes a WHERE a.connection_id=g.id AND a.state='pending') AS proposals,
     l.redirect_uri AS uri, l.code_hash IS NOT NULL AS pending, l.deadline
     FROM auth.mcp_connections g JOIN auth.ai_links l ON g.id=l.connection_id
     WHERE g.issuer_id=${c.get("user").id} ORDER BY g.issued_at DESC`);
@@ -63,16 +67,21 @@ aiConnections.post("/:action", async c => {
     const [link] = await db.execute(sql`SELECT 1 FROM auth.ai_links WHERE connection_id=${body.id}`);
     return link && await stopMcpConnection(cookie,body.id,action) ? c.json({ok:true}) : conflict();
   }
-  if (!["unlock","preview","approve","deny","request"].includes(action)) return invalid();
+  const books = ["books","books-off","books-review","books-preview","books-apply"].includes(action);
+  if (!books && !["unlock","preview","approve","deny","request"].includes(action)) return invalid();
   const live = endpoint() && c.req.header("origin") === origin;
-  if (!live && !(action === "preview" && !body.ticket)) return conflict();
-  if (action === "approve" || action === "unlock") {
+  if (!books && !live && !(action === "preview" && !body.ticket)) return conflict();
+  if (action === "approve" || action === "unlock" || action === "books-apply") {
     const key = "ai-reauth:" + user;
     if (!rateLimit(key,{windowMs:900000,max:10})) return c.json({error:"limit"},429);
     const [owner] = await db.select({password:users.passwordHash}).from(users).where(eq(users.id,user));
     if (!owner || typeof body.password !== "string" || body.password.length>1024 ||
         !verifyPassword(body.password,owner.password)) return c.json({error:"reauth"},403);
     rateLimitReset(key);
+  }
+  if (books) {
+    const result = await manageBooks(action,body,user,cookie,!!live).catch(()=>null);
+    return result ? c.json(result) : conflict();
   }
   return db.transaction(async tx => {
     if (await lockSessionOwner(tx,cookie) !== user) return conflict();
@@ -86,11 +95,11 @@ aiConnections.post("/:action", async c => {
     if (ticket || action !== "preview") {
       if (typeof ticket!=="string" || !ticketPattern.test(ticket)) return invalid();
     }
-    const [req] = ticket ? await tx.execute<{client_id:string; redirect_uri:string; state:string; generation:number; deadline:Date}>(sql`
+    const [req] = ticket ? await tx.execute<{client_id:string; redirect_uri:string; state:string; books:boolean; generation:number; deadline:Date}>(sql`
       SELECT r.* FROM auth.ai_requests r JOIN auth.summary_control s ON s.id=1 AND r.generation=s.stop_generation
       WHERE ticket=${hash(ticket)} AND deadline>clock_timestamp() FOR UPDATE OF r`) : [];
     if (ticket && !req) return conflict();
-    if (action === "request") return c.json({app:clientLabel(req.redirect_uri),callback:req.redirect_uri,deadline:req.deadline});
+    if (action === "request") return c.json({app:clientLabel(req.redirect_uri),books:req.books,callback:req.redirect_uri,deadline:req.deadline});
     if (action === "deny") {
       await tx.execute(sql`DELETE FROM auth.ai_requests WHERE ticket=${hash(ticket)}`);
       const url=new URL(req.redirect_uri);
@@ -119,11 +128,11 @@ aiConnections.post("/:action", async c => {
       arrayOverlaps(summaryKeys.nodeUids,uids))).orderBy(summaryKeys.id);
     const state=await summaryState(tx,"share");
     if(req && state.stopGeneration!==req.generation) return conflict();
-    const proof=hash(JSON.stringify(["review",cookie,user,ticket,uids,expires,labels,result.summary,links,keys,
+    const proof=hash(JSON.stringify(["review",cookie,user,ticket,req?.books,uids,expires,labels,result.summary,links,keys,
       state.stopGeneration,SUMMARY_POLICY_VERSION]));
     const overlap=!!(links.length||keys.length);
     if(action==="preview") return c.json({proof,summary:result.summary,overlap,labels});
-    if(!req || body.proof!==proof || body.confirm!==true ||
+    if(!req || (req.books && body.books !== true) || body.proof!==proof || body.confirm!==true ||
         (uids.length===1 && body.single!==true) || (overlap && body.overlap!==true)) return conflict();
     const code=opaque();
     const [consumed]=await tx.execute(sql`DELETE FROM auth.ai_requests WHERE ticket=${hash(ticket)}
@@ -132,9 +141,9 @@ aiConnections.post("/:action", async c => {
     await tx.insert(grants).values({id,issuerId:user,peerHash:hash("link:"+id),scope:SUMMARY_SCOPE,
       policyVersion:SUMMARY_POLICY_VERSION,nodeUids:uids,expiresAt:new Date(expires),approvedGeneration:req.generation});
     await tx.execute(sql`INSERT INTO auth.ai_links
-      (connection_id,client_id,redirect_uri,challenge,code_hash,deadline,revision,generation)
+      (connection_id,client_id,redirect_uri,challenge,code_hash,deadline,revision,generation,books)
       VALUES (${id},${req.client_id},${req.redirect_uri},${consumed.challenge},${hash("code:"+code)},
-        clock_timestamp()+interval '60 seconds',1,${req.generation})`);
+        clock_timestamp()+interval '60 seconds',1,${req.generation},${req.books})`);
     const url=new URL(req.redirect_uri);
     url.searchParams.set("code",code);
     url.searchParams.set("state",req.state);

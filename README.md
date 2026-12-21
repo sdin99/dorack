@@ -25,7 +25,7 @@ node-linked runbooks alongside it — in one open-source dashboard.
 - **Runbooks** — markdown runbooks linked to nodes, with an in-app editor,
   `[[node:…]]` links, Git sync, attachments, confirmed versions and a
   [private sharing preview](AI-CONNECTIONS.md#preview-a-runbook-privately).
-- **[AI connections](AI-CONNECTIONS.md)** — optional remote MCP for approved status counts, with a local stdio adapter for desktop clients.
+- **[AI connections](AI-CONNECTIONS.md)** — remote MCP for status counts and separately authorized runbook search, reading, proposals and direct saves. The optional local stdio adapter supports status counts.
 - **EN / KO** throughout.
 
 ## Architecture
