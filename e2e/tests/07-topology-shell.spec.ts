@@ -84,3 +84,59 @@ test("topology modes keep selection and aligned controls across panels", async (
   expect(writes).toBe(0);
   expect(errors).toEqual([]);
 });
+
+for (const mode of ["structure","connections"]) {
+  test(mode + " separates map selection and explicit focus", async ({ page, isMobile }) => {
+    await page.addInitScript(() => localStorage.setItem("sorack-map-collapse-v1", JSON.stringify({ folded:true, open:false })));
+    const nodes = ["root","folded","open","hidden","visible"].map((id,i) => ({
+      name:id, id, uid:id, parentId:[null,"root","root","folded","open"][i], type:"host",
+      status:"ok", tags:[], meta:{}, position:{x:0,y:0},
+    }));
+    const edges = nodes.slice(1).map(n => ({ id:"e"+n.id, sourceId:n.parentId, targetId:n.id, type:"depends", meta:{} }));
+    await page.route("**/api/inventory", route => route.fulfill({ json:{nodes,edges} }));
+    await login(page);
+    if (mode === "connections") await page.locator(".map-switch button").last().click();
+    const viewport = page.locator(".react-flow__viewport").first();
+    const camera = () => viewport.evaluate(el=>el.style.transform);
+    const card = (id:string) => page.locator('.react-flow__node[data-id="'+id+'"]');
+    await expect(card("open")).toBeVisible();
+    if (mode === "structure") {
+      await expect(card("hidden")).toHaveCount(0);
+      await expect(card("visible")).toBeVisible();
+      const left = async (id:string) => (await card(id).boundingBox())!.x;
+      await expect.poll(async()=>Math.abs(await left("folded") - await left("open"))).toBeLessThan(1);
+    }
+    await page.locator(".react-flow__controls-fitview").click();
+    const target = card("root");
+    const before = await camera();
+    if (isMobile) await target.tap();
+    else await target.click();
+    await expect(page.locator(".sheet-head-name")).toHaveText("root");
+    // Allow the inspector resize observer and any old 180ms motion to finish.
+    await page.waitForTimeout(400);
+    expect(await camera()).toBe(before);
+    if (isMobile) {
+      const box = (await target.boundingBox())!;
+      for (let n=0;n<2;n++) await page.touchscreen.tap(box.x+box.width/2, box.y+box.height/2);
+    } else await target.dblclick();
+    const canvas = page.locator(".map-canvas");
+    await expect.poll(async()=>{
+      const r = (await target.boundingBox())!, c = (await canvas.boundingBox())!;
+      return Math.hypot(r.x+r.width/2-c.x-c.width/2, r.y+r.height/2-c.y-c.height/2);
+    }).toBeLessThan(2);
+    const focused = await camera();
+    await page.locator(".sheet-close").click();
+    await expect(page.locator(".sheet")).toHaveCount(0);
+    await page.waitForTimeout(250);
+    expect(await camera()).toBe(focused);
+    // An immediate double click must use the final inspector width too.
+    if (isMobile) {
+      const box = (await target.boundingBox())!;
+      for (let i=0; i<2; i++) await page.touchscreen.tap(box.x+box.width/2, box.y+box.height/2);
+    } else await target.dblclick();
+    await expect(page.locator(".sheet-head-name")).toHaveText("root");
+    await page.waitForTimeout(400);
+    const r = (await target.boundingBox())!, c = (await canvas.boundingBox())!;
+    expect(Math.hypot(r.x+r.width/2-c.x-c.width/2, r.y+r.height/2-c.y-c.height/2)).toBeLessThan(2);
+  });
+}

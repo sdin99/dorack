@@ -1498,14 +1498,14 @@ export function App() {
     });
   };
 
-  const setSelectedId = (id: string | null) => {
+  const setSelectedId = (id: string | null, fromMap = false) => {
     if (!onMap) {
       navigate(id ? `/?node=${encodeURIComponent(id)}` : '/');
       return;
     }
     const sp = new URLSearchParams(searchParams);
     if (id) sp.set('node', id); else sp.delete('node');
-    setSearchParams(sp, { replace: true });
+    setSearchParams(sp, { replace: true, state: fromMap ? { fromMap: true } : null });
   };
 
   const mapWide = wide && isDesktop;
@@ -1675,8 +1675,8 @@ export function App() {
   // node — without this, a leftover multi-set (e.g. after a duplicate or a
   // breadcrumb jump) keeps showing the old members as still-selected on the
   // graph and sidebar.
-  const openView = (id) => {
-    setSelectedId(id);
+  const openView = (id, fromMap = false) => {
+    setSelectedId(id, fromMap);
     setSelectedIds(new Set([id]));
     setWide(false);
     setDrawerOpen(false);
@@ -2052,7 +2052,8 @@ export function App() {
             linkedIds={linkedIds}
             selectedId={selectedId}
             onOpenBranch={openBranch}
-            onSelect={(id) => id ? openView(id) : closeSheet()}
+            fromMap={!!mapLocation.state?.fromMap}
+            onSelect={(id) => id ? openView(id, true) : closeSheet()}
             onNodeContextMenu={(e, nodeId) => {
               e.preventDefault();
               openActions('node', { nodeId, position: { x: e.clientX, y: e.clientY } });

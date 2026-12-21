@@ -131,7 +131,9 @@ function dagrePositions(
   dagre.layout(g);
   for (const id of ids) {
     const p = g.node(id);
-    out.set(id, { x: p.x - g.node(id).width / 2, y: p.y - heightOf(id) / 2 });
+    // Dagre reserves room for fold controls in the rank. Align the card
+    // bodies on the same centerline regardless of their control widths.
+    out.set(id, { x: p.x - NODE_W / 2, y: p.y - heightOf(id) / 2 });
   }
   return out;
 }
@@ -161,6 +163,7 @@ interface Props {
   connections?: boolean;
   linkedIds?: Set<string>;
   selectedId?: string | null;
+  fromMap?: boolean;
   onOpenBranch?: (id: string, filter: string) => void;
   onSelect?: (id: string | null) => void;
   onNodeContextMenu?: (e: React.MouseEvent, nodeId: string) => void;
@@ -335,24 +338,35 @@ function NamespaceGroupBackdrop({
   );
 }
 
-// Keep a selected card in sight after opening the inspector or navigating
-// from the tree. Do not reset a manually panned view on health updates.
-function MapViewport({ pathId, pathLength, vertical, selectedId, connections, layoutKey }) {
+// The inspector resizes the canvas. Keep the camera still for map picks,
+// but reveal targets reached via the tree, search, alerts or direct links.
+function MapViewport({ pathId, pathLength, vertical, selectedId, connections, layoutKey, fromMap, focus }) {
   const rf = useReactFlow();
   const ready = useNodesInitialized();
   const width = useStore(state => state.width);
   const height = useStore(state => state.height);
   const { zoom } = useViewport();
   const { t } = useTranslation();
+  const canvas = useStore(state => state.domNode);
   const previous = useRef('');
+  const lastPanelSize = useRef('');
+  const handledFocus = useRef(null);
   const prior = useRef<ReturnType<typeof rf.getViewport> | null>(null);
   const activePath = useRef<string | null>(null);
   useEffect(() => {
     if ((!ready && !pathId) || !width || !height) return;
     const id = requestAnimationFrame(() => {
-      const signature = JSON.stringify([width, height, connections && layoutKey, pathLength, vertical]);
+      // A rapid double click can arrive before ResizeObserver has reported
+      // the inspector's new footprint. Wait for React Flow's next measurement.
+      if (canvas && (width !== canvas.offsetWidth || height !== canvas.offsetHeight)) return;
+      const signature = JSON.stringify([window.innerWidth, window.innerHeight, connections && layoutKey, pathLength, vertical]);
       const previousView = previous.current;
-      const resize = previousView !== signature || (!!activePath.current && !pathId);
+      const panelSize = width + "x" + height;
+      // Tree jumps and issue shortcuts must keep their scope visible beside
+      // the inspector. A card pick or closing the sheet preserves the camera.
+      const resize = previousView !== signature || (!!activePath.current && !pathId) ||
+        (selectedId && !fromMap && lastPanelSize.current !== panelSize);
+      lastPanelSize.current = panelSize;
       previous.current = signature;
       const node = selectedId && rf.getNode(selectedId);
       if (pathId) {
@@ -400,28 +414,31 @@ function MapViewport({ pathId, pathLength, vertical, selectedId, connections, la
           if (space >= 2 * inset) return space / 2;
           return Math.min(inset, Math.max(space - inset, size / 2 - focus * z));
         };
-        const x = offset(width, bounds.width, node ? node.position.x + NODE_W / 2 - bounds.x : 0, 14);
+        const x = offset(width, bounds.width, node ? node.position.x + (node.width ?? NODE_W) / 2 - bounds.x : 0, 14);
         const y = offset(usableHeight, bounds.height, node ? node.position.y + NODE_H / 2 - bounds.y : 0, 16);
         rf.setViewport({ x: x - bounds.x*z, y: y - bounds.y*z, zoom: z });
         return;
       }
       if (!node) return;
+      const explicit = focus?.id === selectedId && focus !== handledFocus.current;
+      if (!explicit && fromMap) return;
       const v = rf.getViewport();
-      const x = node.position.x + NODE_W / 2;
-      const y = node.position.y + NODE_H / 2;
+      const x = node.position.x + (node.width ?? NODE_W) / 2;
+      const y = node.position.y + (node.height ?? NODE_H) / 2;
       const z = Math.max(v.zoom, connections ? Math.min(0.70, (width - 28) / (2 * NODE_W + 88)) : 0.85);
-      if (z !== v.zoom || Math.abs(x*z + v.x - width/2) + NODE_W*z/2 > width/2 - 12 ||
+      if (explicit) handledFocus.current = focus;
+      if (explicit || z !== v.zoom || Math.abs(x*z + v.x - width/2) + NODE_W*z/2 > width/2 - 12 ||
           Math.abs(y*z + v.y - height/2) + NODE_H*z/2 > height/2 - 24) {
         rf.setCenter(x, y, { zoom: z, duration: 180 });
       }
     });
     return () => cancelAnimationFrame(id);
-  }, [ready, pathId, pathLength, vertical, selectedId, width, height, rf, layoutKey, connections]);
+  }, [ready, pathId, pathLength, vertical, selectedId, width, height, rf, layoutKey, connections, fromMap, focus, canvas]);
   return <button className="map-zoom-value react-flow__controls-button" title={t("topology.fit")}
     onClick={() => rf.fitView({ padding: 0.14, maxZoom: 1 })}>{Math.round(zoom * 100)}%</button>;
 }
 
-export function TopologyFlow({ connections = false, linkedIds, selectedId = null, onOpenBranch, onSelect, onNodeContextMenu, onPaneContextMenu, onConnect, onEditEdge, editingEdge, onEdgeContextMenu, isDimmed, selectedIds, onSelectedIdsChange, onUndo, onRedo, canUndo, canRedo, undoIcon, redoIcon, onCreateFirstNode }: Props = {}) {
+export function TopologyFlow({ connections = false, linkedIds, selectedId = null, fromMap, onOpenBranch, onSelect, onNodeContextMenu, onPaneContextMenu, onConnect, onEditEdge, editingEdge, onEdgeContextMenu, isDimmed, selectedIds, onSelectedIdsChange, onUndo, onRedo, canUndo, canRedo, undoIcon, redoIcon, onCreateFirstNode }: Props = {}) {
   const { t } = useTranslation();
   const { NODES, EDGES, loading, updateNode, bulkUpdate } = useSorack();
   const isDesktop = useIsDesktop();
@@ -430,6 +447,8 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [focusedVirtualId, setFocusedVirtualId] = useState<string | null>(null);
   const suppressPaneClickRef = useRef<boolean>(false);
+  const [focus, setFocus] = useState<{ id: string } | null>(null);
+  const lastTap = useRef<{ id: string; at: number; x: number; y: number } | null>(null);
 
   // H1b + H2: Map-only subtree collapse + virtual Platform namespace grouping
   const [collapseOverrides, setCollapseOverrides] = useState<CollapseOverrides>(() =>
@@ -950,7 +969,23 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
         deleteKeyCode={null}
         selectionKeyCode={null}
         multiSelectionKeyCode={null}
+        zoomOnDoubleClick={false}
         onNodeClick={(e, node) => {
+          // Touch browsers do not consistently dispatch dblclick. Only accept
+          // a second tap on the same body, near the first, with no modifier.
+          const tap = lastTap.current;
+          lastTap.current = null;
+          const modifier = e.metaKey || e.ctrlKey || e.shiftKey || e.altKey;
+          if (!modifier && !path && e.detail > 0) {
+            const touch = e.nativeEvent.pointerType === "touch" || e.nativeEvent.sourceCapabilities?.firesTouchEvents;
+            if (e.detail === 2 || (touch && tap?.id === node.id && e.timeStamp - tap.at < 350 &&
+                Math.hypot(e.clientX - tap.x, e.clientY - tap.y) <= 20)) {
+              setFocus({ id: node.id });
+              if (activeFocusId === node.id) return;
+            } else if (touch) {
+              lastTap.current = { id: node.id, at: e.timeStamp, x: e.clientX, y: e.clientY };
+            }
+          }
           // Consistent card interaction across real and virtual cards:
           // folding/unfolding belongs strictly to the right-edge +N / − button,
           // never to card-body clicks. Clicking the virtual Platform card
@@ -963,7 +998,6 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
             return;
           }
           setFocusedVirtualId(null);
-          const modifier = e.metaKey || e.ctrlKey || e.shiftKey;
           if (modifier && onSelectedIdsChange) {
             const next = new Set(selectedIds ?? new Set<string>());
             if (next.has(node.id)) next.delete(node.id);
@@ -975,6 +1009,7 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
           onSelectedIdsChange?.(new Set([node.id]));
         }}
         onPaneClick={() => {
+          lastTap.current = null;
           if (suppressPaneClickRef.current) {
             suppressPaneClickRef.current = false;
             return;
@@ -1012,7 +1047,7 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
           />
         )}
         <Controls position="bottom-right" orientation="horizontal" showInteractive={false} fitViewOptions={{ padding: 0.14, maxZoom: 1 }}>
-          <MapViewport pathId={path ? selectedId : null} pathLength={path?.items.length ?? 0} vertical={!isDesktop} selectedId={activeFocusId} connections={connections} layoutKey={layoutKey} />
+          <MapViewport focus={focus} fromMap={fromMap || !!focusedVirtualId} pathId={path ? selectedId : null} pathLength={path?.items.length ?? 0} vertical={!isDesktop} selectedId={activeFocusId} connections={connections} layoutKey={layoutKey} />
           <button className="react-flow__controls-button sorack-ctrl-stroke map-mini-toggle"
             aria-label={t("topology.mini")} title={t("topology.mini")} aria-pressed={showMini}
             onClick={() => setShowMini(v => !v)}>
