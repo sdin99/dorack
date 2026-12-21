@@ -157,7 +157,7 @@ export function SettingsView({ theme, setTheme, category, initialList, onCategor
             </button>
           </Fragment>)}
           <button className="settings-return" onClick={onClose}><Icon name="back" />{t("settings.window.return")}</button>
-            <LicenseLinks />
+          <LicenseLinks />
         </nav>
         <div className="settings-main">
           <div className="settings-tools">

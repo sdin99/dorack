@@ -23,3 +23,19 @@ test.describe("login", () => {
     await expectSignedIn(page);
   });
 });
+
+test("license details and source offer stay outside the sign-in form", async ({page}) => {
+  await page.goto("/");
+  await expect(page.getByTestId("login-submit")).toBeVisible();
+  await expect(page.locator(".login-card .dorack-legal")).toHaveCount(0);
+  await expect(page.locator("body")).not.toContainText("AGPL-3.0-only", { useInnerText:true });
+  await page.locator(".dorack-legal > button").click();
+  const modal = page.locator(".legal-dialog");
+  await expect(modal).toBeVisible();
+  await expect(modal).toContainText("AGPL-3.0-only");
+  const link = modal.locator("a[download]");
+  expect((await page.request.get((await link.getAttribute("href"))!)).status()).toBe(200);
+  await page.keyboard.press("Escape");
+  await expect(modal).not.toBeVisible();
+  await expect(page.getByTestId("login-submit")).toBeVisible();
+});

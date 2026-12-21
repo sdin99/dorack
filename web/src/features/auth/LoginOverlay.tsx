@@ -116,8 +116,8 @@ export function LoginOverlay() {
           </svg>
           {t(nextTheme === "light" ? "settings.themeLight" : "settings.themeDark")}
         </button>
-        <LicenseLinks />
       </div>
+      <LicenseLinks />
     </div>
   );
 }

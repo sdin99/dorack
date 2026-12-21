@@ -26,8 +26,9 @@ See LICENSE for the complete terms, including sections 1, 4–6 and 13.
 
 ## Getting the source
 
-In official releases, follow **Source code** on the login screen, in Settings,
-or during AI connection approval. The link points to the source for that
+In official releases, follow **Source code** in the login footer, in Settings
+or during AI connection approval. **License** opens the notices and full
+license download without requiring sign-in. The source link matches that
 build. The container has the same link in `/app/distribution.json`, the
 license in `/app/LICENSE` and the other terms in `/app/LICENSES`.
 For a GitHub commit, you can also download its source by replacing

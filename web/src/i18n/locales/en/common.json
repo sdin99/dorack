@@ -1,8 +1,11 @@
 {
   "legal": {
     "source": "Source code",
-    "notice": "© 2026 the Sorack authors · Redistribution allowed under AGPLv3 only · No warranty · Download license",
-    "adapter": "The PC adapter includes its Apache 2.0 license."
+    "adapter": "The PC adapter includes its Apache 2.0 license.",
+    "title": "License",
+    "copyright": "© 2026 the Sorack authors",
+    "terms": "You may modify and redistribute this software under this license. It comes without warranty to the extent permitted by law.",
+    "download": "Download the full license"
   },
   "books": {
     "title": "Runbook permissions",

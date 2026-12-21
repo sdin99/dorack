@@ -1155,17 +1155,33 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 }
 .login-preferences button:hover { background: var(--hover-bg); }
 .dorack-legal {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px;
-  font-size: 12px; color: var(--fg-2);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px;
+  font-size: 13px; color: var(--fg-2);
 }
-.dorack-legal a {
-  display: inline-flex; align-items: center; min-height: 32px;
-  white-space: nowrap; color: inherit; text-underline-offset: 3px;
+.dorack-legal > button, .dorack-legal a {
+  display: inline-flex; align-items: center; min-height: 40px; padding: 0;
+  background: none; border: 0; font: inherit; color: inherit;
+  text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border-strong);
 }
-.dorack-legal a:hover, .dorack-legal a:focus-visible { color: var(--accent); }
-.login-preferences .dorack-legal { flex-basis: 100%; justify-content: center; }
-.settings-nav .dorack-legal { padding-inline: 8px; }
+.dorack-legal > button:hover, .dorack-legal a:hover { color: var(--accent); }
+.login-screen > .dorack-legal { justify-content: center; margin-top: 16px; }
+.settings-nav .dorack-legal { padding-inline: 12px; }
 .sk-info .dorack-legal { margin-top: 8px; }
+.legal-dialog {
+  margin: auto; padding: 0; width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - 48px);
+  background: var(--surface-1); color: var(--fg-1); border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); text-align: left;
+  font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; overscroll-behavior: contain;
+}
+.legal-dialog::backdrop { background: var(--scrim); }
+.legal-dialog article { padding: 16px 24px 22px; }
+.legal-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.legal-heading h2 { margin: 0; font-size: 18px; }
+.legal-heading button { width: 40px; height: 40px; margin-right: -10px; font-size: 22px; color: var(--fg-2); }
+.legal-dialog p { margin: 6px 0 0; color: var(--fg-2); font: inherit; }
+.legal-dialog p + p { margin: 14px 0; }
+.legal-dialog hr { margin: 20px 0; border: 0; border-top: 1px solid var(--border); }
+.legal-dialog a { display: flex; color: var(--accent); width: fit-content; }
 .login-language.sd-dropdown { width: 116px; padding-inline: var(--control-inset); }
 .login-preferences .sd-dropdown:focus-visible { outline: none; }
 .login-preferences button:not(.sd-dropdown) { min-width: 84px; }
