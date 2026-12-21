@@ -37,6 +37,35 @@ node-linked runbooks alongside it — in one open-source dashboard.
 
 ## Quickstart
 
+### Docker Compose on one computer
+
+Use Docker Compose v2 and Node.js 22 or newer. From a fresh checkout of this
+revision, run the following in Bash or PowerShell.
+
+```sh
+node scripts/init-compose.mjs
+docker compose -p dorack --env-file "$HOME/.dorack/compose.env" -f compose.test.yaml up -d --build --wait
+```
+
+Open [Dorack](http://127.0.0.1:18301) and sign in as `admin`. Read
+`SORACK_ADMIN_PASSWORD` in `~/.dorack/compose.env` privately. Change
+`SORACK_BIND_PORT` before startup if that port is busy. The app binds to
+loopback and starts with health checks against inventory and external reads off.
+
+The first command generates separate database, session, Git and admin secrets.
+It refuses to overwrite an existing file. Keep a private backup alongside
+your database and runbooks. On Windows, restrict the folder to your account.
+To restart, repeat only the Compose command. Keep the same project name and
+file. Existing installations should reuse their original credentials, project
+name and volumes. Changing the initial password in the file does not reset
+an existing administrator.
+
+For an optional HTTPS setup, see [Connect AI with Compose](AI-CONNECTIONS.md#connect-ai-with-compose).
+You can also use the [manual settings template](.env.example) without Node.js.
+Keep the filled copy outside the checkout and provide all three required secrets.
+
+### Kubernetes
+
 ```bash
 git clone https://github.com/sdin99/sorack && cd sorack
 kubectl create namespace sorack

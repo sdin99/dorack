@@ -20,6 +20,53 @@ without creating a connection or contacting an AI provider.
    The preview on its own grants nothing. Decline unexpected requests.
    A loopback callback identifies a local process only.
 
+## Connect AI with Compose
+
+Start with the [private installation](README.md#docker-compose-on-one-computer).
+The base file ignores MCP settings. Adding the optional file enables the
+external listener and secure cookies together. Review existing restricted
+keys first. Both features share the listener and emergency stop.
+Check [proxy limitations and logging](scripts/summary-access.md#proxy-https)
+before enabling access. If you do not have a trusted proxy, see
+[direct HTTPS](scripts/summary-access.md#direct-https) for the server settings.
+
+1. Set up two HTTPS hostnames on a trusted reverse proxy. Route the private
+   management site to the local app at `127.0.0.1:18301`. Verify that you can
+   reach the site over HTTPS before switching. After the switch, use that
+   HTTPS address to sign in. Plain HTTP will no longer carry the session.
+2. On the separate MCP hostname, forward only the seven paths under
+   [Operator setup](#operator-setup) to the same app. Keep management routes
+   and the summary API blocked there. A local client can use private HTTPS.
+   Claude's web connector needs an address reachable from Anthropic.
+3. Edit the existing `~/.dorack/compose.env`. Uncomment and replace these
+   three values. Use the exact source address of the proxy connection seen
+   by the container. Only use a proxy you control that replaces both
+   forwarding headers. Do not trust a shared gateway when untrusted clients
+   can also connect through it.
+
+```ini
+SORACK_MCP_UI_ORIGIN=https://admin.example.com
+SORACK_SUMMARY_HOST=mcp.example.com
+SORACK_SUMMARY_TRUSTED_PROXY_IP=192.0.2.10
+```
+
+Apply the two files together from the checkout. Use the same project name
+as the original installation. No new ports are published.
+
+```sh
+docker compose -p dorack --env-file "$HOME/.dorack/compose.env" -f compose.test.yaml -f compose.mcp.yaml up -d --build --wait
+```
+
+In **Settings → AI connections**, check that the address matches the MCP
+hostname. Verify discovery and access as described below before approving
+a client. If the address is missing, check the server settings. A 404 on
+discovery can also indicate a wrong Host or proxy peer.
+
+To turn off access, use emergency stop, remove the proxy route and repeat
+the original Compose command with only `compose.test.yaml`. Keep the
+project name and volumes. If continuing to use management HTTPS, also set
+`SORACK_COOKIE_SECURE=true` in the settings file.
+
 ## Operator setup
 
 Use a separate HTTPS hostname for MCP. The browser needs access to the
@@ -73,7 +120,9 @@ tokens into chat.
 - **Claude connector** — add the URL as a custom connector with OAuth and
   automatic registration (DCR).
 - **Codex CLI** — run `codex mcp add dorack --url https://mcp.example.com/mcp`
-  followed by `codex mcp login dorack`.
+  followed by `codex mcp login dorack`. Use the same Codex profile for login
+  and queries. If the client retries after you decline, cancel the CLI or
+  decline the new request too.
 - **Claude Code** — run `claude mcp add --transport http dorack https://mcp.example.com/mcp`
   and authenticate through `/mcp`.
 

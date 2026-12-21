@@ -11,7 +11,8 @@ does not revoke sessions or block existing general automation keys.
 
 Set `SORACK_SUMMARY_TRANSPORT=direct` and leave
 `SORACK_SUMMARY_TRUSTED_PROXY_IP` unset. No proxy or DNS provider credentials
-are needed. Only the summary API is served on this socket. Keep the existing
+are needed. This socket serves the summary API and, when explicitly configured,
+the remote MCP and OAuth routes. Keep the existing
 management listener private. It still speaks HTTP and cannot serve summary
 requests in this mode, even if a caller supplies forwarding headers.
 
@@ -22,7 +23,8 @@ requests in this mode, even if a caller supplies forwarding headers.
 | `SORACK_SUMMARY_TLS_PORT` | `8443` | Local listener port, defaults to 8443 and must differ from the management port |
 | `SORACK_SUMMARY_TLS_DIR` | `/run/secrets/summary-tls` | Absolute, read-only certificate directory on the server |
 
-The management hostname may be shared on a different port in direct mode.
+For summary keys alone, the management hostname may be shared on a different
+port in direct mode. [Remote MCP](../AI-CONNECTIONS.md) requires a separate hostname.
 For a port mapping from external 443 to internal 8443, omit the port in
 `SORACK_SUMMARY_HOST` and keep `SORACK_SUMMARY_TLS_PORT=8443`. The default
 bind address is local to the container. Select the interface and any port
@@ -95,14 +97,16 @@ verify runtime errors separately from access logs.
 - Use `SORACK_SUMMARY_TRANSPORT=proxy` (default), a dedicated authority such
   as `summary.example.com` and one exact `SORACK_SUMMARY_TRUSTED_PROXY_IP`.
   Leave direct TLS settings unset. Missing settings keep reads off.
-  Reserve the entire configured hostname for this one endpoint, even when
+  Reserve the entire configured hostname for external reads, even when
   reads are disabled. Never assign the management hostname here.
 - In this mode the server listens on HTTP. Terminate HTTPS at a trusted
   proxy, validate the certificate and name at the client, and protect the
   upstream connection against disclosure. Restrict direct network access
   to the application. Keep administration on a separate protected route.
   Do not send credentials to plaintext listeners or follow redirects.
-- Forward only the dedicated Host and exact path `/api/v1/status-summary`.
+- For restricted keys alone, forward only the dedicated Host and exact path
+  `/api/v1/status-summary`. For MCP, use the separate
+  [MCP and OAuth path list](../AI-CONNECTIONS.md#operator-setup).
   Preserve Host. Do not use the normal UI catch-all on that hostname.
   On the UI hostname exclude the summary endpoint. Replace forwarded
   protocol and client IP from the trusted connection. Send one

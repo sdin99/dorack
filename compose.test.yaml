@@ -8,8 +8,8 @@
 #   - Health collector disabled by default so synthetic seed records never probe real hosts
 #
 # Usage:
-#   cp .env.example .env   # fill in POSTGRES_PASSWORD, SORACK_AUTH_SECRET, SORACK_ADMIN_PASSWORD
-#   docker compose -f compose.test.yaml up -d --build
+#   node scripts/init-compose.mjs
+#   docker compose -p dorack --env-file "$HOME/.dorack/compose.env" -f compose.test.yaml up -d --build --wait
 
 name: sorack-test
 
@@ -68,6 +68,7 @@ services:
       POSTGRES_USERNAME: ${POSTGRES_USERNAME:-sorack}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       SORACK_AUTH_SECRET: ${SORACK_AUTH_SECRET:?set SORACK_AUTH_SECRET in .env}
+      SORACK_GIT_TOKEN_KEY: ${SORACK_GIT_TOKEN_KEY:-}
       SORACK_ADMIN_USERNAME: ${SORACK_ADMIN_USERNAME:-admin}
       SORACK_ADMIN_PASSWORD: ${SORACK_ADMIN_PASSWORD:?set SORACK_ADMIN_PASSWORD in .env}
       SORACK_COOKIE_SECURE: ${SORACK_COOKIE_SECURE:-false}
