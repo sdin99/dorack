@@ -35,6 +35,7 @@ jobs:
       - run: pnpm typecheck
 
       - run: pnpm build
+      - run: node scripts/check-licensing.mjs --built
 
       # Building is not running. tsc emits ESM that keeps import specifiers
       # verbatim, so `from "../lib/env"` compiles fine and then dies under

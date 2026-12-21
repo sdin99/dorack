@@ -1,6 +1,7 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchInventory } from "@/lib/data-source/api";
+import { LicenseLinks } from "@/components/LicenseLinks";
 import { pauseSummary } from "@/lib/data-source/summary-keys";
 import { GuardSettings } from "./SettingsGuard";
 import { McpPreview } from "./McpPreview";
@@ -192,6 +193,7 @@ export function AiConnections() {
         <section className="sk-block">
           <p>{t("ai.bridge")}</p>
           <a className="settings-btn" download="dorack-pc.mjs" href="/dorack-pc.mjs">{t("ai.download")}</a>
+          <small>{t("legal.adapter")}</small>
           <code>node<br />&lt;path-to-dorack-pc.mjs&gt;<br />{url ?? "<MCP_URL>"}</code>
           <p>{t("ai.args")}</p>
           {url ? <Copy text={url} title={t("ai.copy")} /> : <p>{t("ai.config")}</p>}
@@ -208,7 +210,7 @@ export function AiConnections() {
         {!ticket && <span className="mc-tag">{t("ai.scope")}</span>}</div>
       {ticket && (expired || info.locked || !url ? <p role="alert">{t("ai.expired")}</p> : request ?
         <div className="sk-info"><strong>{request.app === "Claude" ? "Claude" : t("ai.local")} · {time(Date.parse(request.deadline))}</strong>
-          <code>{request.callback}</code><p>{t("ai.request")}</p></div> : "…")}
+          <code>{request.callback}</code><p>{t("ai.request")}</p><LicenseLinks /></div> : "…")}
       {inventory.isError && <button className="settings-btn" onClick={() => void inventory.refetch()}>{t("ai.again")}</button>}
       {(!ticket || (request && !expired && !info.locked && url)) && inventory.data && !inventory.isError &&
         <AiScope nodes={inventory.data.nodes} busy={busy} review={review} edit={() => setReview(undefined)}

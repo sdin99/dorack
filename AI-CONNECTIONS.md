@@ -86,6 +86,11 @@ nodes have errors or warnings?” The tool returns only counts.
 
 ## Optional PC adapter
 
+The standalone [PC adapter](web/public/dorack-pc.mjs) includes its
+[Apache 2.0 license](LICENSES/Apache-2.0.txt) in the downloaded file.
+The remote MCP server is part of Dorack under [AGPL-3.0-only](LICENSE).
+See [source availability for operators and clients](LICENSING.md).
+
 For a client that launches stdio tools, download `dorack-pc.mjs` from Settings.
 Use Node.js 22 or newer. Set the program to `node` and supply two separate
 arguments, the absolute script path and the HTTPS MCP URL. The adapter needs

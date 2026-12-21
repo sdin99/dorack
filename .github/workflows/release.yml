@@ -28,6 +28,11 @@ on:
       - Dockerfile
       - .dockerignore
       - .github/workflows/release.yml
+      - LICENSE
+      - "LICENSES/**"
+      - LICENSING.md
+      - TRADEMARKS.md
+      - "packaging/**"
       - "api/**"
       - "web/**"
       - package.json
@@ -55,6 +60,8 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ghcr.io/${{ github.repository }}
+          labels: |
+            org.opencontainers.image.licenses=AGPL-3.0-only AND Apache-2.0
           # `latest` is added by default for semver tags, and {{major}}.{{minor}}
           # is mutable too. Both contradict POLICY 3.1 and this repo's own
           # deploy/base/README, which tells people to pin a digest — and a
@@ -89,6 +96,9 @@ jobs:
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          # Never advertise a private fork's address to connecting clients.
+          build-args: |
+            DORACK_PUBLIC_SOURCE=${{ !github.event.repository.private && format('{0}/{1}/tree/{2}', github.server_url, github.repository, github.sha) || '' }}
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { randomBytes, createHash } from "node:crypto";
 import { request } from "node:http";
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import postgres from "postgres";
 
@@ -89,7 +90,11 @@ try{
   await exchange({...grant,code_verifier:random()},400);
   const auth=await exchange(grant);
   await exchange(grant,400);
-  await rpc(auth.access_token,"initialize");
+  const release=JSON.parse(readFileSync("./distribution.json","utf8"));
+  const init=async protocolVersion=>(await rpc(auth.access_token,"initialize",{protocolVersion})).result;
+  const current=await init("2025-11-25");
+  assert.equal(current.serverInfo.websiteUrl,release.publicSource || undefined);
+  assert.equal((await init("2025-03-26")).serverInfo.websiteUrl,undefined);
   assert.deepEqual((await rpc(auth.access_token,"tools/list")).result.tools.map(x=>x.name),[params.name]);
   assert((await rpc(auth.access_token,"tools/call",{...params,arguments:{uids}})).error);
   const result=await rpc(auth.access_token,"tools/call",params);

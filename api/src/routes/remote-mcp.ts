@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import type { Context } from "hono";
 import { db } from "../db/index.js";
 import { env } from "../lib/env.js";
+import distribution from "../distribution.json" with { type: "json" };
 import { summaryStatus } from "../lib/summary-transport.js";
 import { summaryDigest as digest } from "../lib/summary-access.js";
 import { summaryState } from "../lib/summary-control.js";
@@ -151,7 +152,12 @@ async function rpc(c: Context) {
   switch (msg.method) {
     case "initialize": return result({
       protocolVersion: versions.includes(msg.params?.protocolVersion) ? msg.params.protocolVersion : versions[0],
-      capabilities: { tools: {} }, serverInfo: { name: "dorack", version: "1.0.0" },
+      capabilities: { tools: {} },
+      serverInfo: {
+        name: "dorack", version: "1.0.0",
+        ...(distribution.publicSource && msg.params?.protocolVersion === "2025-11-25"
+          ? { websiteUrl: distribution.publicSource } : {}),
+      },
     });
     case "ping": return result({});
     case "tools/list": return result({ tools: [tool] });

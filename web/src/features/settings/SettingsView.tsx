@@ -18,6 +18,7 @@ import { CommitPushModal } from "@/features/git/CommitPushModal";
 import { useGitActions } from "@/features/git/use-git-actions";
 import { BranchPicker } from "@/features/git/BranchPicker";
 import { LanguageSelect } from "@/components/LanguageSelect";
+import { LicenseLinks } from "@/components/LicenseLinks";
 import { Dropdown } from "@/components/Dropdown";
 import { dismissChild, GuardSettings, useSettingsGuard } from "./SettingsGuard";
 import { SummaryKeys } from "./SummaryKeys";
@@ -156,6 +157,7 @@ export function SettingsView({ theme, setTheme, category, initialList, onCategor
             </button>
           </Fragment>)}
           <button className="settings-return" onClick={onClose}><Icon name="back" />{t("settings.window.return")}</button>
+            <LicenseLinks />
         </nav>
         <div className="settings-main">
           <div className="settings-tools">

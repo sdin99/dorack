@@ -4,7 +4,7 @@ A self-hosted **homelab control plane**. Edit your infrastructure as a live
 topology graph, monitor it per-axis (infra + per-software probes), and keep
 node-linked runbooks alongside it — in one open-source dashboard.
 
-**[sorack.com](https://sorack.com)** · **[Documentation](https://sorack.com/docs)** · MIT licensed
+**[sorack.com](https://sorack.com)** · **[Documentation](https://sorack.com/docs)** · [AGPL-3.0-only](./LICENSE)
 
 > **Status:** early release. The data model and UI are stable enough to use;
 > expect rough edges around onboarding, packaging and adapter breadth.
@@ -110,4 +110,11 @@ does not arise.
 
 ## License
 
-[MIT](./LICENSE)
+Dorack's server, web UI and remote MCP implementation use
+[GNU AGPL version 3 only](./LICENSE). The standalone
+[PC adapter](./web/public/dorack-pc.mjs) uses [Apache 2.0](./LICENSES/Apache-2.0.txt).
+Earlier MIT releases keep their original terms.
+
+See [licensing and source distribution](./LICENSING.md) before publishing
+an image or operating a modified service. See [brand guidelines](./TRADEMARKS.md)
+for the use of the Dorack name and logo.

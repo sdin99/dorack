@@ -35,6 +35,14 @@ export default defineConfig({
   build: {
     outDir: "dist",
     sourcemap: true,
+    // Give the extensionless LICENSE a portable download name and text MIME type.
+    rollupOptions: {
+      output: {
+        assetFileNames: ({ names }) => names.includes("LICENSE")
+          ? "assets/AGPL-3.0-only-[hash].txt"
+          : "assets/[name]-[hash][extname]",
+      },
+    },
   },
   optimizeDeps: {
     // Pre-bundle big deps with esbuild on dev-server start. Without this,

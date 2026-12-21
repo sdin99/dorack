@@ -1,4 +1,9 @@
 {
+  "legal": {
+    "source": "Source code",
+    "notice": "© 2026 the Sorack authors · Redistribution allowed under AGPLv3 only · No warranty · Download license",
+    "adapter": "The PC adapter includes its Apache 2.0 license."
+  },
   "ai": {
     "session": "Local MCP · Session only",
     "bridge": "Use this with apps that lack native remote MCP support. Requires Node.js 22 or newer. Enter the command and arguments separately in the local MCP settings.",

@@ -25,6 +25,9 @@ COPY web/package.json web/
 RUN pnpm install --frozen-lockfile
 
 COPY . .
+# Optional for local development. Release builds pin the corresponding source.
+ARG DORACK_PUBLIC_SOURCE
+RUN node packaging/set-source.mjs
 # api → api/dist (tsc), web → web/dist (vite). `pnpm build` runs both and
 # typechecks on the way, so a type error fails the image build.
 RUN pnpm build
@@ -51,6 +54,7 @@ RUN pnpm --filter sorack-api --prod deploy --legacy \
 # Same digest as the build stage — one base to track, one Renovate bump.
 FROM node:22-alpine@sha256:0a7108bf6c7bf5de370ffb1a3ed6be93d405b43ff159f681a8d18c0e2bc2e402
 WORKDIR /app
+LABEL org.opencontainers.image.licenses="AGPL-3.0-only AND Apache-2.0"
 
 # node:*-alpine ships a `node` user at uid 1000. Declared numerically, not by
 # name: Kubernetes cannot resolve a username to check `runAsNonRoot`, so a
@@ -66,18 +70,10 @@ COPY --from=build --chown=node:node /src/.deploy/package.json ./package.json
 COPY --from=build --chown=node:node /src/api/dist ./dist
 COPY --from=build --chown=node:node /src/web/dist ./public
 
-# ‼ Our own terms travel with the artifact. Measured on 0.1.10: the image
-# carried 258 licence files — node's own, npm's, and one for each runtime
-# dependency, because those ship inside their package directories — and not
-# sorack's. Someone who pulls the image and never sees the repository had the
-# code and no statement of what they may do with it. The OCI label says MIT,
-# which a scanner reads and a person does not.
-#
-# This covers sorack only. The Alpine base contributes sixteen packages whose
-# own licence texts are absent from that layer (Alpine's minimal images do not
-# ship /usr/share/licenses); that is a separate question and not one a COPY
-# line answers.
-COPY --from=build --chown=node:node /src/LICENSE ./LICENSE
+# Include the core terms, the separate adapter terms and retained notices.
+COPY --from=build --chown=node:node /src/LICENSE /src/LICENSING.md /src/TRADEMARKS.md ./
+COPY --from=build --chown=node:node /src/LICENSES ./LICENSES
+COPY --from=build --chown=node:node /src/api/src/distribution.json ./distribution.json
 
 # The runbooks dir is a mount point in every real deployment; create it so
 # the api can start even when nothing is mounted (empty dir → empty list).

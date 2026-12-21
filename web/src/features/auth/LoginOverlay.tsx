@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { DorackLogo } from "@/components/DorackLogo";
+import { LicenseLinks } from "@/components/LicenseLinks";
 import { LanguageSelect } from "@/components/LanguageSelect";
 import { useTheme } from "@/lib/use-theme";
 
@@ -115,6 +116,7 @@ export function LoginOverlay() {
           </svg>
           {t(nextTheme === "light" ? "settings.themeLight" : "settings.themeDark")}
         </button>
+        <LicenseLinks />
       </div>
     </div>
   );

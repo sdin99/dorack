@@ -1154,6 +1154,18 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
   border: none; border-radius: var(--radius-sm); cursor: pointer;
 }
 .login-preferences button:hover { background: var(--hover-bg); }
+.dorack-legal {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px;
+  font-size: 12px; color: var(--fg-2);
+}
+.dorack-legal a {
+  display: inline-flex; align-items: center; min-height: 32px;
+  white-space: nowrap; color: inherit; text-underline-offset: 3px;
+}
+.dorack-legal a:hover, .dorack-legal a:focus-visible { color: var(--accent); }
+.login-preferences .dorack-legal { flex-basis: 100%; justify-content: center; }
+.settings-nav .dorack-legal { padding-inline: 8px; }
+.sk-info .dorack-legal { margin-top: 8px; }
 .login-language.sd-dropdown { width: 116px; padding-inline: var(--control-inset); }
 .login-preferences .sd-dropdown:focus-visible { outline: none; }
 .login-preferences button:not(.sd-dropdown) { min-width: 84px; }
