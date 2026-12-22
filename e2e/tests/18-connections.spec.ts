@@ -53,6 +53,10 @@ test("multiple programs, direction review, undo and redo preserve one connection
   expect(await read(b)).toEqual(both);
   await row.click();
   await page.locator(".cx-reverse").click();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".confirm-card")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".confirm-card")).toBeHidden();
   await save.click();
   await expect(page.locator(".cx-before b")).toHaveText(["core-api","db-01"]);
   await expect(page.locator(".cx-after b")).toHaveText(["db-01","core-api"]);

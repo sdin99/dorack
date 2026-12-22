@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { DismissOnBack } from "@/lib/DismissOnBack";
 import { Dropdown } from "@/components/Dropdown";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { useSorack } from "@/lib/data-source/SorackData";
@@ -496,6 +497,15 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
     {!monitor && <p className="sw-hint">{t(initial.monitor ? "sw.stopHint" : "sw.off")}</p>}
   </>;
 
+  function dismiss() {
+    if (busy) return;
+    if (prompt) setPrompt(null);
+    else if (manage && tab === "connection") setManage(false);
+    else if (review && small() && !changed) back();
+    else if (query && !changed) setQuery("");
+    else leave(onClose);
+  }
+
   return createPortal(
     <div className="gallery-overlay ic-overlay sw-overlay" onClick={e => {
       if (e.target === e.currentTarget && !prompt) leave(onClose);
@@ -503,12 +513,9 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
       if (e.key !== "Escape" || e.defaultPrevented || e.nativeEvent.isComposing || prompt) return;
       e.stopPropagation();
       e.preventDefault();
-      if (busy) return;
-      if (manage && tab === "connection") setManage(false);
-      else if (review && small()) back();
-      else if (query) setQuery("");
-      else leave(onClose);
+      dismiss();
     }}>
+      <DismissOnBack dismiss={dismiss} unsaved={changed || busy} />
       <div className="ic-panel" role="dialog" aria-modal="true" aria-label={title} data-review={review} tabIndex={-1} ref={panel}>
         <header className="ic-head">
           {review && <button className="ic-icon ic-mobile" aria-label={t("action.back")} disabled={busy} onClick={back}><Glyph name="back" /></button>}

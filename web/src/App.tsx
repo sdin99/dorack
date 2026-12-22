@@ -34,6 +34,7 @@ import { NodeIcon } from "@/components/icons/NodeIcon";
 import { tagHue } from "@/lib/tag-color";
 import { TagChip } from "@/components/TagChip";
 import { Dropdown } from "@/components/Dropdown";
+import { BackScope } from "@/lib/DismissOnBack";
 import { useKeyboardShortcuts, isTypingEl } from "@/lib/use-keyboard-shortcuts";
 import { slugify, uniqueSlug } from "@/lib/slug";
 import { siblingSort, appendToSiblings } from "@/lib/sort";
@@ -2165,7 +2166,7 @@ export function App() {
   );
 
   return (
-    <>
+    <BackScope enabled={!isSettings && !(isRunbook && location.state?.editing)}>
     <div className="app" style={appStyle} inert={isRunbook || undefined}>
       <TopBar
         onGitSettings={() => openSettings("runbook")}
@@ -2346,7 +2347,7 @@ export function App() {
         category={category || lastSettings.current} initialList={!category}
         onCategoryChange={next => navigate("/settings/" + next, { replace: true, state: { background } })}
         onClose={() => background ? navigate(-1) : navigate("/", { replace: true })} />}
-    </>
+    </BackScope>
   );
 }
 

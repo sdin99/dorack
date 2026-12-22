@@ -41,6 +41,8 @@ test("software settings keep drafts, bind only explicit links and confirm data l
     return route.fulfill({ json: nodes[0] });
   });
   await login(page);
+  await page.getByTestId("topbar-runbooks").click();
+  await page.getByTestId("runbook-close").click();
   await page.locator('.react-flow__node[data-id="worker-02"]').click();
   if (mobile) await page.locator(".sheet-expand").click();
   const panel = page.locator(".sw-overlay .ic-panel");
@@ -53,6 +55,13 @@ test("software settings keep drafts, bind only explicit links and confirm data l
   await expect(panel.getByRole("combobox")).toHaveCount(0);
   await panel.getByLabel("데이터베이스 이름", { exact: true }).fill("app");
   await panel.getByLabel("메모").fill("draft");
+  const selected = page.url();
+  await page.goBack();
+  await expect(confirm).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(confirm).toBeHidden();
+  await expect(page).toHaveURL(selected);
+  await expect(panel.getByLabel("메모")).toHaveValue("draft");
   await tab("connection");
   await expect(panel.locator(".sw-edge")).toHaveCount(1);
   await panel.getByText("연결 관리").click();

@@ -51,6 +51,7 @@ test("topology modes keep selection and aligned controls across panels", async (
   await page.locator(".cx-option").filter({ hasText: "postgres" }).click();
   await expect(page.locator(".cx-warning")).toContainText("이미 있습니다");
   await page.keyboard.press("Escape");
+  await page.getByRole("dialog").getByRole("button", { name: "버리기", exact: true }).click();
   await expect(page.locator(".cx-editor")).toHaveCount(0);
   await expect(page.locator(".sheet-head-name")).toHaveText("core-api");
   await page.locator(".nd-rel-del").first().click();
