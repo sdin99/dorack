@@ -1,197 +1,276 @@
-// NodeDetail tag chip row + inline add input with autocomplete from the pool
-// of tags already used on other nodes.
-//
-// Tags are stored at node.tags (a string[] column, see schema). Hybrid format:
-// a bare label or "key:value". Parsing happens at search/filter time
-// (lib/tag-color.parseTag), never on write — what the operator types is what
-// gets stored, modulo trim.
-//
-// Suggestion pool excludes tags already on the current node, and "currently
-// in use" means appearing on at least one other node right now: a tag that
-// was removed from every node disappears from the pool. That matches the
-// user's mental model (autocomplete = what's available today).
-
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { TagChip } from "@/components/TagChip";
+import { DismissOnBack } from "@/lib/DismissOnBack";
 import { useSorack } from "@/lib/data-source/SorackData";
+import type { ApiNode } from "@/lib/data-source/api";
+import "./TagsEditor.css";
 
-interface TagsEditorProps {
-  node: any;
-  updateNode: (id: string, patch: any) => Promise<any>;
+type Props = {
+  node: Pick<ApiNode, "id" | "name" | "tags">;
+  activeTags: string[];
+  onToggleFilter: (tag: string) => void;
+};
+
+export function TagsEditor(props: Props) {
+  const { node, activeTags, onToggleFilter } = props;
+  const { t } = useTranslation();
+  const location = useLocation();
+  const navigate = useNavigate();
+  // Selecting a card replaces the map entry. Give the editor its own entry
+  // so Back also works when a node was opened directly from a bookmark.
+  const open = location.state?.tagEditor === node.id;
+  function edit() {
+    navigate(location.pathname + location.search + location.hash, {
+      state: { ...location.state, tagEditor: node.id },
+    });
+  }
+  const tags = Array.from(new Set(node.tags ?? []));
+  return (
+    <div className="nd-tags">
+      <div className="nd-tag-strip">
+        {tags.length === 0 && <span>{t("nd.emptyTags")}</span>}
+        {tags.slice(0, 2).map(tag => (
+          <button key={tag} type="button" aria-pressed={activeTags.includes(tag)}
+            title={t("nd.toggleTagFilter", { tag })} aria-label={t("nd.toggleTagFilter", { tag })}
+            onClick={() => onToggleFilter(tag)}>
+            <TagChip value={tag} active={activeTags.includes(tag)} />
+          </button>
+        ))}
+        {tags.length > 2 && <button type="button" className="nd-tag-more" aria-haspopup="dialog"
+          aria-label={t("nd.moreTags", { count: tags.length - 2 })} onClick={edit}>
+          +{tags.length - 2}
+        </button>}
+      </div>
+      <button type="button" className="nd-tags-add" aria-haspopup="dialog" onClick={edit}>
+        {t(tags.length ? "nd.editTags" : "nd.addTag")}
+      </button>
+      {open && <TagDialog {...props} />}
+    </div>
+  );
 }
 
-export function TagsEditor({ node, updateNode }: TagsEditorProps) {
+function TagDialog({ node, activeTags, onToggleFilter }: Props) {
   const { t } = useTranslation();
-  const { NODES } = useSorack();
-  const tags: string[] = node?.tags ?? [];
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState("");
-  const [highlight, setHighlight] = useState(-1);
-
-  // Pool of tags available for autocomplete: every tag currently on any other
-  // node, minus the ones this node already has. Deduplicated, sorted alpha.
-  // Keyed by tags.join so it recomputes when the current node's tag set
-  // changes (a removed tag should immediately reappear as a suggestion).
-  const pool = useMemo(() => {
-    const have = new Set(tags);
-    const set = new Set<string>();
-    for (const n of Object.values(NODES) as any[]) {
-      if (n?.id === node?.id) continue;
-      const ns = (n?.tags ?? []) as string[];
-      for (const tagVal of ns) if (!have.has(tagVal)) set.add(tagVal);
-    }
-    return Array.from(set).sort();
-  }, [NODES, node?.id, tags.join(",")]);
-
-  // Filtered by draft substring (case-insensitive). Empty draft = full pool.
-  const filtered = useMemo(() => {
-    const q = draft.trim().toLowerCase();
-    if (!q) return pool;
-    return pool.filter((tagVal) => tagVal.toLowerCase().includes(q));
-  }, [pool, draft]);
-
-  const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const editor = useRef<HTMLDivElement>(null);
+  const { NODES, updateNode } = useSorack();
+  const id = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  const addButton = useRef<HTMLButtonElement>(null);
+  const outside = useRef(false);
+  const [query, setQuery] = useState("");
+  const [cursor, setCursor] = useState(-1);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const navigate = useNavigate();
+  const [leaving, setLeaving] = useState(false);
+  const onClose = () => setLeaving(true);
+  // Remove the dirty guard before popping the entry on explicit save/discard.
+  useEffect(() => { if (leaving) navigate(-1); }, [leaving, navigate]);
+  const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
+  const busy = state === "busy";
 
-  // In a short sheet the keyboard may cover the last field even after focus.
-  useEffect(() => {
-    if (!editing) return;
-    const viewport = window.visualViewport;
-    function reveal() {
-      if (document.activeElement !== input.current) return;
-      editor.current?.scrollIntoView({ block: "nearest" });
-    }
-    reveal();
-    viewport?.addEventListener("resize", reveal);
-    return () => viewport?.removeEventListener("resize", reveal);
-  }, [editing]);
-
-  useEffect(() => {
-    if (highlight >= 0) editor.current?.querySelector(".nd-tags-sug--active")?.scrollIntoView({ block: "nearest" });
-  }, [highlight]);
-
-  function closeInput(restoreFocus = false) {
-    setEditing(false);
-    setFailed(false);
-    setDraft("");
-    setHighlight(-1);
-    if (restoreFocus) requestAnimationFrame(() => addButton.current?.focus({ preventScroll: true }));
+  // Store only the user's additions/removals. Reapply them to the latest
+  // inventory after a refresh, rollback or version conflict.
+  const [changes, setChanges] = useState(new Map<string, boolean>());
+  const saved = new Set(node.tags ?? []);
+  const selected = new Set(saved);
+  const pending = [...changes].filter(([tag, include]) => saved.has(tag) !== include);
+  const count = pending.length;
+  for (const [tag, include] of pending) {
+    if (include) selected.add(tag);
+    else selected.delete(tag);
   }
 
-  async function commit(raw: string) {
-    if (saving) return;
-    const value = raw.trim();
-    if (!value || tags.includes(value)) return closeInput(true);
-    // Retain the chosen suggestion, even if only a prefix had been typed.
-    setDraft(value);
-    setHighlight(-1);
-    setSaving(true);
+  const usage = useMemo(() => {
+    const index = new Map<string, { id: string; name: string }[]>();
+    for (const item of Object.values(NODES)) {
+      for (const tag of new Set<string>(item.tags ?? [])) {
+        const rows = index.get(tag) ?? [];
+        rows.push(item);
+        index.set(tag, rows);
+      }
+    }
+    return index;
+  }, [NODES]);
+  const term = query.trim();
+  const matches = useMemo(() => {
+    const q = term.toLowerCase();
+    return [...usage.keys()].filter(tag => tag.toLowerCase().includes(q))
+      .sort((a, b) => Number(b === term) - Number(a === term) || a.localeCompare(b));
+  }, [term, usage]);
+  const additions = [...new Set(term.split(",").map(s => s.trim()).filter(s => s && !selected.has(s)))];
+
+  useLayoutEffect(() => {
+    const box = dialog.current!;
+    box.showModal();
+    return () => box.close();
+  }, []);
+  useLayoutEffect(() => {
+    const box = dialog.current!;
+    box.querySelector(".nt-scroll")?.scrollTo(0, 0);
+    if (confirm || preview !== null || matchMedia("(pointer: coarse)").matches) box.querySelector<HTMLElement>(".nt-back")?.focus();
+    else input.current?.focus({ preventScroll: true });
+  }, [confirm, preview]);
+  useLayoutEffect(() => {
+    if (cursor >= 0) dialog.current?.querySelector(".nt-current")?.scrollIntoView({ block: "nearest" });
+  }, [cursor]);
+
+  function change(tags: string[], include: boolean) {
+    if (busy) return;
+    const next = new Map(changes);
+    for (const tag of tags) {
+      if (include === saved.has(tag)) next.delete(tag);
+      else next.set(tag, include);
+    }
+    setChanges(next);
+    setState("idle");
+  }
+
+  function addTyped() {
+    if (!additions.length || busy) return;
+    change(additions, true);
+    setQuery("");
+    setCursor(-1);
+    input.current?.focus();
+  }
+
+  function back() {
+    if (busy) return;
+    if (confirm) setConfirm(false);
+    else if (preview !== null) setPreview(null);
+    else if (count) setConfirm(true);
+    else onClose();
+  }
+
+  async function save() {
+    if (!count || busy) return;
+    setState("busy");
     try {
-      await updateNode(node.id, { tags: [...tags, value] });
-      closeInput(document.activeElement === input.current);
+      await updateNode(node.id, { tags: [...selected] });
+      onClose();
     } catch {
-      // The inventory write guard reports the error and rolls back the chip.
-      // Keep the draft through blur while the user checks the latest state.
-      setFailed(true);
-    } finally {
-      setSaving(false);
+      setState("failed");
     }
   }
 
-  async function remove(target: string) {
-    if (saving) return;
-    setSaving(true);
-    try {
-      await updateNode(node.id, { tags: tags.filter(x => x !== target) });
-    } catch {
-      // The shared write guard reports failures and restores the original tags.
-    } finally {
-      setSaving(false);
-    }
-  }
-
+  const previewing = preview !== null;
+  const rows = previewing ? usage.get(preview) ?? [] : [];
+  const title = confirm ? "nd.discardTagTitle" : previewing ? "nd.usingTag" : "nd.editTags";
   return (
-    <div className="nd-tags" aria-busy={saving}>
-      {tags.map(tag => (
-        <TagChip key={tag} value={tag} onRemove={() => remove(tag)} disabled={saving} />
-      ))}
-      {editing ? (
-        <div className="nd-tags-edit" ref={editor}
-          onBlur={e => {
-            if (!saving && !failed && !e.currentTarget.contains(e.relatedTarget)) closeInput();
-          }}
-          onKeyDown={e => {
-            if (e.key === "Escape" && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              e.stopPropagation();
-              if (!saving) closeInput(true);
-            }
-          }}>
-          <div className="nd-tags-controls">
-            <input
-              autoFocus
-              ref={input}
-              className="nd-tags-input"
-              aria-label={t("nd.addTag")}
-              value={draft}
-              readOnly={saving}
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              placeholder="env:prod, role:db, …"
-              onChange={e => {
-                const value = e.target.value;
-                setFailed(false);
-                setHighlight(-1);
-                if (value.endsWith(",") && !(e.nativeEvent as InputEvent).isComposing) {
-                  void commit(value.slice(0, -1));
-                } else setDraft(value);
-              }}
-              onKeyDown={e => {
-                if (saving || e.nativeEvent.isComposing || e.keyCode === 229) return;
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  void commit(filtered[highlight] ?? draft);
-                } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                  e.preventDefault();
-                  setHighlight(h => Math.max(-1, Math.min(filtered.length - 1, h + (e.key === "ArrowDown" ? 1 : -1))));
-                }
-              }}
-            />
-            <button className="nd-tags-submit" type="button" disabled={saving || !draft.trim()}
-              onMouseDown={e => e.preventDefault()} onClick={() => commit(draft)}>
-              {saving ? "…" : t(failed ? "nd.retryTag" : "nd.submitTag")}
-            </button>
-            <button className="nd-tags-cancel" type="button" disabled={saving} aria-label={t("runbook.ui.cancel")}
-              onMouseDown={e => e.preventDefault()} onClick={() => closeInput(true)}>×</button>
+    <dialog ref={dialog} role="dialog" aria-modal="true" aria-labelledby={id} className="nt-editor"
+      aria-busy={busy}
+      onCancel={event => { event.preventDefault(); back(); }}
+      onPointerDown={event => { outside.current = event.target === event.currentTarget; }}
+      onPointerCancel={() => { outside.current = false; }}
+      onClick={event => {
+        if (outside.current && event.target === event.currentTarget) back();
+        outside.current = false;
+      }}>
+      {!leaving && (previewing || confirm || !!count || busy) &&
+        <DismissOnBack dismiss={back} unsaved={!!count || busy} />}
+      <div className="nt-panel">
+        <header className="nt-heading">
+          <button type="button" className="nt-back" onClick={back} disabled={busy}
+            aria-label={t(previewing ? "nd.backToTags" : "action.cancel")}>←</button>
+          <h2 id={id}>{t(title)}</h2>
+          <button type="button" onClick={back} disabled={busy} aria-label={t("action.close")}>×</button>
+        </header>
+        {confirm ? <>
+          <div className="nt-scroll">
+            <p>{t("nd.discardTagHint", { name: node.name, count })}</p>
+            <ul className="nt-changes">
+              {pending.map(([tag, include]) => <li key={tag}>
+                <span>{t(include ? "nd.submitTag" : "nd.dropTag")}</span><TagChip value={tag} />
+              </li>)}
+            </ul>
           </div>
-          {!saving && !failed && filtered.length > 0 && (
-            <div className="nd-tags-sugs">
-              {filtered.map((tagVal, i) => (
-                <button
-                  key={tagVal}
-                  type="button"
-                  className={"nd-tags-sug" + (i === highlight ? " nd-tags-sug--active" : "")}
-                  onMouseEnter={() => setHighlight(i)}
-                  onMouseDown={e => e.preventDefault()}
-                  onClick={() => commit(tagVal)}
-                >
-                  <TagChip value={tagVal} compact />
-                </button>
-              ))}
+          <footer>
+            <button type="button" onClick={back}>{t("nd.keepEditing")}</button>
+            <button type="button" className="nt-discard" onClick={onClose}>{t("nd.discardTags")}</button>
+          </footer>
+        </> : previewing ? <>
+          <div className="nt-scroll">
+            <div className="nt-name"><TagChip value={preview} /><span>{t("nd.tagUsage", { count: rows.length })}</span></div>
+            <p>{t("nd.savedUsageHint")}</p>
+            {rows.map(item => <div key={item.id} className="nt-node">
+              <strong>{item.name}</strong>{item.id !== item.name && <small>{item.id}</small>}
+            </div>)}
+          </div>
+          <footer>
+            <button type="button" onClick={back}>{t("nd.backToTags")}</button>
+            <button type="button" className="nt-primary" disabled={!rows.length && !activeTags.includes(preview)}
+              onClick={() => {
+                onToggleFilter(preview);
+                if (count) setPreview(null);
+                else onClose();
+              }}>{t(activeTags.includes(preview) ? "nd.unfilterTag" : "nd.filterTag")}</button>
+          </footer>
+        </> : <>
+          <div className="nt-scroll">
+            <div className="nt-name"><strong>{node.name}</strong><span>{t("nd.tagCount", { count: selected.size })}</span></div>
+            <div className="nt-selection">
+              {[...selected].map(tag => <TagChip key={tag} value={tag} disabled={busy}
+                onRemove={() => change([tag], false)} />)}
+              {!selected.size && <span>{t("nd.emptyTags")}</span>}
             </div>
-          )}
-        </div>
-      ) : (
-        <button ref={addButton} type="button" className="nd-tags-add" disabled={saving}
-          onClick={() => setEditing(true)} aria-label={t("nd.addTag")}>
-          + {t("nd.addTag")}
-        </button>
-      )}
-    </div>
+            <div className="nt-search">
+              <label htmlFor={id + "-search"}>{t("nd.findTag")}</label>
+              <div>
+                <input id={id + "-search"} className="nd-tags-input" ref={input}
+                  autoComplete="off" autoCapitalize="none" spellCheck={false} readOnly={busy}
+                  placeholder={t("nd.tagExample")} value={query}
+                  role="combobox" aria-controls={id + "-list"} aria-expanded={!!matches.length}
+                  aria-autocomplete="list" aria-activedescendant={matches[cursor] ? id + "-" + cursor : undefined}
+                  onChange={event => { setQuery(event.target.value); setCursor(-1); }}
+                  onKeyDown={event => {
+                    if (busy || event.nativeEvent.isComposing || event.keyCode === 229) return;
+                    if (event.key === "Enter" || event.key === ",") {
+                      event.preventDefault();
+                      const tag = matches[cursor];
+                      if (event.key === "Enter" && tag) change([tag], !selected.has(tag));
+                      else addTyped();
+                    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                      event.preventDefault();
+                      setCursor(i => Math.max(-1, Math.min(matches.length - 1, i + (event.key === "ArrowDown" ? 1 : -1))));
+                    }
+                  }} />
+                <button type="button" disabled={busy || !additions.length} onClick={addTyped}>
+                  {t("nd.submitTag")}
+                </button>
+              </div>
+            </div>
+            <h3>{t("nd.usedTags")}</h3>
+            <div className="nt-options">
+              <div id={id + "-list"} role="listbox" aria-multiselectable="true" aria-label={t("nd.usedTags")}>
+                {matches.map((tag, i) => (
+                  <button type="button" key={tag} id={id + "-" + i} role="option" disabled={busy}
+                    className={"nd-tags-sug" + (cursor === i ? " nt-current" : "")}
+                    aria-selected={selected.has(tag)}
+                    onClick={() => { change([tag], !selected.has(tag)); setCursor(-1); }}>
+                    <span aria-hidden="true">{selected.has(tag) && "✓"}</span><b title={tag}>{tag}</b>
+                  </button>
+                ))}
+              </div>
+              <div className="nt-counts">
+                {matches.map(tag => <button type="button" key={tag} disabled={busy}
+                  aria-label={t("nd.showTagNodes", { tag, count: usage.get(tag)!.length })}
+                  onClick={() => setPreview(tag)}>
+                  {t("nd.tagUsage", { count: usage.get(tag)!.length })} <span aria-hidden="true">›</span>
+                </button>)}
+              </div>
+            </div>
+            {!matches.length && <p>{t(term ? "nd.newTagHint" : "nd.firstTagHint")}</p>}
+          </div>
+          {state === "failed" && <p className="nt-error" role="alert">{t(count ? "nd.tagFailed" : "nd.tagAlreadySaved")}</p>}
+          <footer>
+            <button type="button" onClick={back} disabled={busy}>{t("action.cancel")}</button>
+            <button type="button" className="nt-primary nd-tags-submit" onClick={save} disabled={busy || !count}>
+              {busy ? "…" : t(state === "failed" && count ? "nd.retryTag" : count ? "nd.saveTags" : "action.save", { count })}
+            </button>
+          </footer>
+        </>}
+      </div>
+    </dialog>
   );
 }

@@ -1029,7 +1029,7 @@ function Drawer({ onArchive, open, onClose, onJumpNode, currentId, settingsActiv
 const TAP_THRESHOLD = 8;   // px — below this, treat as tap (toggle), not drag
 const SNAP_THRESHOLD = 50; // px — over this, snap to next state
 
-function BottomSheet({ branch, onBranchChange, onBranchPick, editor, closeEditor, onRemoveEdge, onLink, nodeId, onClose, onJumpNode, onOpenRunbook, onOpenActions, onIdChange, onOpenInfraGallery, onOpenSoftwareGallery }) {
+function BottomSheet({ activeTags, onToggleFilter, branch, onBranchChange, onBranchPick, editor, closeEditor, onRemoveEdge, onLink, nodeId, onClose, onJumpNode, onOpenRunbook, onOpenActions, onIdChange, onOpenInfraGallery, onOpenSoftwareGallery }) {
   const { t } = useTranslation();
   const { NODES } = useSorack();
   const isDesktop = useIsDesktop();
@@ -1177,6 +1177,7 @@ function BottomSheet({ branch, onBranchChange, onBranchPick, editor, closeEditor
         </header>
         <div className="sheet-body" ref={bodyRef} inert={!isDesktop && snap === 'peek' ? true : undefined}>
           <NodeDetail tab={tab} branch={branch} onBranchChange={onBranchChange}
+            activeTags={activeTags} onToggleFilter={onToggleFilter}
             onBranchPick={id => onBranchPick(id, bodyRef.current?.scrollTop ?? 0)}
             onTab={key => {
               closeEditor();
@@ -2153,6 +2154,8 @@ export function App() {
       {showDetail && isDesktop && <Splitter side="right" value={colR} onChange={setColR} />}
       {showDetail && (
         <BottomSheet
+          activeTags={activeFilters.tags ?? []}
+          onToggleFilter={tag => activeFilters.tags?.includes(tag) ? removeFilter("tags", tag) : addFilter("tags", tag)}
           branch={branch} onBranchChange={changeBranch} onBranchPick={pickBranch}
           editor={editor?.nodeId === selectedId ? editor : null}
           closeEditor={() => setEditor(null)}
@@ -2210,6 +2213,15 @@ export function App() {
         />
       )}
 
+      {onMap && !isDesktop && !!activeFilters.tags?.length && (
+        <div className="nt-active">
+          <button type="button" onClick={() => setSearchOpen(true)}>
+            <strong>{t("nd.activeTagCount", { count: activeFilters.tags.length })}</strong>
+            <span>{activeFilters.tags.join(" · ")}</span>
+          </button>
+          <button type="button" onClick={clearAllFilters}>{t("filter.clear")}</button>
+        </div>
+      )}
       <div className={`shell ${showDetail ? 'shell--has-detail' : ''} ${hideDrawer ? 'shell--drawer-collapsed' : ''}`}>
         {/* When collapsed on desktop, the drawer AND its splitter are not
             rendered at all (not display:none — that would still leave a

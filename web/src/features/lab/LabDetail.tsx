@@ -36,22 +36,16 @@ function StatusDot({ status }) {
   return <span className="sheet-peek-dot" title={t("status." + status)} style={{ background: toneColor(status) }} />;
 }
 
-// "12s ago" / "5m ago" / "2h ago" — relative time against a passed-in
-// `now` so it ticks live (see HealthAge / useNow).
-function relTime(iso, now) {
-  const s = (now - new Date(iso).getTime()) / 1000;
-  if (!Number.isFinite(s) || s < 0) return '';
-  if (s < 60) return `${Math.round(s)}s ago`;
-  if (s < 3600) return `${Math.round(s / 60)}m ago`;
-  if (s < 86400) return `${Math.round(s / 3600)}h ago`;
-  return `${Math.round(s / 86400)}d ago`;
-}
-
 // Live-ticking age label. Isolated so only this span re-renders each second,
 // not the whole detail panel.
 function HealthAge({ iso }) {
-  const now = useNow();
-  return <span className="nd-health-age">{relTime(iso, now)}</span>;
+  const { i18n } = useTranslation();
+  const fmt = useMemoD(() => new Intl.RelativeTimeFormat(i18n.language, { style: "narrow", numeric: "auto" }), [i18n.language]);
+  const seconds = Math.floor((useNow() - Date.parse(iso)) / 1000);
+  if (!Number.isFinite(seconds) || seconds < 0) return null;
+  const [size, unit] = seconds >= 86400 ? [86400, "day"] : seconds >= 3600 ? [3600, "hour"]
+    : seconds >= 60 ? [60, "minute"] : [1, "second"];
+  return <time dateTime={iso} className="nd-health-age">{fmt.format(-Math.floor(seconds / size), unit)}</time>;
 }
 
 const STATUSES = ['unknown','ok','warn','err'];
@@ -1445,7 +1439,7 @@ export function MonitoringSlot({ node, updateNode, aspect = 'infra' }: { node: a
   );
 }
 
-export function NodeDetail({ branch, onBranchChange, onBranchPick, tab, onTab, editor, closeEditor, onLink, onRemoveEdge, nodeId, onJumpNode, onOpenRunbook, onIdChange, onOpenInfraGallery, onOpenSoftwareGallery }) {
+export function NodeDetail({ activeTags, onToggleFilter, branch, onBranchChange, onBranchPick, tab, onTab, editor, closeEditor, onLink, onRemoveEdge, nodeId, onJumpNode, onOpenRunbook, onIdChange, onOpenInfraGallery, onOpenSoftwareGallery }) {
   const { t } = useTranslation();
   const { NODES, RUNBOOKS, runbookLoading, runbookError, retryRunbooks, EDGES, archivedNodes, getOverride, setOverride, updateNode, renameNode } = useSorack();
   const node = NODES[nodeId];
@@ -1519,6 +1513,10 @@ export function NodeDetail({ branch, onBranchChange, onBranchPick, tab, onTab, e
   // probe, or any not-ready k8s workload. Replaces the old always-empty stub.
   const obsHealth = node.meta?.observed?.health;
   const issues: string[] = [];
+  const failures = node.meta?.maintenance ? [] : softwareIds(node).filter(id => {
+    const check = node.currentHealth?.checks[id];
+    return check?.reason === "result" && check.status === "err";
+  });
   const infra = node.currentHealth?.checks.infra;
   const liveInfra = !node.currentHealth || infra?.reason === "result";
   if (liveInfra && obsHealth?.status === 'err') issues.push(obsHealth.message || 'probe failed');
@@ -1527,14 +1525,17 @@ export function NodeDetail({ branch, onBranchChange, onBranchPick, tab, onTab, e
   }
 
   const linkCount = relOut.length + relIn.length;
+  const documentCount = node.runbooks?.filter(id => RUNBOOKS[id]).length ?? 0;
   const parent = NODES[node.parentId];
   return (
     <>
+      {!editor && <TagsEditor key={noteId} node={node} activeTags={activeTags} onToggleFilter={onToggleFilter} />}
       <div className="sheet-tabs" role="group" aria-label={node.name}>
         {['summary', ...(canBrowse ? ['children'] : []), 'links', 'docs'].map(key => (
           <button key={key} aria-pressed={key === tab} onClick={() => onTab(key)}>
             {t(key === "children" ? "branch.children" : key === 'docs' ? 'runbook.title' : `topology.${key}`)}
             {key === 'links' && <span>{linkCount}</span>}
+            {key === 'docs' && documentCount > 0 && <span>{documentCount}</span>}
           </button>
         ))}
       </div>
@@ -1546,6 +1547,24 @@ export function NodeDetail({ branch, onBranchChange, onBranchPick, tab, onTab, e
         rows={descendantRows(NODES, node.id, platformOnly)} nodes={NODES}
         branch={branch} onChange={onBranchChange} onPick={onBranchPick} />}
       {tab === 'summary' && <>
+        {(failures.length > 0 || issues.length > 0) && (
+          <section className="nd-warn nd-overview-alert">
+            <div className="nd-warn-h">
+              <strong>{failures.length ? t("nd.softwareIssues", { count: failures.length }) : t("nd.activeIssues")}</strong>
+              {failures.length > 0 && infra?.reason === "result" && (
+                <span>{t(serviceType(node.type) ? "sw.baseCheck" : "nd.aspectInfra")} · {t("status." + infra.status)}</span>
+              )}
+            </div>
+            {failures.map(id => (
+              <button type="button" key={id} onClick={() => onOpenSoftwareGallery?.(id, "monitor")}>
+                <CardIcon mode="software" softwareNode={node} id={id} size={18} />
+                <strong>{program(node, id)?.name ?? id}</strong>
+                <span>{t("nd.viewCheck")} ›</span>
+              </button>
+            ))}
+            {issues.map((w, i) => <div key={i} className="nd-warn-line">{w}</div>)}
+          </section>
+        )}
         {/* B-3: StatusLine reads infra + software observed bags. The ⚙ entry
             point routes to the corresponding gallery — infra (current type)
             or software (the picked swId). Pill row under the line picks the
@@ -1570,12 +1589,6 @@ export function NodeDetail({ branch, onBranchChange, onBranchPick, tab, onTab, e
         {!!services.length && <NamespaceServices key={node.id} services={services} onJumpNode={onJumpNode} />}
         <SoftwareSections node={node} updateNode={updateNode} showAll={showAll}
           onConfigureSoftware={onOpenSoftwareGallery} />
-        {issues.length > 0 && (
-          <div className="nd-warn">
-            <div className="nd-warn-h">{t('nd.activeIssues')}</div>
-            {issues.map((w, i) => <div key={i} className="nd-warn-line">{w}</div>)}
-          </div>
-        )}
 
         {/* Summary widgets (gauges / counts) sit up top: the live observed state
             is the point of the panel. The detailed workload list goes BELOW the
@@ -1656,12 +1669,8 @@ export function NodeDetail({ branch, onBranchChange, onBranchPick, tab, onTab, e
 
         <section className="nd-section">
           <div className="nd-section-h">
-            <span>{t('nd.notesTags')}</span>
+            <span>{t('nd.notes')}</span>
           </div>
-          {/* Tag editor — chip row + Add input with autocomplete. Lives inside
-              the existing notes·tags section so all node labels (tags + free
-              text notes) are co-located. */}
-          <TagsEditor key={noteId} node={node} updateNode={updateNode} />
           {editing ? (
             <div className="nd-desc">
               <textarea

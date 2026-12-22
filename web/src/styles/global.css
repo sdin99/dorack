@@ -988,7 +988,6 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 .nd-count--short .nd-count-v { color: var(--warn); }
 .nd-count-k { font-family: var(--mono); font-size: 10px; color: var(--fg-3); text-transform: uppercase; letter-spacing: 0.06em; }
 
-.nd-tags { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 0; }
 .nd-tag { font-family: var(--mono); font-size: 11px; color: var(--fg-1); background: var(--surface-3); border: 1px solid var(--border); padding: 2px 7px; border-radius: 3px; }
 .nd-desc { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; font-size: 13px; color: var(--fg-2); line-height: 1.55; }
 .nd-desc--empty { color: var(--fg-4); font-style: italic; }
@@ -2642,82 +2641,7 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 }
 .tag-chip-x:hover { opacity: 1; }
 
-/* Node detail tags. Keep suggestions in the scrollable detail pane so
-   neither its lower edge nor the note editor can clip them. */
-.nd-tags {
-  display: flex; flex-wrap: wrap; align-items: center;
-  gap: 5px;
-  padding: 6px 0;
-}
-.nd-tags-add {
-  font-family: var(--mono); font-size: 10px;
-  color: var(--fg-3);
-  background: transparent; border: 1px dashed var(--border);
-  border-radius: 999px;
-  padding: 1px 7px;
-  /* Override the global button min-height/min-width (--touch) so the
-     button hugs its content, matching the chip row's compact scale. */
-  min-width: 0; min-height: 0;
-  cursor: pointer;
-  transition: color 0.1s, border-color 0.1s;
-}
-.nd-tags-add:hover { color: var(--fg-1); border-color: var(--border-strong); }
-.nd-tags .tag-chip { max-width: 100%; }
-.nd-tags .tag-chip-lbl { overflow: hidden; text-overflow: ellipsis; }
-.nd-tags .tag-chip-x { flex: none; }
-.nd-tags-edit { flex: 0 0 100%; min-width: 0; scroll-margin-block: 8px; }
-.nd-tags-controls { display: flex; align-items: stretch; gap: 6px; }
-.nd-tags-submit, .nd-tags-cancel {
-  background: var(--surface-2); color: var(--fg-2); border: 1px solid var(--border);
-  border-radius: var(--radius-sm); padding: 0 9px; font-size: 13px;
-}
-.nd-tags-submit { color: var(--accent); }
-.nd-tags-cancel { font-size: 18px; }
-.nd-tags-submit:disabled { opacity: .55; }
-.nd-tags-input {
-  font-family: var(--mono); font-size: 13px;
-  color: var(--fg-1);
-  background: var(--surface-2); border: 1px solid var(--g-accent);
-  border-radius: var(--radius-sm);
-  padding: 5px 9px;
-  flex: 1; min-width: 0;
-  outline: none;
-}
-.nd-tags-input::placeholder { color: var(--fg-4); }
-
-/* Autocomplete suggestion list — opens beneath the input with already-used
-   tags (from other nodes) that match the current draft. Click or Enter on a
-   highlighted row commits that tag. Mouse hover updates highlight. */
-.nd-tags-sugs {
-  margin-top: 6px;
-  background: var(--surface-1);
-  border: 1px solid var(--border-strong);
-  border-radius: 6px;
-  padding: 4px;
-  max-height: clamp(92px, 24dvh, 194px); overflow-y: auto;
-  display: flex; flex-direction: column; gap: 2px;
-  overscroll-behavior: contain;
-}
-.nd-tags-sug {
-  display: flex; align-items: center;
-  padding: 4px 6px;
-  border-radius: 4px;
-  cursor: pointer;
-  background: transparent;
-  border: none;
-  text-align: left;
-  min-width: 0; min-height: 32px; flex: none;
-}
-.nd-tags-sug--active { background: var(--surface-2); }
-.nd-tags-sug .tag-chip { font-size: 12px; }
 @media (max-width: 767px), (pointer: coarse) {
-  .nd-tags { gap: 8px; }
-  .nd-tags > .tag-chip { font-size: 12px; padding: 0 0 0 10px; border-radius: 8px; gap: 0; }
-  .nd-tags .tag-chip-x { width: 44px; height: 44px; margin: 0; font-size: 18px; opacity: .8; }
-  .nd-tags-add { min-height: 44px; padding: 0 12px; border-radius: 8px; font: inherit; color: var(--fg-2); }
-  .nd-tags-input { font-size: 16px; min-height: 44px; }
-  .nd-tags-controls button, .nd-tags-sug { min-width: 44px; min-height: 44px; }
-  .nd-tags-sug .tag-chip { padding: 3px 7px; font-size: 13px; }
   .nd-health-end { gap: 4px; }
   .nd-health-add, .nd-health-settings { width: 44px; height: 44px; }
   .nd-health-end svg { width: 16px; height: 16px; }
@@ -2739,7 +2663,14 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 .filter-bar-chips {
   display: flex; align-items: center; gap: 8px;
   padding: 6px 12px;
-  flex-wrap: wrap;
+  flex-wrap: wrap; max-height: 30dvh; overflow-y: auto;
+}
+.filter-bar-chips .tag-chip { min-width: 0; max-width: 100%; }
+.filter-bar-chips .tag-chip-lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.filter-bar-chips .tag-chip-x { flex: none; }
+.fs-filter .tag-chip { border-radius: 5px; padding: 0 0 0 10px; font-size: 12px; }
+.fs-filter .tag-chip-x {
+  width: 44px; height: 44px; margin: 0; font-size: 18px; opacity: .85;
 }
 .filter-bar-lbl {
   font-family: var(--mono); font-size: 10px;
@@ -2917,6 +2848,11 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 }
 .filter-picker.sd-dropdown:hover { color: var(--fg-1); border-color: var(--border-strong); }
 .filter-picker.sd-dropdown--open { border-style: solid; }
+.fs-filter :is(.filter-bar-lbl, .filter-picker.sd-dropdown, .filter-row-clear) {
+  font: 13px/20px var(--sans); color: var(--fg-2); text-transform: none; letter-spacing: normal;
+}
+.fs-filter :is(.filter-picker.sd-dropdown, .filter-row-clear) { min-height: 44px; }
+.fs-filter .filter-row-clear { margin-left: auto; color: var(--accent); }
 
 /* ─── Dropdown (sd-) — reusable single-select. Trigger styled to fit
    inline like an input; portal-rendered menu sits in body so it escapes

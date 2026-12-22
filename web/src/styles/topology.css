@@ -185,6 +185,22 @@
   gap: 16px; overflow-x: auto; scrollbar-width: thin;
 }
 .sheet-tabs:has(> :nth-child(4)) button { flex: none; white-space: nowrap; }
+.nd-overview-alert {
+  padding: 10px 14px; gap: 4px; border-color: color-mix(in oklab, var(--err) 36%, var(--border));
+  background: color-mix(in oklab, var(--err) 8%, var(--surface-1));
+}
+.nd-overview-alert .nd-warn-h {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px;
+  color: var(--err); font: 14px/22px var(--sans); text-transform: none; letter-spacing: normal;
+}
+.nd-overview-alert .nd-warn-h span { color: var(--fg-2); font-size: 13px; }
+.nd-overview-alert button {
+  min-height: 44px; display: flex; justify-content: flex-start; gap: 9px;
+  text-align: left; font-size: 14px; border-top: 1px solid var(--border);
+}
+.nd-overview-alert button strong, .nd-overview-alert .nd-warn-line { overflow-wrap: anywhere; }
+.nd-overview-alert button span:last-child { margin-left: auto; font-size: 13px; color: var(--accent); flex: none; }
+.nd-overview-alert button:hover span:last-child { text-decoration: underline; }
 .sheet .branch-list { display: flex; flex-direction: column; gap: 0; min-width: 0; }
 .sheet .branch-list > strong { margin-bottom: 12px; }
 .sheet .branch-list input {
