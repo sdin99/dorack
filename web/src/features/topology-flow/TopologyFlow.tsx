@@ -69,7 +69,7 @@ const edgeTypes = { sorack: SorackEdge };
 // `runs_on` models many-to-many cluster/workload hosting across multiple
 // physical hosts or VMs without forcing a single-parent tree distortion.
 const EDGE_STYLES: Record<string, { stroke: string; strokeDasharray?: string; strokeWidth: number }> = {
-  contains: { stroke: "var(--border-strong)", strokeWidth: 1.5 },
+  contains: { stroke: "var(--tree-line)", strokeWidth: 1.5 },
   depends:  { stroke: "var(--accent)",        strokeWidth: 1.5, strokeDasharray: "6 4" },
   mounts:   { stroke: "var(--ok)",            strokeWidth: 1.5, strokeDasharray: "2 4" },
   routes:   { stroke: "var(--warn)",          strokeWidth: 1.5, strokeDasharray: "8 3 2 3" },
@@ -297,7 +297,7 @@ function PathLines({ items }: { items: RFNode[] }) {
     {items.slice(1).map((item, i) => {
       const start = items[i].position;
       const vertical = start.x === item.position.x;
-      return <line key={item.id} stroke="var(--border-strong)" strokeWidth={2}
+      return <line key={item.id} stroke="var(--tree-line)" strokeWidth={2}
         x1={start.x + (vertical ? NODE_W / 2 : NODE_W)} y1={start.y + (vertical ? NODE_H : NODE_H / 2)}
         x2={item.position.x + (vertical ? NODE_W / 2 : 0)} y2={item.position.y + (vertical ? 0 : NODE_H / 2)} />;
     })}
@@ -348,6 +348,12 @@ function MapViewport({ pathId, pathLength, vertical, selectedId, connections, la
   const { zoom } = useViewport();
   const { t } = useTranslation();
   const canvas = useStore(state => state.domNode);
+  const overview = zoom < 0.85;
+  useEffect(() => {
+    if (!canvas) return;
+    canvas.toggleAttribute("data-overview", overview);
+    return () => canvas.removeAttribute("data-overview");
+  }, [canvas, overview]);
   const previous = useRef('');
   const lastPanelSize = useRef('');
   const handledFocus = useRef(null);
@@ -403,9 +409,23 @@ function MapViewport({ pathId, pathLength, vertical, selectedId, connections, la
         }
         const usableHeight = height - (width < 600 && selectedId ? 0 : 56);
         const fit = Math.min(1, (width - 28) / bounds.width, (usableHeight - 32) / bounds.height);
-        // Include room for the second column's external +N branch buttons.
-        const pairWidth = nodes.some(n => n.data.compactTree) ? bounds.width : 2 * NODE_W + (connections ? 88 : 96 + BRANCH_SPACE);
-        const min = nodes.some(n => n.data.compactTree) ? Math.min(1, (width - 20) / pairWidth)
+        const compact = nodes.some(n => n.data.compactTree);
+        let pairWidth = 2 * NODE_W + (connections ? 88 : 96 + BRANCH_SPACE);
+        if (!compact && !connections && width < 600) {
+          // A folded sibling increases the distance between column centres.
+          // Measure that distance and reserve only the controls actually shown.
+          const next = nodes.reduce((x, n) => n.position.x >= bounds.x + NODE_W
+            ? Math.min(x, n.position.x) : x, Infinity);
+          if (Number.isFinite(next)) {
+            const controls = nodes.reduce((space, n) => {
+              if (n.position.x !== next || !n.data.hasChildren) return space;
+              const issues = n.data.isCollapsed && n.data.rollupIssueCount;
+              return Math.max(space, issues ? BRANCH_SPACE : 9 + 44);
+            }, 0);
+            pairWidth = next - bounds.x + NODE_W + controls;
+          }
+        }
+        const min = compact ? Math.min(1, (width - 20) / bounds.width)
           : Math.min(connections ? 0.70 : 0.75, (width - 28) / pairWidth);
         const z = Math.max(min, fit);
         // Keep nearby cards visible even when the selection is at the edge.
@@ -649,7 +669,7 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
         },
         style: {
           ...base,
-          opacity: focused || (connections && !activeFocusId) ? 1 : connections ? 0.55 : 0.28,
+          opacity: focused || (connections && !activeFocusId) ? 1 : connections ? 0.55 : activeFocusId ? 0.28 : 0.46,
           strokeWidth: focused ? base.strokeWidth + 0.5 : base.strokeWidth,
         },
       };

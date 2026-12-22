@@ -174,7 +174,8 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
             </span>
           )}
         </div>
-        <div className="sorack-node-name sorack-node-truncate" title={name}>{name}</div>
+        <div className="sorack-node-name sorack-node-truncate" title={name}
+          data-short={(name ?? "").replace(/[^\x00-\x7f]|[MW]/g, "xx").length <= 12 || undefined}>{name}</div>
       </div>
 
       {/* Right-edge branch toggle: positioned outside the card on the outgoing

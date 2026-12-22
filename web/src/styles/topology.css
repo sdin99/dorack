@@ -101,7 +101,15 @@
   .sheet .sheet-tabs:has(> :nth-child(4)) { gap: 10px; }
   .sheet .sheet-tabs:has(> :nth-child(4)) button { font-size: 13px; gap: 4px; }
 }
+.map-canvas { --tree-line: #77899f; }
+:root[data-theme="light"] .map-canvas { --tree-line: #7b8ea9; }
 .map-canvas .sorack-node-name { font-size: 15px; line-height: 20px; }
+.map-canvas [data-overview] .react-flow__edge-path { vector-effect: non-scaling-stroke; }
+.map-canvas [data-overview] .sorack-node-kind { font-size: 12px; }
+.map-canvas [data-overview] .sorack-node-copy { container-type: inline-size; }
+@container (min-width: 128px) {
+  .map-canvas [data-overview] .sorack-node-name[data-short] { font-size: 17px; }
+}
 .map-canvas .sorack-node-kind { font: 11px/14px var(--mono); letter-spacing: .04em; }
 .map-canvas .sorack-edge-label { padding: 2px 7px; border-radius: var(--radius); font: 500 12px/18px var(--sans); letter-spacing: 0; }
 @media (max-width: 767px) and (max-height: 750px) {

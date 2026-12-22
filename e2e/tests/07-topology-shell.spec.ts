@@ -104,18 +104,31 @@ for (const mode of ["structure","connections"]) {
     if (mode === "structure") {
       await expect(card("hidden")).toHaveCount(0);
       await expect(card("visible")).toBeVisible();
+      if (isMobile) {
+        await expect(card("open").locator(".sorack-node-name")).toHaveCSS("font-size", "17px");
+        // IntersectionObserver can round a fully visible scaled control down
+        // to 0.999999. Check the actual inset on both sides instead.
+        await expect.poll(() => card("open").locator(".sorack-branch-toggle").evaluate(button => {
+          const rect = button.getBoundingClientRect();
+          return Math.min(rect.left, innerWidth - rect.right, rect.top, innerHeight - rect.bottom);
+        })).toBeGreaterThanOrEqual(12);
+      }
       const left = async (id:string) => (await card(id).boundingBox())!.x;
       await expect.poll(async()=>Math.abs(await left("folded") - await left("open"))).toBeLessThan(1);
     }
     await page.locator(".react-flow__controls-fitview").click();
     const target = card("root");
-    const before = await camera();
+    // Fit can settle while Playwright waits for the card to become stable.
+    // Sample before the selection handler, at the actual start of the gesture.
+    await target.evaluate(el => el.addEventListener("pointerdown", () => {
+      el.setAttribute("data-press-transform", document.querySelector<HTMLElement>(".react-flow__viewport")!.style.transform);
+    }, { capture: true, once: true }));
     if (isMobile) await target.tap();
     else await target.click();
     await expect(page.locator(".sheet-head-name")).toHaveText("root");
     // Allow the inspector resize observer and any old 180ms motion to finish.
     await page.waitForTimeout(400);
-    expect(await camera()).toBe(before);
+    expect(await camera()).toBe(await target.getAttribute("data-press-transform"));
     if (isMobile) {
       const box = (await target.boundingBox())!;
       for (let n=0;n<2;n++) await page.touchscreen.tap(box.x+box.width/2, box.y+box.height/2);
