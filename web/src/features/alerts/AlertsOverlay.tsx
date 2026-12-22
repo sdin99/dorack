@@ -76,7 +76,10 @@ export function AlertsOverlay({ notice, failed, onPick, onSettings, onClose }: {
   groups.open.sort((a, b) => Number(b.tone === "err") - Number(a.tone === "err") || b.at - a.at);
   groups.history.sort((a, b) => b.at - a.at);
 
-  const today = new Date().toDateString();
+  const now = new Date();
+  const today = now.toDateString();
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).toDateString();
+  const yesterdayLabel = new Intl.RelativeTimeFormat(i18n.language, { numeric: "auto" }).format(-1, "day");
   return <div className="fs-overlay fs-overlay--alerts" ref={panel} role="dialog" aria-labelledby="alerts-title"
     onKeyDown={e => {
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); }
@@ -111,7 +114,8 @@ export function AlertsOverlay({ notice, failed, onPick, onSettings, onClose }: {
                 {row.tls && <span className="alert-route">{t("tls.settings")} <span aria-hidden="true">›</span></span>}
               </span>
               <time className="alert-age" dateTime={when.toISOString()} title={when.toLocaleString(i18n.language)}>
-                {when.toDateString() !== today && <span>{when.toLocaleDateString(i18n.language, { month: "numeric", day: "numeric" })}</span>}
+                {when.toDateString() !== today && <span>{when.toDateString() === yesterday ? yesterdayLabel :
+                  when.toLocaleDateString(i18n.language, { month: "numeric", day: "numeric" })}</span>}
                 {time}
               </time>
             </button>;

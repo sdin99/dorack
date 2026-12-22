@@ -384,7 +384,8 @@ function DataInner({ children }: { children: ReactNode }) {
             type: "runbook",
             id: r.id,
             label: r.title,
-            sub: `${r.category} · ${r.status}`,
+            category: r.category,
+            status: r.status,
           });
         }
       }

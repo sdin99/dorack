@@ -11,6 +11,7 @@ import { AlertsOverlay, noticeSeverity } from "@/features/alerts/AlertsOverlay";
 import { fetchTlsNotice, tlsNoticeKey } from "@/lib/data-source/summary-keys";
 import { Routes, Route, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useSorack } from "@/lib/data-source/SorackData";
+import { hasStatus } from "@/features/lab/RunbookControls";
 import { RunbookScreen } from "@/features/lab/RunbookScreen";
 import { DorackLogo } from "@/components/DorackLogo";
 import { assigned, connectionPlan, relationTypes as EDGE_TYPE_CHOICES, type EditSession } from "@/lib/connection";
@@ -306,7 +307,7 @@ function FilterBar({
   onRemoveTag: (tag: string) => void;
   onClearAll: () => void;
   hasActiveFilters: boolean;
-  runbookResults: Array<{ id: string; label: string; sub: string }>;
+  runbookResults: Array<{ id: string; label: string; category: string; status: string }>;
   onPickRunbook: (id: string) => void;
 }) {
   const { t } = useTranslation();
@@ -382,7 +383,7 @@ function FilterBar({
                   onClick={() => { onPickRunbook(r.id); onOpenChange(false); }}
                 >
                   <span className="filter-bar-runbook-label">{r.label}</span>
-                  <span className="filter-bar-runbook-sub">{r.sub}</span>
+                  <span className="filter-bar-runbook-sub"><RunbookSubtitle result={r} /></span>
                 </button>
               ))}
             </div>
@@ -1216,7 +1217,7 @@ function SearchOverlay({
   const [q, setQ] = useStateA('');
   const [cursor, setCursor] = useStateA(0);
   const inputRef = useRefA(null);
-  const rawResults = useMemoA(() => searchAll(q), [q]);
+  const rawResults = useMemoA(() => searchAll(q), [q, searchAll]);
   // Compose query results with the active tag filter (AND). Runbooks pass
   // through untouched — they don't carry tags (yet), so applying the filter
   // would drop them entirely. Only node-type rows are gated.
@@ -1312,7 +1313,7 @@ function SearchOverlay({
             </span>
             <span className={`search-row-type search-row-type--${r.type}`}>{t(`searchResultType.${r.type}`)}</span>
             <span className="search-row-label">{r.label}</span>
-            <span className="search-row-sub">{r.sub}</span>
+            <span className="search-row-sub">{r.type === 'runbook' ? <RunbookSubtitle result={r} /> : r.sub}</span>
             {/* Node result tags — outlined ring dots, same shape as the
                 sidebar tree. matchedTag (the one that satisfied the query,
                 if any) goes first; the rest follow so the user sees the
@@ -1391,6 +1392,12 @@ function Splitter({ side, value, onChange }) {
       onPointerCancel={onUp}
     />
   );
+}
+
+function RunbookSubtitle({ result }) {
+  const { t } = useTranslation();
+  const category = t("runbook.category." + result.category);
+  return hasStatus(result.category) ? category + " · " + t("runbook.state." + result.status) : category;
 }
 
 function RunbookRoute({ onJumpNode, onClose }: { onJumpNode: (id: string) => void; onClose: () => void }) {
@@ -1605,8 +1612,7 @@ export function App() {
     if (!q) return [];
     return (searchAll(q) as any[])
       .filter((r) => r.type === 'runbook')
-      .slice(0, 8)
-      .map((r) => ({ id: r.id, label: r.label, sub: r.sub }));
+      .slice(0, 8);
   }, [searchQuery, searchAll]);
 
   // actionsCtx kinds: 'node' | 'pane' | 'edge' (existing edge ctx menu)
