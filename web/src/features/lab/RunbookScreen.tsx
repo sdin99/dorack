@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { DismissOnBack } from "@/lib/DismissOnBack";
 import { DorackLogo } from "@/components/DorackLogo";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { GitInline } from "@/features/git/GitInline";
@@ -54,16 +55,29 @@ export function RunbookScreen({ runbookId, onClose, onJumpNode, settingsAction }
   const list = () => open("", false, editing);
   const hideList = editing || (!!runbookId && collapsed);
   const sidebar = !!runbookId && !hideList;
+  const [narrow, setNarrow] = useState(() => matchMedia("(max-width: 740px)").matches);
+  useEffect(() => {
+    const media = matchMedia("(max-width: 740px)");
+    const sync = () => setNarrow(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
+  const compact = narrow && !!runbookId && !editing;
+  const navigation = <>
+    {!editing && <><GitInline />{settingsAction}</>}
+    <button className="rw-btn rw-map" data-testid="runbook-close" onClick={onClose}><Glyph name="back" />{ui("map")}</button>
+  </>;
+  const copy = rb && <CopyButton link label={ui("link")} value={() => new URL("/runbooks/" + encodeURIComponent(rb.id), window.location.origin).href} />;
   const drag = useRef<{ x: number; width: number } | null>(null);
 
   return <div className="rb-fs rw" style={{ "--rw-width": width + "px" } as React.CSSProperties}>
-    <header className="rw-top">
+    {!compact && <header className="rw-top">
       <button onClick={onClose} aria-label={ui("map")}><DorackLogo /></button>
       <button onClick={list}>{t("runbook.title")}</button>
       <div className="rw-space" />
-      {!editing && <><GitInline />{settingsAction}</>}
-      <button className="rw-btn rw-map" data-testid="runbook-close" onClick={onClose}><Glyph name="back" />{ui("map")}</button>
-    </header>
+      {navigation}
+    </header>}
     {runbookError && !!Object.keys(RUNBOOKS).length && <div className="rw-notice" role="alert">
       {ui("refresh")}<button className="rw-btn" onClick={retryRunbooks}>{ui("retry")}</button>
     </div>}
@@ -85,11 +99,18 @@ export function RunbookScreen({ runbookId, onClose, onJumpNode, settingsAction }
           <div className="rw-space" />
           {editing ? <button className="rw-btn" data-testid="runbook-read" onClick={() => open(runbookId, false, true)}>
             <Glyph name="back" />{ui("read")}</button>
-          : rb && <>
-            <CopyButton link label={ui("link")} value={() => new URL("/runbooks/" + encodeURIComponent(rb.id), window.location.origin).href} />
-            <button className="rw-btn rw-primary" data-testid="runbook-edit" onClick={() => open(rb.id, true)}>
-              <Glyph name="edit" />{ui("edit")}</button>
-            <DeleteRunbook key={rb.id} row={rb} onDone={() => open("", false, true)} />
+          : <>
+            {!compact && copy}
+            {rb && <button className="rw-btn rw-primary" data-testid="runbook-edit" onClick={() => open(rb.id, true)}>
+              <Glyph name="edit" />{ui("edit")}</button>}
+            {compact && <button className="rw-more" data-testid="runbook-more" popoverTarget="rw-actions"
+              aria-label={t("action.more")}><svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                {[4, 10, 16].map(x => <circle key={x} cx={x} cy="10" r="1.6" />)}
+              </svg></button>}
+            <div className="rw-actions" id="rw-actions" popover={compact ? "auto" : undefined}>
+              {compact && <>{copy}{navigation}</>}
+              {rb && <DeleteRunbook key={rb.id} row={rb} onDone={() => open("", false, true)} />}
+            </div>
           </>}
         </div>
         {!rb ? <div className="rw-empty" role="status">{ui(runbookLoading ? "loading" : runbookError ? "loadError" : "missing")}
@@ -118,6 +139,7 @@ function DeleteRunbook({ row, onDone }: { row: ApiRunbook; onDone: () => void })
     <button className="rw-btn rw-danger" aria-label={t("runbook.ui.delete")} onClick={() => { setError(false); setOpen(true); }}>
       <Glyph name="trash" /></button>
     {open && <Modal title={t("runbook.ui.deleteTitle")} onCancel={cancel}>
+      <DismissOnBack dismiss={cancel} unsaved={busy} />
       <p>{t("runbook.ui.deleteBody", { title: row.title })}</p>
       {error && <p className="rw-error" role="alert">{t("runbook.ui.deleteError")}</p>}
       <footer>
@@ -181,7 +203,7 @@ function Reader({ rb, children, onNode, onOpen, nodeLabel }: {
     {!!rb.meta?.runbookRefs?.length && <section><h3>{ui("related")}</h3>
       {rb.meta.runbookRefs.map(id => <button key={id} disabled={!RUNBOOKS[id]} onClick={() => onOpen(id)}>
         {RUNBOOKS[id]?.title ?? id}</button>)}</section>}
-    <section><h3>{ui("info")}</h3><time dateTime={rb.updatedAt}>{new Date(rb.updatedAt).toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" })}</time>
+    <section><h3>{ui("updated")}</h3><time dateTime={rb.updatedAt}>{new Date(rb.updatedAt).toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" })}</time>
       {!!rb.meta?.tags?.length && <p>{rb.meta.tags.map(tag => "#" + tag).join("　")}</p>}</section>
   </div>;
   return <>
@@ -206,10 +228,13 @@ function Reader({ rb, children, onNode, onOpen, nodeLabel }: {
       <aside>{context}</aside>
     </div>
     <footer className="rw-mobile">
-      <button onClick={() => setSheet(true)}><Glyph name="list" />{titles.length ? ui("toc") + " · " + titles.length : ui("info")}</button>
+      <button onClick={event => { event.currentTarget.focus(); setSheet(true); }}><Glyph name="list" />{titles.length ? ui("toc") + " · " + titles.length : ui("info")}</button>
       <button onClick={() => jump(active + 1)}>{ui(active + 1 < titles.length ? "next" : "top")}<Glyph name="next" /></button>
     </footer>
     {versions && <RunbookVersions id={rb.id} onClose={() => setVersions(false)} />}
-    {sheet && <Modal title={ui("info")} onCancel={() => setSheet(false)}>{context}</Modal>}
+    {sheet && <Modal sheet title={ui(titles.length ? "toc" : "info")} onCancel={() => setSheet(false)}>
+      <DismissOnBack dismiss={() => setSheet(false)} />
+      {context}
+    </Modal>}
   </>;
 }

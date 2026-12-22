@@ -1,4 +1,11 @@
 import { test, expect, login } from "./fixtures.js";
+import type { Page } from "@playwright/test";
+
+async function showReaderActions(page: Page) {
+  await expect(page.getByTestId("runbook-reader")).toBeVisible();
+  const more = page.getByTestId("runbook-more");
+  if (await more.isVisible() && !await page.locator("#rw-actions:popover-open").count()) await more.click();
+}
 
 // A fresh install has no runbooks, and that is the state this covers.
 //
@@ -93,6 +100,7 @@ test.describe("runbooks", () => {
     // History can change before React swaps the list for the reader.
     await expect(page.locator(".rb-list-wrap--hidden-on-mobile")).toHaveCount(1);
     const readerScreen = await page.locator(".rb-fs").elementHandle();
+    await showReaderActions(page);
     await page.getByTestId("runbook-settings").click();
     await expect(page.getByTestId("settings-window")).toBeVisible();
     await page.goBack();
@@ -332,6 +340,7 @@ test.describe("runbooks", () => {
     const [doc] = await (await page.request.get("/api/runbooks")).json();
     expect(doc.nodeRefs).toEqual(["worker"]);
     expect(doc.category).toBe("sop");
+    await showReaderActions(page);
     await page.getByTestId("runbook-close").click();
     const link = page.locator(".nd-runbook");
     await expect(link).toContainText("Worker procedure");
@@ -339,6 +348,7 @@ test.describe("runbooks", () => {
     const before = await map!.evaluate(el => el.style.transform);
     await link.click();
     await expect(page.getByTestId("runbook-reader")).toBeVisible();
+    await showReaderActions(page);
     await page.getByTestId("runbook-close").click();
     await expect(page).toHaveURL(/\?node=worker$/);
     await expect(link).toBeVisible();
@@ -350,9 +360,11 @@ test.describe("runbooks", () => {
     const path = "/runbooks/" + (await res.json()).id;
     await page.goto(path);
     const remove = page.locator(".rw-toolbar .rw-danger");
+    await showReaderActions(page);
     await remove.click();
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("runbook-reader")).toBeVisible();
+    await showReaderActions(page);
     await remove.click();
     const response = page.waitForResponse(r => r.request().method() === "DELETE" && r.url().endsWith(path));
     await page.locator("dialog[open] .rw-danger").click();

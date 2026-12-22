@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useBlocker } from "react-router-dom";
+import { DismissOnBack } from "@/lib/DismissOnBack";
 import { useTranslation } from "react-i18next";
 import { Dropdown } from "@/components/Dropdown";
 import { runbookVersion, WriteError, type ApiRunbook } from "@/lib/data-source/api";
@@ -25,8 +25,8 @@ export function RunbookVersions({ id, onClose }: { id: string; onClose: () => vo
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   const [question, setQuestion] = useState(false);
-  useBlocker(busy);
-  const close = () => { if (!busy) onClose(); };
+  const [writing, setWriting] = useState(false);
+  const close = () => { if (!writing) onClose(); };
   async function run(fn: () => Promise<void>) {
     setBusy(true); setError("");
     try { await fn(); }
@@ -98,14 +98,17 @@ export function RunbookVersions({ id, onClose }: { id: string; onClose: () => vo
         data-testid="version-freeze" onClick={() => setQuestion(true)}>{v("freeze")}</button>}
     </footer>
   </Modal>;
-  return <>{dialog}
+  return <>
+    <DismissOnBack dismiss={question ? () => setQuestion(false) : close} unsaved={writing} />
+    {dialog}
     {question && <Modal title={v("freeze")} onCancel={() => setQuestion(false)}>
       <p>{v("freezeHint")}</p>
       <footer>
         <button className="rw-btn" onClick={() => setQuestion(false)}>{t("runbook.ui.cancel")}</button>
         <button className="rw-btn rw-primary" data-testid="version-confirm" onClick={() => {
           setQuestion(false);
-          void run(confirm);
+          setWriting(true);
+          void run(confirm).finally(() => setWriting(false));
         }}>{v("freeze")}</button>
       </footer>
     </Modal>}

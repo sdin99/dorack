@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Dropdown } from "@/components/Dropdown";
 import type { ApiRunbook } from "@/lib/data-source/api";
@@ -70,17 +70,31 @@ export function CopyButton({ label, value, link }: { label: string; value: () =>
   }}><Glyph name={link ? "link" : "copy"} />{result || label}</button>;
 }
 
-export function Modal({ title, children, onCancel, wide }: {
-  title: string; children: ReactNode; onCancel: () => void; wide?: boolean;
+export function Modal({ title, children, onCancel, wide, sheet }: {
+  title: string; children: ReactNode; onCancel: () => void; wide?: boolean; sheet?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const { t } = useTranslation();
-  useEffect(() => {
+  const pressedOutside = useRef(false);
+  useLayoutEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
+    // Close while still connected so the browser restores the opener's focus.
     return () => dialog.close();
   }, []);
-  return <dialog className={"rw-dialog" + (wide ? " rw-wide" : "")} ref={ref} aria-label={title}
+  function outside(event: React.MouseEvent<HTMLDialogElement>) {
+    if (event.target !== event.currentTarget) return false;
+    const rect = event.currentTarget.getBoundingClientRect();
+    return event.clientX < rect.left || event.clientX >= rect.right ||
+      event.clientY < rect.top || event.clientY >= rect.bottom;
+  }
+  return <dialog className={"rw-dialog" + (wide ? " rw-wide" : "") + (sheet ? " rw-sheet" : "")} ref={ref} aria-label={title}
+    onPointerDown={event => { pressedOutside.current = outside(event); }}
+    onPointerCancel={() => { pressedOutside.current = false; }}
+    onClick={event => {
+      if (pressedOutside.current && outside(event)) onCancel();
+      pressedOutside.current = false;
+    }}
     onCancel={event => { event.preventDefault(); onCancel(); }}>
     <header><h2>{title}</h2><button aria-label={t("runbook.ui.close")} onClick={onCancel}><Glyph name="close" /></button></header>
     {children}
