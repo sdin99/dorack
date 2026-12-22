@@ -105,7 +105,8 @@ interface SorackData {
   // Returns the id the node now has (same id if no rekey happened).
   renameNode: (id: string, newName: string, opts?: { nextId?: string }) => Promise<string>;
 
-  loading: boolean;
+  inventoryRead: ReadState;
+  alertsRead: ReadState;
 }
 
 // Mirror the server's PATCH /api/nodes/:id merge so optimistic cache updates
@@ -144,14 +145,31 @@ const SorackCtx = createContext<SorackData | null>(null);
 
 // ──────────────────────────────────────────────────────────────────────
 
+export interface ReadState {
+  pending: boolean;
+  failed: boolean;
+  updated: number;
+  fetching: boolean;
+  retry: () => void;
+}
+
+function readState(query: {
+  isPending: boolean; isError: boolean; dataUpdatedAt: number; isFetching: boolean; refetch: () => Promise<unknown>;
+}): ReadState {
+  return {
+    pending: query.isPending, failed: query.isError, updated: query.dataUpdatedAt,
+    fetching: query.isFetching, retry: () => { void query.refetch(); },
+  };
+}
+
 function DataInner({ children }: { children: ReactNode }) {
   // Poll inventory so collector-written observed.* (health, k8s) shows live.
   // Small payload; structure-keyed layout means a same-shape refetch doesn't
   // disturb the map. The strip's "checked Ns ago" ticks client-side, so this
   // interval only governs how fast a real status CHANGE appears.
-  const inv = useQuery({ queryKey: ["inventory"], queryFn: fetchInventory, refetchInterval: 5_000 });
+  const inv = useQuery({ queryKey: ["inventory"], queryFn: fetchInventory, retry: 1, refetchInterval: 5_000 });
   const rbs = useQuery({ queryKey: ["runbooks"], queryFn: fetchRunbooks });
-  const als = useQuery({ queryKey: ["alerts"], queryFn: fetchAlerts, refetchInterval: 60_000 });
+  const als = useQuery({ queryKey: ["alerts"], queryFn: fetchAlerts, retry: 1, refetchInterval: 60_000 });
   // Git status — polled lightly so the badge picks up local dirty/clean
   // transitions from save→watcher→DB even between background fetches.
   // SSE invalidates this query whenever the server's snapshot changes.
@@ -469,9 +487,12 @@ function DataInner({ children }: { children: ReactNode }) {
         await edit(id, after);
         return newId;
       },
-      loading: inv.isLoading || rbs.isLoading || als.isLoading,
+      inventoryRead: readState(inv),
+      alertsRead: readState(als),
     };
-  }, [inv.data, rbs.data, rbs.isError, als.data, inv.isLoading, rbs.isLoading, als.isLoading,
+  }, [inv.data, rbs.data, rbs.isError, als.data, rbs.isLoading,
+      inv.isPending, inv.isError, inv.isFetching, inv.dataUpdatedAt,
+      als.isPending, als.isError, als.isFetching, als.dataUpdatedAt,
       topologyM, updateNodeM, batchM,
       createRunbookM, updateRunbookM, deleteRunbookM]);
 

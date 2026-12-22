@@ -460,7 +460,7 @@ function MapViewport({ pathId, pathLength, vertical, selectedId, connections, la
 
 export function TopologyFlow({ connections = false, linkedIds, selectedId = null, fromMap, onOpenBranch, onSelect, onNodeContextMenu, onPaneContextMenu, onConnect, onEditEdge, editingEdge, onEdgeContextMenu, isDimmed, selectedIds, onSelectedIdsChange, onUndo, onRedo, canUndo, canRedo, undoIcon, redoIcon, onCreateFirstNode }: Props = {}) {
   const { t } = useTranslation();
-  const { NODES, EDGES, loading, updateNode, bulkUpdate } = useSorack();
+  const { NODES, EDGES, inventoryRead, updateNode, bulkUpdate } = useSorack();
   const isDesktop = useIsDesktop();
   const [showMini, setShowMini] = useState(false);
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
@@ -928,15 +928,10 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
     }
   };
 
-  if (loading && nodes.length === 0) {
-    return (
-      <div style={{ padding: 24, color: "var(--fg-2)", fontFamily: "var(--sans)" }}>
-        loading inventory…
-      </div>
-    );
-  }
+  // The workspace shows the read status, including failures with cached data.
+  if (!nodes.length && (inventoryRead.pending || inventoryRead.failed)) return null;
 
-  if (!loading && nodes.length === 0) {
+  if (nodes.length === 0) {
     return (
       <div className="tf-empty" data-testid="map-empty">
         <div className="tf-empty-card">

@@ -7,6 +7,7 @@ import { useState as useStateA, useEffect as useEffectA, useRef as useRefA, useM
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
+import { ReadNotice } from "@/components/ReadNotice";
 import { AlertsOverlay, noticeSeverity } from "@/features/alerts/AlertsOverlay";
 import { fetchTlsNotice, tlsNoticeKey } from "@/lib/data-source/summary-keys";
 import { Routes, Route, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -15,10 +16,12 @@ import { hasStatus } from "@/features/lab/RunbookControls";
 import { RunbookScreen } from "@/features/lab/RunbookScreen";
 import { DorackLogo } from "@/components/DorackLogo";
 import { assigned, connectionPlan, relationTypes as EDGE_TYPE_CHOICES, type EditSession } from "@/lib/connection";
+import type { DetailGuard } from "@/features/lab/useDetailGuard";
 import { BindingLoss } from "@/features/lab/ConnectionEditor";
 import { useIsDesktop } from "@/lib/use-is-desktop";
 import { useTheme } from "@/lib/use-theme";
 import { failureKeys, inventoryTone, nodeTone, nodeToneColor } from "@/lib/node-status";
+import { CreateNode, type NewNode } from "@/features/node-form/CreateNode";
 import { NodeArchive } from "@/features/node-form/NodeArchive";
 import { ActionMenu, ConfirmDialog, type ActionMenuItem } from "@/features/node-form/NodeActions";
 import { history } from "@/lib/history";
@@ -269,9 +272,10 @@ function TopBar({ onMenu, onSearch, onAlerts, alertsCount, alertsOpen, breadcrum
         >{Ic.search}<span>{t('topology.search')}</span><kbd>Ctrl K</kbd></button>
         <button className="topbar-icon-btn" data-testid="topbar-runbooks" onClick={onRunbooks} aria-label={t('runbook.title')}>{Ic.book}</button>
         <button className="topbar-icon-btn" id="alert-bell" aria-expanded={alertsOpen} aria-haspopup="dialog"
-          onClick={onAlerts} aria-label={t('alerts.title') + (alertsCount.total ? ' · ' + alertsCount.total : '')}>
+          onClick={onAlerts} aria-label={t('alerts.title') + (alertsCount.failed ? ' · ' + t('readState.incomplete') : alertsCount.total ? ' · ' + alertsCount.total : '')}>
           {Ic.bell}
-          {alertsCount.total > 0 && <span className={"alert-badge" + (alertsCount.err ? "" : " alert-badge--warn")}>{alertsCount.total}</span>}
+          {alertsCount.failed ? <span className="alert-badge">{alertsCount.total || ""}!</span> :
+            alertsCount.total > 0 && <span className={"alert-badge" + (alertsCount.err ? "" : " alert-badge--warn")}>{alertsCount.total}</span>}
         </button>
         <button className="topbar-icon-btn" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}
           aria-label={t(theme === 'light' ? 'settings.themeDark' : 'settings.themeLight')}>
@@ -781,7 +785,7 @@ function FlatTreeRow({ node, currentId, onJump, onNodeContextMenu, selectedIds, 
 
 function Drawer({ onArchive, open, onClose, onJumpNode, currentId, settingsActive, onOpenSettings, onNodeContextMenu, isDimmed, searchQuery, queryMatchesNode, selectedIds, onSelectedIdsChange, onCreateNode }) {
   const { t } = useTranslation();
-  const { NODES, getChildren, bulkUpdate } = useSorack();
+  const { NODES, getChildren, bulkUpdate, inventoryRead } = useSorack();
   const isDesktop = useIsDesktop();
 
   // Drag-to-reorder state. Drop zone classifies what kind of drop:
@@ -929,7 +933,7 @@ function Drawer({ onArchive, open, onClose, onJumpNode, currentId, settingsActiv
         role={mobileOpen ? "dialog" : undefined} aria-modal={mobileOpen || undefined}
         aria-label={t("topology.inventory")} onKeyDown={mobileOpen ? drawerKey : undefined}>
         <header className="drawer-head">
-          <div className="drawer-head-title"><strong>{t('topology.inventory')}</strong><span>{Object.keys(NODES).length}</span></div>
+          <div className="drawer-head-title"><strong>{t('topology.inventory')}</strong><span>{inventoryRead.updated ? Object.keys(NODES).length : '—'}</span></div>
           {/* Grouped: .drawer-head is space-between, so a third direct child
               lands dead centre instead of beside the close button. */}
           <div className="drawer-head-actions">
@@ -937,7 +941,7 @@ function Drawer({ onArchive, open, onClose, onJumpNode, currentId, settingsActiv
                 needs a right-click and the `n` shortcut needs a keyboard, so on
                 a touch device both are unreachable — once one node exists you
                 could add children forever but never another root. */}
-            {onCreateNode && (
+            {onCreateNode && !inventoryRead.failed && !inventoryRead.pending && (
               <button className="topbar-icon-btn" onClick={() => { onCreateNode(); if (!isDesktop) onClose(); }}
                 aria-label={t('nodeActions.addRoot')} title={t('nodeActions.addRoot')}>{Ic.plus}</button>
             )}
@@ -945,7 +949,9 @@ function Drawer({ onArchive, open, onClose, onJumpNode, currentId, settingsActiv
           </div>
         </header>
 
-        <div className="drawer-statusbar">
+        {inventoryRead.failed || inventoryRead.pending
+          ? (!isDesktop && <ReadNotice state={inventoryRead} source="inventory" />)
+          : <div className="drawer-statusbar">
           {Object.entries(counts).map(([key, count]) => {
             if (!count && key !== 'ok' && key !== statusFilter) return null;
             const label = t(key === 'err' || key === 'unknown' ? `topology.${key}` : `status.${key}`);
@@ -957,7 +963,7 @@ function Drawer({ onArchive, open, onClose, onJumpNode, currentId, settingsActiv
               </button>
             );
           })}
-        </div>
+        </div>}
 
         {/* Node tree navigator. Two modes:
               - searchQuery empty → hierarchical tree (TreeItem recursion).
@@ -967,6 +973,7 @@ function Drawer({ onArchive, open, onClose, onJumpNode, currentId, settingsActiv
                 as a simple result list, no indent guides. */}
         <div className="drawer-body drawer-tree" ref={treeRef}>
           {(() => {
+            if (!roots.length && (inventoryRead.failed || inventoryRead.pending)) return null;
             const q = (searchQuery ?? '').trim();
             if (q || statusFilter || onlyUnclassified) {
               // Flat list = nodes matching the query AND the active filter
@@ -989,7 +996,7 @@ function Drawer({ onArchive, open, onClose, onJumpNode, currentId, settingsActiv
               ));
             }
             if (roots.length === 0) {
-              return <div className="drawer-tree-empty">{t('drawer.treeEmpty', { defaultValue: 'no nodes yet' })}</div>;
+              return <div className="drawer-tree-empty">{t('map.empty.title')}</div>;
             }
             return roots.map((r) => (
               <TreeItem key={r.id} id={r.id} depth={0}
@@ -1029,7 +1036,7 @@ function Drawer({ onArchive, open, onClose, onJumpNode, currentId, settingsActiv
 const TAP_THRESHOLD = 8;   // px — below this, treat as tap (toggle), not drag
 const SNAP_THRESHOLD = 50; // px — over this, snap to next state
 
-function BottomSheet({ activeTags, onToggleFilter, branch, onBranchChange, onBranchPick, editor, closeEditor, onRemoveEdge, onLink, nodeId, onClose, onJumpNode, onOpenRunbook, onOpenActions, onIdChange, onOpenInfraGallery, onOpenSoftwareGallery }) {
+function BottomSheet({ guard, leave, created, activeTags, onToggleFilter, branch, onBranchChange, onBranchPick, editor, closeEditor, onRemoveEdge, onLink, nodeId, onClose, onJumpNode, onOpenRunbook, onOpenActions, onIdChange, onOpenInfraGallery, onOpenSoftwareGallery }) {
   const { t } = useTranslation();
   const { NODES } = useSorack();
   const isDesktop = useIsDesktop();
@@ -1040,9 +1047,9 @@ function BottomSheet({ activeTags, onToggleFilter, branch, onBranchChange, onBra
   const bodyRef = useRefA(null);
 
   useEffectA(() => {
-    setSnap(branch ? 'expand' : 'peek');
+    setSnap(branch || created ? 'expand' : 'peek');
     setTab(branch?.root === nodeId ? 'children' : 'summary');
-  }, [nodeId, branch?.root]);
+  }, [nodeId, branch?.root, created]);
   useEffectA(() => {
     if (editor) { setTab("links"); setSnap("expand"); }
   }, [editor]);
@@ -1053,7 +1060,7 @@ function BottomSheet({ activeTags, onToggleFilter, branch, onBranchChange, onBra
     if (!nodeId) return;
     // Esc closes the sheet — but when editing a field, Esc should cancel the
     // edit (the input handles it), not close the panel. Skip if typing.
-    const h = (e) => { if (document.querySelector('.rb-fs') || editor || isTypingEl(e.target) || e.defaultPrevented || document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) return; if (e.key === 'Escape') onClose(); };
+    const h = (e) => { if (document.querySelector('.rb-fs') || editor || isTypingEl(e.target) || e.defaultPrevented || document.querySelector('dialog[open], [role="dialog"], [role="menu"], [role="listbox"]')) return; if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
   }, [nodeId, onClose, editor]);
@@ -1176,13 +1183,15 @@ function BottomSheet({ activeTags, onToggleFilter, branch, onBranchChange, onBra
           </div>
         </header>
         <div className="sheet-body" ref={bodyRef} inert={!isDesktop && snap === 'peek' ? true : undefined}>
-          <NodeDetail tab={tab} branch={branch} onBranchChange={onBranchChange}
+          <NodeDetail guard={guard} tab={tab} branch={branch} onBranchChange={onBranchChange}
             activeTags={activeTags} onToggleFilter={onToggleFilter}
             onBranchPick={id => onBranchPick(id, bodyRef.current?.scrollTop ?? 0)}
             onTab={key => {
-              closeEditor();
-              if (key === "children" && !branch) onBranchChange({ filter: "all" });
-              setTab(key);
+              if (key === tab) return;
+              leave(() => {
+                if (key === "children" && !branch) onBranchChange({ filter: "all" });
+                setTab(key);
+              });
             }}
             editor={editor} closeEditor={closeEditor} onRemoveEdge={onRemoveEdge} onLink={onLink} nodeId={nodeId} onJumpNode={onJumpNode} onOpenRunbook={onOpenRunbook} onIdChange={onIdChange} onOpenInfraGallery={onOpenInfraGallery} onOpenSoftwareGallery={onOpenSoftwareGallery} />
         </div>
@@ -1422,7 +1431,7 @@ function RunbookRoute({ onJumpNode, onClose }: { onJumpNode: (id: string) => voi
 export function App() {
   const { t } = useTranslation();
   const { NODES, EDGES, RUNBOOKS, ALERTS, getPath, createNode, updateNode, archivedNodes, refreshNodes,
-          saveConnection, searchAll, bulkUpdate } = useSorack();
+          saveConnection, searchAll, bulkUpdate, inventoryRead, alertsRead } = useSorack();
   const isDesktop = useIsDesktop();
   const navigate = useNavigate();
   const route = useLocation();
@@ -1620,16 +1629,21 @@ export function App() {
   //                 | 'edge_picker' (post-drag type chooser)
   const [actionsCtx, setActionsCtx] = useStateA(null);
   const [archiveIds, setArchiveIds] = useStateA<string[] | null>(null);
+  const detailGuard: DetailGuard = useRefA(null);
+  const leave = (next: () => void) => {
+    if (detailGuard.current) detailGuard.current.leave(next);
+    else next();
+  };
   const [editor, setEditor] = useStateA<EditSession | null>(null);
   // Router navigation can commit after the editor request. Only clear the
   // previous session when the selected node actually changes.
   useEffectA(() => {
     setEditor(current => current?.nodeId === selectedId ? current : null);
   }, [selectedId]);
-  const editLink = (nodeId, edge = undefined, targetId = undefined, type = undefined) => {
+  const editLink = (nodeId, edge = undefined, targetId = undefined, type = undefined) => leave(() => {
     if (nodeId !== selectedId || mapWide) openView(nodeId);
     setEditor({ nodeId, nodes: NODES, edge, targetId, type });
-  };
+  });
   const editMapEdge = (id: string) => {
     const edge = EDGES.find(e => e.id === id);
     if (edge && edge.type !== "contains") editLink(selectedId === edge.targetId ? selectedId : edge.sourceId, edge);
@@ -1685,25 +1699,25 @@ export function App() {
       setSelectedIds(new Set());
     }
   };
-  const doUndo = () => { void runHistory('undo'); };
-  const doRedo = () => { void runHistory('redo'); };
+  const doUndo = () => leave(() => { void runHistory('undo'); });
+  const doRedo = () => leave(() => { void runHistory('redo'); });
 
   const breadcrumb = useMemoA(() => selectedId ? getPath(selectedId) : [], [selectedId, NODES]);
 
-  const onJumpNode = (id) => {
+  const onJumpNode = (id) => leave(() => {
     setSearchOpen(false);
     setAlertsOpen(false);
     setSelectedIds(new Set(id ? [id] : []));
     setWide(false);
     setDrawerOpen(false);
     navigate(id ? `/?node=${encodeURIComponent(id)}` : '/');
-  };
-  const onOpenRunbook = (id?: string, createFor?: string) => {
+  });
+  const onOpenRunbook = (id?: string, createFor?: string) => leave(() => {
     setSearchOpen(false);
     setAlertsOpen(false);
     const mapFrom = { search: mapLocation.search, branch: mapLocation.state?.branch };
     navigate(id ? "/runbooks/" + encodeURIComponent(id) : "/runbooks", { state: { mapFrom, createFor } });
-  };
+  });
   const onCloseRunbook = () => navigate({ pathname: "/", search: mapFrom?.search ?? "" }, {
     state: { branch: mapFrom?.branch },
   });
@@ -1724,42 +1738,15 @@ export function App() {
     setWide(false);
     setDrawerOpen(false);
   };
-  const closeSheet = () => {
+  const closeSheet = () => leave(() => {
     setSelectedId(null);
     setSelectedIds(new Set());
-  };
+  });
 
-  // Create immediately with an auto-incremented "New" name, then select
-  // it so the operator can rename / re-type / re-icon inline. The
-  // `meta.idAuto` flag tells renameNode that the next user-typed name
-  // should also re-slug the id (so the row stops being "new" once it
-  // has a real name).
-  const openCreate = async (
-    parentId: string | null = null,
-    opts?: { type?: string; manual?: Record<string, unknown> },
-  ) => {
-    let i = 0;
-    let name, id;
-    while (true) {
-      name = i === 0 ? 'New' : `New ${i}`;
-      id   = i === 0 ? 'new'  : `new-${i}`;
-      if (!NODES[id] && !archivedNodes.some(n => n.id === id)) break;
-      i++;
-    }
-    try {
-      await createNode({
-        id,
-        type: opts?.type || 'host',
-        name,
-        parentId: parentId || null,
-        status: 'unknown',
-        meta: {
-          idAuto: true,
-          ...(opts?.manual ? { manual: opts.manual } : {}),
-        },
-      });
-      openView(id);
-    } catch (e) { console.error('create failed:', e); }
+  const [creating, setCreating] = useStateA<NewNode | null>(null);
+  const openCreate = (parentId: string | null = null, opts?: { type?: string; manual?: Record<string, unknown> }) => {
+    if (inventoryRead.failed || inventoryRead.pending) return;
+    leave(() => setCreating({ parentId, type: opts?.type ?? "host", manual: opts?.manual }));
   };
 
   const openActions = (kind, opts) => setActionsCtx({ kind, ...opts });
@@ -1814,7 +1801,7 @@ export function App() {
     } catch (e) { console.error('duplicate failed:', e); }
   };
 
-  const requestDelete = (id: string) => setArchiveIds([id]);
+  const requestDelete = (id: string) => leave(() => setArchiveIds([id]));
   const bulkClear = () => setSelectedIds(new Set());
   const bulkAddTag = async (tag: string) => {
     const items: Array<{ id: string; patch: any }> = [];
@@ -1859,7 +1846,7 @@ export function App() {
   // search overlay's own Cmd+K close) stay where they are — they own the
   // state they cancel. Everything here is global to the app shell.
   const overlayOpen = isSettings || isRunbook || alertsOpen || (!isDesktop && drawerOpen)
-    || actionsCtx || archiveIds || softwareDialog || infraGalleryNodeId || pendingEdge;
+    || creating || actionsCtx || archiveIds || softwareDialog || infraGalleryNodeId || pendingEdge;
   useKeyboardShortcuts(overlayOpen ? [] : [
     // Search overlay toggle
     { key: 'k', cmd: true, handler: () => setSearchOpen((o) => !o) },
@@ -1883,7 +1870,7 @@ export function App() {
     // Clear selection — closes the detail sheet without touching the rest
     // of the URL.
     { key: ']', cmd: false, when: () => !!selectedId,
-      handler: () => setSelectedId(null) },
+      handler: closeSheet },
   ]);
 
   // Node ctx menu: 'edit' is intentionally gone — editing happens in
@@ -1912,7 +1899,7 @@ export function App() {
             icon: Ic.up,
             onClick: () => {
               closeActions();
-              openView(virtualClusterId);
+              leave(() => openView(virtualClusterId));
             },
           });
         }
@@ -1988,7 +1975,7 @@ export function App() {
         label: t('nodeActions.duplicate', { defaultValue: 'Duplicate' }),
         icon: Ic.copy,
         divider: true,
-        onClick: () => { const id = actionsCtx.nodeId; closeActions(); duplicateNode(id); },
+        onClick: () => { const id = actionsCtx.nodeId; closeActions(); leave(() => duplicateNode(id)); },
       });
       items.push({ key: 'delete', label: t('archive.action'), icon: Ic.archive, divider: true,
         onClick: () => { const id = actionsCtx.nodeId; closeActions(); requestDelete(id); } });
@@ -2080,25 +2067,27 @@ export function App() {
       <main className="map-workspace">
         <div className="map-toolbar">
           <strong>{t('topology.title')}</strong>
-          <span className="map-count">{t('topology.count', { count: nodeCount })}</span>
+          {inventoryRead.updated > 0 && <span className="map-count">{t('topology.count', { count: nodeCount })}</span>}
           <div className="map-switch" role="group" aria-label={t('topology.view')}>
             <button aria-pressed={!connections} onClick={() => setConnections(false)}>{t('topology.structure')}</button>
             <button aria-pressed={connections} onClick={() => setConnections(true)}>{t('topology.connections')}</button>
           </div>
           {isDesktop && <button className="topbar-icon-btn" aria-pressed={mapWide}
             aria-label={t(mapWide ? 'topology.restore' : 'topology.wide')}
-            onClick={() => { setSearchOpen(false); setWide(!mapWide); }}>{Ic.wide}</button>}
+            onClick={() => leave(() => { setSearchOpen(false); setWide(!mapWide); })}>{Ic.wide}</button>}
         </div>
+        {nodeCount > 0 && <ReadNotice state={inventoryRead} source="inventory" />}
         <div className="map-canvas">
+          {nodeCount === 0 && <ReadNotice state={inventoryRead} source="inventory" />}
           {connections && !linkedIds.size && nodeCount > 0 && <div className="map-hint">{t('topology.noEdges')}</div>}
           <TopologyFlow
             key={connections ? 'connections' : 'structure'}
             connections={connections}
             linkedIds={linkedIds}
             selectedId={selectedId}
-            onOpenBranch={openBranch}
+            onOpenBranch={(id, filter) => leave(() => openBranch(id, filter))}
             fromMap={!!mapLocation.state?.fromMap}
-            onSelect={(id) => id ? openView(id, true) : closeSheet()}
+            onSelect={(id) => id ? leave(() => openView(id, true)) : closeSheet()}
             onNodeContextMenu={(e, nodeId) => {
               e.preventDefault();
               openActions('node', { nodeId, position: { x: e.clientX, y: e.clientY } });
@@ -2148,19 +2137,24 @@ export function App() {
           onClear={bulkClear}
           onAddTag={bulkAddTag}
           onReparent={bulkReparent}
-          onDelete={() => setArchiveIds(Array.from(selectedIds))}
+          onDelete={() => leave(() => setArchiveIds(Array.from(selectedIds)))}
         />
       )}
       {showDetail && isDesktop && <Splitter side="right" value={colR} onChange={setColR} />}
       {showDetail && (
-        <BottomSheet
+        <BottomSheet guard={detailGuard} leave={leave} created={mapLocation.state?.created}
           activeTags={activeFilters.tags ?? []}
           onToggleFilter={tag => activeFilters.tags?.includes(tag) ? removeFilter("tags", tag) : addFilter("tags", tag)}
           branch={branch} onBranchChange={changeBranch} onBranchPick={pickBranch}
           editor={editor?.nodeId === selectedId ? editor : null}
           closeEditor={() => setEditor(null)}
           onRemoveEdge={edge => requestEdgeRemoval(edge, editor?.nodes)}
-          onLink={edge => editLink(selectedId, edge)}
+          onLink={edge => {
+            // Choosing "Open existing connection" resolves a new, duplicate
+            // pair explicitly. No connection update is being abandoned.
+            if (edge && editor && !editor.edge) setEditor({ nodeId: selectedId, nodes: NODES, edge });
+            else editLink(selectedId, edge);
+          }}
           nodeId={selectedId}
           onClose={closeSheet}
           onJumpNode={onJumpNode}
@@ -2175,7 +2169,7 @@ export function App() {
   );
 
   return (
-    <BackScope enabled={!isSettings && !(isRunbook && location.state?.editing)}>
+    <BackScope fallback={isRunbook || pendingEdge ? undefined : detailGuard} enabled={!isSettings && !(isRunbook && location.state?.editing)}>
     <div className="app" style={appStyle} inert={isRunbook || undefined}>
       <TopBar
         onGitSettings={() => openSettings("runbook")}
@@ -2190,9 +2184,9 @@ export function App() {
           setAlertsOpen(!alertsOpen);
         }}
         onRunbooks={() => onOpenRunbook()}
-        alertsCount={alertsCount}
+        alertsCount={{ ...alertsCount, failed: alertsRead.failed || tlsQuery.isError }}
         breadcrumb={breadcrumb}
-        onCrumb={openView}
+        onCrumb={id => leave(() => openView(id))}
         mode={isRunbook ? 'runbook' : 'map'}
       />
 
@@ -2273,6 +2267,7 @@ export function App() {
       )}
 
       {alertsOpen && <AlertsOverlay notice={tlsNotice} failed={tlsQuery.isError}
+        checking={tlsQuery.isFetching || tlsQuery.isPending} retry={() => void tlsQuery.refetch()}
         onClose={() => {
           setAlertsOpen(false);
           document.getElementById("alert-bell")?.focus();
@@ -2295,6 +2290,14 @@ export function App() {
         title={actionsCtx?.kind === 'node' ? NODES[actionsCtx.nodeId]?.name : undefined}
       />
 
+      {creating && <CreateNode initial={creating} onCancel={() => setCreating(null)} onCreated={id => {
+        setCreating(null);
+        setWide(false);
+        setSelectedIds(new Set([id]));
+        const sp = new URLSearchParams(searchParams);
+        sp.set("node", id);
+        setSearchParams(sp, { state: { created: true } });
+      }} />}
       {archiveIds && <NodeArchive ids={archiveIds} onClose={() => setArchiveIds(null)}
         onArchived={ids => {
           setArchiveIds(null);

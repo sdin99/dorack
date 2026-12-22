@@ -88,6 +88,32 @@
 }
 :root[data-theme="light"] .map-switch button[aria-pressed=true] { background: var(--surface-1); border-color: var(--border); }
 .map-switch button:focus-visible { outline-offset: 0; }
+.node-note .nd-section-h { flex-wrap: wrap; gap: 4px 12px; }
+.node-note small { color: var(--fg-2); font: 12px/1.5 var(--sans); }
+.node-note button.nd-desc { display: block; width: 100%; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 44px; }
+.node-note textarea {
+  width: 100%; resize: vertical; padding: 10px; font: 14px/1.5 var(--sans);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); color: var(--fg-1); background: var(--surface-1);
+}
+.node-note [role=alert] { color: var(--err); margin: 8px 0; word-break: keep-all; }
+.note-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; margin-top: 8px; }
+.note-actions button { padding: 0 12px; }
+@media (max-width: 720px) { .node-note textarea { font-size: 16px; } }
+.read-notice {
+  display: flex; flex: none; gap: 12px; padding: 12px 16px; align-items: center;
+  justify-content: space-between; font: 13px/1.5 var(--sans); color: var(--fg-2);
+}
+.read-notice[role=alert] { background: color-mix(in oklab, var(--warn) 10%, var(--surface-1)); color: var(--fg-1); }
+.read-notice small { display: block; color: var(--fg-2); font-size: 12px; }
+.read-notice button { flex: none; min-height: 40px; border: 1px solid var(--border-strong); border-radius: var(--radius); padding: 0 12px; }
+.read-notice button:hover { background: var(--hover-bg); }
+.drawer .read-notice { flex-wrap: wrap; }
+.map-canvas > .read-notice {
+  position: absolute; inset: 0; flex-direction: column; justify-content: center;
+  background: transparent; text-align: center; font-size: 16px; gap: 20px;
+}
+.map-canvas > .read-notice button { font-size: 14px; min-height: 44px; background: var(--surface-1); }
+.map-canvas > .read-notice button:hover { background: var(--hover-bg); }
 .map-canvas { position: relative; flex: 1; min-height: 0; }
 .map-canvas .sorack-node-card { border-radius: var(--radius-lg); }
 .map-canvas .sorack-node-card[data-compact-tree] { width: 100%; padding-inline: 8px; gap: 8px; }

@@ -117,20 +117,20 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const { t } = useTranslation();
 
-  useEffect(() => {
+  const ref = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCancel();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onCancel]);
-
+    const dialog = ref.current!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, [open]);
   if (!open) return null;
 
   return (
-    <div className="confirm-overlay" onClick={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
-      <div className="confirm-card" role="dialog" aria-label={title}>
+    <dialog ref={ref} className="confirm-overlay" aria-label={title}
+      onCancel={e => { e.preventDefault(); onCancel(); }}
+      onClick={e => { if (e.target === e.currentTarget) onCancel(); }}>
+      <div className="confirm-card">
         <div className="confirm-title">{title}</div>
         <div className="confirm-message">{message}</div>
         {children}
@@ -141,6 +141,6 @@ export function ConfirmDialog({
           </button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

@@ -6,20 +6,22 @@ const ActiveLayer = createContext<RefObject<Handler | null> | null>(null);
 
 // Register before a dialog opens. useBlocker needs an effect and a second
 // render to register, which otherwise lets a quick Back escape to the list.
-function RouteBlocker({ layer }: { layer: RefObject<Handler | null> }) {
-  const blocker = useBlocker(({ historyAction }) => historyAction === "POP" && !!layer.current);
+type BackHandler = { layer: RefObject<Handler | null>; fallback?: RefObject<{ back: Handler } | null> };
+function RouteBlocker({ layer, fallback }: BackHandler) {
+  // A modal takes precedence over the active editor under it.
+  const blocker = useBlocker(({ historyAction }) => historyAction === "POP" && !!(layer.current || fallback?.current));
   useEffect(() => {
     if (blocker.state !== "blocked") return;
     blocker.reset();
-    layer.current?.();
-  }, [blocker, layer]);
+    (layer.current ?? fallback?.current?.back)?.();
+  }, [blocker, layer, fallback]);
   return null;
 }
 
-export function BackScope({ enabled, children }: { enabled: boolean; children: ReactNode }) {
+export function BackScope({ enabled, fallback, children }: { enabled: boolean; fallback?: BackHandler["fallback"]; children: ReactNode }) {
   const layer = useRef<Handler | null>(null);
   return <ActiveLayer.Provider value={layer}>
-    {enabled && <RouteBlocker layer={layer} />}
+    {enabled && <RouteBlocker layer={layer} fallback={fallback} />}
     {children}
   </ActiveLayer.Provider>;
 }

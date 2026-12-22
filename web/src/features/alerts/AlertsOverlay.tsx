@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiAlert } from "@/lib/data-source/api";
+import { ReadNotice } from "@/components/ReadNotice";
 import { useSorack } from "@/lib/data-source/SorackData";
 import type { BellNotice } from "@/lib/data-source/summary-keys";
 import { timeLeft } from "@/lib/tls-time";
@@ -31,14 +32,21 @@ function Signal({ tone }: { tone: Tone }) {
   </svg>;
 }
 
-export function AlertsOverlay({ notice, failed, onPick, onSettings, onClose }: {
+export function AlertsOverlay({ notice, failed, checking, retry, onPick, onSettings, onClose }: {
+  checking: boolean; retry: () => void;
   notice?: BellNotice | null; failed: boolean; onPick: (id: string) => void;
   onSettings: () => void; onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const { ALERTS, NODES } = useSorack();
+  const { ALERTS, NODES, alertsRead } = useSorack();
   const panel = useRef<HTMLDivElement>(null);
-  useEffect(() => { panel.current?.querySelector("button")?.focus(); }, []);
+  const focusClose = () => panel.current?.querySelector<HTMLButtonElement>("header button")?.focus();
+  useEffect(focusClose, []);
+  // Retrying removes the action on success. Keep Escape and Tab inside the panel.
+  function refresh(request: () => void) {
+    focusClose();
+    request();
+  }
   useEffect(() => {
     function outside(e: PointerEvent) {
       if (e.target instanceof Element && !panel.current?.contains(e.target) && !e.target.closest("#alert-bell")) onClose();
@@ -98,8 +106,11 @@ export function AlertsOverlay({ notice, failed, onPick, onSettings, onClose }: {
       </button>
     </header>
     <div className="fs-body alerts-list">
-      {failed && <p className="alert-empty" role="status">{t("tls.unknown")}</p>}
-      {!ALERTS.length && !notice && !failed && <p className="alert-empty">{t("alerts.empty")}</p>}
+      <ReadNotice state={{ ...alertsRead, retry: () => refresh(alertsRead.retry) }} source="alerts" />
+      {failed && <div className="read-notice" role="alert">{t("tls.unknown")}
+        <button disabled={checking} onClick={() => refresh(retry)}>{t("readState.retry")}</button>
+      </div>}
+      {!alertsRead.failed && !alertsRead.pending && !ALERTS.length && !notice && !failed && !checking && <p className="alert-empty">{t("alerts.empty")}</p>}
       {(["open", "paused", "history"] as const).map(group => groups[group].length > 0 &&
         <section key={group} data-alert-group={group}>
           <h3>{t("alerts." + group)}{group !== "history" && <span>{groups[group].length}</span>}</h3>

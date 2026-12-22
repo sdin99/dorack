@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { createPortal } from "react-dom";
-import { ConfirmDialog } from "@/features/node-form/NodeActions";
+import { useDetailGuard, type DetailGuard } from "./useDetailGuard";
 import { Dropdown } from "@/components/Dropdown";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { assigned, connectionPlan, relationTypes, type Connection, type EditSession } from "@/lib/connection";
@@ -77,7 +76,8 @@ export function ConnectionList({ outgoing, incoming, onEdit, onDelete, onJump }:
   </section>;
 }
 
-export function ConnectionEditor({ session, onEdit, onDelete, onClose }: Actions & {
+export function ConnectionEditor({ guard, session, onEdit, onDelete, onClose }: Actions & {
+  guard: DetailGuard;
   session: EditSession; onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -107,20 +107,21 @@ export function ConnectionEditor({ session, onEdit, onDelete, onClose }: Actions
   const title = screen === "review" ? t("connection.review") : screen === "nodes"
     ? t(outgoing ? "connection.target" : "connection.source") : screen === "programs"
     ? t("connection.software") : edge ? t("connection.edit") : t("topology.add");
-  const [discard, setDiscard] = useState(false);
   const dirty = edge ? !same : sourceId !== nodeId || targetId !== (session.targetId ?? "") ||
     type !== (session.type ?? "depends") || software.length > 0;
-  const back = () => {
-    if (screen !== "form" && !failed) show("form");
-    else if (dirty) setDiscard(true);
-    else onClose();
-  };
+  const picking = screen === "programs" &&
+    (selection.length !== software.length || selection.some(key => !software.includes(key)));
+  const { back, confirmation } = useDetailGuard(guard, {
+    title: t(edge ? "connection.edit" : "topology.add"), dirty: !!dirty || picking, busy, close: onClose,
+    stepBack: screen !== "form" && !failed && !picking ? () => show("form") : undefined,
+    restoreFocus: () => scroll.current?.querySelector<HTMLButtonElement>(".cx-head button")?.focus(),
+  });
   useEffect(() => {
     scroll.current?.scrollTo(0, 0);
   }, [screen]);
   useEffect(() => {
     const escape = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented && !e.isComposing && !busy && !discard &&
+      if (e.key === "Escape" && !e.defaultPrevented && !e.isComposing && !busy && !confirmation &&
           !document.querySelector('dialog[open], [role="listbox"], [role="dialog"], [role="menu"]')) {
         e.preventDefault();
         back();
@@ -128,7 +129,7 @@ export function ConnectionEditor({ session, onEdit, onDelete, onClose }: Actions
     };
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
-  }, [screen, busy, onClose, failed, dirty, discard]);
+  }, [back, busy, confirmation]);
 
   function endpoints(sourceId: string, targetId: string) {
     const existing = edge && sourceId === edge.sourceId && targetId === edge.targetId;
@@ -165,9 +166,7 @@ export function ConnectionEditor({ session, onEdit, onDelete, onClose }: Actions
   const submit = screen === "programs" ? t("connection.done") : duplicate ? t("connection.open")
     : !edge ? t("topology.add") : screen === "review" ? t("connection.apply") : t("connection.save");
   return <section className="cx-editor" aria-label={title}>
-    {discard && createPortal(<ConfirmDialog open danger title={t(edge ? "connection.edit" : "topology.add")}
-      message={t("settings.window.draft")} confirmLabel={t("settings.window.discard")}
-      onCancel={() => setDiscard(false)} onConfirm={onClose} />, document.body)}
+    {confirmation}
     <div className="cx-scroll" ref={scroll}>
       <div className="cx-head">
         <button aria-label={t("action.back")} onClick={back} disabled={busy}><Icon name="back" /></button>

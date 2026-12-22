@@ -1145,6 +1145,32 @@
     "test": "Test connection",
     "testHint": "Testing does not save settings."
   },
+  "readState": {
+    "incomplete": "Some alerts could not be checked",
+    "inventoryFailed": "Could not load inventory.",
+    "alertsFailed": "Could not load general alerts.",
+    "inventoryLoading": "Loading inventory…",
+    "alertsLoading": "Loading alerts…",
+    "last": "Last successful update · {{time}}",
+    "retry": "Retry",
+    "retrying": "Checking…"
+  },
+  "createNode": {
+    "title": "Add node",
+    "parent": "Parent node",
+    "root": "Top level",
+    "missing": "The parent changed. Choose a parent again.",
+    "auto": "Generate automatically",
+    "next": "Set up software and monitoring in node details after creation.",
+    "failed": "Could not confirm creation. Check the inventory and ID before retrying.",
+    "saving": "Adding…"
+  },
+  "localNote": {
+    "scope": "Saved only in this browser",
+    "failure": "Could not save. Check browser storage and permissions, or copy the note.",
+    "copy": "Copy",
+    "copied": "Copied"
+  },
   "nd": {
     "addTag": "Add tag",
     "submitTag": "Add",
@@ -1194,7 +1220,7 @@
     "softwareIssues_other": "{{count}} software failures",
     "viewCheck": "View check",
     "manuallyMaintained": "manually maintained",
-    "descEmpty": "no description yet. tap to add.",
+    "descEmpty": "Add note",
     "contains": "contains",
     "topologyAuto": "topology · auto",
     "relationships": "relationships",
@@ -1297,9 +1323,9 @@
   "map": {
     "empty": {
       "title": "No nodes yet",
-      "body": "A node is anything you want to see the state of — a host, a VM, a container, a namespace, a service. Add one and attach a probe to it.",
+      "body": "Add a server or service to start tracking its status.",
       "cta": "Add your first node",
-      "hint": "You can also right-click anywhere on the canvas."
+      "hint": "You can also use the + button in Inventory."
     },
     "collapse": {
       "expand": "Expand {{count}} hidden child node(s)",

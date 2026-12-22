@@ -12,6 +12,7 @@ import { ALL_ICON_KINDS, iconForNode, iconForType, kindLabelForType } from "@/li
 import { SOFTWARE, isWidget, fieldValue, loc, softwareField, humanizeKey, defaultProbeType as infraProbeType, softwareProbeType, infraEntries, softwareIds, softwareForInfra, PROBE_TYPES, allowedProbeTypesFor } from "./node-detail-schema";
 import { descendantRows, subtreeState } from "@/lib/topology-collapse";
 import { NamespaceTier } from "./NamespaceTier";
+import { NodeNote } from "./NodeNote";
 import { ConnectionEditor, ConnectionList } from "./ConnectionEditor";
 import { FreshnessField } from "./FreshnessField";
 import { inventoryTone, toneColor } from "@/lib/node-status";
@@ -1244,9 +1245,9 @@ export function MonitoringSlot({ node, updateNode, aspect = 'infra' }: { node: a
   );
 }
 
-export function NodeDetail({ activeTags, onToggleFilter, branch, onBranchChange, onBranchPick, tab, onTab, editor, closeEditor, onLink, onRemoveEdge, nodeId, onJumpNode, onOpenRunbook, onIdChange, onOpenInfraGallery, onOpenSoftwareGallery }) {
+export function NodeDetail({ guard, activeTags, onToggleFilter, branch, onBranchChange, onBranchPick, tab, onTab, editor, closeEditor, onLink, onRemoveEdge, nodeId, onJumpNode, onOpenRunbook, onIdChange, onOpenInfraGallery, onOpenSoftwareGallery }) {
   const { t } = useTranslation();
-  const { NODES, RUNBOOKS, runbookLoading, runbookError, retryRunbooks, EDGES, archivedNodes, getOverride, setOverride, updateNode, renameNode } = useSorack();
+  const { NODES, RUNBOOKS, runbookLoading, runbookError, retryRunbooks, EDGES, archivedNodes, updateNode, renameNode } = useSorack();
   const node = NODES[nodeId];
   const checkEditor = useCheckEditor(node);
 
@@ -1256,20 +1257,7 @@ export function NodeDetail({ activeTags, onToggleFilter, branch, onBranchChange,
   // which blanks the whole panel. Keep the hooks block above ALL returns.
   const [idError, setIdError] = useStateD(false);
   const noteId = node?.uid ? "uid:" + node.uid : nodeId;
-  const [override, setOv] = useStateD(() => getOverride(noteId, 'description'));
-  const [editing, setEditing] = useStateD(false);
-  const [draft, setDraft] = useStateD(override ?? node?.description ?? '');
-  useEffectD(() => {
-    setIdError(false);
-    const existing = getOverride(noteId, 'description') ?? getOverride(nodeId, 'description');
-    if (node?.uid && existing != null && getOverride(nodeId, 'description') != null) {
-      setOverride(noteId, 'description', existing);
-      setOverride(nodeId, 'description', null);
-    }
-    setOv(existing);
-    setDraft(existing ?? node?.description ?? '');
-    setEditing(false);
-  }, [nodeId, noteId, node?.description]);
+  useEffectD(() => { setIdError(false); }, [noteId]);
   // Keep the overview short. The toggle exposes empty fields for editing.
   const [showAll, setShowAll] = useStateD(false);
   if (!node) return null;
@@ -1311,9 +1299,6 @@ export function NodeDetail({ activeTags, onToggleFilter, branch, onBranchChange,
   const relOut = (EDGES || []).filter((e) => e.sourceId === nodeId && e.type !== 'contains' && NODES[e.targetId]);
   const relIn  = (EDGES || []).filter((e) => e.targetId === nodeId && e.type !== 'contains' && NODES[e.sourceId]);
 
-  // Description editor + showAll hooks live at the top of the function so
-  // their order is stable across idAuto transitions (see ★ note above).
-  const value = override ?? node.description ?? '';
 
   // Active issues surfaced from observed (collector-owned) data: a failed
   // probe, or any not-ready k8s workload. Replaces the old always-empty stub.
@@ -1335,7 +1320,7 @@ export function NodeDetail({ activeTags, onToggleFilter, branch, onBranchChange,
   const parent = NODES[node.parentId];
   return (
     <>
-      {!editor && <TagsEditor key={noteId} node={node} activeTags={activeTags} onToggleFilter={onToggleFilter} />}
+      {!editor && <TagsEditor key={"tags:" + noteId} node={node} activeTags={activeTags} onToggleFilter={onToggleFilter} />}
       <div className="sheet-tabs" role="group" aria-label={node.name}>
         {['summary', 'monitor', ...(canBrowse ? ['children'] : []), 'links', 'docs'].map(key => (
           <button key={key} data-tab={key} aria-pressed={key === tab} onClick={() => onTab(key)}>
@@ -1353,7 +1338,7 @@ export function NodeDetail({ activeTags, onToggleFilter, branch, onBranchChange,
         rows={descendantRows(NODES, node.id, platformOnly)} nodes={NODES}
         branch={branch} onChange={onBranchChange} onPick={onBranchPick} />}
       {checkEditor.dialog}
-      {tab === "monitor" && <Monitoring key={noteId} node={node} onOpen={checkEditor.open} />}
+      {tab === "monitor" && <Monitoring key={"monitor:" + noteId} node={node} onOpen={checkEditor.open} />}
       {tab === 'summary' && <>
         {(failures.length > 0 || issues.length > 0) && (
           <section className="nd-warn nd-overview-alert">
@@ -1463,34 +1448,11 @@ export function NodeDetail({ activeTags, onToggleFilter, branch, onBranchChange,
 
 
 
-        <section className="nd-section">
-          <div className="nd-section-h">
-            <span>{t('nd.notes')}</span>
-          </div>
-          {editing ? (
-            <div className="nd-desc">
-              <textarea
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                rows={4}
-                style={{ width: '100%', background: 'var(--surface-1)', color: 'var(--fg-1)', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius-sm)', padding: 10, fontFamily: 'var(--sans)', fontSize: 14, lineHeight: 1.5, outline: 'none', resize: 'vertical' }}
-                autoFocus
-              />
-              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 8 }}>
-                <button style={{ padding: '6px 12px', fontFamily: 'var(--mono)', fontSize: 12, color: 'var(--fg-3)', border: '1px solid var(--border)', borderRadius: 3, minWidth: 0, minHeight: 0 }} onClick={() => { setDraft(value); setEditing(false); }}>{t('action.cancel')}</button>
-                <button style={{ padding: '6px 12px', fontFamily: 'var(--mono)', fontSize: 12, fontWeight: 600, background: 'var(--primary)', color: 'var(--on-primary)', borderRadius: 3, minWidth: 0, minHeight: 0 }} onClick={() => { setOverride(noteId, 'description', draft); setOv(draft); setEditing(false); }}>{t('action.save')}</button>
-              </div>
-            </div>
-          ) : (
-            <div className={`nd-desc ${!value ? 'nd-desc--empty' : ''}`} onClick={() => setEditing(true)}>
-              {value || t('nd.descEmpty')}
-            </div>
-          )}
-        </section>
+        <NodeNote key={"note:" + noteId} node={node} noteId={noteId} guard={guard} />
       </>}
 
       {tab === 'links' && (editor
-        ? <ConnectionEditor key={editor.edge?.id ?? JSON.stringify([editor.nodeId, editor.targetId, editor.type])} session={editor} onClose={closeEditor}
+        ? <ConnectionEditor guard={guard} key={editor.edge?.id ?? JSON.stringify([editor.nodeId, editor.targetId, editor.type])} session={editor} onClose={closeEditor}
             onEdit={onLink} onDelete={onRemoveEdge} />
         : <ConnectionList outgoing={relOut} incoming={relIn} onEdit={onLink} onDelete={onRemoveEdge} onJump={onJumpNode} />)}
       {(tab === "summary" || tab === "links") && !editor && <>
