@@ -33,6 +33,12 @@ SORACK_E2E_PASS=<the admin password> \
 pnpm test
 ```
 
+To repeat the touch interaction and storage tests on WebKit, install the
+optional browser with `pnpm exec playwright install webkit`, set the environment
+variable `SORACK_E2E_WEBKIT` to `1`, and run
+`pnpm exec playwright test --project=mobile-webkit`. Use the same disposable
+database as for the Chromium tests.
+
 | variable | default |
 |---|---|
 | `SORACK_E2E_URL` | `http://localhost:3001` |
