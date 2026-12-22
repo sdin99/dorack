@@ -72,20 +72,27 @@ test("reader dismisses one layer without leaving the document", async ({ page, i
   const url = page.url();
   if (isMobile) {
     const toc = page.locator(".rw-mobile button").first();
-    await page.locator(".rw-scroll").evaluate(el => { el.scrollTop = 165; });
+    const scroll = page.locator(".rw-scroll");
+    await scroll.evaluate(el => { el.scrollTop = 165; });
     await toc.tap();
     await dialog.click({ position: { x: 7, y: 24 } });
     await expect(dialog).toBeVisible();
     await page.touchscreen.tap(10, 10);
     await expect(dialog).toBeHidden();
     await expect(toc).toBeFocused();
+    await expect(scroll).toHaveJSProperty("scrollTop", 165);
+    await scroll.evaluate(el => { el.scrollTop = 465; });
     await toc.tap();
     await expect(dialog).toBeVisible();
     await page.goBack();
     await expect(dialog).toBeHidden();
     await expect(page).toHaveURL(url);
-    await expect(page.locator(".rw-scroll")).toHaveJSProperty("scrollTop", 165);
-    await page.locator(".rw-scroll").evaluate(el => { el.scrollTop = 0; });
+    await expect(scroll).toHaveJSProperty("scrollTop", 465);
+    await toc.tap();
+    await dialog.locator("nav button").last().tap();
+    await expect(dialog).toBeHidden();
+    await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBeGreaterThan(465);
+    await scroll.evaluate(el => { el.scrollTop = 0; });
   }
   let release!: () => void;
   const wait = new Promise<void>(resolve => { release = resolve; });

@@ -165,6 +165,14 @@ function Reader({ rb, children, onNode, onOpen, nodeLabel }: {
   const [active, setActive] = useState(0);
   const [versions, setVersions] = useState(false);
   const [sheet, setSheet] = useState(false);
+  const readingPosition = useRef<number | null>(null);
+  // A blocked history traversal can reset nested scrolling in WebKit before
+  // the dialog closes. Restore only on dismissal, never on an explicit jump.
+  useLayoutEffect(() => {
+    if (sheet || readingPosition.current === null) return;
+    if (body.current) body.current.scrollTop = readingPosition.current;
+    readingPosition.current = null;
+  }, [sheet]);
   const headings = () => Array.from(body.current!.querySelectorAll<HTMLElement>(".md-h"));
   useLayoutEffect(() => {
     setTitles(headings().map(h => h.textContent ?? ""));
@@ -183,6 +191,7 @@ function Reader({ rb, children, onNode, onOpen, nodeLabel }: {
     setActive(index);
   }
   function jump(index: number) {
+    readingPosition.current = null;
     setSheet(false);
     const target = headings()[index];
     if (!target) body.current?.scrollTo(0, 0);
@@ -228,7 +237,11 @@ function Reader({ rb, children, onNode, onOpen, nodeLabel }: {
       <aside>{context}</aside>
     </div>
     <footer className="rw-mobile">
-      <button onClick={event => { event.currentTarget.focus(); setSheet(true); }}><Glyph name="list" />{titles.length ? ui("toc") + " · " + titles.length : ui("info")}</button>
+      <button onClick={event => {
+        readingPosition.current = body.current?.scrollTop ?? null;
+        event.currentTarget.focus();
+        setSheet(true);
+      }}><Glyph name="list" />{titles.length ? ui("toc") + " · " + titles.length : ui("info")}</button>
       <button onClick={() => jump(active + 1)}>{ui(active + 1 < titles.length ? "next" : "top")}<Glyph name="next" /></button>
     </footer>
     {versions && <RunbookVersions id={rb.id} onClose={() => setVersions(false)} />}
