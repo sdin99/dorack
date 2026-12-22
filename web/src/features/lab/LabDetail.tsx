@@ -831,14 +831,15 @@ function SoftwareSections({ node, updateNode, showAll, onConfigureSoftware }) {
   const { t, i18n } = useTranslation();
   return (
     <>
-      {softwareForInfra(node.type).length > 0 && (
-        <button type="button" className="sw-open nf-btn" onClick={() => onConfigureSoftware?.()}>
-          <GearIcon size={16} />{t('sw.title')}
-        </button>
-      )}
-      {!!ids.length && <div className="sw-summary-head">
-        <strong>{t("health.summary", { count: ids.length })}</strong>
-        <span>{t("health.coverage", { watched, off: ids.length - watched })}</span>
+      {(!!ids.length || softwareForInfra(node.type).length > 0) && <div className="sw-summary-head">
+        <div className="sw-count">
+          <strong>{t("health.summary", { count: ids.length })}</strong>
+          {!!ids.length && <span>{t("health.coverage", { watched, off: ids.length - watched })}</span>}
+        </div>
+        {softwareForInfra(node.type).length > 0 && <button type="button" className="sw-open nf-btn"
+          aria-label={t("sw.title")} onClick={() => onConfigureSoftware?.()}>
+          <GearIcon size={16} />{t("settings.title")}
+        </button>}
       </div>}
       {ids.map((id) => {
         const tpl = program(node, id);

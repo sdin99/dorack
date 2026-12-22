@@ -1,4 +1,6 @@
-.sw-open { align-self: flex-start; }
+.sw-count { display: grid; gap: 3px; }
+.sheet .sw-summary-head .sw-open { width: auto; min-height: 36px; padding-inline: 12px; color: var(--accent); }
+.sheet .sw-summary-item { padding-block: 0; gap: 4px; }
 .tree-program { display: inline-flex; flex: none; color: var(--fg-3); }
 .sw-overlay .ic-options .sw-direct {
   display: flex; align-items: center; gap: 10px; padding: 0 10px;
