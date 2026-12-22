@@ -71,14 +71,12 @@ test("six programs, two faults, partial recovery, stale reading and reconnect", 
   await expect(overview.locator("button")).toHaveCount(2);
   await expect(overview).toContainText("인프라 · 정상");
   await overview.getByRole("button", { name: /PostgreSQL/ }).click();
-  await expect(page.locator("#sw-tab-monitor")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".check-settings-target")).toContainText("PostgreSQL");
+  await expect(page.locator(".check-settings-reading")).toContainText("Connection refused");
+  await expect(page.locator(".check-settings [role=switch]")).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");
-  if (mobile) {
-    // On narrow screens Back first returns from the check to the software list.
-    await expect(page.locator(".sw-overlay .ic-panel")).toHaveAttribute("data-review", "false");
-    await page.keyboard.press("Escape");
-  }
-  await expect(page.locator(".sw-overlay")).toBeHidden();
+  await expect(page.locator(".check-settings")).toBeHidden();
+  await expect(overview).toBeVisible();
   await expect(page.locator('.sw-summary-item[data-state="unmonitored"]')).toHaveCount(2);
   if (mobile) await page.locator(".sheet-expand").click();
   phase = 1;

@@ -43,7 +43,7 @@ test("node tag editor keeps a failed addition and retries against refreshed tags
   await expect(save).toBeDisabled();
   if (isMobile) {
     await expect(suggestions.first()).toBeInViewport({ ratio: 0.95 });
-    for (const target of [input, suggestions.first(), save, page.locator(".nd-health-add")]) {
+    for (const target of [input, suggestions.first(), save, page.locator(".node-monitor-summary")]) {
       expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
   }

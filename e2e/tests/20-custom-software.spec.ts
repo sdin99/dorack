@@ -130,7 +130,7 @@ test("direct registration, rename, binding and undo preserve a custom app's iden
     expect(updated.software).toEqual(["nginx", key]);
     expect(updated.softwareSettings[key]).toMatchObject({ custom: { name: "Pulse 지표" }, edgeIds: [edge.id] });
     expect(updated.softwareProbes[key].url).toBe("https://metrics.example.com/health");
-    await page.locator(".sheet-tabs button").nth(1).click();
+    await page.locator('.sheet-tabs [data-tab="links"]').click();
     await expect(page.locator(".cx-edit")).toContainText("Pulse 지표");
     await page.locator(".sheet-tabs button").first().click();
     await app.click();

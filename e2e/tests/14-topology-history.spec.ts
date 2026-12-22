@@ -98,7 +98,7 @@ test("deletion restores edge UUID and both software assignments after a lost rep
   });
   await page.goto("/?node=" + a);
   if (info.project.name === "mobile") await page.locator(".sheet-expand").click();
-  await page.locator(".sheet-tabs button").nth(1).click();
+  await page.locator('.sheet-tabs [data-tab="links"]').click();
   await page.locator(".nd-rel-del").click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("소프트웨어 2개");
@@ -130,7 +130,7 @@ test("create and retype a connection, then walk back and forward", async ({page}
     .filter((e:{sourceId:string}) => e.sourceId === a);
   await page.goto("/?node=" + a);
   if (info.project.name === "mobile") await page.locator(".sheet-expand").click();
-  await page.locator(".sheet-tabs button").nth(1).click();
+  await page.locator('.sheet-tabs [data-tab="links"]').click();
   await page.locator(".nd-link-action").click();
   await page.locator(".cx-select").first().click();
   await page.getByRole("searchbox").fill(b);

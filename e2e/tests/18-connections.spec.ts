@@ -36,7 +36,7 @@ test("multiple programs, direction review, undo and redo preserve one connection
   const mobile = info.project.name === "mobile";
   await page.goto("/?node=" + a);
   if (mobile) await page.locator(".sheet-expand").click();
-  await page.locator(".sheet-tabs button").nth(1).click();
+  await page.locator('.sheet-tabs [data-tab="links"]').click();
   const row = page.locator(".cx-edit");
   await expect(row).toContainText("PostgreSQL");
   await row.click();
@@ -133,7 +133,7 @@ test("long node names stay inside the deletion review with multiple assignments"
   expect((await page.request.patch("/api/nodes/" + b, { data: {name} })).ok()).toBeTruthy();
   await page.goto("/?node=" + a);
   if (info.project.name === "mobile") await page.locator(".sheet-expand").click();
-  await page.locator(".sheet-tabs button").nth(1).click();
+  await page.locator('.sheet-tabs [data-tab="links"]').click();
   await page.locator(".nd-rel-del").click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.locator(".confirm-endpoint").last()).toHaveText(name);

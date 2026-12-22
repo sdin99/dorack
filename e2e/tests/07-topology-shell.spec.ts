@@ -42,8 +42,9 @@ test("topology modes keep selection and aligned controls across panels", async (
   await expect(page.locator(".sheet-head-name")).toHaveText("core-api");
   if (mobile) await page.locator(".sheet-expand").click();
   const tabs = page.locator(".sheet-tabs button");
-  await expect(tabs).toHaveCount(3);
-  await tabs.nth(1).click();
+  await expect(tabs).toHaveCount(4);
+  await expect(tabs.nth(1)).toHaveText("모니터링");
+  await page.locator('.sheet-tabs [data-tab="links"]').click();
   await expect(page.locator(".nd-rel")).toHaveCount(4);
   await page.locator(".nd-link-action").click();
   await page.locator(".cx-select").first().click();

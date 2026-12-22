@@ -46,7 +46,7 @@ export default defineConfig({
     ...(process.env.SORACK_E2E_WEBKIT === "1" ? [{
       name: "mobile-webkit",
       use: { ...devices["iPhone 13"] },
-      testMatch: /(?:29-interaction-regressions|30-tag-storage)\.spec\.ts$/,
+      testMatch: /(?:29-interaction-regressions|30-tag-storage|31-monitoring)\.spec\.ts$/,
     }] : []),
   ],
 });
