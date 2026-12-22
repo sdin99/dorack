@@ -29,6 +29,7 @@ test.describe("first node", () => {
 
   test("empty map offers a way in, the way in works, and it persists", async ({ page }) => {
     await expect(page.getByTestId("map-empty")).toBeVisible();
+    await expect(page.locator(".drawer-tree-empty")).toHaveCount(1);
 
     const cta = page.getByTestId("map-empty-cta");
     await expect(cta).toBeVisible();
@@ -36,17 +37,41 @@ test.describe("first node", () => {
     // one that was broken.
     await cta.click();
 
-    // Archived placeholders reserve their IDs across test projects.
+    const name = page.getByTestId("create-name");
+    await expect(name).toBeVisible();
+    await name.fill("First host");
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("create-discard")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(name).toHaveValue("First host");
+    await page.keyboard.press("Escape");
+    await page.getByTestId("create-discard").click();
+    await expect(cta).toBeVisible();
+    expect(await (await page.request.get("/api/nodes")).json()).toEqual([]);
+    await cta.click();
+    await name.fill("First host");
+
+    // Archived IDs remain reserved across test projects.
     const archived = await (await page.request.get("/api/nodes/archive/list")).json();
-    let id = "new";
-    for (let suffix = 1; archived.some((n: { id: string }) => n.id === id); suffix++) id = "new-" + suffix;
+    let id = "first-host";
+    for (let suffix = 1; archived.some((n: { id: string }) => n.id === id); suffix++) id = "first-host-" + suffix;
+    await expect(page.locator("#create-id")).toHaveValue(id);
+    let creates = 0;
+    page.on("request", request => {
+      if (request.method() === "POST" && request.url().endsWith("/api/topology/changes")) creates++;
+    });
+    await page.getByTestId("create-submit").dblclick();
     const node = page.locator(`.react-flow__node[data-id="${id}"]`);
     await expect(node).toBeVisible();
     await expect(page.getByTestId("map-empty")).toBeHidden();
+    expect(creates).toBe(1);
 
     // Undo creation archives the exact UUID. Redo restores the same node.
     const read = async () => (await page.request.get("/api/nodes/" + id)).json();
     const original = await read();
+    expect(original.name).toBe("First host");
+    expect(original.meta?.idAuto).toBeFalsy();
+    await expect(page.locator(".sheet-tabs")).toBeVisible();
     await page.locator(".sheet-close").click();
     const undo = page.getByTestId("map-undo");
     const redo = page.getByTestId("map-empty-redo");
