@@ -17,6 +17,33 @@ test.beforeEach(async ({page}) => {
   await login(page);
 });
 
+test("multiple tag additions and removals form one reversible change", async ({ page, isMobile }) => {
+  const id = "tag-edit-" + Date.now();
+  const read = async () => (await (await page.request.get("/api/nodes/" + id)).json()).tags;
+  await post(page, "nodes", { id, type: "vm", name: id, tags: ["env:lab", "old"] });
+  try {
+    await page.goto("/?node=" + id);
+    if (isMobile) await page.locator(".sheet-expand").tap();
+    await page.locator(".nd-tags-add").click();
+    await page.getByRole("button", { name: "old 태그 제거" }).click();
+    await page.locator(".nd-tags-input").fill("운영, team:ops, 운영");
+    await page.locator(".nt-search button").click();
+    expect(await read()).toEqual(["env:lab", "old"]);
+    await page.locator(".nd-tags-submit").click();
+    await expect(page.locator(".nt-editor")).toBeHidden();
+    expect(await read()).toEqual(["env:lab", "운영", "team:ops"]);
+    await page.locator(".sheet-close").click();
+    await page.getByTestId("map-undo").click();
+    await expect(page.getByTestId("map-redo")).toBeEnabled();
+    expect(await read()).toEqual(["env:lab", "old"]);
+    await page.getByTestId("map-redo").click();
+    await expect(page.getByTestId("map-undo")).toBeEnabled();
+    expect(await read()).toEqual(["env:lab", "운영", "team:ops"]);
+  } finally {
+    await cleanup(page, [id]);
+  }
+});
+
 test("duplicate and automatic sibling order form one reversible change", async ({page}) => {
   const parent = "group-" + Date.now(), a = parent + "-a", b = parent + "-b", copy = a + "-copy";
   await post(page, "nodes", {id:parent, type:"host", name:parent});

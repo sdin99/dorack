@@ -39,7 +39,8 @@ test("node tag editor keeps a failed addition and retries against refreshed tags
   const suggestions = page.locator(".nd-tags-sug");
   const save = page.locator(".nd-tags-submit");
   await add.click();
-  await expect(suggestions).toHaveCount(8);
+  await expect(suggestions).toHaveCount(9);
+  await expect(save).toBeDisabled();
   if (isMobile) {
     await expect(suggestions.first()).toBeInViewport({ ratio: 0.95 });
     for (const target of [input, suggestions.first(), save, page.locator(".nd-health-add")]) {
@@ -53,25 +54,116 @@ test("node tag editor keeps a failed addition and retries against refreshed tags
     await input.press("ArrowDown");
     await input.press("Enter");
   }
+  const selected = page.locator(".nt-selection");
+  await expect(selected).toContainText("team:1");
+  expect(writes).toHaveLength(0);
+  await save.click();
   await expect(save).toHaveText("재시도");
-  await expect(input).toHaveValue("team:1");
-  await expect(page.locator(".nd-tags")).toContainText("region:west");
+  await expect(selected).toContainText("region:west");
   await input.blur();
-  await expect(input).toHaveValue("team:1");
+  await expect(selected).toContainText("team:1");
   await save.click();
   await expect(input).toBeHidden();
-  await expect(page.locator(".nd-tags")).toContainText("team:1");
+  await expect(page.locator(".nd-tag-more")).toHaveText("+1");
   expect(attempts[0]).toBeTruthy();
   expect(attempts[1]).toBe(attempts[0]);
   expect(attempts[2]).not.toBe(attempts[0]);
   expect(writes).toEqual([["env:prod", "team:1"], ["env:prod", "team:1"], ["env:prod", "region:west", "team:1"]]);
-  await add.click();
+  await page.locator(".nd-tag-more").click();
+  await expect(selected).toContainText("team:1");
   await input.fill("운영");
   await input.dispatchEvent("keydown", { key: "Enter", isComposing: true });
   await expect(input).toHaveValue("운영");
   await input.press("Escape");
+  await expect(input).toBeHidden();
   await expect(add).toBeVisible();
   expect(writes).toHaveLength(3);
+});
+
+test("tag selection batches removals and new labels, preserves the draft on Back and filters without writing", async ({ page, isMobile }) => {
+  const updatedAt = "2026-01-01T00:00:00Z";
+  const nodes = ["worker", "gateway", "other"].map((id, i) => ({
+    id, uid: id, editVersion: "1", name: id, type: "vm", parentId: null, status: "unknown", monitored: false,
+    createdAt: updatedAt, updatedAt, meta: {},
+    tags: i ? ["team:qa", "region:west"] : ["env:prod", "disk:ssd", "zone:" + "a".repeat(110)],
+  }));
+  const writes: string[][] = [];
+  await page.route("**/api/inventory", r => r.fulfill({ json: { nodes, edges: [], collector: { enabled: false } } }));
+  await page.route("**/api/nodes/worker", r => {
+    const { tags } = r.request().postDataJSON();
+    writes.push(tags);
+    nodes[0].tags = tags;
+    return r.fulfill({ json: nodes[0] });
+  });
+  await page.goto("/");
+  if (isMobile) await page.setViewportSize({ width: 320, height: 640 });
+  await page.locator('.react-flow__node[data-id="worker"]').click();
+  if (isMobile) await page.locator(".sheet-expand").tap();
+  const add = page.locator(".nd-tags-add");
+  const input = page.locator(".nd-tags-input");
+  const box = page.locator(".nt-editor");
+  const selection = page.locator(".nt-selection");
+  const active = page.locator(isMobile ? ".nt-active" : ".filter-bar .tag-chip");
+  await expect(page.locator(".nd-tag-more")).toHaveText("+1");
+  await page.locator(".nd-tag-strip button").first().click();
+  await expect(active).toContainText("env:prod");
+  await page.locator(".nd-tag-strip button").first().click();
+  await expect(active).toHaveCount(0);
+  await add.click();
+  await expect(box).toBeVisible();
+  expect(await box.locator(".nt-scroll").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await selection.getByRole("button", { name: "disk:ssd 태그 제거" }).click();
+  await input.fill("운영, env:prod, 운영");
+  await input.press("Enter");
+  await expect(selection.locator(".tag-chip")).toHaveCount(3);
+  await input.fill("team:");
+  await page.locator(".nd-tags-sug").click();
+  await expect(page.locator(".nd-tags-submit")).toHaveText("변경 3건 저장");
+  await page.locator(".nt-counts button").click();
+  await expect(box.locator(".nt-node")).toHaveCount(2);
+  await page.goBack();
+  await expect(input).toHaveValue("team:");
+  await expect(selection).toContainText("운영");
+  await page.locator(".nt-counts button").click();
+  await box.locator(".nt-primary").click();
+  await expect(input).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(box.locator(".nt-discard")).toBeVisible();
+  await box.getByText("계속 편집").click();
+  await expect(selection).toContainText("team:qa");
+  expect(writes).toHaveLength(0);
+  await page.locator(".nd-tags-submit").click();
+  await expect(box).toBeHidden();
+  await expect(active).toContainText("team:qa");
+  expect(writes).toEqual([["env:prod", "zone:" + "a".repeat(110), "운영", "team:qa"]]);
+  await add.click();
+  await input.fill("temporary");
+  await input.press("Enter");
+  if (isMobile) await page.goBack();
+  else await page.mouse.click(10, 150);
+  await box.locator(".nt-discard").click();
+  await expect(box).toBeHidden();
+  await expect(page.locator(".sheet")).toBeVisible();
+  await add.click();
+  await expect(selection).not.toContainText("temporary");
+  await page.keyboard.press("Escape");
+  await expect(box).toBeHidden();
+  if (isMobile) {
+    // A long label used to push its own remove button outside the search sheet.
+    await page.locator(".nd-tag-strip button").nth(1).tap();
+    await page.locator(".sheet-close").tap();
+    await active.locator("button").first().tap();
+    const filters = page.locator(".fs-filter");
+    const removeLong = filters.getByRole("button", { name: /zone:aaa/ });
+    await expect(removeLong).toBeInViewport({ ratio: 0.99 });
+    expect((await removeLong.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await removeLong.tap();
+    await expect(filters).not.toContainText("zone:");
+    await expect(filters).toContainText("team:qa");
+    await filters.getByRole("button", { name: "필터 해제" }).tap();
+    await expect(active).toHaveCount(0);
+  }
+  expect(writes).toHaveLength(1);
 });
 
 test("browsing storage modes never writes before explicit confirmation", async ({ page }) => {

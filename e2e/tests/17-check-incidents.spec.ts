@@ -67,11 +67,25 @@ test("six programs, two faults, partial recovery, stale reading and reconnect", 
   await expect(items.locator(".sw-name").nth(1)).toHaveText("Redis");
   await expect(items.locator(".sw-state").first()).toHaveText("장애");
   await expect(items.locator(".sw-reason")).toHaveCount(2);
+  const overview = page.locator(".nd-overview-alert");
+  await expect(overview.locator("button")).toHaveCount(2);
+  await expect(overview).toContainText("인프라 · 정상");
+  await overview.getByRole("button", { name: /PostgreSQL/ }).click();
+  await expect(page.locator("#sw-tab-monitor")).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Escape");
+  if (mobile) {
+    // On narrow screens Back first returns from the check to the software list.
+    await expect(page.locator(".sw-overlay .ic-panel")).toHaveAttribute("data-review", "false");
+    await page.keyboard.press("Escape");
+  }
+  await expect(page.locator(".sw-overlay")).toBeHidden();
   await expect(page.locator('.sw-summary-item[data-state="unmonitored"]')).toHaveCount(2);
   if (mobile) await page.locator(".sheet-expand").click();
   phase = 1;
   await notify("health.changed");
   await expect(fault).toHaveText("SW 장애 1건");
+  await expect(overview.locator("button")).toHaveCount(1);
+  await expect(overview).toContainText("Redis");
   await expect(badge).toHaveText("1");
   await badge.locator("..").click();
   const group = (name: string) => page.locator('[data-alert-group="' + name + '"] .alert-row');
@@ -83,6 +97,7 @@ test("six programs, two faults, partial recovery, stale reading and reconnect", 
   phase = 2;
   await notify("inventory.changed");
   await expect(group("paused")).toContainText("Redis");
+  await expect(overview).toHaveCount(0);
   await expect(badge).toHaveCount(0);
   phase = 3;
   await notify("connected");
