@@ -6,7 +6,6 @@ import * as React from "react";
 import { useState as useStateD, useEffect as useEffectD, useMemo as useMemoD, useRef as useRefD } from "react";
 import { useTranslation } from "react-i18next";
 import { useSorack } from "@/lib/data-source/SorackData";
-import { useNow } from "@/lib/use-now";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { GearIcon } from "@/components/icons/GearIcon";
 import { ALL_ICON_KINDS, iconForNode, iconForType, kindLabelForType } from "@/lib/icon-map";
@@ -22,6 +21,7 @@ import { newDuplicate, serviceType } from "../../../../api/src/lib/service-softw
 import { Dropdown } from "@/components/Dropdown";
 import { TagsEditor } from "./TagsEditor";
 import { InfraTypeDialog } from "./InfraTypeDialog";
+import { Monitoring, useCheckEditor, checkInfo, HealthAge } from "./Monitoring";
 import { CardIcon } from "./CardGallery";
 import { SoftwareDialog } from "./SoftwareDialog";
 
@@ -34,18 +34,6 @@ import { slugify, uniqueSlug } from "@/lib/slug";
 function StatusDot({ status }) {
   const { t } = useTranslation();
   return <span className="sheet-peek-dot" title={t("status." + status)} style={{ background: toneColor(status) }} />;
-}
-
-// Live-ticking age label. Isolated so only this span re-renders each second,
-// not the whole detail panel.
-function HealthAge({ iso }) {
-  const { i18n } = useTranslation();
-  const fmt = useMemoD(() => new Intl.RelativeTimeFormat(i18n.language, { style: "narrow", numeric: "auto" }), [i18n.language]);
-  const seconds = Math.floor((useNow() - Date.parse(iso)) / 1000);
-  if (!Number.isFinite(seconds) || seconds < 0) return null;
-  const [size, unit] = seconds >= 86400 ? [86400, "day"] : seconds >= 3600 ? [3600, "hour"]
-    : seconds >= 60 ? [60, "minute"] : [1, "second"];
-  return <time dateTime={iso} className="nd-health-age">{fmt.format(-Math.floor(seconds / size), unit)}</time>;
 }
 
 const STATUSES = ['unknown','ok','warn','err'];
@@ -901,216 +889,35 @@ function TypeWidgets({ node, only }) {
   );
 }
 
-// Show the server's current assessment separately from the last sample.
-function StatusLine({ node, updateNode, onOpenSettings }: { node: any; updateNode: any; onOpenSettings?: (aspect: string) => void }) {
+// Keep the overview read-only. The dedicated tab owns maintenance and
+// the primary-check selector, so navigation cannot change the map status.
+function StatusLine({ node, onOpen }) {
   const { t } = useTranslation();
-
-  const current = node.currentHealth;
-  const previous = current?.primary === 'infra' ? node.meta?.observed?.health
-    : node.meta?.observed?.software?.[current?.primary]?.health;
-  const lastReading = previous && <p className="nd-last-reading">
-    {t("health.last", { state: t("status." + previous.status) })}
-    {Number.isFinite(Date.parse(previous.lastCheckedAt)) && <> · <HealthAge iso={previous.lastCheckedAt} /></>}
-  </p>;
-  const maintenance = node.meta?.maintenance as { since?: string } | undefined;
-  const toggleMaintenance = () => {
-    const patch = maintenance
-      ? { meta: { maintenance: null } }
-      : { meta: { maintenance: { since: new Date().toISOString() } } };
-    updateNode(node.id, patch).catch((e: any) => console.error('toggle maintenance:', e));
-  };
-
-  if (maintenance) {
-    return (
-      <><div className="nd-health nd-health--maint">
-        <span className="nd-health-dot nd-health-dot--maint" aria-hidden="true">
-          <svg width="10" height="10" viewBox="0 0 22 22" fill="currentColor">
-            <rect x="7" y="5" width="3" height="12" rx="0.5" />
-            <rect x="12" y="5" width="3" height="12" rx="0.5" />
-          </svg>
-        </span>
-        <span className="nd-health-status">{t('status.maintenance')}</span>
-        <span className="nd-health-end">
-          {maintenance.since && <HealthAge iso={maintenance.since} />}
-          <button
-            className="nd-health-add"
-            onClick={(e) => { e.stopPropagation(); toggleMaintenance(); }}
-            title={t('nd.resumeMonitoring', { defaultValue: 'resume monitoring' })}
-            aria-label={t('nd.resumeMonitoring', { defaultValue: 'resume monitoring' })}
-            type="button"
-          >
-            <svg width="10" height="10" viewBox="0 0 22 22" fill="currentColor" aria-hidden="true">
-              <path d="M7 5l11 6-11 6V5z" />
-            </svg>
-          </button>
-        </span>
-      </div>{lastReading}</>
-    );
-  }
-
-  const swProbes = node.meta?.softwareProbes ?? {};
-  const keys = current ? Object.keys(current.checks) :
-    [...(node.meta?.probe ? ['infra'] : []), ...softwareIds(node).filter(id => swProbes[id])];
-  const aspects = keys.map(key => ({
-    key,
-    label: key === 'infra' ? t(serviceType(node.type) ? 'sw.baseCheck' : 'nd.aspectInfra') : program(node, key)?.name || key,
-    health: key === 'infra' ? node.meta?.observed?.health : node.meta?.observed?.software?.[key]?.health,
-    pendingType: key === 'infra' ? node.meta?.probe?.type : swProbes[key]?.type,
-    check: current?.checks[key],
-  }));
-  const primaryKey = current?.primary ?? (keys.includes(node.meta?.statusPrimary) ? node.meta.statusPrimary : keys[0]);
-  const primary = aspects.find(a => a.key === primaryKey);
-  const service = serviceType(node.type);
-  const base = service && primaryKey === "infra";
-
-  const SettingsBtn = onOpenSettings ? (
-    <button
-      className="nd-health-settings"
-      onClick={(e) => { e.stopPropagation(); onOpenSettings(primaryKey || 'infra'); }}
-      title={t('nd.openMonitoringSettings', { defaultValue: 'monitoring settings' })}
-      aria-label={t('nd.openMonitoringSettings', { defaultValue: 'monitoring settings' })}
-      type="button"
-    >
-      <GearIcon size={14} />
-    </button>
-  ) : null;
-
-  // Pause/maintenance entry — sits next to the gear so the operator can flip
-  // a node into maintenance from the same surface they configure monitoring.
-  const MaintenanceBtn = (
-    <button
-      className="nd-health-settings"
-      onClick={(e) => { e.stopPropagation(); toggleMaintenance(); }}
-      title={t('nd.enterMaintenance', { defaultValue: 'enter maintenance' })}
-      aria-label={t('nd.enterMaintenance', { defaultValue: 'enter maintenance' })}
-      type="button"
-    >
-      <svg width="12" height="12" viewBox="0 0 22 22" fill="currentColor" aria-hidden="true">
-        <rect x="7" y="5" width="3" height="12" rx="0.5" />
-        <rect x="12" y="5" width="3" height="12" rx="0.5" />
-      </svg>
-    </button>
-  );
-
-  // Pill row under the main line — only when there's more than one aspect.
-  // Each pill's color tracks that aspect's observed status (pending = muted).
-  const PillRow = aspects.length > 1 ? (
-    <div className="nd-health-pills">
-      {aspects.map((a) => {
-        const status = a.check?.status ?? a.health?.status ?? 'pending';
-        const active = a.key === primaryKey;
-        return (
-          <button
-            key={a.key}
-            type="button"
-            className={`nd-health-pill nd-health-pill--${status} ${active ? 'nd-health-pill--active' : ''}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (active) return;
-              updateNode(node.id, { meta: { statusPrimary: a.key } }).catch((err: any) => console.error(err));
-            }}
-            title={a.label + " · " + (a.check && a.check.reason !== "result" ? t("health." + a.check.reason) : t("status." + status))}
-            aria-pressed={active}
-          >
-            <span className="nd-health-pill-dot" />
-            <span className="nd-health-pill-lbl">{a.label}</span>
-          </button>
-        );
-      })}
-    </div>
-  ) : null;
-
-  // Branch 1/2: at least one probe configured.
-  if (primary && current && current.reason !== "result") {
-    return <>
-      <div className="nd-health nd-health--unknown" data-reason={current.reason}>
-        <span className="nd-health-dot" />
-        <span className="nd-health-status">{t("topology.unknown")} · {t("health." + current.reason)}</span>
-        <span className="nd-health-end">{SettingsBtn}{MaintenanceBtn}</span>
-      </div>
-      {lastReading}
-      {PillRow}
-    </>;
-  }
-  if (primary?.health) {
-    const h = primary.health;
-    const message = base ? checkDetail(node.meta.probe, h, primary.check, t) : h.message;
-    return (
-      <>
-        <div className={`nd-health nd-health--${h.status}${base ? " sw-base" : ""}`}>
-          <span className="nd-health-dot" />
-          <span className="nd-health-status">{service && primary.label + " · "}{t("status." + h.status)}{message && " · " + message}</span>
-          {!service && <span className="nd-health-src">{t('nd.healthVia', { source: h.source, defaultValue: `via {{source}}` })}</span>}
-          {typeof h.latencyMs === 'number' && <span className="nd-health-lat">{h.latencyMs}ms</span>}
-          <span className="nd-health-end">
-            {h.lastCheckedAt && <HealthAge iso={h.lastCheckedAt} />}
-            {SettingsBtn}
-            {MaintenanceBtn}
-          </span>
-        </div>
-        {PillRow}
-      </>
-    );
-  }
-  if (primary?.pendingType) {
-    return (
-      <>
-        <div className="nd-health nd-health--pending">
-          <span className="nd-health-dot" />
-          <span className="nd-health-status">{t('nd.awaitingCheck', { defaultValue: 'awaiting first check…' })}</span>
-          <span className="nd-health-src">{t('nd.healthVia', { source: primary.pendingType, defaultValue: `via {{source}}` })}</span>
-          <span className="nd-health-end">
-            {SettingsBtn}
-            {MaintenanceBtn}
-          </span>
-        </div>
-        {PillRow}
-      </>
-    );
-  }
-
-  // Branch 3: not monitored. Row is the click target; explicit `+` for
-  // affordance and accessibility. `onOpenSettings('infra')` lands in the
-  // infra gallery — software monitoring needs the software card anyway.
-  return (
-    <div
-      className="nd-health nd-health--off"
-      onClick={() => onOpenSettings?.('infra')}
-      role={onOpenSettings ? 'button' : undefined}
-      tabIndex={onOpenSettings ? 0 : undefined}
-      onKeyDown={(e) => { if (onOpenSettings && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onOpenSettings('infra'); } }}
-    >
-      <span className="nd-health-dot" />
-      <span className="nd-health-status">{t('nd.notMonitored', { defaultValue: 'not monitored' })}</span>
-      {/* Why, when someone bothered to say. "Not monitored" covers two very
-          different situations — nobody has got to it yet, and it was left off
-          on purpose because a probe here would lie (an identity proxy in
-          front of the thing answers 200 whether or not the thing is alive).
-          A sync that knows which can write the reason here. */}
-      {typeof node.meta?.probeSkipped === 'string' && node.meta.probeSkipped && (
-        <>
-          <span className="nd-health-src" title={node.meta.probeSkipped}>{node.meta.probeSkipped}</span>
-          <SyncedBy node={node} />
-        </>
-      )}
-      <span className="nd-health-end">
-        {onOpenSettings && (
-          <button
-            className="nd-health-add"
-            onClick={(e) => { e.stopPropagation(); onOpenSettings('infra'); }}
-            title={t('nd.setupMonitoring', { defaultValue: 'set up monitoring' })}
-            aria-label={t('nd.setupMonitoring', { defaultValue: 'set up monitoring' })}
-            type="button"
-          >
-            <svg width="12" height="12" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-              <path d="M11 5v12M5 11h12" />
-            </svg>
-          </button>
-        )}
-        {MaintenanceBtn}
+  const key = node.currentHealth?.primary ?? node.meta.statusPrimary ??
+    (node.meta.probe ? "infra" : Object.keys(node.meta.softwareProbes ?? {})[0] ?? "infra");
+  const target = checkInfo(node, key);
+  const { status, reason, reading } = target;
+  const base = target.infra && serviceType(node.type);
+  const label = target.infra ? t(base ? "sw.baseCheck" : "nd.aspectInfra") : target.name;
+  const live = reason === "result";
+  const off = reason === "unmonitored";
+  return <>
+    <button type="button" className={"node-monitor-summary" + (base ? " sw-base" : "")}
+      data-state={status} onClick={onOpen}>
+      <span className="node-monitor-dot" />
+      <span className="nd-health-status">
+        {!off && label + " · "}{t(live || off ? "status." + status : "health." + reason)}
+        {live && reading?.message && " · " + reading.message}
       </span>
-    </div>
-  );
+      {live && reading?.lastCheckedAt && <HealthAge iso={reading.lastCheckedAt} />}
+      <span className="node-monitor-arrow" aria-hidden="true">›</span>
+    </button>
+    {!live && !off && reading && <p className="nd-last-reading">
+      {t("health.last", { state: t("status." + reading.status) })} · <HealthAge iso={reading.lastCheckedAt} />
+    </p>}
+    {off && typeof node.meta.probeSkipped === "string" && node.meta.probeSkipped &&
+      <p className="nd-last-reading">{node.meta.probeSkipped} <SyncedBy node={node} /></p>}
+  </>;
 }
 
 // ─── Probe (monitoring) control ────────────────────────────────────
@@ -1120,10 +927,8 @@ function StatusLine({ node, updateNode, onOpenSettings }: { node: any; updateNod
 // entered. A "test" button runs the probe once (no save) so it can be
 // verified before committing. Removing clears probe + its observed data.
 //
-// B-2: ProbeControl lives INSIDE the card-gallery's detail view (under the
-// current type's card) — the "settings" surface. NodeDetail uses
-// MonitoringSummary instead: a read-only status line + CTA that opens the
-// gallery straight into that detail view.
+// Infra type settings retain their inline controls. Direct check editing
+// lives in CheckSettings and does not change the node type.
 // PROBE_TYPES is imported from the schema (single source of truth). Per-card
 // restrictions come from allowedProbeTypesFor(node, aspect). Default probe
 // type comes from the node's infra (INFRA_META.probe), via the schema helper
@@ -1443,6 +1248,7 @@ export function NodeDetail({ activeTags, onToggleFilter, branch, onBranchChange,
   const { t } = useTranslation();
   const { NODES, RUNBOOKS, runbookLoading, runbookError, retryRunbooks, EDGES, archivedNodes, getOverride, setOverride, updateNode, renameNode } = useSorack();
   const node = NODES[nodeId];
+  const checkEditor = useCheckEditor(node);
 
   // ★ All hooks must run unconditionally before any early return — otherwise
   // a node transition (idAuto ↔ normal, or missing → present) changes the
@@ -1518,7 +1324,7 @@ export function NodeDetail({ activeTags, onToggleFilter, branch, onBranchChange,
     return check?.reason === "result" && check.status === "err";
   });
   const infra = node.currentHealth?.checks.infra;
-  const liveInfra = !node.currentHealth || infra?.reason === "result";
+  const liveInfra = !node.meta?.maintenance && (!node.currentHealth || infra?.reason === "result");
   if (liveInfra && obsHealth?.status === 'err') issues.push(obsHealth.message || 'probe failed');
   for (const w of (liveInfra && node.meta?.observed?.k8s?.workloads || [])) {
     if (w.status === 'err' || w.status === 'warn') issues.push(`${w.name} · ${w.status}`);
@@ -1531,9 +1337,9 @@ export function NodeDetail({ activeTags, onToggleFilter, branch, onBranchChange,
     <>
       {!editor && <TagsEditor key={noteId} node={node} activeTags={activeTags} onToggleFilter={onToggleFilter} />}
       <div className="sheet-tabs" role="group" aria-label={node.name}>
-        {['summary', ...(canBrowse ? ['children'] : []), 'links', 'docs'].map(key => (
-          <button key={key} aria-pressed={key === tab} onClick={() => onTab(key)}>
-            {t(key === "children" ? "branch.children" : key === 'docs' ? 'runbook.title' : `topology.${key}`)}
+        {['summary', 'monitor', ...(canBrowse ? ['children'] : []), 'links', 'docs'].map(key => (
+          <button key={key} data-tab={key} aria-pressed={key === tab} onClick={() => onTab(key)}>
+            {t(key === "monitor" ? "sw.monitor" : key === "children" ? "branch.children" : key === 'docs' ? 'runbook.title' : `topology.${key}`)}
             {key === 'links' && <span>{linkCount}</span>}
             {key === 'docs' && documentCount > 0 && <span>{documentCount}</span>}
           </button>
@@ -1546,6 +1352,8 @@ export function NodeDetail({ activeTags, onToggleFilter, branch, onBranchChange,
       {tab === "children" && canBrowse && <BranchList
         rows={descendantRows(NODES, node.id, platformOnly)} nodes={NODES}
         branch={branch} onChange={onBranchChange} onPick={onBranchPick} />}
+      {checkEditor.dialog}
+      {tab === "monitor" && <Monitoring key={noteId} node={node} onOpen={checkEditor.open} />}
       {tab === 'summary' && <>
         {(failures.length > 0 || issues.length > 0) && (
           <section className="nd-warn nd-overview-alert">
@@ -1556,7 +1364,7 @@ export function NodeDetail({ activeTags, onToggleFilter, branch, onBranchChange,
               )}
             </div>
             {failures.map(id => (
-              <button type="button" key={id} onClick={() => onOpenSoftwareGallery?.(id, "monitor")}>
+              <button type="button" key={id} onClick={() => checkEditor.open(id)}>
                 <CardIcon mode="software" softwareNode={node} id={id} size={18} />
                 <strong>{program(node, id)?.name ?? id}</strong>
                 <span>{t("nd.viewCheck")} ›</span>
@@ -1565,19 +1373,7 @@ export function NodeDetail({ activeTags, onToggleFilter, branch, onBranchChange,
             {issues.map((w, i) => <div key={i} className="nd-warn-line">{w}</div>)}
           </section>
         )}
-        {/* B-3: StatusLine reads infra + software observed bags. The ⚙ entry
-            point routes to the corresponding gallery — infra (current type)
-            or software (the picked swId). Pill row under the line picks the
-            primary aspect (writes meta.statusPrimary). */}
-        <StatusLine
-          node={node}
-          updateNode={updateNode}
-          onOpenSettings={(aspect) => {
-            if (aspect === 'infra') onOpenInfraGallery?.(node.kind || node.type);
-            else onOpenSoftwareGallery?.(aspect, 'monitor');
-          }}
-        />
-
+        <StatusLine node={node} onOpen={() => onTab("monitor")} />
         {serviceType(node.type) && node.currentHealth?.primary && node.currentHealth.primary !== "infra" && <div className="sw-secondary-base">
           <strong>{t("sw.baseCheck")}</strong>
           <span className="sw-reason">{checkDetail(node.meta.probe, obsHealth, infra, t)}</span>
@@ -1697,7 +1493,7 @@ export function NodeDetail({ activeTags, onToggleFilter, branch, onBranchChange,
         ? <ConnectionEditor key={editor.edge?.id ?? JSON.stringify([editor.nodeId, editor.targetId, editor.type])} session={editor} onClose={closeEditor}
             onEdit={onLink} onDelete={onRemoveEdge} />
         : <ConnectionList outgoing={relOut} incoming={relIn} onEdit={onLink} onDelete={onRemoveEdge} onJump={onJumpNode} />)}
-      {tab !== 'docs' && tab !== 'children' && !editor && <>
+      {(tab === "summary" || tab === "links") && !editor && <>
         {tab === 'summary' && linkCount > 0 && (
           <section className="nd-section">
             <div className="nd-section-h">

@@ -5,6 +5,7 @@ import { Hono } from "hono";
 import { db } from "../db/index.js";
 import { nodes, edges } from "../db/schema.js";
 import { collectorPolicy, nodeView } from "../lib/node-write.js";
+import { env } from "../lib/env.js";
 import { publicPostgresTargets } from "../health/adapters/postgresql.js";
 
 export const inventoryRoutes = new Hono();
@@ -25,6 +26,7 @@ inventoryRoutes.get("/", async (c) => {
       ({ id, uid, type, name, archivedAt })),
     collector: {
       ...collectorPolicy,
+      timeoutMs: env.HEALTH_TIMEOUT_MS,
       postgresTargets: publicPostgresTargets(nodesRows),
     },
   });

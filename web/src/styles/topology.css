@@ -182,9 +182,9 @@
 .sheet-tabs button[aria-pressed=true] { color: var(--accent); border-color: currentColor; font-weight: 650; }
 .sheet-tabs button span { font-size: 12px; }
 .sheet-tabs:has(> :nth-child(4)) {
-  gap: 16px; overflow-x: auto; scrollbar-width: thin;
+  gap: 12px; overflow-x: auto; scrollbar-width: thin;
 }
-.sheet-tabs:has(> :nth-child(4)) button { flex: none; white-space: nowrap; }
+.sheet-tabs:has(> :nth-child(4)) button { flex: none; white-space: nowrap; font-size: 13px; }
 .nd-overview-alert {
   padding: 10px 14px; gap: 4px; border-color: color-mix(in oklab, var(--err) 36%, var(--border));
   background: color-mix(in oklab, var(--err) 8%, var(--surface-1));

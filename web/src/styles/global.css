@@ -665,103 +665,6 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 .nd-prov-dot--curated { background: var(--warn); }
 .nd-prov-age { font-family: var(--mono); font-size: 10.5px; color: var(--fg-3); margin-left: auto; }
 
-/* Live health (backend collector → meta.observed.health). Read-only status line. */
-.nd-health {
-  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  padding: 8px 10px; font-family: var(--mono); font-size: 11px;
-  background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm);
-}
-.nd-health-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--fg-3); }
-.nd-health--ok   .nd-health-dot { background: var(--ok); }
-.nd-health--warn .nd-health-dot { background: var(--warn); }
-.nd-health--err  .nd-health-dot { background: var(--err); }
-.nd-health-status { color: var(--fg-1); }
-.nd-health--err .nd-health-status { color: var(--err); }
-.nd-health-lat { color: var(--fg-3); }
-.nd-health-src { color: var(--fg-4); }
-.nd-health-age { color: var(--fg-3); }
-/* Right-aligned group inside the status line — age + action buttons stay
-   glued together at the row's right edge even when the row wraps. Previous
-   approach (margin-left: auto on individual items) failed under flex-wrap
-   because each wrapped line resets the auto-margin context. */
-.nd-health-end {
-  margin-left: auto;
-  display: inline-flex; align-items: center; gap: 8px;
-}
-/* Unprobed nodes: the status line is the manual status, click to edit. */
-.nd-health--manual { cursor: pointer; }
-.nd-health--manual:hover { border-color: var(--border-strong); }
-.nd-health-src--manual { margin-left: auto; font-style: italic; }
-/* B-2 (v3): not-monitored branch of StatusLine. Muted gray row, whole row
-   clickable, `+` on the right opens the gallery into the monitoring detail. */
-.nd-health--off { cursor: pointer; opacity: 0.85; }
-.nd-health--off:hover { border-color: var(--border-strong); opacity: 1; }
-.nd-health--off .nd-health-dot { background: var(--fg-4); }
-/* Maintenance state — diagonal stripes on the left border + ⏸ glyph in the
-   status dot slot. Reads visually distinct from any health status. */
-.nd-health--maint {
-  background: repeating-linear-gradient(135deg,
-    color-mix(in oklab, var(--fg-3) 18%, transparent) 0 4px,
-    transparent 4px 8px),
-    var(--surface-2);
-}
-.nd-health-dot--maint {
-  background: transparent;
-  color: var(--fg-3);
-  font-size: 10px;
-  line-height: 1;
-  display: inline-flex; align-items: center; justify-content: center;
-}
-.nd-health--off .nd-health-status { color: var(--fg-3); }
-.nd-health-add {
-  min-width: 0; min-height: 0;
-  width: 22px; height: 22px;
-  padding: 0;
-  display: inline-flex; align-items: center; justify-content: center;
-  color: var(--fg-3);
-  background: transparent;
-  border: 1px dashed var(--border-strong);
-  border-radius: 4px;
-  cursor: pointer;
-  transition: color 0.1s, background 0.1s, border-color 0.1s;
-}
-.nd-health-add:hover { color: var(--accent); border-color: var(--accent); }
-
-/* B-3: aspect pill row under StatusLine, shown when a node has more than
-   one monitored aspect (infra + softwares). Each pill picks one as the
-   primary that drives node.status. Pill color = that aspect's observed
-   status; active pill is filled accent. */
-.nd-health-pills {
-  display: flex; flex-wrap: wrap; gap: 4px;
-  margin-top: 4px;
-  padding: 0 2px;
-}
-.nd-health-pill {
-  display: inline-flex; align-items: center; gap: 5px;
-  min-width: 0; min-height: 0;
-  padding: 3px 8px 3px 7px;
-  font-family: var(--mono); font-size: 10.5px;
-  color: var(--fg-3);
-  background: var(--surface-1);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  cursor: pointer;
-  transition: color 0.1s, background 0.1s, border-color 0.1s;
-}
-.nd-health-pill:hover { color: var(--fg-2); border-color: var(--border-strong); }
-.nd-health-pill-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--fg-4); }
-.nd-health-pill--ok      .nd-health-pill-dot { background: var(--ok); }
-.nd-health-pill--warn    .nd-health-pill-dot { background: var(--warn); }
-.nd-health-pill--err     .nd-health-pill-dot { background: var(--err); }
-.nd-health-pill--pending .nd-health-pill-dot { background: var(--fg-3); }
-.nd-health-pill--active {
-  color: var(--fg-1);
-  background: var(--surface-2);
-  border-color: var(--border-strong);
-  cursor: default;
-}
-.nd-health-pill--active:hover { color: var(--fg-1); border-color: var(--border-strong); }
-.nd-health-select { font-family: var(--mono); font-size: 11px; background: var(--surface-1); color: var(--fg-1); border: 1px solid var(--accent); border-radius: 3px; padding: 1px 4px; outline: none; }
 
 /* Probe (monitoring) control under the status line. */
 .nd-probe { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-family: var(--mono); font-size: 11px; color: var(--fg-3); }
@@ -787,32 +690,8 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 .nd-probe-msg { font-family: var(--mono); font-size: 11px; color: var(--warn); }
 .nd-probe-typelbl { font-family: var(--mono); font-size: 10.5px; color: var(--fg-3); letter-spacing: 0.06em; text-transform: uppercase; }
 
-/* B-2 (v3): ⚙ settings on the right edge of StatusLine (monitored branch).
-   Matched in box size with nd-health-add (the not-monitored `+`) so all
-   StatusLine variants are the same height. Only the border style differs —
-   solid here so it reads as "configured", dashed on `+` for "set up". */
-.nd-health-settings {
-  margin-left: auto;
-  min-width: 0; min-height: 0;
-  width: 22px; height: 22px;
-  padding: 0;
-  display: inline-flex; align-items: center; justify-content: center;
-  font-size: 14px; line-height: 1;
-  color: var(--fg-3);
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  cursor: pointer;
-  transition: color 0.1s, background 0.1s, border-color 0.1s;
-}
-.nd-health-settings:hover { color: var(--accent); background: var(--hover-bg); border-color: var(--border); }
-
 .nd-addfield-msg { flex-basis: 100%; font-family: var(--mono); font-size: 11px; color: var(--warn); }
 
-/* Probe configured but the collector hasn't reported yet. */
-.nd-health--pending .nd-health-dot { background: var(--fg-3); animation: nd-pulse 1.2s ease-in-out infinite; }
-.nd-health--pending .nd-health-status { color: var(--fg-3); font-style: italic; }
-@keyframes nd-pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
 
 .metrics-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
 .metric { padding: 10px; background: var(--surface-2); display: flex; flex-direction: column; gap: 2px; }
@@ -2641,12 +2520,6 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 }
 .tag-chip-x:hover { opacity: 1; }
 
-@media (max-width: 767px), (pointer: coarse) {
-  .nd-health-end { gap: 4px; }
-  .nd-health-add, .nd-health-settings { width: 44px; height: 44px; }
-  .nd-health-end svg { width: 16px; height: 16px; }
-}
-
 /* Filter bar — desktop. Inline expansion replaces the old top-bar
    FilterRow AND the SearchOverlay modal. Two visual states:
      .filter-bar--collapsed : compact chip strip when filters active
@@ -2948,13 +2821,9 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 
    ‼ `:focus-visible` is NOT doing what its name suggests here. A text field
    always matches it once focused, however focus was gained, because it takes
-   keyboard input — measured: click and Tab both produce the ring. It differs
-   only for .nd-health-select, which is a <select>. It is still the right
-   selector (it is correct for the one case where the two diverge), but do not
-   reach for it expecting mouse clicks to stay quiet. */
+   keyboard input — measured: click and Tab both produce the ring. */
 .sheet-head-kind-input:focus-visible,
 .sheet-head-name-input:focus-visible,
-.nd-health-select:focus-visible,
 .spec-v-input:focus-visible,
 .rb-create-title:focus-visible,
 .rb-h1--input:focus-visible,

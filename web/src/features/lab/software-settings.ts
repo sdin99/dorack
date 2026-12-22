@@ -1,8 +1,8 @@
 import type { ApiNode, PostgresInfo, ProbeTestResult } from "@/lib/data-source/api";
 import { customId, customOf, type CustomSoftware } from "../../../../api/src/lib/custom-software";
-import { SOFTWARE, isWidget, softwareIds, softwareProbeType, type FieldDef, type FieldMode } from "./node-detail-schema";
+import { SOFTWARE, defaultProbeType, isWidget, softwareIds, softwareProbeType, type FieldDef, type FieldMode } from "./node-detail-schema";
 
-type Probe = Record<string, unknown> & {
+export type Probe = Record<string, unknown> & {
   type: string;
   host?: string;
   database?: string;
@@ -12,6 +12,7 @@ type Probe = Record<string, unknown> & {
   node?: string;
   namespace?: string;
   intervalMs?: number;
+  timeoutMs?: number;
   freshnessMultiplier?: number;
   failureThreshold?: number;
 };
@@ -29,11 +30,14 @@ interface Health extends ProbeTestResult {
 }
 export type SoftwareNode = ApiNode & {
   meta: {
+    probe?: Probe;
+    maintenance?: { since?: string };
+    statusPrimary?: string;
     iconKind?: string | null;
     manual?: Record<string, string | number>;
     softwareProbes?: Record<string, Probe>;
     softwareSettings?: Record<string, Profile>;
-    observed?: { software?: Record<string, Partial<PostgresInfo> & { health?: Health }> };
+    observed?: { health?: Health; software?: Record<string, Partial<PostgresInfo> & { health?: Health }> };
   };
 };
 
@@ -42,10 +46,11 @@ export function fieldsFor(id: string) {
 }
 
 export function makeDraft(node: SoftwareNode, id: string) {
-  const profile = node.meta.softwareSettings?.[id];
-  const active = node.meta.softwareProbes?.[id];
+  const infra = id === "infra";
+  const profile = infra ? undefined : node.meta.softwareSettings?.[id];
+  const active = infra ? node.meta.probe : node.meta.softwareProbes?.[id];
   const p = active ?? profile?.endpoint;
-  const type = p?.type ?? softwareProbeType(id);
+  const type = p?.type ?? (infra ? defaultProbeType(node) : softwareProbeType(id));
   const ports: Record<string, number> = { postgresql: 5432, redis: 6379 };
   const manual = node.meta.manual ?? {};
   const fields: Record<string, string> = {};
@@ -58,7 +63,7 @@ export function makeDraft(node: SoftwareNode, id: string) {
     host: String(p?.host ?? ""), port: String(p?.port ?? (p ? "" : ports[id] ?? "")),
     url: p?.url ?? "", expect: String(p?.expect ?? ""), namespace: p?.namespace ?? node.name,
     pve: String(p?.node ?? manual.hostname ?? ""), monitor: !!active,
-    freshness: p?.freshnessMultiplier ?? 0,
+    timeout: p?.timeoutMs ?? 0, freshness: p?.freshnessMultiplier ?? 0,
     interval: p?.intervalMs ?? 0, threshold: p?.failureThreshold ?? 1,
   };
 }
@@ -97,6 +102,26 @@ export function validTarget(d: Draft, ip: string) {
     (/^\d+$/.test(d.port) && Number(d.port) > 0 && Number(d.port) <= 65535));
 }
 
+// Both settings surfaces must preserve unedited protocol options and policy.
+export function checkProbe(d: Draft, initial: Draft, previous?: Probe) {
+  const changed = JSON.stringify(endpoint(d)) !== JSON.stringify(endpoint(initial));
+  const probe: Probe = previous?.type === d.type ? { ...previous } : { type: d.type };
+  if (changed || !previous) {
+    for (const k of ["host", "port", "node", "namespace", "url", "expect", "database"]) delete probe[k];
+    Object.assign(probe, endpoint(d));
+  }
+  if (d.timeout) probe.timeoutMs = d.timeout;
+  else delete probe.timeoutMs;
+  if (d.freshness) probe.freshnessMultiplier = d.freshness;
+  else delete probe.freshnessMultiplier;
+  if (d.id !== "infra") {
+    if (d.interval) probe.intervalMs = d.interval;
+    else delete probe.intervalMs;
+    probe.failureThreshold = d.threshold;
+  }
+  return probe;
+}
+
 export function softwarePatch(node: SoftwareNode, d: Draft, initial: Draft) {
   const installed = softwareIds(node);
   const settings = node.meta.softwareSettings?.[d.id];
@@ -114,20 +139,11 @@ export function softwarePatch(node: SoftwareNode, d: Draft, initial: Draft) {
   const meta: Record<string, unknown> = { softwareSettings: { [d.id]: profile } };
   if (!installed.includes(d.id)) meta.software = [...installed, d.id];
   if (Object.keys(manual).length) meta.manual = manual;
-  const previous = saved ?? settings?.endpoint;
-  const probe: Probe = previous?.type === d.type ? { ...previous } : { type: d.type };
-  if (changed || !previous) {
-    for (const k of ["host", "port", "node", "namespace", "url", "expect", "database"]) delete probe[k];
-    Object.assign(probe, endpoint(d));
-  }
-  if (d.interval) probe.intervalMs = d.interval;
-  else delete probe.intervalMs;
-  if (d.freshness) probe.freshnessMultiplier = d.freshness;
-  else delete probe.freshnessMultiplier;
-  probe.failureThreshold = d.threshold;
+  const probe = checkProbe(d, initial, saved ?? settings?.endpoint);
   if (d.monitor) {
     delete profile.endpoint;
-    if (!saved || changed || d.freshness !== initial.freshness || d.interval !== initial.interval || d.threshold !== initial.threshold) {
+    if (!saved || changed || d.timeout !== initial.timeout || d.freshness !== initial.freshness ||
+        d.interval !== initial.interval || d.threshold !== initial.threshold) {
       meta.softwareProbes = { [d.id]: probe };
     }
   } else {

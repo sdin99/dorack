@@ -1,0 +1,234 @@
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import { DismissOnBack } from "@/lib/DismissOnBack";
+import { useSorack } from "@/lib/data-source/SorackData";
+import { testProbe, type ProbeTestResult } from "@/lib/data-source/api";
+import { Dropdown } from "@/components/Dropdown";
+import { NodeIcon } from "@/components/icons/NodeIcon";
+import { CardIcon } from "./CardGallery";
+import { FreshnessField } from "./FreshnessField";
+import { allowedProbeTypesFor, program, softwareIds } from "./node-detail-schema";
+import { makeDraft, endpoint, checkProbe, validTarget, type Draft, type SoftwareNode } from "./software-settings";
+import type { Target } from "./Monitoring";
+import { newDuplicate, serviceType } from "../../../../api/src/lib/service-software";
+import { customId } from "../../../../api/src/lib/custom-software";
+
+type Confirmation = "discard" | "stop" | "reset";
+
+export function CheckSettings({ node, target }: { node: SoftwareNode; target: Target }) {
+  const { t, i18n } = useTranslation();
+  const { collector, updateNode } = useSorack();
+  const navigate = useNavigate();
+  const { id, name, infra, status, check, reading, reason } = target;
+  const [initial] = useState(() => makeDraft(node, id));
+  const [draft, setDraft] = useState(initial);
+  const [confirm, setConfirm] = useState<Confirmation | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [test, setTest] = useState<ProbeTestResult | "running" | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const pointerOutside = useRef(false);
+  const request = useRef(0);
+  const title = useId();
+  const { type, monitor } = draft;
+  const profile = !infra ? node.meta.softwareSettings?.[id] : undefined;
+  const saved = target.probe ?? profile?.endpoint;
+  const ip = String(node.meta.manual?.ip ?? "");
+  const pg = type === "postgresql";
+  const binding = collector?.postgresTargets?.find(entry => entry.nodeId === node.id);
+  const valid = pg ? !!binding && binding.host === draft.host && binding.port === Number(draft.port) &&
+    binding.database === draft.database : validTarget(draft, ip);
+  const installed = softwareIds(node);
+  const stale = !saving && ((!infra && !installed.includes(id)) ||
+    JSON.stringify(makeDraft(node, id)) !== JSON.stringify(initial));
+  const changed = initial.monitor !== monitor || (monitor && JSON.stringify(initial) !== JSON.stringify(draft));
+  // The API drops the old reading on a target or timeout change, but retains
+  // it across cadence, freshness and threshold changes.
+  const reset = initial.monitor && monitor && (initial.timeout !== draft.timeout ||
+    JSON.stringify(endpoint(draft)) !== JSON.stringify(endpoint(initial)));
+  const probe = checkProbe(draft, initial, saved);
+  const active = monitor ? probe : null;
+  const duplicate = monitor && (serviceType(node.type) || installed.some(customId)) &&
+    newDuplicate(node.meta, infra ? { ...node.meta, probe } :
+      { ...node.meta, softwareProbes: { ...node.meta.softwareProbes, [id]: probe } })?.find(key => key !== id);
+  const blocked = !!duplicate || (monitor && !valid) || stale || saving;
+  const sweep = collector?.intervalMs || 30000;
+  const duration = (ms: number) => t("sw.seconds", { count: ms / 1000 });
+  const protocol = (value: string) => value === "system" ? t("monitor.system") :
+    value === "postgresql" ? "PostgreSQL" : value.toUpperCase();
+  const live = reason === "result";
+  const activeLabel = t(live || status === "unmonitored" ? "status." + status : "health." + reason);
+  const detail = infra ? t("nd.aspectInfra") : node.name;
+  const protocols = [...new Set([...allowedProbeTypesFor(node, id), initial.type])];
+
+  useLayoutEffect(() => {
+    const el = dialog.current!;
+    el.showModal();
+    return () => el.close();
+  }, []);
+  useLayoutEffect(() => {
+    dialog.current?.querySelector<HTMLElement>(confirm ? ".check-settings-keep" : ".check-settings-back")?.focus({ preventScroll: true });
+  }, [confirm]);
+  useEffect(() => { if (leaving) navigate(-1); }, [leaving, navigate]);
+
+  function close() {
+    if (saving) return;
+    if (confirm) setConfirm(null);
+    else if (changed) setConfirm("discard");
+    else setLeaving(true);
+  }
+  function edit(partial: Partial<Draft>) {
+    request.current++;
+    setTest(null);
+    setFailed(false);
+    setDraft({ ...draft, ...partial });
+  }
+  function protocolChange(value: string) {
+    if (value === "postgresql") {
+      edit({ type: value, host: binding?.host ?? "", port: String(binding?.port ?? ""), database: binding?.database ?? "" });
+    } else if (pg) edit({ type: value, host: initial.host, port: initial.port, database: "" });
+    else edit({ type: value });
+  }
+  async function run() {
+    if (blocked || test === "running") return;
+    const seq = ++request.current;
+    setTest("running");
+    try {
+      const result = await testProbe(node.id, probe);
+      if (seq === request.current) setTest(result);
+    } catch {
+      if (seq === request.current) setTest({ status: "err", message: t("sw.testError") });
+    }
+  }
+  async function save() {
+    if (!changed || blocked || test === "running") return;
+    if (!monitor && confirm !== "stop") return setConfirm("stop");
+    if (reset && confirm !== "reset") return setConfirm("reset");
+    setSaving(true);
+    setFailed(false);
+    // Only move an endpoint between the saved profile and active probes when
+    // switching monitoring on/off. Keep notes, field modes and edge IDs intact.
+    const meta: Record<string, unknown> = infra ? { probe: active } : { softwareProbes: { [id]: active } };
+    if (!infra && initial.monitor !== monitor) {
+      const next = { ...profile };
+      if (monitor) delete next.endpoint;
+      else next.endpoint = target.probe;
+      meta.softwareSettings = { [id]: next };
+    }
+    try {
+      await updateNode(node.id, { meta });
+      setLeaving(true);
+    } catch {
+      setSaving(false);
+      setConfirm(null);
+      setFailed(true);
+    }
+  }
+  const field = (key: "host" | "port" | "url" | "expect" | "namespace" | "pve", label: string) =>
+    <label>{label}<input className="nf-input" autoComplete="off" spellCheck={false}
+      value={draft[key]} inputMode={key === "port" ? "numeric" : undefined}
+      placeholder={key === "host" ? ip : key === "expect" ? "2xx" : key === "port" && type === "system" ? "9100" : ""}
+      onChange={e => edit({ [key]: e.target.value })} /></label>;
+  const choice = (label: string, key: "timeout" | "threshold" | "interval", values: number[], render: (n: number) => string) =>
+    <div>{label}<Dropdown ariaLabel={label} value={String(draft[key])} onChange={n => edit({ [key]: Number(n) })}
+      options={[...new Set([...values, draft[key]])].map(n => ({ value: String(n), label: render(n) }))} /></div>;
+  const warning = !monitor ? (infra ? "monitor.stopInfra" : "sw.stopHint") : "monitor.resetHint";
+  return <dialog className="check-settings" ref={dialog} aria-labelledby={title} aria-modal="true" role="dialog"
+    onCancel={event => { event.preventDefault(); close(); }}
+    onPointerDown={event => { pointerOutside.current = event.target === event.currentTarget; }}
+    onPointerCancel={() => { pointerOutside.current = false; }}
+    onClick={event => {
+      if (pointerOutside.current && event.target === event.currentTarget) close();
+      pointerOutside.current = false;
+    }}>
+    {!leaving && (changed || confirm || saving) && <DismissOnBack dismiss={close} unsaved={changed || saving} />}
+    <div className="check-settings-panel">
+      <header>
+        <button className="check-settings-back" aria-label={t("action.back")} onClick={close} disabled={saving}>←</button>
+        <h2 id={title}>{t("nd.openMonitoringSettings")}</h2>
+        <button aria-label={t("action.close")} onClick={close} disabled={saving}>×</button>
+      </header>
+      <div className="check-settings-body" inert={saving}>
+        <div className="check-settings-target" data-state={status}>
+          {infra ? <NodeIcon node={node} size={30} /> : <CardIcon mode="software" softwareNode={node} id={id} size={30} />}
+          <span className="node-monitor-name"><strong>{name}</strong><span>{detail}</span></span>
+          <strong className="node-monitor-state">{activeLabel}</strong>
+        </div>
+        {stale && <p role="alert" className="node-monitor-error">{t("sw.stale")}</p>}
+        {confirm ? <section className="check-settings-warning">
+          <h3>{t(confirm === "discard" ? "sw.discard" : confirm === "stop" ? "sw.stop" : "monitor.reset")}</h3>
+          <p>{t(confirm === "discard" ? "sw.discardHint" : warning, { name })}</p>
+        </section> : <>
+          {reading && <section className="check-settings-reading" data-state={status}>
+            <strong>{live && (reading.consecutiveFailures ?? 0) > 0 ?
+              t("monitor.failures", { count: reading.consecutiveFailures }) : t("health.last", { state: t("status." + reading.status) })}</strong>
+            {reading.message && <p>{reading.message}</p>}
+            <p>{Number.isFinite(Date.parse(reading.lastCheckedAt)) &&
+              <time dateTime={reading.lastCheckedAt}>{new Date(reading.lastCheckedAt).toLocaleString(i18n.language)}</time>}
+              {reading.latencyMs != null && " · " + reading.latencyMs + " ms"}</p>
+          </section>}
+          <div className="check-settings-toggle">
+            <h3>{t("monitor.enabled")}</h3>
+            <button type="button" className="sw-switch" role="switch" aria-checked={monitor}
+              aria-label={t("monitor.enabled")} onClick={() => edit({ monitor: !monitor })}><span /></button>
+          </div>
+          {monitor ? <>
+            <div className="check-settings-fields">
+              <div className="check-settings-pair check-settings-options">
+                <div>{t("monitor.method")}<Dropdown value={type} ariaLabel={t("monitor.method")}
+                  options={protocols.map(value => ({ value, label: protocol(value) }))} onChange={protocolChange} /></div>
+                {choice(t("monitor.timeout"), "timeout", [0, 1000, 3000, 5000, 10000, 15000], ms =>
+                  ms ? duration(ms) : t("monitor.inherit", { value: duration(collector?.timeoutMs ?? 5000) }))}
+              </div>
+              {pg ? <div className="check-settings-binding">
+                {valid ? <code>{draft.host}:{draft.port} / {draft.database}</code> : <>
+                  <p>{t(binding ? "pg.changed" : "pg.missing")}</p>
+                  {binding && <button className="nf-btn" onClick={() => protocolChange(type)}>{t("pg.rebind")}</button>}
+                </>}
+              </div> : type === "http" ? <>{field("url", "URL")}{field("expect", t("sw.expect"))}</> :
+                type === "k8s" ? field("namespace", t("infraChange.names.k8s_namespace")) :
+                type === "proxmox" ? <>{field("pve", t("sw.pve"))}{field("host", t("sw.host"))}</> :
+                <div className="check-settings-pair">{field("host", t("sw.host"))}{field("port", t("sw.port"))}</div>}
+              {!infra && <div className="check-settings-pair check-settings-options">
+                {choice(t("sw.interval"), "interval", [0, sweep * 2, sweep * 5, sweep * 10], ms => duration(ms || sweep))}
+                {choice(t("sw.threshold"), "threshold", [1, 2, 3, 5], count => t("sw.attempts", { count }))}
+              </div>}
+              <FreshnessField value={draft.freshness} interval={infra ? 0 : draft.interval} onChange={freshness => edit({ freshness })} />
+            </div>
+            {check && <p>{t("monitor.savedPolicy", { period: duration(check.periodMs), validity: duration(check.validForMs) })}</p>}
+            {!pg && !valid && <p className="node-monitor-error">{t("sw.invalid")}</p>}
+            {duplicate && <p role="alert" className="node-monitor-error">{t("monitor.duplicate", {
+              name: duplicate === "infra" ? t("sw.baseCheck") : program(node, duplicate)?.name ?? duplicate,
+            })}</p>}
+            {node.meta.maintenance || collector?.enabled === false ?
+              <p>{t(node.meta.maintenance ? "sw.maintenance" : "sw.paused")}</p> : null}
+            <div className="check-settings-test">
+              <button className="nf-btn" disabled={blocked || test === "running"} onClick={run}>
+                {test === "running" ? t("sw.running") : t("monitor.test")}
+              </button><p>{t("monitor.testHint")}</p>
+            </div>
+            {test && test !== "running" && <p role="status" data-state={test.status} className="check-settings-result">
+              {t("status." + test.status)}{test.latencyMs != null && " · " + test.latencyMs + " ms"}
+              {test.message && " · " + test.message}
+            </p>}
+          </> : !initial.monitor && <p>{t("monitor.startHint")}</p>}
+          {changed && <p className="check-settings-notice">{(!monitor || reset) && t(warning) + " "}{t("history.operational")}</p>}
+        </>}
+      </div>
+      {failed && <p role="alert" className="node-monitor-error">{t("sw.failed")}</p>}
+      <footer>
+        <button className="nf-btn check-settings-keep" disabled={saving} onClick={close}>
+          {t(confirm ? "nd.keepEditing" : "action.cancel")}
+        </button>
+        {confirm === "discard" ?
+          <button className="nf-btn nf-btn--danger" onClick={() => setLeaving(true)}>{t("nd.discardTags")}</button> :
+          <button className={"nf-btn " + (confirm ? "nf-btn--danger" : "nf-btn--primary")}
+            disabled={blocked || !changed || test === "running"} onClick={save}>
+            {t(saving ? "action.saving" : confirm === "stop" ? "sw.stop" : confirm === "reset" ? "monitor.resetSave" : "monitor.save")}
+          </button>}
+      </footer>
+    </div>
+  </dialog>;
+}

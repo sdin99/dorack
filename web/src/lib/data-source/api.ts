@@ -146,6 +146,7 @@ async function nodeRequest<T>(method: Method, url: string, body?: unknown, guard
 }
 
 export interface CollectorInfo {
+  timeoutMs?: number;
   freshnessMultiplier?: number;
   enabled: boolean;
   intervalMs: number;
