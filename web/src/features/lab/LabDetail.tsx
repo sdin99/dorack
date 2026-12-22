@@ -1661,7 +1661,7 @@ export function NodeDetail({ branch, onBranchChange, onBranchPick, tab, onTab, e
           {/* Tag editor — chip row + Add input with autocomplete. Lives inside
               the existing notes·tags section so all node labels (tags + free
               text notes) are co-located. */}
-          <TagsEditor node={node} updateNode={updateNode} />
+          <TagsEditor key={noteId} node={node} updateNode={updateNode} />
           {editing ? (
             <div className="nd-desc">
               <textarea

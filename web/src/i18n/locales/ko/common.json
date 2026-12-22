@@ -1146,6 +1146,10 @@
     "adoptErr": "올리지 못했습니다: {{reason}}"
   },
   "nd": {
+    "addTag": "태그 추가",
+    "submitTag": "추가",
+    "retryTag": "재시도",
+    "removeTag": "{{tag}} 태그 제거",
     "synced": "{{count}}건 동기화",
     "curated": "{{count}}건 수동 관리",
     "lastSync": "최근 동기화 {{age}}",

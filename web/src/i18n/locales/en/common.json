@@ -1107,6 +1107,10 @@
     "adoptErr": "Could not adopt: {{reason}}"
   },
   "nd": {
+    "addTag": "Add tag",
+    "submitTag": "Add",
+    "retryTag": "Retry",
+    "removeTag": "Remove tag {{tag}}",
     "synced": "{{count}} synced",
     "curated": "{{count}} curated",
     "lastSync": "last sync {{age}}",

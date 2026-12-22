@@ -2642,8 +2642,8 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 }
 .tag-chip-x:hover { opacity: 1; }
 
-/* NodeDetail tag chip row — sits between StatusLine and the spec body so
-   tags are immediately visible and not buried under per-type detail. */
+/* Node detail tags. Keep suggestions in the scrollable detail pane so
+   neither its lower edge nor the note editor can clip them. */
 .nd-tags {
   display: flex; flex-wrap: wrap; align-items: center;
   gap: 5px;
@@ -2662,16 +2662,25 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
   transition: color 0.1s, border-color 0.1s;
 }
 .nd-tags-add:hover { color: var(--fg-1); border-color: var(--border-strong); }
-/* Wrapper holds the input + suggestion dropdown so they share a positioning
-   context (dropdown anchors absolutely beneath the input). */
-.nd-tags-edit { position: relative; display: inline-block; }
+.nd-tags .tag-chip { max-width: 100%; }
+.nd-tags .tag-chip-lbl { overflow: hidden; text-overflow: ellipsis; }
+.nd-tags .tag-chip-x { flex: none; }
+.nd-tags-edit { flex: 0 0 100%; min-width: 0; scroll-margin-block: 8px; }
+.nd-tags-controls { display: flex; align-items: stretch; gap: 6px; }
+.nd-tags-submit, .nd-tags-cancel {
+  background: var(--surface-2); color: var(--fg-2); border: 1px solid var(--border);
+  border-radius: var(--radius-sm); padding: 0 9px; font-size: 13px;
+}
+.nd-tags-submit { color: var(--accent); }
+.nd-tags-cancel { font-size: 18px; }
+.nd-tags-submit:disabled { opacity: .55; }
 .nd-tags-input {
-  font-family: var(--mono); font-size: 10px;
+  font-family: var(--mono); font-size: 13px;
   color: var(--fg-1);
   background: var(--surface-2); border: 1px solid var(--g-accent);
-  border-radius: 999px;
-  padding: 1px 7px;
-  min-width: 130px;
+  border-radius: var(--radius-sm);
+  padding: 5px 9px;
+  flex: 1; min-width: 0;
   outline: none;
 }
 .nd-tags-input::placeholder { color: var(--fg-4); }
@@ -2680,16 +2689,14 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
    tags (from other nodes) that match the current draft. Click or Enter on a
    highlighted row commits that tag. Mouse hover updates highlight. */
 .nd-tags-sugs {
-  position: absolute; top: calc(100% + 4px); left: 0;
+  margin-top: 6px;
   background: var(--surface-1);
   border: 1px solid var(--border-strong);
   border-radius: 6px;
-  box-shadow: var(--shadow-sm);
   padding: 4px;
-  max-height: 220px; overflow-y: auto;
-  z-index: 1500;
+  max-height: clamp(92px, 24dvh, 194px); overflow-y: auto;
   display: flex; flex-direction: column; gap: 2px;
-  min-width: 100%;
+  overscroll-behavior: contain;
 }
 .nd-tags-sug {
   display: flex; align-items: center;
@@ -2699,11 +2706,22 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
   background: transparent;
   border: none;
   text-align: left;
-  /* Suggestion rows are small chip-sized hits; override the global button
-     min-height/min-width so they don't bloat to --touch. */
-  min-width: 0; min-height: 0;
+  min-width: 0; min-height: 32px; flex: none;
 }
 .nd-tags-sug--active { background: var(--surface-2); }
+.nd-tags-sug .tag-chip { font-size: 12px; }
+@media (max-width: 767px), (pointer: coarse) {
+  .nd-tags { gap: 8px; }
+  .nd-tags > .tag-chip { font-size: 12px; padding: 0 0 0 10px; border-radius: 8px; gap: 0; }
+  .nd-tags .tag-chip-x { width: 44px; height: 44px; margin: 0; font-size: 18px; opacity: .8; }
+  .nd-tags-add { min-height: 44px; padding: 0 12px; border-radius: 8px; font: inherit; color: var(--fg-2); }
+  .nd-tags-input { font-size: 16px; min-height: 44px; }
+  .nd-tags-controls button, .nd-tags-sug { min-width: 44px; min-height: 44px; }
+  .nd-tags-sug .tag-chip { padding: 3px 7px; font-size: 13px; }
+  .nd-health-end { gap: 4px; }
+  .nd-health-add, .nd-health-settings { width: 44px; height: 44px; }
+  .nd-health-end svg { width: 16px; height: 16px; }
+}
 
 /* Filter bar — desktop. Inline expansion replaces the old top-bar
    FilterRow AND the SearchOverlay modal. Two visual states:

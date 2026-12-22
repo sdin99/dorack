@@ -6,22 +6,12 @@
 // (lib/tag-color.parseTag), never on write — what the operator types is what
 // gets stored, modulo trim.
 //
-// Input flow:
-//   - Click "+ tag" → input opens, suggestion list shows tags currently used
-//     elsewhere (and not already on this node).
-//   - Type → list filters by substring; Arrow ↑/↓ navigates; Enter commits the
-//     highlighted suggestion (or raw draft if nothing highlighted); comma
-//     also commits (multi-add stays linear).
-//   - Click a suggestion (mouseDown) = commit that tag.
-//   - Esc or click outside = close without committing the draft. (Enter is
-//     the only "save typed value" action — keeps "click away" predictable.)
-//
 // Suggestion pool excludes tags already on the current node, and "currently
 // in use" means appearing on at least one other node right now: a tag that
 // was removed from every node disappears from the pool. That matches the
 // user's mental model (autocomplete = what's available today).
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { TagChip } from "@/components/TagChip";
 import { useSorack } from "@/lib/data-source/SorackData";
@@ -61,79 +51,125 @@ export function TagsEditor({ node, updateNode }: TagsEditorProps) {
     return pool.filter((tagVal) => tagVal.toLowerCase().includes(q));
   }, [pool, draft]);
 
-  const closeInput = () => { setEditing(false); setDraft(""); setHighlight(-1); };
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const editor = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
 
-  const commit = async (raw: string) => {
-    const v = raw.trim();
-    if (!v) { closeInput(); return; }
-    if (tags.includes(v)) { closeInput(); return; }
-    try {
-      await updateNode(node.id, { tags: [...tags, v] });
-    } catch (e) { console.error("add tag failed:", e); }
-    closeInput();
-  };
+  // In a short sheet the keyboard may cover the last field even after focus.
+  useEffect(() => {
+    if (!editing) return;
+    const viewport = window.visualViewport;
+    function reveal() {
+      if (document.activeElement !== input.current) return;
+      editor.current?.scrollIntoView({ block: "nearest" });
+    }
+    reveal();
+    viewport?.addEventListener("resize", reveal);
+    return () => viewport?.removeEventListener("resize", reveal);
+  }, [editing]);
 
-  const remove = async (target: string) => {
+  useEffect(() => {
+    if (highlight >= 0) editor.current?.querySelector(".nd-tags-sug--active")?.scrollIntoView({ block: "nearest" });
+  }, [highlight]);
+
+  function closeInput(restoreFocus = false) {
+    setEditing(false);
+    setFailed(false);
+    setDraft("");
+    setHighlight(-1);
+    if (restoreFocus) requestAnimationFrame(() => addButton.current?.focus({ preventScroll: true }));
+  }
+
+  async function commit(raw: string) {
+    if (saving) return;
+    const value = raw.trim();
+    if (!value || tags.includes(value)) return closeInput(true);
+    // Retain the chosen suggestion, even if only a prefix had been typed.
+    setDraft(value);
+    setHighlight(-1);
+    setSaving(true);
     try {
-      await updateNode(node.id, { tags: tags.filter((x) => x !== target) });
-    } catch (e) { console.error("remove tag failed:", e); }
-  };
+      await updateNode(node.id, { tags: [...tags, value] });
+      closeInput(document.activeElement === input.current);
+    } catch {
+      // The inventory write guard reports the error and rolls back the chip.
+      // Keep the draft through blur while the user checks the latest state.
+      setFailed(true);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function remove(target: string) {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await updateNode(node.id, { tags: tags.filter(x => x !== target) });
+    } catch {
+      // The shared write guard reports failures and restores the original tags.
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
-    <div className="nd-tags">
-      {tags.map((tag) => (
-        <TagChip key={tag} value={tag} onRemove={() => remove(tag)} />
+    <div className="nd-tags" aria-busy={saving}>
+      {tags.map(tag => (
+        <TagChip key={tag} value={tag} onRemove={() => remove(tag)} disabled={saving} />
       ))}
       {editing ? (
-        <div className="nd-tags-edit">
-          <input
-            autoFocus
-            className="nd-tags-input"
-            value={draft}
-            placeholder={t("nd.tagPlaceholder", { defaultValue: "env:prod, role:db, …" })}
-            onChange={(e) => {
-              const v = e.target.value;
-              // Comma commits the current value and stays in input mode for
-              // the next tag — handy for batch entry.
-              if (v.endsWith(",")) {
-                const piece = v.slice(0, -1);
-                commit(piece);
-              } else {
-                setDraft(v);
+        <div className="nd-tags-edit" ref={editor}
+          onBlur={e => {
+            if (!saving && !failed && !e.currentTarget.contains(e.relatedTarget)) closeInput();
+          }}
+          onKeyDown={e => {
+            if (e.key === "Escape" && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              e.stopPropagation();
+              if (!saving) closeInput(true);
+            }
+          }}>
+          <div className="nd-tags-controls">
+            <input
+              autoFocus
+              ref={input}
+              className="nd-tags-input"
+              aria-label={t("nd.addTag")}
+              value={draft}
+              readOnly={saving}
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              placeholder="env:prod, role:db, …"
+              onChange={e => {
+                const value = e.target.value;
+                setFailed(false);
                 setHighlight(-1);
-              }
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                // Highlighted suggestion wins over raw draft.
-                if (highlight >= 0 && filtered[highlight]) commit(filtered[highlight]);
-                else commit(draft);
-              } else if (e.key === "Escape") {
-                e.preventDefault();
-                closeInput();
-              } else if (e.key === "ArrowDown") {
-                e.preventDefault();
-                if (filtered.length > 0) {
-                  setHighlight((h) => Math.min(filtered.length - 1, h < 0 ? 0 : h + 1));
+                if (value.endsWith(",") && !(e.nativeEvent as InputEvent).isComposing) {
+                  void commit(value.slice(0, -1));
+                } else setDraft(value);
+              }}
+              onKeyDown={e => {
+                if (saving || e.nativeEvent.isComposing || e.keyCode === 229) return;
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void commit(filtered[highlight] ?? draft);
+                } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                  e.preventDefault();
+                  setHighlight(h => Math.max(-1, Math.min(filtered.length - 1, h + (e.key === "ArrowDown" ? 1 : -1))));
                 }
-              } else if (e.key === "ArrowUp") {
-                e.preventDefault();
-                setHighlight((h) => Math.max(-1, h - 1));
-              }
-            }}
-            // Click-outside = close without committing the draft. Enter is the
-            // explicit "save what I typed" action; mouseDown on a suggestion
-            // (handled below) commits that suggestion. Keeps blur predictable.
-            onBlur={(e) => {
-              // If focus is moving to a suggestion button, let its mouseDown
-              // handler do the commit and don't close yet.
-              const next = e.relatedTarget as HTMLElement | null;
-              if (next && next.closest(".nd-tags-edit")) return;
-              closeInput();
-            }}
-          />
-          {filtered.length > 0 && (
+              }}
+            />
+            <button className="nd-tags-submit" type="button" disabled={saving || !draft.trim()}
+              onMouseDown={e => e.preventDefault()} onClick={() => commit(draft)}>
+              {saving ? "…" : t(failed ? "nd.retryTag" : "nd.submitTag")}
+            </button>
+            <button className="nd-tags-cancel" type="button" disabled={saving} aria-label={t("runbook.ui.cancel")}
+              onMouseDown={e => e.preventDefault()} onClick={() => closeInput(true)}>×</button>
+          </div>
+          {!saving && !failed && filtered.length > 0 && (
             <div className="nd-tags-sugs">
               {filtered.map((tagVal, i) => (
                 <button
@@ -141,10 +177,8 @@ export function TagsEditor({ node, updateNode }: TagsEditorProps) {
                   type="button"
                   className={"nd-tags-sug" + (i === highlight ? " nd-tags-sug--active" : "")}
                   onMouseEnter={() => setHighlight(i)}
-                  // mouseDown fires before the input's blur, with preventDefault
-                  // keeping focus on the input — so we can commit cleanly and
-                  // the blur handler then closes the input.
-                  onMouseDown={(e) => { e.preventDefault(); commit(tagVal); }}
+                  onMouseDown={e => e.preventDefault()}
+                  onClick={() => commit(tagVal)}
                 >
                   <TagChip value={tagVal} compact />
                 </button>
@@ -153,13 +187,9 @@ export function TagsEditor({ node, updateNode }: TagsEditorProps) {
           )}
         </div>
       ) : (
-        <button
-          type="button"
-          className="nd-tags-add"
-          onClick={() => setEditing(true)}
-          aria-label={t("nd.addTag", { defaultValue: "add tag" })}
-        >
-          {t("nd.addTagLabel", { defaultValue: "+ tag" })}
+        <button ref={addButton} type="button" className="nd-tags-add" disabled={saving}
+          onClick={() => setEditing(true)} aria-label={t("nd.addTag")}>
+          + {t("nd.addTag")}
         </button>
       )}
     </div>
