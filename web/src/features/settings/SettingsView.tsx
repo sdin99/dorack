@@ -6,6 +6,7 @@ import {
   changePassword,
   fetchGitConfig,
   updateGitConfig,
+  type GitConfigPatch,
   type GitConfigView,
   type GitFieldSource,
 } from "@/lib/data-source/api";
@@ -331,29 +332,35 @@ function RunbookPanel() {
   const enabled = cfgQ.data?.enabled ?? false;
   const envPinnedMode = cfgQ.data?.source.enabled === "env";
 
-  const setMode = async (next: boolean) => {
-    if (envPinnedMode || next === enabled) return;
-    // Optimistic: flip the cached enabled immediately so the segmented
-    // toggle (and the conditional GitPanel mount below) react in one
-    // frame instead of waiting for the PATCH + refetch round-trip
-    // (~1.5s on dev). On failure we roll back to the prior snapshot.
-    //
-    // cancelQueries first — without it, a still-in-flight initial fetch
-    // (or anyone else's fetch on this key) lands AFTER our setQueryData
-    // and stomps the optimistic value, producing a visible "git → local
-    // → git" flicker before the invalidate's refetch catches up.
-    await qc.cancelQueries({ queryKey: ["git-config"] });
-    const prev = qc.getQueryData<typeof cfgQ.data>(["git-config"]);
-    if (prev) qc.setQueryData(["git-config"], { ...prev, enabled: next });
-    try {
-      await updateGitConfig({ enabled: next });
-    } catch (e) {
-      if (prev) qc.setQueryData(["git-config"], prev);
-      return;
-    }
-    qc.invalidateQueries({ queryKey: ["git-config"] });
-    qc.invalidateQueries({ queryKey: ["git-status"] });
+  // Browsing either mode must never alter installation-wide configuration.
+  const [preview, setPreview] = useState<boolean | null>(null);
+  const [stopping, setStopping] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const showGit = envPinnedMode ? enabled : preview ?? enabled;
+
+  const choose = (next: boolean) => {
+    if (envPinnedMode || stopping || next === showGit) return;
+    guard(() => {
+      setFailed(false);
+      setPreview(next === enabled ? null : next);
+    });
   };
+
+  async function stopSync() {
+    if (envPinnedMode || stopping || !enabled) return;
+    setStopping(true);
+    setFailed(false);
+    try {
+      await updateGitConfig({ enabled: false });
+      await qc.invalidateQueries({ queryKey: ["git-config"] });
+      await qc.invalidateQueries({ queryKey: ["git-status"] });
+      setPreview(null);
+    } catch {
+      setFailed(true);
+    } finally {
+      setStopping(false);
+    }
+  }
 
   return (
     <section className="settings-panel">
@@ -371,19 +378,34 @@ function RunbookPanel() {
         </div>
         <div className="settings-seg">
           <button
-            className={`settings-seg-btn ${!enabled ? "settings-seg-btn--on" : ""}`}
-            onClick={() => guard(() => setMode(false))}
-            disabled={envPinnedMode}
+            className={`settings-seg-btn ${!showGit ? "settings-seg-btn--on" : ""}`}
+            aria-pressed={!showGit}
+            onClick={() => choose(false)}
+            disabled={envPinnedMode || !cfgQ.data || stopping}
           >{t("runbook.storageLocal")}</button>
           <button
-            className={`settings-seg-btn ${enabled ? "settings-seg-btn--on" : ""}`}
-            onClick={() => setMode(true)}
-            disabled={envPinnedMode}
+            className={`settings-seg-btn ${showGit ? "settings-seg-btn--on" : ""}`}
+            aria-pressed={showGit}
+            onClick={() => choose(true)}
+            disabled={envPinnedMode || !cfgQ.data || stopping}
           >{t("runbook.storageGit")}</button>
         </div>
       </div>
 
-      {enabled && <GitPanel />}
+      {cfgQ.isError && <div className="settings-err" role="alert">{t("runbook.storageError")}</div>}
+      {showGit && <GitPanel onSaved={() => setPreview(null)} />}
+      {!showGit && enabled && (
+        <div className="settings-subcard" data-leave={stopping ? "busy" : undefined}>
+          <p className="settings-field-hint">{t("runbook.stopHint")}</p>
+          {failed && <div className="settings-err" role="alert">{t("runbook.storageError")}</div>}
+          <div className="settings-subcard-actions">
+            <button className="settings-btn" onClick={() => choose(true)} disabled={stopping}>{t("runbook.ui.cancel")}</button>
+            <button className="settings-btn settings-btn--primary" disabled={stopping} onClick={stopSync}>
+              {stopping ? "…" : t("runbook.stopSync")}
+            </button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
@@ -394,7 +416,7 @@ function RunbookPanel() {
 // understands why they can't change the value from the UI. Nested
 // inside RunbookPanel — git is one storage mechanism, not its own
 // top-level category.
-function GitPanel() {
+function GitPanel({ onSaved }: { onSaved: () => void }) {
   const { t } = useTranslation();
   const { gitStatus } = useSorack();
   const qc = useQueryClient();
@@ -419,15 +441,17 @@ function GitPanel() {
   const src = draft.source;
   const isEnv = (k: keyof typeof src): boolean => src[k] === "env";
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const enabling = !cfgQ.data.enabled;
+  const canSave = savingState !== "busy" && (!enabling || (!isEnv("enabled") && !!draft.remote?.trim()));
+  const submit = async () => {
+    if (!canSave) return;
     setSaveErr("");
     setSavingState("busy");
     try {
-      const patch: any = {};
+      const patch: GitConfigPatch = enabling ? { enabled: true } : {};
       // Only send fields the user actually owns (UI side); env-pinned
       // fields are skipped both here and server-side.
-      if (!isEnv("remote")) patch.remote = draft.remote || null;
+      if (!isEnv("remote")) patch.remote = draft.remote?.trim() || null;
       if (!isEnv("branch")) patch.branch = draft.branch || null;
       if (!isEnv("username")) patch.username = draft.username || null;
       if (!isEnv("authorName")) patch.authorName = draft.authorName || null;
@@ -438,6 +462,7 @@ function GitPanel() {
       setTokenDraft("");
       await qc.invalidateQueries({ queryKey: ["git-config"] });
       await qc.invalidateQueries({ queryKey: ["git-status"] });
+      onSaved();
       setSavingState("ok");
       setTimeout(() => setSavingState("idle"), 2000);
     } catch (ex: any) {
@@ -460,7 +485,7 @@ function GitPanel() {
 
   return (
     <>
-      <div className="settings-subcard">
+      {!enabling && <div className="settings-subcard">
         <div className="settings-subcard-title">{t("git.status")}</div>
         <div className="settings-field">
           <div className="settings-field-text">
@@ -502,19 +527,23 @@ function GitPanel() {
           >{t("git.commitAndPush")}</button>
         </div>
         {pullMsg && <div className="settings-field-hint">{pullMsg}</div>}
-      </div>
+      </div>}
 
-      <form className="settings-subcard" onSubmit={submit}
+      <form className="settings-subcard" onSubmit={event => {
+        event.preventDefault();
+        if (!enabling) void submit();
+      }}
         data-leave={savingState === "busy" ? "busy" :
           tokenDraft || (["remote", "branch", "username", "authorName", "authorEmail"] as const)
             .some(k => (draft[k] ?? "") !== (cfgQ.data?.[k] ?? "")) ? "draft" : undefined}>
         <div className="settings-subcard-title">{t("git.config")}</div>
+        {enabling && <div className="settings-field-hint">{t("runbook.startHint")}</div>}
 
         <GitField
           label={t("git.remote")} hint={t("git.remoteHint")}
           value={draft.remote} src={src.remote}
           onChange={(v) => setDraft({ ...draft, remote: v })}
-          placeholder="https://github.com/user/repo.git"
+          placeholder="https://git.example.com/ops/guides.git"
         />
         <GitField
           label={t("git.branch")} value={draft.branch} src={src.branch}
@@ -547,14 +576,15 @@ function GitPanel() {
         {savingState === "ok" && <div className="settings-ok">{t("git.saved")}</div>}
         <div className="settings-subcard-actions">
           <button
-            type="submit"
+            type={enabling ? "button" : "submit"}
             className="settings-btn settings-btn--primary"
-            disabled={savingState === "busy"}
-          >{savingState === "busy" ? "…" : t("git.save")}</button>
+            onClick={enabling ? submit : undefined}
+            disabled={!canSave}
+          >{savingState === "busy" ? "…" : t(enabling ? "runbook.startSync" : "git.save")}</button>
         </div>
       </form>
 
-      <BranchPicker />
+      {!enabling && <BranchPicker />}
 
       {commitOpen && <CommitPushModal onClose={() => setCommitOpen(false)} />}
     </>
