@@ -96,7 +96,7 @@ export function AiScope({ nodes, busy, review, submit, edit, authorize }: {
         {!matches.length && <p>{t("restricted.noMatch")}</p>}
         {matches.map(n => <label className="sk-option" key={n.uid}>
           <input type="checkbox" checked={selected.has(n.uid)} onChange={e => change([n], e.target.checked)} />
-          <span>{n.name}<small>{n.id}</small></span><small>{n.type}</small>
+          <span>{n.name}{n.id !== n.name && <small>{n.id}</small>}</span><small>{n.type}</small>
         </label>)}
       </div>
     </section>

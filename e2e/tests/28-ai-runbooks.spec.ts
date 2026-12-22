@@ -48,7 +48,7 @@ test("preview a live saved draft from settings without authorizing any AI client
   }
 });
 
-test("configure a connected client, invalidate a preview, reauthenticate and disable books",async({page})=>{
+test("configure a connected client, invalidate a preview, reauthenticate and disable books",async({page,isMobile})=>{
   await page.addInitScript(()=>localStorage.setItem("sorack-lang","en"));
   await login(page);
   const link = {id:"test-link",books:true,app:"Claude",uids:["node"],expires:new Date(Date.now()+60000).toISOString()};
@@ -75,7 +75,10 @@ test("configure a connected client, invalidate a preview, reauthenticate and dis
   await page.getByTestId("ai-book-url").click();
   await expect(page.getByTestId("ai-connect")).toContainText("Your AI app may still ask for confirmation");
   await expect(page.getByTestId("ai-connect")).toContainText("https://mcp.example.com/mcp/runbooks");
-  await page.getByTestId("ai-connect").locator(".ai-buttons button").first().click();
+  const back = isMobile ? page.locator(".settings-subpage button") :
+    page.getByTestId("ai-connect").locator(".ai-navigation button").first();
+  await expect(back).toBeVisible();
+  await back.click();
   await page.getByTestId("ai-books").click();
   const get=(id:string)=>page.getByTestId("books-"+id);
   await get("read").click();

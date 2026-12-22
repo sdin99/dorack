@@ -214,3 +214,10 @@
   .sk-browse .sk-row { grid-template-columns: minmax(0,1fr) auto 16px; }
   .sk-browse .sk-block { padding: 14px; }
 }
+
+@media (max-height: 500px) {
+  .settings-content .sk { gap: 12px; }
+  .settings-content .sk > .sk-actions { padding-block: 6px calc(6px + var(--safe-b)); }
+  .settings-content .sk-block { padding: 12px; gap: 12px; }
+  .settings-content .sk :is(input, .sk-option, summary) { scroll-margin-bottom: 64px; }
+}

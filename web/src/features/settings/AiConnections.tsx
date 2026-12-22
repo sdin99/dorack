@@ -1,4 +1,5 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchInventory } from "@/lib/data-source/api";
 import { LicenseLinks } from "@/components/LicenseLinks";
@@ -98,7 +99,7 @@ function LinkRow({ row, action, busy, books }: {
   </div>;
 }
 
-export function AiConnections() {
+export function AiConnections({ backSlot }: { backSlot: HTMLElement | null }) {
   const { t, label, time } = useMcp();
   const guard = useContext(GuardSettings);
   const client = useQueryClient();
@@ -167,21 +168,25 @@ export function AiConnections() {
     <button className="settings-btn" onClick={() => void state.refetch()}>{t("ai.again")}</button>}</section>;
   const url = info.endpoint;
   const app = page === "claude" || page === "codex" || page === "code" ? page : null;
-  const back = () => guard(() => open((page === "books" && selected) || ["unlock","stop","revoke"].includes(page) ? "manage" : "choose"));
+  const toManage = (page === "books" && selected) || ["unlock", "stop", "revoke"].includes(page);
+  const back = () => guard(() => open(toManage ? "manage" : "choose"));
   return <section ref={root} className="sk mc ai-settings" data-testid="ai-connect"
     data-leave={busy ? "busy" : undefined}>
-    {page !== "choose" && !ticket && <div className="ai-buttons">
+    {page !== "choose" && !ticket && backSlot && createPortal(
+      <button disabled={busy} onClick={back}>← {t(toManage ? "ai.manage" : "mcp.title")}</button>, backSlot)}
+    {page !== "choose" && !ticket && <div className="ai-buttons ai-navigation">
       <button className="settings-btn" disabled={busy} onClick={back}>← {t("ai.back")}</button>
       {app && <button className="settings-btn" onClick={() => open("manage")}>{t("ai.manage")}</button>}
     </div>}
     {error && <p role="alert" className="settings-err">{t("ai." + error)}</p>}
-    {!url && page !== "scope" && <div className="sk-info">{t("ai.off")}</div>}
+    {!url && page !== "scope" && page !== "choose" && <div className="sk-info">{t("ai.off")}</div>}
     {info.locked && page !== "unlock" && <p className="sk-warning">{t("ai.lock")}</p>}
     {page === "choose" && <>
-      <div className="sk-top"><h2 tabIndex={-1}>{t("ai.choose")}</h2>
+      <div className="sk-top ai-title"><h2 tabIndex={-1}>{t("mcp.title")}</h2>
         <button className="settings-btn" onClick={() => open("manage")}>{t("ai.manage")} · {info.rows.length}</button></div>
-      <p>{t("ai.intro")}</p>
-      <div className="ai-apps">
+      {!url ? <div className="sk-info ai-off"><strong>{t("ai.remoteOff")}</strong>
+        <span>{t("ai.available")}</span></div> : <p>{t("ai.intro")}</p>}
+      <div className="ai-apps" role="group" aria-label={t("ai.choose")}>
         {(["claude","codex","code"] as const).map(k => <button key={k} className={"ai-row ai-" + k}
           data-testid={"ai-" + k} onClick={() => open(k)}>
           <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
@@ -190,10 +195,10 @@ export function AiConnections() {
                 "M7 9h22v18H7zM12 15l3 3-3 3m6 0h5" : "M13 13l-6 5 6 5m10-10 6 5-6 5M20 9l-4 18"} />
           </svg>
           <span><strong>{apps[k]}</strong><small>{t("ai." + (k === "codex" ? "terminal" : k))}</small></span>
-          <span>{t("ai.setup")}　›</span>
+          <span className="ai-setup"><span>{t("ai.setup")}</span><b aria-hidden="true">›</b></span>
         </button>)}
       </div>
-      <div className="ai-buttons"><button className={primary} data-testid="ai-scope" onClick={() => open("scope")}>
+      <div className="ai-buttons ai-choices"><button className={primary} data-testid="ai-scope" onClick={() => open("scope")}>
         {t("ai.scope")}</button>
         <button className="settings-btn" data-testid="ai-books" onClick={() => {
           const links = info.rows.filter(item => item.books && !item.revoked);
@@ -201,7 +206,8 @@ export function AiConnections() {
           setSelected(links[0]?.id ?? ""); open("books");
         }}>{t("books.title")}</button>
         <button className="settings-btn" data-testid="ai-pc" onClick={() => open("pc")}>{t("ai.pc")}</button>
-        <button className={danger} onClick={() => open("stop")}>{label("stop")}</button></div>
+      </div>
+      <div className="ai-emergency"><button className={danger} onClick={() => open("stop")}>{label("stop")}</button></div>
     </>}
     {page === "books" && <AiRunbooks id={selected || undefined} api={api}
       link={info.rows.find(item=>item.id===selected)} update={() => void state.refetch()} />}

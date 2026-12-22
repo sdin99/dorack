@@ -60,6 +60,7 @@ export function SettingsView({ theme, setTheme, category, initialList, onCategor
   const outside = useRef(false);
   const [list, setList] = useState(initialList);
   const [expanded, setExpanded] = useState(false);
+  const [backSlot, setBackSlot] = useState<HTMLDivElement | null>(null);
   const [query, setQuery] = useState("");
   const { guard, confirmation } = useSettingsGuard(root);
   const cat = KNOWN_CATEGORIES.includes(category) ? category :
@@ -156,10 +157,11 @@ export function SettingsView({ theme, setTheme, category, initialList, onCategor
         <div className="settings-main">
           <div className="settings-tools">
             <span className="settings-path">{t("settings.window." + current[1])}　›　{current[2]}</span>
+            <div className="settings-subpage" ref={setBackSlot} />
             <button className="settings-mobile" onClick={() => setList(true)}>
               <Icon name="back" />{t("settings.title")}
             </button>
-            <button className="settings-mobile" onClick={onClose}>{t("settings.window.return")}</button>
+            <button className="settings-mobile" onClick={onClose}>{t("settings.window.close")}</button>
             <button className="settings-size" data-testid="settings-size" aria-pressed={expanded}
               title={t(expanded ? "settings.window.restore" : "settings.window.maximize")}
               aria-label={t(expanded ? "settings.window.restore" : "settings.window.maximize")}
@@ -173,7 +175,7 @@ export function SettingsView({ theme, setTheme, category, initialList, onCategor
             {cat === "account" && <AccountPanel />}
             {cat === "runbook" && <RunbookPanel />}
             {cat === "api-keys" && <SummaryKeys />}
-            {cat === "mcp" && <AiConnections />}
+            {cat === "mcp" && <AiConnections backSlot={backSlot} />}
           </div>
         </div>
       </div>
