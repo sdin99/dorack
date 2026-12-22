@@ -547,6 +547,7 @@ function TreeStatus({ node }) {
 }
 
 function TreeItem({ id, depth, lastChain = [], NODES, getChildren, currentId, isCollapsed, onToggle, onJump, onNodeContextMenu, isDimmed, selectedIds, onSelectedIdsChange, dragInfo, onDragStartRow, onDragOverRow, onDragEndRow, onDropRow }) {
+  const { t } = useTranslation();
   const node = NODES[id];
   const tip = useHoverTip(node?.name ?? '');
   if (!node) return null;
@@ -684,7 +685,8 @@ function TreeItem({ id, depth, lastChain = [], NODES, getChildren, currentId, is
           <button
             className="tree-iconbtn"
             onClick={(e) => { e.stopPropagation(); onToggle(id); }}
-            aria-label={expanded ? 'collapse' : 'expand'}
+            aria-expanded={expanded}
+            aria-label={t(expanded ? "topology.collapse.fold" : "topology.collapse.expand", { count: hidden.length })}
           >
             <span className="tree-iconbtn-icon"><NodeIcon node={node} /></span>
             <span className={`tree-iconbtn-caret ${expanded ? 'tree-iconbtn-caret--open' : ''}`}>▸</span>
@@ -874,6 +876,36 @@ function Drawer({ onArchive, open, onClose, onJumpNode, currentId, settingsActiv
     });
   };
   const treeRef = useRefA<HTMLDivElement>(null);
+  const mobileOpen = !isDesktop && open;
+  const closeButton = useRefA<HTMLButtonElement>(null);
+  useEffectA(() => {
+    if (!mobileOpen) return;
+    const opener = document.querySelector<HTMLButtonElement>(".topbar-menu");
+    closeButton.current?.focus({ preventScroll: true });
+    return () => {
+      if (document.activeElement === document.body || document.activeElement?.closest(".drawer")) {
+        opener?.focus({ preventScroll: true });
+      }
+    };
+  }, [mobileOpen]);
+
+  function drawerKey(event: React.KeyboardEvent<HTMLElement>) {
+    if (event.defaultPrevented || event.nativeEvent.isComposing || !event.currentTarget.contains(event.target as Node)) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
+    } else if (event.key === "Tab") {
+      const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
+        "button:enabled, a[href], input:enabled, [tabindex]"
+      )).filter(el => el.tabIndex >= 0 && el.getClientRects().length);
+      const first = controls[0], last = controls[controls.length - 1];
+      if (event.target === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
+    }
+  }
   useEffectA(() => {
     setFoldedPath(new Set());
   }, [currentId]);
@@ -890,7 +922,10 @@ function Drawer({ onArchive, open, onClose, onJumpNode, currentId, settingsActiv
   return (
     <>
       <div className={`drawer-backdrop ${open && !isDesktop ? 'drawer-backdrop--open' : ''}`} onClick={onClose} />
-      <aside className={`drawer ${open || isDesktop ? 'drawer--open' : ''}`}>
+      <aside className={`drawer ${open || isDesktop ? 'drawer--open' : ''}`}
+        inert={!isDesktop && !open ? true : undefined}
+        role={mobileOpen ? "dialog" : undefined} aria-modal={mobileOpen || undefined}
+        aria-label={t("topology.inventory")} onKeyDown={mobileOpen ? drawerKey : undefined}>
         <header className="drawer-head">
           <div className="drawer-head-title"><strong>{t('topology.inventory')}</strong><span>{Object.keys(NODES).length}</span></div>
           {/* Grouped: .drawer-head is space-between, so a third direct child
@@ -904,7 +939,7 @@ function Drawer({ onArchive, open, onClose, onJumpNode, currentId, settingsActiv
               <button className="topbar-icon-btn" onClick={() => { onCreateNode(); if (!isDesktop) onClose(); }}
                 aria-label={t('nodeActions.addRoot')} title={t('nodeActions.addRoot')}>{Ic.plus}</button>
             )}
-            {!isDesktop && <button className="topbar-icon-btn" onClick={onClose} aria-label={t('action.close')}>{Ic.close}</button>}
+            {!isDesktop && <button ref={closeButton} className="topbar-icon-btn" onClick={onClose} aria-label={t('action.close')}>{Ic.close}</button>}
           </div>
         </header>
 
@@ -1815,7 +1850,9 @@ export function App() {
   // App-level keyboard shortcuts. Component-local handlers (NodeDetail's Esc,
   // search overlay's own Cmd+K close) stay where they are — they own the
   // state they cancel. Everything here is global to the app shell.
-  useKeyboardShortcuts(isSettings || isRunbook ? [] : [
+  const overlayOpen = isSettings || isRunbook || alertsOpen || (!isDesktop && drawerOpen)
+    || actionsCtx || archiveIds || softwareDialog || infraGalleryNodeId || pendingEdge;
+  useKeyboardShortcuts(overlayOpen ? [] : [
     // Search overlay toggle
     { key: 'k', cmd: true, handler: () => setSearchOpen((o) => !o) },
     // Undo / redo. Cmd+Z = undo, Shift+Cmd+Z or Cmd+Y = redo. Skipped while
@@ -1826,10 +1863,10 @@ export function App() {
     // Delete selected node (with the same confirm dialog as the right-click
     // 'delete' item). Backspace intentionally skipped — too easy to hit by
     // accident on macOS where it's also the back-nav key.
-    { key: 'Delete', when: () => !!selectedId,
+    { key: 'Delete', when: () => !!selectedId && !editor && !searchOpen,
       handler: () => requestDelete(selectedId) },
     // New node — child of the current selection if any, otherwise root.
-    { key: 'n', cmd: false,
+    { key: 'n', cmd: false, when: () => !editor && !searchOpen,
       handler: () => openCreate(selectedId ?? null) },
     // Toggle the left drawer on desktop. Cheap escape hatch when the
     // sidebar gets in the way.

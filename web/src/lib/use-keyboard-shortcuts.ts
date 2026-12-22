@@ -53,6 +53,8 @@ export function useKeyboardShortcuts(shortcuts: Shortcut[]): void {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing ||
+          document.querySelector('dialog[open], [role="dialog"][aria-modal="true"], [role="menu"], [role="listbox"]')) return;
       const typing = isTypingEl(e.target);
       const cmd = e.metaKey || e.ctrlKey;
       for (const s of ref.current) {
