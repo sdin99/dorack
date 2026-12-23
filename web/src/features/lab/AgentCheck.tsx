@@ -21,13 +21,15 @@ function Command({ setup, name }: { setup: AgentSetup; name: string }) {
   const renew = <button type="button" className="nf-btn" disabled={busy} onClick={() => { setCopied(""); void setup.renew(); }}>
     {t(busy ? "agent.creating" : state === "none" ? "agent.create" : "agent.renew")}
   </button>;
+  const about = !setup.agent && <p>{t("agent.start")} {t("agent.other")}</p>;
   if (!code || state !== "waiting") return <section className="agent-command" data-code={state}>
-    <p>{t(state === "none" ? "agent.start" : "agent." + state)}</p>
+    {about}{state !== "none" && <p>{t("agent." + state)}</p>}
     <div className="agent-actions">{renew}</div>
   </section>;
   const target = agentAddress(address);
   const command = target && installCommand(target.url, code.code, docker);
   return <section className="agent-command" data-code={state}>
+    {about}
     <label>{t("agent.address")}<input className="nf-input" type="url" autoComplete="off" spellCheck={false}
       value={address} aria-invalid={!target} onChange={e => { setAddress(e.target.value); setCopied(""); }} /></label>
     {!target ? <p role="alert" className="node-monitor-error">{t("agent.addressInvalid")}</p>

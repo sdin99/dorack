@@ -146,8 +146,9 @@ test("a command that ran out says so instead of waiting on", async ({ page, isMo
   out = true;
   await openMonitoring(page, "vm", isMobile);
   const panel = panelOf(page);
+  // A server without a check starts with the agent, and turning it on is enough.
   await panel.getByRole("switch").click();
-  await choose(page, "검사 방식", "에이전트");
+  await expect(panel.getByRole("combobox", { name: "검사 방식" })).toContainText("에이전트");
   await expect(panel.locator("pre")).toContainText("AAAA-BBBB-CCCC");
   await expect(panel).not.toContainText("검사를 대신하고");
   out = true;

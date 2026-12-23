@@ -46,7 +46,8 @@ test("preview infrastructure changes before saving or unregistering software", a
   await option("vm").click();
   await expect(panel.locator(".ic-preview .sorack-node-card")).toHaveAttribute("data-palette", "vm");
   await panel.locator(".ic-monitor summary").click();
-  await expect(panel.locator(".probe-form")).toBeVisible();
+  // An agent is connected from the monitoring tab, so an unchecked server leads there.
+  await expect(panel.locator(".ic-monitor .probe-hint")).toContainText("모니터링 탭에서 에이전트를 연결");
   await panel.locator(".ic-foot .nf-btn").first().click();
   await expect(panel).toHaveCount(0);
   await trigger.click();

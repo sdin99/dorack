@@ -53,9 +53,11 @@ export function fieldsFor(id: string) {
 
 // Stored as system checks, but people choose between them.
 const methodOf = (p?: Probe) => isAgentProbe(p) ? "agent" : isContainerProbe(p) ? "container" : p?.type;
+// Whatever can run node_exporter can run the agent, which needs no open port
+// and tells more. A saved check keeps its method.
 const firstMethod = (node: SoftwareNode, dockerHost?: string) => {
   const type = defaultProbeType(node);
-  return type === "system" && dockerHost ? "container" : type;
+  return type !== "system" ? type : dockerHost ? "container" : "agent";
 };
 
 // The host whose agent can say how a container in its Docker is doing.

@@ -1238,8 +1238,8 @@ export function MonitoringSlot({ node, updateNode, aspect = 'infra' }: { node: a
   return (
     <div className="gallery-detail-monitoring">
       <div className="gallery-detail-fields-h">{t('nd.galleryMonitoring', { defaultValue: 'Monitoring' })}</div>
-      {aspect === 'infra' && isReported(node.meta?.probe)
-        ? <p className="probe-hint">{t('agent.elsewhereHint')}</p>
+      {aspect === 'infra' && (isReported(node.meta?.probe) || (!node.meta?.probe && infraProbeType(node) === 'system'))
+        ? <p className="probe-hint">{t(node.meta?.probe ? 'agent.elsewhereHint' : 'agent.offHint')}</p>
         : <ProbeControl node={node} updateNode={updateNode} aspect={aspect} />}
     </div>
   );

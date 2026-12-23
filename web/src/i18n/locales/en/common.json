@@ -1226,6 +1226,7 @@
     "unknown": "Could not check the agent. Trying again shortly.",
     "failed": "Could not create the install command. Try again.",
     "start": "A small program on the server reports its state to Dorack every 5 seconds. Dorack never sends commands to the server.",
+    "other": "If you cannot install it, change the check method to TCP or HTTP.",
     "create": "Create install command",
     "creating": "Creating…",
     "renew": "New command",
@@ -1302,6 +1303,7 @@
     "uninstall": "To remove it from the server as well, run this there:",
     "stopHint": "This node's base check settings and readings will be deleted. The agent stays connected, so you can turn it on again later.",
     "elsewhereHint": "An agent checks this node. Change it on the Monitoring tab of the node.",
+    "offHint": "This node is not checked. Connect an agent or choose another check on its Monitoring tab.",
     "connected": "{{count}} connected",
     "lost": "{{count}} lost",
     "lostAt": "Lost {{time}}",
@@ -1309,7 +1311,7 @@
     "manage": "Manage",
     "manageNode": "Manage the agent on {{name}}",
     "none": "No agents connected.",
-    "noneHint": "Open the first check on the Monitoring tab of a host, VM or container and change the check method to Agent to get an install command.",
+    "noneHint": "Open the first check on the Monitoring tab of a host, VM or container. Turn the check on with Agent as the method to get an install command.",
     "listFailed": "Could not load the agents. Trying again shortly."
   },
   "containers": {

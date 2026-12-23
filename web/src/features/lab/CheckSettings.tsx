@@ -45,12 +45,12 @@ export function CheckSettings({ node, target }: { node: SoftwareNode; target: Ta
   const reported = byAgent || byHost;
   const host = useQuery({ queryKey: agentKey(draft.hostUid), queryFn: () => fetchNodeAgent(draft.hostUid),
     enabled: byHost && monitor && !!draft.hostUid, refetchInterval: 5000 }).data?.agent;
-  const setup = useAgentSetup(node.uid, byAgent);
+  const setup = useAgentSetup(node.uid, byAgent && monitor);
   // Until a host connects there is nothing to save, and nothing to lose.
   const waiting = byAgent && monitor && !setup.agent;
   // Connecting switches the node over while this window waits for it.
   const usesAgent = infra && isAgentProbe(node.meta.probe);
-  if (byAgent && usesAgent && initial.type !== "agent") {
+  if (byAgent && usesAgent && !(initial.monitor && initial.type === "agent")) {
     const connected = makeDraft(node, id, dockerHost);
     setInitial(connected);
     setDraft(connected);
@@ -84,7 +84,7 @@ export function CheckSettings({ node, target }: { node: SoftwareNode; target: Ta
   const activeLabel = t(live || status === "unmonitored" ? "status." + status : "health." + reason);
   const detail = infra ? t("nd.aspectInfra") : node.name;
   const allowed = allowedProbeTypesFor(node, id);
-  const protocols = [...new Set([...(dockerHost ? ["container"] : []), ...allowed.flatMap(value => infra && value === "system" ? [value, "agent"] : value), initial.type])];
+  const protocols = [...new Set([...(dockerHost ? ["container"] : []), ...allowed.flatMap(value => infra && value === "system" ? ["agent", value] : value), initial.type])];
 
   useLayoutEffect(() => {
     const el = dialog.current!;
@@ -205,7 +205,7 @@ export function CheckSettings({ node, target }: { node: SoftwareNode; target: Ta
           <p>{t(consequence[confirm], { name })}</p>
           {confirm === "disconnect" && <p>{t("agent.uninstall")} <code>sudo dorack-agent uninstall</code></p>}
         </section> : <>
-          {reading && !byAgent && <section className="check-settings-reading" data-state={status}>
+          {reading && !(byAgent && usesAgent) && <section className="check-settings-reading" data-state={status}>
             <strong>{live && (reading.consecutiveFailures ?? 0) > 0 ?
               t("monitor.failures", { count: reading.consecutiveFailures }) : t("health.last", { state: t("status." + reading.status) })}</strong>
             {reading.message && <p>{checkMessage(t, reading.message)}</p>}
@@ -217,7 +217,10 @@ export function CheckSettings({ node, target }: { node: SoftwareNode; target: Ta
           <div className="check-settings-toggle">
             <h3>{t("monitor.enabled")}</h3>
             <button type="button" className="sw-switch" role="switch" aria-checked={monitor}
-              aria-label={t("monitor.enabled")} onClick={() => edit({ monitor: !monitor })}><span /></button>
+              aria-label={t("monitor.enabled")} onClick={() => {
+                edit({ monitor: !monitor });
+                if (!monitor && byAgent) void setup.begin();
+              }}><span /></button>
           </div>
           {monitor ? <>
             <div className="check-settings-fields">
