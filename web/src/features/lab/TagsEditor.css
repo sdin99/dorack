@@ -6,11 +6,9 @@
 .nd-tag-strip { flex: 1; color: var(--fg-3); font-size: 13px; }
 .nd-tag-strip button { min-width: 0; }
 .nd-tags .nd-tag-more { flex: none; min-width: 36px; font-weight: 600; }
-.nd-tags .tag-chip, .nt-editor .tag-chip {
-  max-width: 100%; font-size: 12px; padding: 5px 8px; border-radius: 5px;
-}
+.nd-tags .tag-chip { max-width: 100%; }
+.nt-editor .tag-chip { max-width: 100%; font-size: 12px; line-height: 1.4; padding: 5px 8px; border-radius: 5px; }
 .nd-tags .tag-chip-lbl { min-width: 0; text-overflow: ellipsis; overflow: hidden; }
-.nd-tag-strip [aria-pressed=true] .tag-chip { outline-width: 2px; }
 .nd-tag-strip button:hover .tag-chip { border-color: currentColor; }
 .nd-tags-add, .nd-tag-more, .nt-active button:last-child {
   color: var(--accent); font: 550 13px/20px var(--sans); flex: none;

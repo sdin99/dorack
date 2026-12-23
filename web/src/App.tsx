@@ -301,7 +301,7 @@ function TagFilters({ activeTags, availableTags, onAddTag, onRemoveTag, onClearA
   return (
     <div className="filter-bar filter-bar-chips">
       <span className="filter-bar-lbl">{t('filter.tagsLabel')}</span>
-      {activeTags.map(tag => <TagChip key={tag} value={tag} onRemove={() => onRemoveTag(tag)} active />)}
+      {activeTags.map(tag => <TagChip key={tag} value={tag} onRemove={() => onRemoveTag(tag)} />)}
       {pickable.length > 0 && <Dropdown value="" placeholder={t('filter.addTag')} className="filter-picker"
         options={pickable.map(tag => ({ value: tag, label: tag }))}
         onChange={tag => tag && onAddTag(tag)} ariaLabel={t('filter.addTag')} />}
