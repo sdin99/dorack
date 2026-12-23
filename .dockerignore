@@ -34,7 +34,7 @@ site
 examples
 deploy
 scripts
-compose.test.yaml
+compose*.yaml
 
 # pnpm deploy scratch dir (created inside the build stage).
 .deploy
