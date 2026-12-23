@@ -49,6 +49,10 @@ jobs:
       - name: agent report rules
         run: node scripts/test-agent-reports.mjs
 
+      # Who a request is counted against, authenticator codes and recovery codes.
+      - name: sign-in rules
+        run: node scripts/test-sign-in.mjs
+
       - name: settings from before the rename stop the server
         run: node scripts/test-renamed-settings.mjs
 

@@ -42,9 +42,8 @@ export async function ensureAdminUser(): Promise<void> {
         `[auth]   password: ${password}\n` +
         `[auth] Set DORACK_ADMIN_PASSWORD to choose your own. Shown once —\n` +
         `[auth] this pod's log is the only copy. Save it now, or change it\n` +
-        `[auth] under Settings once you are in. There is no reset flow: with\n` +
-        `[auth] a user row present this bootstrap does nothing, so recovery\n` +
-        `[auth] means updating auth.users directly (see docs).\n` +
+        `[auth] under Settings once you are in. If it is lost, run\n` +
+        `[auth]   node dist/cli/account.js reset-password\n` +
         "========================================\n",
     );
   }

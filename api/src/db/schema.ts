@@ -200,6 +200,17 @@ export const sessions = auth.table("sessions", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
+// No row means two-factor authentication is off.
+export const twoFactor = auth.table("two_factor", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  secret: text("secret").notNull(),
+  recovery: text("recovery").array().notNull(),
+  lastStep: bigint("last_step", { mode: "number" }).notNull(),
+  enabledAt: timestamp("enabled_at", { withTimezone: true }).notNull().defaultNow(),
+  failures: integer("failures").notNull().default(0),
+  failedAt: timestamp("failed_at", { withTimezone: true }),
+});
+
 // Retain the historical table mapping so schema tools won't propose
 // dropping existing installations' data. No management route reads it.
 export const retiredApiTokens = auth.table("api_tokens", {

@@ -121,6 +121,7 @@ export const env = {
 
   // ── auth ──
   AUTH_SECRET: authSecret(),
+  AUTH_SECRET_SET: !!persistentSecret,
   // Proxies whose X-Forwarded-For counts when sign-in attempts are limited.
   TRUSTED_PROXIES: proxyList(process.env.DORACK_TRUSTED_PROXIES),
   SUMMARY_REQUESTED: process.env.DORACK_SUMMARY_API_ENABLED === "true",
