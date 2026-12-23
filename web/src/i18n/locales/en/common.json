@@ -898,12 +898,12 @@
     "placeholder": "hosts, services, namespaces, runbooks…",
     "hintNav": "nav",
     "hintOpen": "open",
-    "typeToSearch": "type to search",
-    "empty": "no matches for \"{{q}}\""
-  },
-  "searchResultType": {
-    "node": "node",
-    "runbook": "runbook"
+    "empty": "no matches for \"{{q}}\"",
+    "nodes": "Nodes ({{count}})",
+    "runbooks": "Runbooks ({{count}})",
+    "showing": "Showing {{count}}",
+    "moreNodes": "Show more nodes",
+    "moreRunbooks": "Show more runbooks"
   },
   "alerts": {
     "event": "{{aspect}} · {{event}}",

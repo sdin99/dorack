@@ -1,0 +1,70 @@
+/* The field and list are shared. The map floats them over the canvas and the
+   phone overlay gives them the whole screen. */
+.search-input-wrap {
+  margin: 12px; padding: 10px 14px; flex: none;
+  display: flex; gap: 8px; align-items: center;
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: var(--radius); transition: border-color 0.1s;
+}
+.search-input-wrap:has(.search-input:focus) { border-color: var(--accent); }
+.search-input-wrap + .filter-bar-chips { flex: none; }
+.search-input {
+  flex: 1; min-width: 0; padding: 0; background: transparent; border: none;
+  color: var(--fg-1); font-size: 16px; outline: none; -webkit-appearance: none;
+}
+.search-input-wrap .search-input:focus-visible { outline: none; }
+.search-input::placeholder { color: var(--fg-4); }
+.search-icon { display: inline-flex; align-items: center; color: var(--fg-3); }
+.search-results { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.search-group {
+  display: flex; justify-content: space-between; gap: 12px; padding: 12px 18px 4px;
+  color: var(--fg-3); font: 12px/18px var(--sans);
+}
+.search-row {
+  display: grid; grid-template-columns: 24px minmax(0,1fr) auto; align-items: start; gap: 4px 12px;
+  width: 100%; min-height: var(--touch); padding: 12px 18px; border-bottom: 1px solid var(--border);
+  text-align: left; white-space: normal; overflow-wrap: anywhere;
+}
+.search-row--cur { background: var(--hover-bg); }
+.search-row--more { display: block; color: var(--accent); font: 600 13px/20px var(--sans); }
+.search-row-icon { grid-area: 1 / 1; display: inline-flex; align-items: center; color: var(--fg-2); }
+.search-row-label { grid-area: 1 / 2; color: var(--fg-1); font-size: 15px; font-weight: 600; line-height: 1.45; }
+.search-row-sub { grid-area: 2 / 2; color: var(--fg-3); font: 13px/1.5 var(--sans); }
+.search-row-tags { grid-area: 3 / 2; display: inline-flex; align-items: center; gap: 4px; }
+.search-row-dot { grid-area: 1 / 3; align-self: center; width: 8px; height: 8px; border-radius: 50%; background: var(--fg-4); }
+.search-row-dot--ok { background: var(--ok); }
+.search-row-dot--warn { background: var(--warn); }
+.search-row-dot--err { background: var(--err); }
+.search-empty { padding: 24px; color: var(--fg-3); font-size: 13px; text-align: center; overflow-wrap: anywhere; }
+.search-keys { display: none; }
+
+.filter-bar { position: relative; flex: none; }
+.filter-bar > .filter-bar-chips { background: var(--surface-1); border-bottom: 1px solid var(--border); }
+.search-pop {
+  position: absolute; z-index: 55; top: 8px; left: calc(var(--search-left) + 12px);
+  width: min(560px, calc(100% - var(--search-left) - 24px)); max-height: min(78dvh, 640px);
+  display: flex; flex-direction: column; overflow: hidden;
+  background: var(--surface-1); border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg); box-shadow: var(--shadow-md);
+}
+.filter-bar > .filter-bar-chips + .search-pop { top: calc(100% + 8px); }
+.search-pop .search-input-wrap { margin: 8px; padding: 8px 10px; }
+.search-pop .search-input { font-size: 14px; }
+.search-pop .search-icon svg { width: 16px; height: 16px; }
+.search-pop .search-group { padding: 10px 14px 4px; }
+.search-pop .search-row {
+  grid-template-columns: 20px minmax(0,1fr) minmax(0,auto) auto 8px; align-items: center;
+  min-height: 36px; gap: 10px; padding: 7px 14px; border-bottom: 0;
+}
+.search-pop .search-row-label { font-size: 14px; font-weight: 480; }
+.search-pop .search-row-sub { grid-area: 1 / 3; font-size: 12px; text-align: right; }
+.search-pop .search-row-tags { grid-area: 1 / 4; }
+.search-pop .search-row-dot { grid-area: 1 / 5; }
+.search-pop .search-results { border-top: 1px solid var(--border); padding-bottom: 6px; }
+.search-pop .search-keys {
+  display: flex; gap: 16px; flex: none; padding: 8px 14px; border-top: 1px solid var(--border);
+  color: var(--fg-3); font: 12px/18px var(--sans);
+}
+.search-pop .search-close { display: inline-flex; min-width: 0; min-height: 0; padding: 4px; color: var(--fg-3); }
+.search-pop .search-close:hover { color: var(--fg-1); }
+.search-pop .search-close svg { width: 16px; height: 16px; }

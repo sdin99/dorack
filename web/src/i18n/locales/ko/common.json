@@ -931,12 +931,12 @@
     "placeholder": "호스트·서비스·네임스페이스·런북…",
     "hintNav": "이동",
     "hintOpen": "열기",
-    "typeToSearch": "검색어 입력",
-    "empty": "\"{{q}}\" 결과 없음"
-  },
-  "searchResultType": {
-    "node": "노드",
-    "runbook": "런북"
+    "empty": "\"{{q}}\" 결과 없음",
+    "nodes": "노드 {{count}}개",
+    "runbooks": "런북 {{count}}개",
+    "showing": "{{count}}개 표시 중",
+    "moreNodes": "노드 더 보기",
+    "moreRunbooks": "런북 더 보기"
   },
   "alerts": {
     "event": "{{aspect}} {{event}}",

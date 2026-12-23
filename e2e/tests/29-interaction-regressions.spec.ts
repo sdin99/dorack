@@ -16,7 +16,7 @@ test("background shortcuts and offscreen inventory cannot create nodes", async (
   await page.keyboard.press("n");
   await page.keyboard.press("Control+k");
   await expect(page.locator(".fs-overlay--alerts")).toBeVisible();
-  await expect(page.locator(".filter-bar-input, .fs-overlay--search")).toHaveCount(0);
+  await expect(page.locator(".search-input, .fs-overlay--search")).toHaveCount(0);
   await page.keyboard.press("Escape");
   if (isMobile) {
     const menu = page.locator(".topbar-menu");
@@ -106,7 +106,7 @@ test("reader dismisses one layer without leaving the document", async ({ page, i
   await page.request.delete("/api/runbooks/" + id);
 });
 
-test("search presents translated runbook metadata without an irrelevant SOP status", async ({ page, isMobile }) => {
+test("search presents translated runbook metadata without an irrelevant SOP status", async ({ page }) => {
   const docs = ["task", "sop"].map((category, index) => ({
     id: "qa-" + index, title: "운영 점검 " + index, summary: "", markdown: "", category,
     status: "planned", nodeRefs: [], meta: {}, updatedAt: new Date().toISOString(),
@@ -114,7 +114,7 @@ test("search presents translated runbook metadata without an irrelevant SOP stat
   await page.route("**/api/runbooks", route => route.fulfill({ json: docs }));
   await page.goto("/");
   await page.locator(".topbar-search").click();
-  await page.locator(isMobile ? ".search-input" : ".filter-bar-input").fill("운영 점검");
-  await expect(page.locator(isMobile ? ".search-row-sub" : ".filter-bar-runbook-sub"))
+  await page.locator(".search-input").fill("운영 점검");
+  await expect(page.locator(".search-row-sub"))
     .toHaveText(["작업 · 계획됨", "운영 절차"]);
 });

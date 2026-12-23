@@ -48,6 +48,7 @@ export function checkNodeIcons({
   nodeIconCss,
   sorackNodeTsx,
   appTsx,
+  searchBoxTsx,
   labDetailTsx,
   cardGalleryTsx,
 }) {
@@ -137,9 +138,11 @@ export function checkNodeIcons({
       !/<NodeIcon\b[^>]*kind=\{iconKind\}/.test(sorackNodeTsx)) {
     errors.push("SorackNode.tsx: keep the card's type palette independent of the icon");
   }
-  if ((appTsx.match(/<NodeIcon\s+node=\{node\}/g) ?? []).length < 3 ||
-      !appTsx.includes("<NodeIcon node={NODES[r.id]}")) {
-    errors.push("App.tsx: pass the node in tree branches, leaves, flat rows and search");
+  if ((appTsx.match(/<NodeIcon\s+node=\{node\}/g) ?? []).length < 3) {
+    errors.push("App.tsx: pass the node in tree branches, leaves and flat rows");
+  }
+  if (!searchBoxTsx.includes("<NodeIcon node={NODES[hit.id]}")) {
+    errors.push("SearchBox.tsx: pass the node in search results");
   }
   if (!["node", "n", "c"].every((key) => labDetailTsx.includes("<NodeIcon node={" + key + "}")) ||
       (labDetailTsx.match(/<NodeIcon\s+node=\{other\}/g) ?? []).length < 2) {
@@ -164,6 +167,7 @@ const files = {
   nodeIconCss: readFileSync(resolve(root, "web/src/components/icons/NodeIcon.css"), "utf8"),
   sorackNodeTsx: readFileSync(resolve(root, "web/src/features/topology-flow/SorackNode.tsx"), "utf8"),
   appTsx: readFileSync(resolve(root, "web/src/App.tsx"), "utf8"),
+  searchBoxTsx: readFileSync(resolve(root, "web/src/features/search/SearchBox.tsx"), "utf8"),
   cardGalleryTsx: readFileSync(resolve(root, "web/src/features/lab/CardGallery.tsx"), "utf8"),
   labDetailTsx: readFileSync(resolve(root, "web/src/features/lab/LabDetail.tsx"), "utf8"),
 };
@@ -232,7 +236,7 @@ if (process.argv.includes("--self-test")) {
     },
     {
       name: "search ignores user override",
-      input: { ...files, appTsx: files.appTsx.replace("node={NODES[r.id]}", "kind={NODES[r.id].kind}") },
+      input: { ...files, searchBoxTsx: files.searchBoxTsx.replace("node={NODES[hit.id]}", "kind={NODES[hit.id].kind}") },
     },
   ];
 

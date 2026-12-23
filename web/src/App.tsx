@@ -12,7 +12,7 @@ import { AlertsOverlay, noticeSeverity } from "@/features/alerts/AlertsOverlay";
 import { fetchTlsNotice, tlsNoticeKey } from "@/lib/data-source/summary-keys";
 import { Routes, Route, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useSorack } from "@/lib/data-source/SorackData";
-import { hasStatus } from "@/features/lab/RunbookControls";
+import { SearchBox } from "@/features/search/SearchBox";
 import { RunbookScreen } from "@/features/lab/RunbookScreen";
 import { DorackLogo } from "@/components/DorackLogo";
 import { assigned, connectionPlan, relationTypes as EDGE_TYPE_CHOICES, type EditSession } from "@/lib/connection";
@@ -287,113 +287,61 @@ function TopBar({ onMenu, onSearch, onAlerts, alertsCount, alertsOpen, breadcrum
   );
 }
 
-// ─── Filter bar (desktop) ──────────────────────────────────────────
-// Inline search + filter surface that replaces the old top-bar filter strip
-// AND the desktop SearchOverlay modal. Two states:
-//   - collapsed: just the active filter chips (when any) — small, unobtrusive
-//   - expanded: search input + chips + facet picker + runbook results inline
-// The expansion animates down + fades in; sidebar tree narrows live as the
-// user types. Mobile keeps the existing SearchOverlay modal.
-function FilterBar({
-  open, onOpenChange,
-  searchQuery, onSearchQueryChange,
-  activeTags, availableTags, onAddTag, onRemoveTag,
-  onClearAll, hasActiveFilters,
-  runbookResults, onPickRunbook,
-}: {
-  open: boolean;
-  onOpenChange: (v: boolean) => void;
-  searchQuery: string;
-  onSearchQueryChange: (v: string) => void;
-  activeTags: string[];
-  availableTags: string[];
-  onAddTag: (tag: string) => void;
-  onRemoveTag: (tag: string) => void;
-  onClearAll: () => void;
-  hasActiveFilters: boolean;
-  runbookResults: Array<{ id: string; label: string; category: string; status: string }>;
-  onPickRunbook: (id: string) => void;
-}) {
+// ─── Tag filters ───────────────────────────────────────────────────
+// Active tags plus a picker. The map strip, the desktop search and the phone
+// search all edit the same filter.
+function TagFilters({ className = '', activeTags, availableTags, onAddTag, onRemoveTag, onClearAll }) {
   const { t } = useTranslation();
-  const inputRef = useRefA<HTMLInputElement>(null);
-  // Focus the input as soon as the bar expands.
-  useEffectA(() => {
-    if (open) setTimeout(() => inputRef.current?.focus(), 50);
-  }, [open]);
-  // Bar is hidden entirely only when collapsed AND no active filters AND no
-  // tags in the system at all — nothing to show.
-  if (!open && !hasActiveFilters) return null;
-  const pickable = availableTags.filter((tg) => !activeTags.includes(tg));
+  const pickable = availableTags.filter(tag => !activeTags.includes(tag));
+  if (!activeTags.length && !pickable.length) return null;
   return (
-    <div className={`filter-bar ${open ? 'filter-bar--open' : 'filter-bar--collapsed'}`}>
-      {/* Always-on chip row + picker — visible whether collapsed or expanded. */}
-      <div className="filter-bar-chips">
-        <span className="filter-bar-lbl">{t('filter.tagsLabel', { defaultValue: 'filter' })}</span>
-        {activeTags.map((tag) => (
-          <TagChip key={tag} value={tag} onRemove={() => onRemoveTag(tag)} active />
-        ))}
-        {pickable.length > 0 && (
-          <Dropdown
-            value=""
-            placeholder={t('filter.addTag', { defaultValue: '+ filter' })}
-            options={pickable.map((tg) => ({ value: tg, label: tg }))}
-            onChange={(v) => v && onAddTag(v)}
-            className="filter-picker"
-            ariaLabel={t('filter.addTag', { defaultValue: '+ filter' })}
-          />
-        )}
-        {hasActiveFilters && (
-          <button type="button" className="filter-row-clear" onClick={onClearAll}>
-            {t('filter.clear', { defaultValue: 'clear' })}
-          </button>
-        )}
-        {open && (
-          <button
-            type="button"
-            className="filter-bar-close"
-            onClick={() => onOpenChange(false)}
-            aria-label={t('action.close', { defaultValue: 'close' })}
-          >
-            ✕
-          </button>
-        )}
-      </div>
+    <div className={'filter-bar-chips ' + className}>
+      <span className="filter-bar-lbl">{t('filter.tagsLabel')}</span>
+      {activeTags.map(tag => <TagChip key={tag} value={tag} onRemove={() => onRemoveTag(tag)} active />)}
+      {pickable.length > 0 && <Dropdown value="" placeholder={t('filter.addTag')} className="filter-picker"
+        options={pickable.map(tag => ({ value: tag, label: tag }))}
+        onChange={tag => tag && onAddTag(tag)} ariaLabel={t('filter.addTag')} />}
+      {activeTags.length > 0 && <button type="button" className="filter-row-clear" onClick={onClearAll}>{t('filter.clear')}</button>}
+    </div>
+  );
+}
 
-      {/* Search input + runbook results — expanded only. Search icon prefix
-          matches the mobile modal's search-input-wrap pattern. */}
-      {open && (
-        <>
-          <div className="filter-bar-input-wrap">
-            <span className="filter-bar-input-icon" aria-hidden="true">{Ic.search}</span>
-            <input
-              ref={inputRef}
-              className="filter-bar-input"
-              placeholder={t('search.placeholder', { defaultValue: 'search nodes, runbooks…' })}
-              value={searchQuery}
-              onChange={(e) => onSearchQueryChange(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Escape') onOpenChange(false); }}
-            />
-          </div>
-          {runbookResults.length > 0 && (
-            <div className="filter-bar-runbooks">
-              <div className="filter-bar-runbooks-h">
-                {t('search.runbookHits', { defaultValue: 'Runbooks' })}
-              </div>
-              {runbookResults.map((r) => (
-                <button
-                  key={r.id}
-                  type="button"
-                  className="filter-bar-runbook"
-                  onClick={() => { onPickRunbook(r.id); onOpenChange(false); }}
-                >
-                  <span className="filter-bar-runbook-label">{r.label}</span>
-                  <span className="filter-bar-runbook-sub"><RunbookSubtitle result={r} /></span>
-                </button>
-              ))}
-            </div>
-          )}
-        </>
-      )}
+// ─── Search (desktop) ──────────────────────────────────────────────
+// Only active tags take space above the map. The search itself floats over
+// the canvas, so opening it neither moves the map nor changes the tree.
+function FilterBar({ open, onOpenChange, left, filters, onPickNode, onPickRunbook }) {
+  const { t } = useTranslation();
+  const root = useRefA<HTMLDivElement>(null);
+  useEffectA(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent) => {
+      const el = e.target as Element;
+      // The tag menu is portalled to body. The top bar button toggles by itself.
+      if (!root.current?.contains(el) && !el.closest('.topbar-search, .sd-dropdown-menu')) onOpenChange(false);
+    };
+    document.addEventListener('pointerdown', outside, true);
+    return () => document.removeEventListener('pointerdown', outside, true);
+  }, [open]);
+  const active = filters.activeTags.length > 0;
+  if (!open && !active) return null;
+  const close = () => {
+    onOpenChange(false);
+    document.querySelector<HTMLElement>('.topbar-search')?.focus({ preventScroll: true });
+  };
+  const tags = <TagFilters {...filters} onAddTag={tag => {
+    filters.onAddTag(tag);
+    // The first tag moves this row out of the panel, along with its focus.
+    if (open) requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('.search-input')?.focus());
+  }} />;
+  return (
+    <div className="filter-bar" ref={root} style={{ '--search-left': left + 'px' } as React.CSSProperties}>
+      {active && tags}
+      {open && <div className="search-pop" role="search">
+        <SearchBox activeTags={filters.activeTags} onPickNode={onPickNode} onPickRunbook={onPickRunbook} onClose={close}
+          action={<button type="button" className="search-close" onClick={close} aria-label={t('action.close')}>{Ic.close}</button>}>
+          {!active && tags}
+        </SearchBox>
+      </div>}
     </div>
   );
 }
@@ -783,7 +731,7 @@ function FlatTreeRow({ node, currentId, onJump, onNodeContextMenu, selectedIds, 
   );
 }
 
-function Drawer({ onArchive, open, onClose, onJumpNode, currentId, settingsActive, onOpenSettings, onNodeContextMenu, isDimmed, searchQuery, queryMatchesNode, selectedIds, onSelectedIdsChange, onCreateNode }) {
+function Drawer({ onArchive, open, onClose, onJumpNode, currentId, settingsActive, onOpenSettings, onNodeContextMenu, isDimmed, selectedIds, onSelectedIdsChange, onCreateNode }) {
   const { t } = useTranslation();
   const { NODES, getChildren, bulkUpdate, inventoryRead } = useSorack();
   const isDesktop = useIsDesktop();
@@ -966,28 +914,23 @@ function Drawer({ onArchive, open, onClose, onJumpNode, currentId, settingsActiv
         </div>}
 
         {/* Node tree navigator. Two modes:
-              - searchQuery empty → hierarchical tree (TreeItem recursion).
-                isDimmed (from the filter facets) fades non-matching rows.
-              - searchQuery non-empty → flat list of just the matching nodes.
-                The tree structure is hidden so query-narrowed results read
-                as a simple result list, no indent guides. */}
+              - no status filter → hierarchical tree (TreeItem recursion).
+                isDimmed (from the tag filter) fades non-matching rows.
+              - status or unclassified filter → flat list of just the
+                matching nodes, no indent guides.
+            Search never narrows this list. It has its own results. */}
         <div className="drawer-body drawer-tree" ref={treeRef}>
           {(() => {
             if (!roots.length && (inventoryRead.failed || inventoryRead.pending)) return null;
-            const q = (searchQuery ?? '').trim();
-            if (q || statusFilter || onlyUnclassified) {
-              // Flat list = nodes matching the query AND the active filter
-              // (intersection). isDimmed is the filter predicate from App —
-              // when it returns true the node fails the filter and should
-              // not show in the result list. AND logic with query.
+            if (statusFilter || onlyUnclassified) {
+              // isDimmed is the tag filter from App. A node has to pass both.
               const matches = (Object.values(NODES) as any[])
                 .filter((n) => !statusFilter || inventoryTone(n) === statusFilter)
                 .filter(n => !onlyUnclassified || effectiveNamespaceTier(n) === 'unclassified')
-                .filter((n) => queryMatchesNode?.(n.id))
                 .filter((n) => !isDimmed || !isDimmed(n.id))
                 .sort((a, b) => (a.name || a.id).localeCompare(b.name || b.id));
               if (matches.length === 0) {
-                return <div className="drawer-tree-empty">{q ? t('search.empty', { q, defaultValue: 'no matches' }) : t('topology.noMatches')}</div>;
+                return <div className="drawer-tree-empty">{t('topology.noMatches')}</div>;
               }
               return matches.map((n) => (
                 <FlatTreeRow key={n.id} node={n} currentId={currentId}
@@ -1206,159 +1149,27 @@ function BottomSheet({ rename, onRenameStart, guard, leave, created, activeTags,
   );
 }
 
-// ─── Full-screen Search (mobile path) ──────────────────────────────
-// Mobile path of the unified search+filter surface. Desktop uses the inline
-// FilterBar instead. The filter props let the same active-tags state drive
-// both surfaces; the modal renders a chip strip above its results so users
-// can refine without leaving the search overlay.
-function SearchOverlay({
-  open, onClose, onPickNode, onPickRunbook,
-  activeTags = [], availableTags = [], onAddTag, onRemoveTag,
-  onClearAll, hasActiveFilters,
-}: {
-  open: boolean;
-  onClose: () => void;
-  onPickNode: (id: string) => void;
-  onPickRunbook: (id: string) => void;
-  activeTags?: string[];
-  availableTags?: string[];
-  onAddTag?: (tag: string) => void;
-  onRemoveTag?: (tag: string) => void;
-  onClearAll?: () => void;
-  hasActiveFilters?: boolean;
-}) {
+// ─── Full-screen search (phones and tablets) ───────────────────────
+function SearchOverlay({ onClose, filters, onPickNode, onPickRunbook }) {
   const { t } = useTranslation();
-  const { NODES, searchAll } = useSorack();
-  const isDesktop = useIsDesktop();
-  const [q, setQ] = useStateA('');
-  const [cursor, setCursor] = useStateA(0);
-  const inputRef = useRefA(null);
-  const rawResults = useMemoA(() => searchAll(q), [q, searchAll]);
-  // Compose query results with the active tag filter (AND). Runbooks pass
-  // through untouched — they don't carry tags (yet), so applying the filter
-  // would drop them entirely. Only node-type rows are gated.
-  const results = useMemoA(() => {
-    if (activeTags.length === 0) return rawResults;
-    return (rawResults as any[]).filter((r: any) => {
-      if (r.type !== 'node') return true;
-      const tags = (r.tags ?? []) as string[];
-      return activeTags.every((t) => tags.includes(t));
-    });
-  }, [rawResults, activeTags]);
-
-  useEffectA(() => { if (open) setTimeout(() => inputRef.current?.focus(), 50); }, [open]);
-  useEffectA(() => { setCursor(0); }, [q]);
-
   useEffectA(() => {
-    const h = (e) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); onClose ? (open ? onClose() : null) : null; }
-      if (e.key === 'Escape' && open) onClose();
-    };
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.isComposing) onClose(); };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
-  }, [open, onClose]);
-
-  if (!open) return null;
-  const pick = (r) => { r.type === 'node' ? onPickNode(r.id) : onPickRunbook(r.id); onClose(); setQ(''); };
-
+  }, [onClose]);
   return (
-    <div className={`fs-overlay fs-overlay--search`} onClick={(e) => { if (isDesktop && e.target === e.currentTarget) onClose(); }}>
-      {!isDesktop && (
-        <header className="fs-head">
-          <button className="fs-back" onClick={onClose} aria-label={t('action.close')}>{Ic.close}</button>
-          <div className="fs-title">{t('search.title')}</div>
-          <span style={{ width: 44 }} />
-        </header>
-      )}
-      <div className="search-input-wrap">
-        <span className="search-icon">{Ic.search}</span>
-        <input
-          ref={inputRef}
-          className="search-input"
-          placeholder={t('search.placeholder')}
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowDown') { e.preventDefault(); setCursor(c => Math.min(results.length - 1, c + 1)); }
-            if (e.key === 'ArrowUp')   { e.preventDefault(); setCursor(c => Math.max(0, c - 1)); }
-            if (e.key === 'Enter' && results[cursor]) pick(results[cursor]);
-          }}
-        />
-      </div>
-      {/* Filter chips inline above the result list — same shape as the
-          desktop FilterBar so the active-tags state is editable from either
-          surface. Rendered only when there are tags in the system or
-          active filters to show. */}
-      {(availableTags.length > 0 || activeTags.length > 0) && onAddTag && onRemoveTag && (
-        <div className="filter-bar-chips fs-filter">
-          <span className="filter-bar-lbl">{t('filter.tagsLabel', { defaultValue: 'filter' })}</span>
-          {activeTags.map((tag) => (
-            <TagChip key={tag} value={tag} onRemove={() => onRemoveTag(tag)} active />
-          ))}
-          {availableTags.filter((tg) => !activeTags.includes(tg)).length > 0 && (
-            <Dropdown
-              value=""
-              placeholder={t('filter.addTag', { defaultValue: '+ filter' })}
-              options={availableTags
-                .filter((tg) => !activeTags.includes(tg))
-                .map((tg) => ({ value: tg, label: tg }))}
-              onChange={(v) => v && onAddTag(v)}
-              className="filter-picker"
-              ariaLabel={t('filter.addTag', { defaultValue: '+ filter' })}
-            />
-          )}
-          {hasActiveFilters && onClearAll && (
-            <button type="button" className="filter-row-clear" onClick={onClearAll}>
-              {t('filter.clear', { defaultValue: 'clear' })}
-            </button>
-          )}
-        </div>
-      )}
-      <div className="fs-body search-results">
-        {!q && <div className="search-hint">{isDesktop ? <><span><kbd>↑↓</kbd> {t('search.hintNav')}</span><span><kbd>↵</kbd> {t('search.hintOpen')}</span></> : t('search.typeToSearch')}</div>}
-        {q && results.length === 0 && <div className="search-empty">{t('search.empty', { q })}</div>}
-        {results.map((r, i) => (
-          <button
-            key={`${r.type}-${r.id}`}
-            className={`search-row ${i === cursor ? 'search-row--cur' : ''}`}
-            onClick={() => pick(r)}
-            onMouseEnter={() => setCursor(i)}
-          >
-            <span className="search-row-icon">
-              {r.type === 'node' ? <NodeIcon node={NODES[r.id]} /> : <span style={{ color: 'var(--accent)' }}>{Ic.book}</span>}
-            </span>
-            <span className={`search-row-type search-row-type--${r.type}`}>{t(`searchResultType.${r.type}`)}</span>
-            <span className="search-row-label">{r.label}</span>
-            <span className="search-row-sub">{r.type === 'runbook' ? <RunbookSubtitle result={r} /> : r.sub}</span>
-            {/* Node result tags — outlined ring dots, same shape as the
-                sidebar tree. matchedTag (the one that satisfied the query,
-                if any) goes first; the rest follow so the user sees the
-                "why" up front. */}
-            {r.type === 'node' && (r.tags?.length ?? 0) > 0 && (
-              <span className="search-row-tags">
-                {[r.matchedTag, ...(r.tags || []).filter((tg: string) => tg !== r.matchedTag)]
-                  .filter(Boolean)
-                  .slice(0, 3)
-                  .map((tg: string) => {
-                    return (
-                      <span
-                        key={tg}
-                        className="tag-dot"
-                        style={{ "--tg-h": tagHue(tg) } as React.CSSProperties}
-                        title={tg}
-                      />
-                    );
-                  })}
-              </span>
-            )}
-            {r.type === 'node' && r.status && <span className={`search-row-dot search-row-dot--${r.status}`} />}
-          </button>
-        ))}
-      </div>
+    <div className="fs-overlay fs-overlay--search">
+      <header className="fs-head">
+        <button className="fs-back" onClick={onClose} aria-label={t('action.close')}>{Ic.close}</button>
+        <div className="fs-title">{t('search.title')}</div>
+        <span style={{ width: 44 }} />
+      </header>
+      <SearchBox activeTags={filters.activeTags} onPickNode={onPickNode} onPickRunbook={onPickRunbook} onClose={onClose}>
+        <TagFilters {...filters} className="fs-filter" />
+      </SearchBox>
     </div>
   );
 }
-
 
 // ─── Splitter (desktop column resizer) ────────────────────────────
 const COL_L_MIN = 180;
@@ -1410,12 +1221,6 @@ function Splitter({ side, value, onChange }) {
   );
 }
 
-function RunbookSubtitle({ result }) {
-  const { t } = useTranslation();
-  const category = t("runbook.category." + result.category);
-  return hasStatus(result.category) ? category + " · " + t("runbook.state." + result.status) : category;
-}
-
 function RunbookRoute({ onJumpNode, onClose }: { onJumpNode: (id: string) => void; onClose: () => void }) {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -1436,12 +1241,13 @@ function RunbookRoute({ onJumpNode, onClose }: { onJumpNode: (id: string) => voi
 // No selected nodes means the list of archived nodes. Keep one identity so
 // a render never reloads it.
 const archiveList: string[] = [];
+const noTags: string[] = [];
 
 // ─── Main App ──────────────────────────────────────────────────────
 export function App() {
   const { t } = useTranslation();
   const { NODES, EDGES, RUNBOOKS, ALERTS, getPath, createNode, updateNode, archivedNodes, refreshNodes,
-          saveConnection, searchAll, bulkUpdate, inventoryRead, alertsRead } = useSorack();
+          saveConnection, bulkUpdate, inventoryRead, alertsRead } = useSorack();
   const isDesktop = useIsDesktop();
   const navigate = useNavigate();
   const route = useLocation();
@@ -1489,14 +1295,6 @@ export function App() {
   // membership in selectedIds, cmd+drag = selection box. BulkBar appears
   // when selectedIds.size >= 2.
   const [selectedIds, setSelectedIds] = useStateA<Set<string>>(() => new Set());
-  // Lifted from SearchOverlay so the desktop FilterBar can drive sidebar
-  // narrowing live as the user types. On the mobile path the existing
-  // SearchOverlay still owns its own input state (see SearchOverlay below)
-  // — they share `searchOpen` toggle but not the query string. The query
-  // resets to '' when the bar collapses so a stale query doesn't keep
-  // narrowing the sidebar invisibly.
-  const [searchQuery, setSearchQuery] = useStateA('');
-  useEffectA(() => { if (!searchOpen) setSearchQuery(''); }, [searchOpen]);
   const [alertsOpen, setAlertsOpen] = useStateA(false);
   const tlsQuery = useQuery({ queryKey: tlsNoticeKey, queryFn: fetchTlsNotice,
     refetchInterval: 60_000, retry: false, gcTime: 0 });
@@ -1573,13 +1371,9 @@ export function App() {
 
   const mapWide = wide && isDesktop;
   const compact = isDesktop && viewportWidth < 1280 && !!selectedId;
-  const hideDrawer = isDesktop && (mapWide || ((drawerCollapsed || (compact && !drawerOpen)) && !searchOpen));
+  const hideDrawer = isDesktop && (mapWide || drawerCollapsed || (compact && !drawerOpen));
   const showDetail = !!selectedId && !!NODES[selectedId] && !mapWide;
-  useEffectA(() => {
-    if (searchOpen) setWide(false);
-  }, [searchOpen]);
   const toggleDrawer = () => {
-    if (searchOpen && isDesktop) setSearchOpen(false);
     if (!isDesktop) { setDrawerOpen(!drawerOpen); return; }
     setWide(false);
     if (compact) {
@@ -1613,27 +1407,12 @@ export function App() {
     return false;
   }, [NODES, activeFilters, hasActiveFilters]);
 
-  // Query → node match (sidebar narrowing in query mode). Substring on
-  // name/id/tags. Empty query means "no narrowing by query".
-  const queryMatchesNode = useCallbackA((id: string) => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return true;
-    const n = NODES[id];
-    if (!n) return false;
-    if ((n.name ?? '').toLowerCase().includes(q)) return true;
-    if (n.id.toLowerCase().includes(q)) return true;
-    const tags = (n.tags ?? []) as string[];
-    return tags.some((tg) => tg.toLowerCase().includes(q));
-  }, [NODES, searchQuery]);
-
-  // Runbook hits — small inline section in FilterBar. Empty query = no hits.
-  const runbookResults = useMemoA(() => {
-    const q = searchQuery.trim();
-    if (!q) return [];
-    return (searchAll(q) as any[])
-      .filter((r) => r.type === 'runbook')
-      .slice(0, 8);
-  }, [searchQuery, searchAll]);
+  const filters = {
+    activeTags: activeFilters.tags ?? noTags, availableTags,
+    onAddTag: (tag: string) => addFilter('tags', tag),
+    onRemoveTag: (tag: string) => removeFilter('tags', tag),
+    onClearAll: clearAllFilters,
+  };
 
   // actionsCtx kinds: 'node' | 'pane' | 'edge' (existing edge ctx menu)
   //                 | 'edge_picker' (post-drag type chooser)
@@ -2107,7 +1886,7 @@ export function App() {
           </div>
           {isDesktop && <button className="topbar-icon-btn" aria-pressed={mapWide}
             aria-label={t(mapWide ? 'topology.restore' : 'topology.wide')}
-            onClick={() => leave(() => { setSearchOpen(false); setWide(!mapWide); })}>{Ic.wide}</button>}
+            onClick={() => leave(() => setWide(!mapWide))}>{Ic.wide}</button>}
         </div>
         {nodeCount > 0 && <ReadNotice state={inventoryRead} source="inventory" />}
         <div className="map-canvas">
@@ -2210,7 +1989,7 @@ export function App() {
         collapsed={hideDrawer}
         theme={theme}
         setTheme={setTheme}
-        onSearch={() => setSearchOpen(true)}
+        onSearch={() => setSearchOpen(open => !open)}
         alertsOpen={alertsOpen}
         onAlerts={() => {
           if (!alertsOpen) void tlsQuery.refetch();
@@ -2224,20 +2003,8 @@ export function App() {
       />
 
       {onMap && isDesktop && (
-        <FilterBar
-          open={searchOpen}
-          onOpenChange={setSearchOpen}
-          searchQuery={searchQuery}
-          onSearchQueryChange={setSearchQuery}
-          activeTags={activeFilters.tags ?? []}
-          availableTags={availableTags}
-          onAddTag={(tag) => addFilter('tags', tag)}
-          onRemoveTag={(tag) => removeFilter('tags', tag)}
-          onClearAll={clearAllFilters}
-          hasActiveFilters={hasActiveFilters}
-          runbookResults={runbookResults}
-          onPickRunbook={onOpenRunbook}
-        />
+        <FilterBar open={searchOpen} onOpenChange={setSearchOpen} left={hideDrawer ? 0 : colL}
+          filters={filters} onPickNode={onJumpNode} onPickRunbook={onOpenRunbook} />
       )}
 
       {onMap && !isDesktop && !!activeFilters.tags?.length && (
@@ -2266,8 +2033,6 @@ export function App() {
             onCreateNode={() => openCreate()}
             onNodeContextMenu={(nodeId, position) => openActions('node', { nodeId, position })}
             isDimmed={hasActiveFilters ? isDimmed : undefined}
-            searchQuery={searchQuery}
-            queryMatchesNode={queryMatchesNode}
             selectedIds={selectedIds}
             onSelectedIdsChange={setSelectedIds}
           />
@@ -2280,25 +2045,10 @@ export function App() {
       </div>
 
 
-      {/* Mobile keeps the modal SearchOverlay; desktop uses the inline
-          FilterBar above so the sidebar can narrow live. The filter props
-          mirror those passed to FilterBar so the mobile modal has the same
-          chip strip + picker UX. */}
-      {!isDesktop && (
-        <SearchOverlay
-          open={searchOpen}
-          onClose={() => setSearchOpen(false)}
-          onPickNode={onJumpNode}
-          onPickRunbook={onOpenRunbook}
-          activeTags={activeFilters.tags ?? []}
-          availableTags={availableTags}
-          onAddTag={(tag) => addFilter('tags', tag)}
-          onRemoveTag={(tag) => removeFilter('tags', tag)}
-          onClearAll={clearAllFilters}
-          hasActiveFilters={hasActiveFilters}
-        />
+      {!isDesktop && searchOpen && (
+        <SearchOverlay onClose={() => setSearchOpen(false)} filters={filters}
+          onPickNode={onJumpNode} onPickRunbook={onOpenRunbook} />
       )}
-
       {alertsOpen && <AlertsOverlay notice={tlsNotice} failed={tlsQuery.isError}
         checking={tlsQuery.isFetching || tlsQuery.isPending} retry={() => void tlsQuery.refetch()}
         onClose={() => {

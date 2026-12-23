@@ -52,6 +52,10 @@ function loadFavorites(): string[] {
 // Context type matches the legacy mock data shape so consumers can keep
 // using `NODES[id]` / `getChildren(id)` / `searchAll(q)` unchanged.
 
+export type SearchHit =
+  | { type: "node"; id: string; label: string; kind: string; status?: string; tags: string[]; matchedTag?: string }
+  | { type: "runbook"; id: string; label: string; category: ApiRunbook["category"]; status: ApiRunbook["status"] };
+
 interface SorackData {
   NODES: Record<string, any>;
   // Explicit (DB-stored) edges, type ∈ {depends, mounts, routes, ...}.
@@ -77,7 +81,8 @@ interface SorackData {
   getNode: (id: string) => any;
   getChildren: (id: string) => any[];
   getPath: (id: string) => any[];
-  searchAll: (q: string) => any[];
+  // Every match, nodes first. The view decides how many of each to show.
+  searchAll: (q: string) => SearchHit[];
 
   // description overrides (localStorage-backed)
   getOverride: typeof getOverride;
@@ -375,7 +380,7 @@ function DataInner({ children }: { children: ReactNode }) {
     const searchAll = (q: string) => {
       const needle = q.trim().toLowerCase();
       if (!needle) return [];
-      const results: any[] = [];
+      const results: SearchHit[] = [];
       for (const n of Object.values(NODES) as any[]) {
         const tags = (n.tags ?? []) as string[];
         const nameHit = n.name?.toLowerCase().includes(needle);
@@ -389,7 +394,7 @@ function DataInner({ children }: { children: ReactNode }) {
             type: "node",
             id: n.id,
             label: n.name,
-            sub: `${n.kind || n.type} · ${n.id}`,
+            kind: n.kind || n.type,
             status: n.status,
             tags,
             matchedTag,
@@ -407,7 +412,7 @@ function DataInner({ children }: { children: ReactNode }) {
           });
         }
       }
-      return results.slice(0, 40);
+      return results;
     };
 
     const EDGES = inv.data?.edges ?? [];
