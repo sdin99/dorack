@@ -1,57 +1,104 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Dropdown } from "@/components/Dropdown";
+import { NodeIcon } from "@/components/icons/NodeIcon";
 import { DismissOnBack } from "@/lib/DismissOnBack";
+import { fetchNodeAgent } from "@/lib/data-source/api";
 import { useSorack } from "@/lib/data-source/SorackData";
 import { slugify, uniqueSlug } from "@/lib/slug";
+import { isAgentProbe } from "../../../../api/src/agents/policy";
+import { agentKey } from "../lab/agent";
+import { asSoftware, containerNode, containerSlug, imageName, placedNode } from "../lab/collected";
 import { Modal } from "../lab/RunbookControls";
-import { INFRA_META } from "../lab/node-detail-schema";
+import { INFRA_META, program } from "../lab/node-detail-schema";
+import type { SoftwareNode } from "../lab/software-settings";
+import { PlacePicker } from "./PlacePicker";
+import { suggestedTypes, TYPE_GROUPS } from "./placement";
 import "./CreateNode.css";
 
 export interface NewNode {
   parentId: string | null;
-  type: string;
+  type?: string;
   manual?: Record<string, unknown>;
 }
 
 // The draft has no inventory identity. Only the final append goes into undo history.
 export function CreateNode({ initial, onCancel, onCreated }: {
-  initial: NewNode; onCancel: () => void; onCreated: (id: string) => void;
+  initial: NewNode; onCancel: () => void; onCreated: (id: string, connect: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const { NODES, archivedNodes, createNode, inventoryRead } = useSorack();
+  const { NODES, archivedNodes, createNode, getPath, inventoryRead } = useSorack();
   const [name, setName] = useState("");
+  const [ip, setIp] = useState("");
   const [manualId, setManualId] = useState<string | null>(null);
-  const [type, setType] = useState(initial.type);
-  const [parent, setParent] = useState(() => initial.parentId ? NODES[initial.parentId] : null);
+  // Until somebody picks one, the type follows the place.
+  const [pickedType, setType] = useState<string | null>(null);
+  const [parent, setParent] = useState(() => (initial.parentId && NODES[initial.parentId]) || null);
+  const [placing, setPlacing] = useState(false);
+  const [all, setAll] = useState(false);
+  const [connect, setConnect] = useState(true);
+  const [byHand, setByHand] = useState(false);
+  const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [discard, setDiscard] = useState(false);
   const saving = useRef(false);
-  const nodes = Object.values(NODES);
+  // Back to the name after another view took its place. Not on every mount of
+  // the field, which would pull the focus away from the type being chosen.
+  const form = useRef<HTMLFormElement>(null);
+  const [refocus, setRefocus] = useState(0);
+  useLayoutEffect(() => { if (refocus) form.current?.querySelector<HTMLElement>("[data-first]")?.focus(); }, [refocus]);
+
+  const moved = (parent?.id ?? null) !== initial.parentId;
+  const suggested = suggestedTypes(parent);
+  const type = pickedType ?? (!moved && initial.type || suggested[0]);
+  const nodes = Object.values(NODES) as SoftwareNode[];
+  const host = parent as SoftwareNode | null;
+
+  // Containers its agent already found below this host, and nobody placed yet.
+  const { data } = useQuery({ queryKey: agentKey(host?.uid ?? ""), queryFn: () => fetchNodeAgent(host!.uid),
+    enabled: isAgentProbe(host?.meta.probe), refetchInterval: 5000 });
+  const list = isAgentProbe(host?.meta.probe) && data?.agent?.docker?.state === "on" ? data.agent.containers ?? [] : [];
+  const found = host && type === "container"
+    ? list.filter(c => !placedNode(host, c, nodes) && !asSoftware(host, c, list)).sort((a, b) => a.name.localeCompare(b.name)) : [];
+  const collected = !!found.length && !byHand;
+  const container = collected ? found.find(c => picked === null || c.name === picked) : undefined;
+
+  const server = TYPE_GROUPS.servers.includes(type);
+  const byAgent = server && !collected;
+  const hasIp = byAgent || type === "router";
+  const realName = collected ? container?.name ?? "" : name.trim();
   const taken = new Set([...nodes, ...archivedNodes].map(n => n.id));
-  const autoId = name.trim() ? uniqueSlug(slugify(name) || "node", taken) : "";
+  const autoId = realName ? uniqueSlug(collected ? containerSlug(realName) : slugify(realName) || "node", taken) : "";
   const id = manualId === null ? autoId : manualId.trim();
   const collision = taken.has(id);
   const invalid = !/^[a-z0-9][a-z0-9-]*$/.test(id);
   const missingParent = parent && (!NODES[parent.id] || NODES[parent.id].uid !== parent.uid);
-  const dirty = !!name || manualId !== null || type !== initial.type || (parent?.id ?? null) !== initial.parentId;
-  const ready = !!name.trim() && !invalid && !collision && !missingParent && !inventoryRead.failed && !inventoryRead.pending;
+  const dirty = !!name || !!ip || manualId !== null || pickedType !== null || picked !== null || moved;
+  const ready = !!realName && !invalid && !collision && !missingParent && !inventoryRead.failed && !inventoryRead.pending;
+
   function cancel() {
     if (saving.current) return;
     if (dirty) setDiscard(true);
     else onCancel();
   }
+  function placed() {
+    setPlacing(false);
+    setRefocus(refocus + 1);
+  }
+  const back = placing ? placed : cancel;
   async function save() {
     if (!ready || saving.current) return;
     saving.current = true;
     setBusy(true);
     setFailed(false);
+    const manual = { ...(!moved && type === initial.type && initial.manual), ...(hasIp && ip.trim() && { ip: ip.trim() }) };
     try {
-      await createNode({ id, name: name.trim(), type, parentId: parent?.id ?? null, status: "unknown",
-        meta: initial.manual && type === initial.type && parent?.id === initial.parentId
-          ? { manual: initial.manual } : {} });
-      onCreated(id);
+      if (container) setPicked(container.name);
+      await createNode(host && container ? containerNode(host, container, id)
+        : { id, name: name.trim(), type, parentId: parent?.id ?? null, status: "unknown",
+          meta: Object.keys(manual).length ? { manual } : {} });
+      onCreated(id, byAgent && connect);
     } catch {
       // An acknowledgement can be lost after the append. Don't silently
       // advance to another auto ID on retry if the first ID now exists.
@@ -61,50 +108,79 @@ export function CreateNode({ initial, onCancel, onCreated }: {
       setFailed(true);
     }
   }
+
+  const typeName = (key: string) => t("infraChange.names." + key, { defaultValue: INFRA_META[key]?.name });
+  const cards = (types: string[]) => <div className="create-types">{types.map(key => <label key={key}>
+    <input type="radio" name="create-type" value={key} checked={key === type} disabled={busy} onChange={() => setType(key)} />
+    <NodeIcon node={{ type: key }} size={30} /><span>{typeName(key)}</span>
+  </label>)}</div>;
+  const swap = !!found.length && <button type="button" className="create-link" disabled={busy}
+    onClick={() => { setByHand(collected); setRefocus(refocus + 1); }}>{t(collected ? "createNode.byHand" : "createNode.fromCollected")}</button>;
+  const path = parent ? getPath(parent.id).map(n => n.name).join(" › ") || parent.name : t("createNode.root");
+
   return <>
-    <DismissOnBack dismiss={discard ? () => setDiscard(false) : cancel} unsaved={dirty || busy} />
-    <Modal title={t("createNode.title")} onCancel={cancel}>
-      <form id="create-node" className="create-node" onSubmit={e => { e.preventDefault(); void save(); }}>
-        <label>{t("nd.setupName")}
-          <input autoFocus required disabled={busy} data-testid="create-name" value={name}
-            placeholder={t("nd.setupNamePh")} onChange={e => setName(e.target.value)} />
-        </label>
-        <div className="create-node-row">
-          <span>{t("nd.setupType")}</span>
-          <Dropdown value={type} onChange={setType} ariaLabel={t("nd.setupType")} testId="create-type"
-            disabled={busy} options={Object.entries(INFRA_META).map(([key, info]) => ({
-              value: key, label: t("infraChange.names." + key, { defaultValue: info.name }),
-            }))} />
-        </div>
-        <div className="create-node-row">
-          <span>{t("createNode.parent")}</span>
-          <Dropdown value={parent?.id ?? ""} onChange={key => setParent(NODES[key] ?? null)}
-            disabled={busy} ariaLabel={t("createNode.parent")} testId="create-parent"
-            options={[{ value: "", label: t("createNode.root") },
-              ...nodes.sort((a, b) => a.name.localeCompare(b.name)).map(n => ({
-                value: n.id, label: n.name, description: n.id,
-              }))]} />
+    <DismissOnBack dismiss={discard ? () => setDiscard(false) : back} unsaved={dirty || busy} />
+    <Modal title={t(placing ? "createNode.pickPlace" : "createNode.title")} onCancel={back}>
+      {placing ? <PlacePicker current={parent?.id ?? null} onPick={key => {
+        setParent(key === null ? null : NODES[key] ?? null);
+        setPicked(null);
+        setAll(false);
+        placed();
+      }} /> : <form ref={form} id="create-node" className="create-node" onSubmit={e => { e.preventDefault(); void save(); }}>
+        <div className="create-place" data-testid="create-parent">
+          <span>{t("createNode.place")}</span><strong>{path}</strong>
+          <button type="button" disabled={busy} onClick={() => setPlacing(true)} aria-label={t("createNode.changePlace")}>{t("createNode.change")}</button>
           {missingParent && <small role="alert">{t("createNode.missing")}</small>}
         </div>
-        <div className="create-node-row">
-          <div className="create-id-label"><label htmlFor="create-id">ID</label>
-            {manualId === null ? <span>{t("nd.autoField")}</span>
-              : <button type="button" disabled={busy} onClick={() => setManualId(null)}>{t("createNode.auto")}</button>}
-          </div>
-          <input id="create-id" autoCapitalize="none" spellCheck={false} disabled={busy} value={manualId ?? autoId}
-            onChange={e => setManualId(e.target.value)} aria-invalid={collision || (invalid && !!name.trim())} />
+        <fieldset data-testid="create-type">
+          <legend>{t("createNode.type")}</legend>
+          {all ? Object.entries(TYPE_GROUPS).map(([group, types]) => <div key={group} role="group" aria-label={t("createNode.groups." + group)}>
+            <h3>{t("createNode.groups." + group)}</h3>{cards(types)}
+          </div>) : cards([...new Set([...suggested, type])])}
+          <button type="button" className="create-link" aria-expanded={all} disabled={busy} onClick={() => setAll(!all)}>
+            {t(all ? "createNode.fewer" : "createNode.more")}</button>
+        </fieldset>
+        {collected ? <div className="create-field">
+          <div className="create-label"><span>{t("createNode.collected")}</span>{swap}</div>
+          <div className="create-found" role="radiogroup" aria-label={t("createNode.collected")}>{found.map(c => <label key={c.name}>
+            <input type="radio" name="create-container" data-first={c === container || undefined} value={c.name} disabled={busy}
+              checked={c === container} onChange={() => setPicked(c.name)} />
+            <span>{c.name}</span>
+            <small>{[program(host ?? undefined, c.program ?? "")?.name ?? imageName(c), c.version].filter(Boolean).join(" ")}</small>
+          </label>)}</div>
+        </div> : <div className="create-field">
+          <div className="create-label"><label htmlFor="create-name">{t("createNode.name")}</label>{swap}</div>
+          <input id="create-name" data-first required disabled={busy} data-testid="create-name" value={name} autoComplete="off"
+            placeholder={t("createNode.namePh")} onChange={e => { setName(e.target.value); setByHand(true); }} />
+        </div>}
+        <div className="create-id">
+          {manualId === null ? <p>ID: <span data-testid="create-auto-id">{autoId || t("nd.autoField")}</span>
+            <button type="button" disabled={busy} onClick={() => setManualId(autoId)} aria-label={t("createNode.changeId")}>{t("createNode.change")}</button></p>
+          : <>
+            <div className="create-label"><label htmlFor="create-id">ID</label>
+              <button type="button" disabled={busy} onClick={() => setManualId(null)}>{t("createNode.auto")}</button></div>
+            <input id="create-id" autoFocus={!failed} autoCapitalize="none" autoComplete="off" spellCheck={false} disabled={busy}
+              value={manualId} onChange={e => setManualId(e.target.value)} aria-invalid={collision || (invalid && !!realName)} />
+          </>}
           {collision ? <small role="alert">{t("nd.setupIdTaken")}</small> :
-            invalid && !!name.trim() && <small role="alert">{t("nd.setupIdInvalid")}</small>}
+            invalid && !!realName && <small role="alert">{t("nd.setupIdInvalid")}</small>}
         </div>
-        <p>{t("createNode.next")}</p>
+        {hasIp && <label>{t("createNode.ip")}
+          <input data-testid="create-ip" disabled={busy} value={ip} placeholder={t("createNode.ipPh")} autoCapitalize="none"
+            autoComplete="off" spellCheck={false} onChange={e => setIp(e.target.value)} />
+        </label>}
+        {byAgent ? <label className="create-next">
+          <input type="checkbox" checked={connect} disabled={busy} onChange={e => setConnect(e.target.checked)} />
+          <span>{t("createNode.connect")}<small>{t("createNode.connectHint")}</small></span>
+        </label> : <p className="create-next">{collected ? t("createNode.byHost", { name: host?.name }) : t("createNode.later")}</p>}
         {inventoryRead.failed ? <div role="alert">{t("readState.inventoryFailed")}
           <button type="button" className="rw-btn" onClick={inventoryRead.retry}>{t("readState.retry")}</button>
         </div> : failed && <p role="alert">{t("createNode.failed")}</p>}
-      </form>
+      </form>}
       <footer>
-        <button className="rw-btn" disabled={busy} onClick={cancel}>{t("action.cancel")}</button>
-        <button className="rw-btn rw-primary" form="create-node" type="submit" data-testid="create-submit"
-          disabled={!ready || busy}>{t(busy ? "createNode.saving" : "nd.setupFinish")}</button>
+        <button className="rw-btn" disabled={busy} onClick={back}>{t(placing ? "action.back" : "action.cancel")}</button>
+        {!placing && <button className="rw-btn rw-primary" form="create-node" type="submit" data-testid="create-submit"
+          disabled={!ready || busy}>{t(busy ? "createNode.saving" : byAgent && connect ? "createNode.submitConnect" : "createNode.title")}</button>}
       </footer>
     </Modal>
     {discard && <Modal title={t("settings.window.draft")} onCancel={() => setDiscard(false)}>

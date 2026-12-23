@@ -21,14 +21,15 @@ import { isAgentProbe, LOST_AFTER_MS } from "../../../../api/src/agents/policy";
 
 type Confirmation = "discard" | "stop" | "reset" | "disconnect";
 
-export function CheckSettings({ node, target }: { node: SoftwareNode; target: Target }) {
+// `connect` opens it with the install command, as right after adding a server.
+export function CheckSettings({ node, target, connect }: { node: SoftwareNode; target: Target; connect?: boolean }) {
   const { t, i18n } = useTranslation();
   const { NODES, collector, updateNode, refreshNodes } = useSorack();
   const navigate = useNavigate();
   const { id, name, infra, status, check, reading, reason } = target;
   const [dockerHost] = useState(() => infra ? dockerHostOf(node, NODES) : undefined);
   const [initial, setInitial] = useState(() => makeDraft(node, id, dockerHost));
-  const [draft, setDraft] = useState(initial);
+  const [draft, setDraft] = useState(connect && infra && !initial.monitor ? { ...initial, monitor: true, type: "agent" } : initial);
   const [confirm, setConfirm] = useState<Confirmation | null>(null);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -95,6 +96,12 @@ export function CheckSettings({ node, target }: { node: SoftwareNode; target: Ta
     dialog.current?.querySelector<HTMLElement>(confirm ? ".check-settings-keep" : ".check-settings-back")?.focus({ preventScroll: true });
   }, [confirm]);
   useEffect(() => { if (leaving) navigate(-1); }, [leaving, navigate]);
+  const begun = useRef(false);
+  useEffect(() => {
+    if (draft === initial || begun.current) return;
+    begun.current = true;
+    void setup.begin();
+  }, []);
 
   function close() {
     if (saving) return;

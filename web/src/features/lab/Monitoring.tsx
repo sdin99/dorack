@@ -43,7 +43,7 @@ export function useCheckEditor(node: SoftwareNode | undefined) {
     state: { ...location.state, monitorTarget: { node: node?.uid ?? node?.id, id } },
   });
   const dialog = node && target?.node === (node.uid ?? node.id) && typeof target.id === "string"
-    ? <CheckSettings key={target.id} node={node} target={checkInfo(node, target.id)} /> : null;
+    ? <CheckSettings key={target.id} node={node} target={checkInfo(node, target.id)} connect={target.connect === true} /> : null;
   return { open, dialog };
 }
 

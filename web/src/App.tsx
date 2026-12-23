@@ -22,6 +22,7 @@ import { useIsDesktop } from "@/lib/use-is-desktop";
 import { useTheme } from "@/lib/use-theme";
 import { failureKeys, inventoryTone, nodeTone, nodeToneColor } from "@/lib/node-status";
 import { CreateNode, type NewNode } from "@/features/node-form/CreateNode";
+import { placeFor } from "@/features/node-form/placement";
 import { NodeArchive } from "@/features/node-form/NodeArchive";
 import { ActionMenu, ConfirmDialog, type ActionMenuItem } from "@/features/node-form/NodeActions";
 import { history } from "@/lib/history";
@@ -832,13 +833,12 @@ function Drawer({ places, open, onClose, onJumpNode, currentId, onNodeContextMen
           {/* Grouped: .drawer-head is space-between, so a third direct child
               lands dead centre instead of beside the close button. */}
           <div className="drawer-head-actions">
-            {/* The only pointer path to a new ROOT node. The pane context menu
-                needs a right-click and the `n` shortcut needs a keyboard, so on
-                a touch device both are unreachable — once one node exists you
-                could add children forever but never another root. */}
+            {/* The same as the `n` key: below the selected node, else at the
+                top level. On a touch device this is the only way to a new root,
+                by changing the location in the window it opens. */}
             {onCreateNode && !inventoryRead.failed && !inventoryRead.pending && (
               <button className="topbar-icon-btn" onClick={() => { onCreateNode(); if (!isDesktop) onClose(); }}
-                aria-label={t('nodeActions.addRoot')} title={t('nodeActions.addRoot')}>{Ic.plus}</button>
+                aria-label={t('createNode.title')} title={t('createNode.title')}>{Ic.plus}</button>
             )}
             {!isDesktop && <button ref={closeButton} className="topbar-icon-btn" onClick={onClose} aria-label={t('action.close')}>{Ic.close}</button>}
           </div>
@@ -1504,8 +1504,19 @@ export function App() {
   const [creating, setCreating] = useStateA<NewNode | null>(null);
   const openCreate = (parentId: string | null = null, opts?: { type?: string; manual?: Record<string, unknown> }) => {
     if (inventoryRead.failed || inventoryRead.pending) return;
-    leave(() => setCreating({ parentId, type: opts?.type ?? "host", manual: opts?.manual }));
+    leave(() => setCreating({ parentId, type: opts?.type, manual: opts?.manual }));
   };
+  const createHere = () => openCreate(placeFor(NODES[selectedId]));
+  // A second history entry, so that closing the window leads to the new node.
+  const [connecting, setConnecting] = useStateA<string | null>(null);
+  useEffectA(() => {
+    const node = connecting && selectedId === connecting ? NODES[connecting] : null;
+    if (!node) return;
+    setConnecting(null);
+    navigate(location.pathname + location.search, { state: {
+      created: true, monitorTarget: { node: node.uid, id: "infra", connect: true },
+    } });
+  }, [connecting, selectedId, NODES]);
 
   const openActions = (kind, opts) => setActionsCtx({ kind, ...opts });
   const closeActions = () => setActionsCtx(null);
@@ -1625,9 +1636,9 @@ export function App() {
     // accident on macOS where it's also the back-nav key.
     { key: 'Delete', when: () => !!selectedId && !editor && !searchOpen,
       handler: () => requestDelete(selectedId) },
-    // New node — child of the current selection if any, otherwise root.
+    // New node, placed as with the + button in the sidebar.
     { key: 'n', cmd: false, when: () => !editor && !searchOpen,
-      handler: () => openCreate(selectedId ?? null) },
+      handler: createHere },
     // Toggle the left drawer on desktop. Cheap escape hatch when the
     // sidebar gets in the way.
     { key: '[', cmd: false,
@@ -1988,7 +1999,7 @@ export function App() {
             onClose={() => setDrawerOpen(false)}
             onJumpNode={onJumpNode}
             currentId={selectedId}
-            onCreateNode={() => openCreate()}
+            onCreateNode={createHere}
             onNodeContextMenu={(nodeId, position) => openActions('node', { nodeId, position })}
             isDimmed={hasActiveFilters ? isDimmed : undefined}
             selectedIds={selectedIds}
@@ -2031,8 +2042,9 @@ export function App() {
         title={actionsCtx?.kind === 'node' ? NODES[actionsCtx.nodeId]?.name : undefined}
       />
 
-      {creating && <CreateNode initial={creating} onCancel={() => setCreating(null)} onCreated={id => {
+      {creating && <CreateNode initial={creating} onCancel={() => setCreating(null)} onCreated={(id, connect) => {
         setCreating(null);
+        setConnecting(connect ? id : null);
         setWide(false);
         setSelectedIds(new Set([id]));
         const sp = new URLSearchParams(searchParams);

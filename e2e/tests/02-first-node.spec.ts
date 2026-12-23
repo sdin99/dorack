@@ -55,7 +55,7 @@ test.describe("first node", () => {
     const archived = await (await page.request.get("/api/nodes/archive/list")).json();
     let id = "first-host";
     for (let suffix = 1; archived.some((n: { id: string }) => n.id === id); suffix++) id = "first-host-" + suffix;
-    await expect(page.locator("#create-id")).toHaveValue(id);
+    await expect(page.getByTestId("create-auto-id")).toHaveText(id);
     let creates = 0;
     page.on("request", request => {
       if (request.method() === "POST" && request.url().endsWith("/api/topology/changes")) creates++;
@@ -71,6 +71,11 @@ test.describe("first node", () => {
     const original = await read();
     expect(original.name).toBe("First host");
     expect(original.meta?.idAuto).toBeFalsy();
+    // The first host goes straight on to the command that connects its agent.
+    const command = page.locator(".check-settings pre");
+    await expect(command).toContainText("--code ");
+    await page.keyboard.press("Escape");
+    await expect(command).toHaveCount(0);
     await expect(page.locator(".sheet-tabs")).toBeVisible();
     await page.locator(".sheet-close").click();
     const undo = page.getByTestId("map-undo");

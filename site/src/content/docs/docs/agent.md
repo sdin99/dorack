@@ -28,6 +28,9 @@ Run `sudo dorack-agent show` on the server to see the exact content.
 
 ## Install the agent
 
+For a new server, keep **Connect an agent after adding** selected when you add
+the node. The install command then opens right away, so continue with step 3.
+
 1. Open the node in sorack, select the **Monitoring** tab, and open the first
    check.
 2. Turn on **Enable check** and keep **Agent** as the check method.
@@ -60,7 +63,8 @@ list and passes it on. Environment variables, commands, and mounts are not
 collected.
 
 The containers appear on the node's overview. Select **Add to map** to create a
-node for one of them. Its state comes from the agent on the parent node.
+node for one of them. You can also pick one from the list when you add a node
+below that server. Its state comes from the agent on the parent node.
 
 ## When reports stop
 

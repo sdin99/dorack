@@ -3,10 +3,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { fetchNodeAgent, type ContainerView } from "@/lib/data-source/api";
 import { useSorack } from "@/lib/data-source/SorackData";
-import { slugify, uniqueSlug } from "@/lib/slug";
-import { isAgentProbe, isContainerProbe } from "../../../../api/src/agents/policy";
+import { uniqueSlug } from "@/lib/slug";
+import { isAgentProbe } from "../../../../api/src/agents/policy";
 import { agentKey } from "./agent";
-import { program, softwareIds } from "./node-detail-schema";
+import { asSoftware, containerNode, containerSlug, imageName, placedNode } from "./collected";
+import { program } from "./node-detail-schema";
 import type { SoftwareNode } from "./software-settings";
 import "./Containers.css";
 
@@ -30,11 +31,6 @@ export function Containers({ node, onJump }: { node: SoftwareNode; onJump: (id: 
   if (!agent || agent.docker?.state !== "on" || !list) return null;
 
   const nodes = Object.values(NODES) as SoftwareNode[];
-  const onMap = (c: ContainerView) => nodes.find(n => isContainerProbe(n.meta.probe)
-    && n.meta.probe.hostUid === node.uid && n.meta.probe.container === c.name)
-    ?? nodes.find(n => n.parentId === node.id && n.name.toLowerCase() === c.name.toLowerCase());
-  const asSoftware = (c: ContainerView) => !!c.program && softwareIds(node).includes(c.program)
-    && list.filter(other => other.program === c.program).length === 1;
   const stateOf = (c: ContainerView) => c.state === "running" ? t("containers.state." + (c.health === "unhealthy" ? "unhealthy" : "running"))
     : t("containers.state." + c.state, { defaultValue: c.state }) + (c.exitCode ? ` (${c.exitCode})` : "");
   async function add(c: ContainerView) {
@@ -43,11 +39,7 @@ export function Containers({ node, onJump }: { node: SoftwareNode; onJump: (id: 
     setFailed("");
     try {
       const taken = new Set([...nodes, ...archivedNodes].map(n => n.id));
-      await createNode({ id: uniqueSlug(slugify(c.name.replace(/[_.]+/g, "-")) || "container", taken),
-        type: "container", name: c.name, parentId: node.id, status: "unknown", meta: {
-          ...(c.program && { software: [c.program] }),
-          probe: { type: "system", transport: "container", hostUid: node.uid, container: c.name },
-        } });
+      await createNode(containerNode(node, c, uniqueSlug(containerSlug(c.name), taken)));
     } catch { setFailed(c.name); }
     setBusy("");
   }
@@ -57,14 +49,14 @@ export function Containers({ node, onJump }: { node: SoftwareNode; onJump: (id: 
     <div className="nd-section-h"><span>{t("containers.title")} <span className="nd-section-c">{total}</span></span></div>
     {!list.length && <p>{t("containers.none")}</p>}
     <ul>{(all ? rows : rows.slice(0, SHOWN)).map(c => {
-      const placed = onMap(c);
-      const about = [stateOf(c), program(node, c.program ?? "")?.name ?? c.image?.replace(/:[^/:]*$/, ""), c.version, c.project];
+      const placed = placedNode(node, c, nodes);
+      const about = [stateOf(c), program(node, c.program ?? "")?.name ?? imageName(c), c.version, c.project];
       return <li key={c.name} data-state={tone(c)} data-container={c.name}>
         <span className="containers-dot" aria-hidden="true" />
         <div><strong>{c.name}</strong><p title={c.image}>{about.filter(Boolean).join(" · ")}</p></div>
         {placed ? <button className="sw-link" aria-label={t("containers.open", { name: placed.name })}
           onClick={() => onJump(placed.id)}>{t("containers.onMap")}</button>
-          : asSoftware(c) ? <small>{t("containers.asSoftware")}</small>
+          : asSoftware(node, c, list) ? <small>{t("containers.asSoftware")}</small>
           : <button className="nf-btn" disabled={!!busy} aria-label={t("containers.addNamed", { name: c.name })}
             onClick={() => add(c)}>{t(busy === c.name ? "containers.adding" : "containers.add")}</button>}
         {failed === c.name && <p role="alert">{t("containers.failed")}</p>}

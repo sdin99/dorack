@@ -140,9 +140,11 @@ test("child draft survives Back and does not write before confirmation", async (
   const name = page.getByTestId("create-name");
   await expect(page.getByTestId("create-parent")).toContainText("primary");
   await name.fill("새 서버");
+  await expect(page.getByTestId("create-auto-id")).toHaveText("node");
+  await page.getByRole("button", { name: "다른 유형" }).click();
+  await page.locator("#create-node").getByRole("radio", { name: "가상 머신" }).check();
+  await page.getByRole("button", { name: "ID 변경" }).click();
   await expect(page.locator("#create-id")).toHaveValue("node");
-  await page.getByTestId("create-type").click();
-  await page.getByRole("option", { name: "가상 머신" }).click();
   await page.locator("#create-id").fill("replica");
   await expect(page.getByTestId("create-submit")).toBeDisabled();
   await page.locator("#create-id").fill("new-worker");
