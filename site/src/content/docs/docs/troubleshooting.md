@@ -75,19 +75,21 @@ pod does not print it again.
 
 ## Lost the admin password
 
-Dorack has no password reset. Delete the user rows and restart; Dorack then
-creates the admin user again with a new password.
+Run this command on the server. It prints a new password and ends all sessions
+of the admin user.
 
 ```bash
-kubectl exec -n dorack dorack-postgres-0 -- sh -lc \
-  'PGPASSWORD="$POSTGRES_PASSWORD" psql -U "$POSTGRES_USER" -d dorack -c "delete from auth.users;"'
-kubectl rollout restart deploy/dorack -n dorack
+kubectl exec -n dorack deploy/dorack -- node dist/cli/account.js reset-password
 ```
 
-:::caution
-This deletes all users, not only the admin, and ends their sessions. If other
-users exist, update the admin row instead.
-:::
+For Docker, other users, or a lost phone, see
+[Get back in](/docs/sign-in/#get-back-in).
+
+## Too many attempts, but the password is right
+
+Dorack is behind a reverse proxy and counts everyone as one visitor. Set
+[`DORACK_TRUSTED_PROXIES`](/docs/sign-in/#behind-a-reverse-proxy). The limit ends
+after 15 minutes or when Dorack restarts.
 
 ## Everyone got logged out after a pod restart
 

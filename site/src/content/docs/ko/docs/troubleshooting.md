@@ -73,19 +73,20 @@ kubectl logs -n dorack deploy/dorack | grep -A5 "Initial admin"
 
 ## 관리자 비밀번호를 잃어버렸다
 
-Dorack에는 비밀번호 재설정 기능이 없습니다. 사용자 행을 지우고 재시작하면 Dorack이 새
-비밀번호로 관리자 사용자를 다시 만듭니다.
+서버에서 아래 명령을 실행합니다. 새 비밀번호를 출력하고 관리자의 세션을 모두 끊습니다.
 
 ```bash
-kubectl exec -n dorack dorack-postgres-0 -- sh -lc \
-  'PGPASSWORD="$POSTGRES_PASSWORD" psql -U "$POSTGRES_USER" -d dorack -c "delete from auth.users;"'
-kubectl rollout restart deploy/dorack -n dorack
+kubectl exec -n dorack deploy/dorack -- node dist/cli/account.js reset-password
 ```
 
-:::caution
-이 명령은 관리자뿐 아니라 모든 사용자를 지우고 세션을 끊습니다. 다른 사용자가 있다면
-관리자 행만 수정합니다.
-:::
+Docker에서 실행하거나 다른 사용자의 비밀번호를 바꿀 때, 또는 휴대폰을 잃어버렸을 때는
+[로그인할 수 없을 때](/ko/docs/sign-in/#로그인할-수-없을-때)를 참고하십시오.
+
+## 비밀번호가 맞는데 시도 횟수를 넘었다고 나온다
+
+Dorack이 리버스 프록시 뒤에 있어 모든 사람을 한 사람으로 세고 있습니다.
+[`DORACK_TRUSTED_PROXIES`](/ko/docs/sign-in/#리버스-프록시를-쓸-때) 값을 설정합니다. 제한은 15분
+뒤에 풀리며, Dorack을 재시작해도 풀립니다.
 
 ## 파드를 재시작했더니 전원이 로그아웃됐다
 

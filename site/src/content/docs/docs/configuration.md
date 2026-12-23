@@ -27,6 +27,7 @@ The most common ones are below.
 | `DORACK_ADMIN_PASSWORD`  | Random  | If unset, a password is generated on first start and printed to the log once. |
 | `DORACK_COOKIE_SECURE`   | `true`  | Set to `false` only when serving over plain HTTP locally.             |
 | `DORACK_ALLOWED_ORIGINS` | —       | Comma-separated CORS allowlist. Needed only if the web UI is served from a different origin than the api. |
+| `DORACK_TRUSTED_PROXIES` | —       | Addresses or ranges of your reverse proxies, separated by commas. See [Behind a reverse proxy](/docs/sign-in/#behind-a-reverse-proxy). |
 
 :::caution[Set `DORACK_AUTH_SECRET` before you create API keys]
 Blank values and the published Compose and Kubernetes placeholders count
@@ -36,7 +37,8 @@ secret per installation and share it across replicas.
 If `DORACK_AUTH_SECRET` is not set, the api generates a new value each time it
 starts. After a restart, every session ends and every API key stops working
 (requests return `401`). You then have to create new keys and update every tool
-that uses them.
+that uses them. Codes for [two-factor authentication](/docs/sign-in/) stop
+working too; recovery codes still work.
 
 If you set `DORACK_AUTH_SECRET` after keys already exist, those keys stop
 working in the same way. Set it first.

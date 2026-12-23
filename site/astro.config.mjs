@@ -57,6 +57,7 @@ export default defineConfig({
           items: [
             { label: 'Node types & meta', slug: 'docs/nodes' },
             { label: 'Configuration', slug: 'docs/configuration' },
+            { label: 'Sign-in', slug: 'docs/sign-in' },
             { label: 'API keys', slug: 'docs/api' },
             { label: 'Troubleshooting', slug: 'docs/troubleshooting' },
           ],

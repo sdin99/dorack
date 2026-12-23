@@ -27,6 +27,7 @@ Dorack은 설정을 환경변수에서 읽습니다. 쿠버네티스 Secret, `do
 | `DORACK_ADMIN_PASSWORD`  | 무작위 | 설정하지 않으면 첫 시작 때 생성되어 로그에 한 번 출력됩니다.        |
 | `DORACK_COOKIE_SECURE`   | `true` | 로컬에서 평문 HTTP로 접속할 때만 `false`로 설정합니다.              |
 | `DORACK_ALLOWED_ORIGINS` | —      | 쉼표로 구분한 CORS 허용 목록. 웹 UI를 api와 다른 origin에서 제공할 때만 필요합니다. |
+| `DORACK_TRUSTED_PROXIES` | —      | 리버스 프록시의 주소나 주소 범위. 쉼표로 구분합니다. [리버스 프록시를 쓸 때](/ko/docs/sign-in/#리버스-프록시를-쓸-때)를 참고하십시오. |
 
 :::caution[API 키를 만들기 전에 `DORACK_AUTH_SECRET`을 설정하십시오]
 빈 값이나 Compose·Kubernetes 문서의 예시값은 미설정으로 처리합니다.
@@ -35,7 +36,8 @@ Dorack은 설정을 환경변수에서 읽습니다. 쿠버네티스 Secret, `do
 
 `DORACK_AUTH_SECRET` 값이 없으면 api가 시작할 때마다 새 값을 생성합니다. 재시작하면 모든
 세션이 끊기고 모든 API 키가 동작하지 않습니다(요청이 `401`을 돌려줍니다). 그러면 키를 새로
-만들고 그 키를 쓰는 도구를 모두 고쳐야 합니다.
+만들고 그 키를 쓰는 도구를 모두 고쳐야 합니다. [2차 인증](/ko/docs/sign-in/) 번호도 쓸 수 없게
+되며, 복구 코드는 계속 쓸 수 있습니다.
 
 키가 이미 있는 상태에서 `DORACK_AUTH_SECRET` 값을 설정해도 기존 키는 같은 이유로 동작하지
 않습니다. 먼저 설정합니다.
