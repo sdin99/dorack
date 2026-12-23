@@ -59,8 +59,9 @@
 
   --primary: #5a9af2;
   --on-primary: #081120;
-  --brand-teal: #4dc9cf;
-  --brand-overlap: #337cdf;
+  --logo-top: #b7d5ff;
+  --logo-front: #5a9af2;
+  --logo-side: #2f66b8;
   --accent: #82b4ff;
   --accent-soft: #1b314c;
   --primary-soft: color-mix(in oklab, var(--primary) 16%, transparent);
@@ -93,8 +94,9 @@
 
   --primary: #155cc5;
   --on-primary: #ffffff;
-  --brand-teal: #28aab9;
-  --brand-overlap: #124a9e;
+  --logo-top: #7fb0f5;
+  --logo-front: #155cc5;
+  --logo-side: #0e3f8a;
   --accent: var(--primary);
   --accent-soft: #e9f1fc;
   --ok: #10704b;

@@ -86,7 +86,7 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 }
 .topbar-brand .dorack-logo { width: 118px; max-width: 100%; }
 
-/* Keep the C1 mark at its original scale if the actions crowd the wordmark. */
+/* Keep the mark at its original scale if the actions crowd the wordmark. */
 @container (width < 96px) {
   .topbar-brand .dorack-logo { width: 112px; max-width: none; flex: none; }
   .topbar-brand .dorack-wordmark { display: none; }
@@ -983,7 +983,7 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
   box-shadow: var(--shadow-md);
 }
 .login-brand { margin: 0 0 var(--group-gap); }
-.login-brand .dorack-logo { width: min(158px, 100%); margin: auto; }
+.login-brand .dorack-logo { width: min(144px, 100%); margin: auto; }
 .login-fields { display: grid; gap: var(--space-3); }
 .login-field {
   position: relative; display: flex; align-items: center;
