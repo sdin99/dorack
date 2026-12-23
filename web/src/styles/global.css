@@ -1011,7 +1011,7 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 }
 .login-err {
   font-size: var(--text-sm); color: var(--err);
-  margin-top: var(--space-3); text-align: center;
+  margin-top: var(--space-3); text-align: center; word-break: keep-all; text-wrap: balance;
 }
 .login-submit {
   width: 100%; min-height: 48px; margin-top: var(--space-5);
@@ -1188,7 +1188,8 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
   .settings-account { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(326px, 1fr); column-gap: clamp(28px, 4cqw, 56px); align-items: start; }
   .settings-account h2 { grid-column: 1 / -1; }
   .account-password { grid-area: 2 / 1; }
-  .account-identity { grid-area: 2 / 2; background: var(--surface-1); border: 1px solid var(--border); padding: 22px; border-radius: var(--radius-lg); }
+  .account-side { grid-area: 2 / 2; }
+  .account-identity { background: var(--surface-1); border: 1px solid var(--border); padding: 22px; border-radius: var(--radius-lg); }
 }
 @container (width < 480px) {
   .settings-account { gap: 20px; }

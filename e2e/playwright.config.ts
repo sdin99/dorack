@@ -46,7 +46,7 @@ export default defineConfig({
     ...(process.env.DORACK_E2E_WEBKIT === "1" ? [{
       name: "mobile-webkit",
       use: { ...devices["iPhone 13"] },
-      testMatch: /(?:29-interaction-regressions|30-tag-storage|31-monitoring|32-workspace-recovery|33-narrow-and-return|34-search-selection-map|42-add-node)\.spec\.ts$/,
+      testMatch: /(?:29-interaction-regressions|30-tag-storage|31-monitoring|32-workspace-recovery|33-narrow-and-return|34-search-selection-map|42-add-node|43-two-factor)\.spec\.ts$/,
     }] : []),
   ],
 });

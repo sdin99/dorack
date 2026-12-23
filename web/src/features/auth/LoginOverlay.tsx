@@ -1,10 +1,13 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { DorackLogo } from "@/components/DorackLogo";
 import { LicenseLinks } from "@/components/LicenseLinks";
 import { LanguageSelect } from "@/components/LanguageSelect";
 import { useTheme } from "@/lib/use-theme";
+import { CodeInput } from "./CodeInput";
+import { errorKey } from "./two-factor";
+import "./two-factor.css";
 
 const UserIcon = (
   <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -32,27 +35,55 @@ export function LoginOverlay() {
   const [theme, setTheme] = useTheme();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [err, setErr] = useState<"auth.tooManyAttempts" | "auth.invalid" | "">("");
+  const [step, setStep] = useState<"password" | "code" | "recovery">("password");
+  const [code, setCode] = useState("");
+  const mistakes = useRef(0);
+  const field = useRef<HTMLInputElement>(null);
+  const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  useEffect(() => { field.current?.focus(); }, [step]);
 
-  const onSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const goTo = (next: typeof step, error = "") => {
+    setStep(next);
+    setCode("");
+    setErr(error);
+    if (next === "password") setPassword("");
+  };
+
+  const send = async (answer = code) => {
+    if (busy) return;
     setBusy(true);
     setErr("");
     try {
-      await login(username, password);
-    } catch (ex: any) {
-      setErr(ex?.status === 429 ? "auth.tooManyAttempts" : "auth.invalid");
+      await login(username, password, step === "password" ? undefined : { [step]: answer, mistakes: mistakes.current });
+    } catch (ex) {
+      const { status, message } = ex as { status?: number; message?: string };
+      if (message === "code_required") goTo("code");
+      else if (message && /^(code|recovery)_/.test(message)) {
+        mistakes.current += 1;
+        setCode("");
+        setErr(errorKey(message));
+      } else if (status === 429) setErr("auth.tooManyAttempts");
+      // The password was right a moment ago, so it has just been changed.
+      else if (status === 401 && step !== "password") goTo("password", "auth.invalid");
+      else setErr(status === 401 || status === 400 ? "auth.invalid" : "auth.unreachable");
     } finally {
       setBusy(false);
     }
   };
+  const second = step !== "password";
+  const ask = step === "recovery" ? "twoFactor.enterRecovery" : "twoFactor.enterCode";
 
   return (
     <div className="login-screen">
-      <form className="login-card" onSubmit={onSubmit} aria-busy={busy}>
+      <form className="login-card" onSubmit={e => { e.preventDefault(); void send(); }} aria-busy={busy}>
         <h1 className="login-brand"><DorackLogo /></h1>
-        <div className="login-fields">
+        {second ? <>
+          <div className="tf-ask"><h2>{t(ask)}</h2><p id="login-code-hint">{t(ask + "Hint")}</p></div>
+          <CodeInput key={step} ref={field} recovery={step === "recovery"} value={code} readOnly={busy}
+            className="login-field-input" data-testid="login-code" aria-label={t(ask)} aria-describedby="login-code-hint"
+            onChange={text => { setErr(""); setCode(text); }} onFull={digits => void send(digits)} />
+        </> : <div className="login-fields">
           <label className="login-field">
             <span className="login-field-icon">{UserIcon}</span>
             <input
@@ -79,7 +110,7 @@ export function LoginOverlay() {
               autoComplete="current-password"
             />
           </label>
-        </div>
+        </div>}
 
         {err && <div className="login-err" role="alert" data-testid="login-error">{t(err)}</div>}
 
@@ -95,10 +126,17 @@ export function LoginOverlay() {
           className="login-submit"
           data-testid="login-submit"
           type="submit"
-          disabled={busy || !username || !password}
+          disabled={busy || (second ? step === "code" ? code.length < 6 : !code.trim() : !username || !password)}
         >
-          {busy ? "…" : t("auth.signIn")}
+          {busy ? "…" : t(second ? "twoFactor.confirm" : "auth.signIn")}
         </button>
+        {second && <div className="tf-links">
+          <button type="button" className="tf-link" data-testid="login-switch" disabled={busy}
+            onClick={() => goTo(step === "code" ? "recovery" : "code")}>
+            {t(step === "code" ? "twoFactor.useRecovery" : "twoFactor.useCode")}</button>
+          <button type="button" className="tf-link" data-testid="login-restart" disabled={busy}
+            onClick={() => goTo("password")}>{t("twoFactor.restart")}</button>
+        </div>}
       </form>
       <div className="login-preferences">
         <LanguageSelect />

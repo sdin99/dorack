@@ -2,6 +2,7 @@ import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { DorackDataProvider } from "@/lib/data-source/DorackData";
 import { App } from "@/App";
+import { FailedSignIns } from "./FailedSignIns";
 import { LoginOverlay } from "./LoginOverlay";
 
 // Decides what the app shows based on auth status. Data providers/queries
@@ -21,6 +22,7 @@ export function AuthGate() {
   return (
     <DorackDataProvider>
       <RouterProvider router={router} />
+      <FailedSignIns onChangePassword={() => void router.navigate("/settings/account")} />
     </DorackDataProvider>
   );
 }

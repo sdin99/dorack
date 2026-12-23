@@ -22,6 +22,7 @@ import { dismissChild, GuardSettings, useSettingsGuard } from "./SettingsGuard";
 import { SummaryKeys } from "./SummaryKeys";
 import { Agents } from "./Agents";
 import { AiConnections } from "./AiConnections";
+import { TwoFactor } from "./TwoFactor";
 
 export type SettingsCategory = "appearance" | "account" | "runbook" | "agents" | "api-keys" | "mcp";
 
@@ -72,7 +73,7 @@ export function SettingsView({ theme, setTheme, category, initialList, onCategor
     String(category) === "automation" ? "api-keys" : "appearance";
   const items: [SettingsCategory, string, string, string][] = [
     ["appearance", "personal", t("settings.window.appearance"), t("settings.theme") + " " + t("lang.label")],
-    ["account", "personal", t("settings.account"), t("settings.changePassword") + " " + t("auth.signOut")],
+    ["account", "personal", t("settings.account"), [t("settings.changePassword"), t("auth.signOut"), t("twoFactor.title"), "2FA OTP"].join(" ")],
     ["runbook", "operations", t("settings.window.storage"), "Git " + t("runbook.storageMode")],
     ["agents", "operations", t("agent.title"), "agent " + t("sw.monitor")],
     ["api-keys", "access", t("restricted.tab"), "API TLS HTTPS " + t("restricted.external")],
@@ -264,7 +265,8 @@ function AccountPanel() {
     } catch (ex) {
       const status = (ex as { status?: number })?.status;
       setErr(t(status === 400 ? "settings.passwordTooShort" :
-        status === 401 ? "settings.currentWrong" : "settings.passwordFailed"));
+        status === 401 ? "settings.currentWrong" :
+        status === 429 ? "auth.tooManyAttempts" : "settings.passwordFailed"));
     } finally { setBusy(false); }
   }
 
@@ -295,6 +297,7 @@ function AccountPanel() {
   return (
     <section className="settings-panel settings-account">
       <h2 className="settings-panel-title">{t("settings.account")}</h2>
+      <div className="account-side">
       <aside className="account-identity">
         <div className="account-user">
           <span className="account-avatar"><Icon name="account" /></span>
@@ -303,6 +306,8 @@ function AccountPanel() {
         </div>
         <p className="account-note">{t("settings.loginImpact")}</p>
       </aside>
+      <TwoFactor />
+      </div>
       <form className="account-password" onSubmit={submit}
         data-leave={busy ? "busy" : dirty ? "draft" : undefined}>
         <h3>{t("settings.changePassword")}</h3>

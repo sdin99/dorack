@@ -309,20 +309,22 @@ export async function changeTopology(plan: TopologyPlan, node?: NodeCreatePayloa
 // These handle their own 401s (login = bad creds, me = logged out) so
 // they don't trip the global onUnauthorized handler / loop.
 
-export interface MeResponse { user: { username: string } }
+export interface FailedSecondStep { count: number; at: string }
+export interface MeResponse { user: { username: string }; failed: FailedSecondStep | null }
+// Sent once the server has asked for it. `mistakes` are the wrong codes typed
+// on this screen, so that only other people's failures are reported later.
+export interface SecondStep { code?: string; recovery?: string; mistakes: number }
 
-export async function login(username: string, password: string): Promise<void> {
+export async function login(username: string, password: string, second?: SecondStep): Promise<void> {
   const r = await fetch("/api/auth/login", {
     method: "POST",
     credentials: "include",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ username, password }),
+    body: JSON.stringify({ username, password, ...second }),
   });
   if (!r.ok) {
     const detail = await r.json().catch(() => ({}));
-    const err = new Error(detail.error ?? `login ${r.status}`);
-    (err as any).status = r.status;
-    throw err;
+    throw Object.assign(new Error(detail.error ?? `login ${r.status}`), { status: r.status });
   }
 }
 
