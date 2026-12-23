@@ -41,8 +41,8 @@
   max-width: 42%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
 .drawer .drawer-settings.ns-filter { min-height: 44px; font-size: 13px; gap: 8px; }
-.drawer .ns-filter b { margin-left: auto; font-variant-numeric: tabular-nums; }
-.drawer .ns-filter::after { margin-left: 0; }
+.drawer .ns-filter:not([aria-pressed=true]) b { color: var(--fg-3); }
+.drawer .ns-filter b { font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .drawer .ns-filter[aria-pressed=true] { color: var(--accent); background: var(--surface-2); }
 .drawer .ns-filter[aria-pressed=true]::after { content: '×'; }
 .drawer .tree-row--cur .tree-name { font-weight: 650; }

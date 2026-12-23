@@ -14,8 +14,8 @@ const nodes = [
   ]),
 ];
 const place = async (el: Locator) => (await el.boundingBox())!;
-const open = async (page: Page) => {
-  await page.route("**/api/inventory", r => r.fulfill({ json: { nodes, edges: [] } }));
+const open = async (page: Page, list = nodes) => {
+  await page.route("**/api/inventory", r => r.fulfill({ json: { nodes: list, edges: [] } }));
   await login(page);
   await expect(page.locator(".react-flow__node").first()).toBeVisible();
 };
@@ -119,6 +119,14 @@ test("the map stays where it is while the sidebar folds", async ({ page, isMobil
   expect(await toggle()).toHaveLength(2);
   const drawer = await place(page.locator(".drawer"));
   expect((await place(card)).x).toBeGreaterThanOrEqual(drawer.x + drawer.width);
+});
+
+test("the unclassified count belongs to its label", async ({ page, isMobile }) => {
+  await open(page, [...nodes, node("blog", "k8s_namespace", "atlas")]);
+  if (isMobile) await page.locator(".topbar-menu, .topbar .topbar-icon-btn").first().click();
+  const [label, count] = await Promise.all(["span", "b"].map(tag => place(page.locator(`.ns-filter ${tag}`))));
+  expect(count.x - label.x - label.width).toBeLessThan(12);
+  expect(Math.abs(count.y + count.height / 2 - label.y - label.height / 2)).toBeLessThan(2);
 });
 
 test("the logo does not move between the map and the runbooks", async ({ page, isMobile }) => {
