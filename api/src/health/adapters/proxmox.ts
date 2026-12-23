@@ -87,7 +87,7 @@ function pveGet<T = any>(
       },
     );
     req.on("timeout", () => req.destroy(new Error(`proxmox timeout after ${timeoutMs}ms`)));
-    req.on("error", reject);
+    req.on("error", (e) => reject(signal.aborted ? new Error(`proxmox timeout after ${timeoutMs}ms`) : e));
     req.end();
   });
 }

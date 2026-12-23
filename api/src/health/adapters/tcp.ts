@@ -47,7 +47,10 @@ export const tcpAdapter: ProbeAdapter = {
         done({ status: "err", latencyMs: latency(), message: `timeout after ${ctx.timeoutMs}ms` }),
       );
       socket.once("error", (e) => done({ status: "err", latencyMs: latency(), message: e.message }));
-      ctx.signal.addEventListener("abort", () => done({ status: "unknown", message: "aborted" }), {
+      // The caller's timer usually fires first. A host that is switched off
+      // often answers nothing at all, so silence is a failure like any other.
+      ctx.signal.addEventListener("abort", () =>
+        done({ status: "err", latencyMs: latency(), message: `timeout after ${ctx.timeoutMs}ms` }), {
         once: true,
       });
 

@@ -56,7 +56,7 @@ function getMetrics(host: string, port: number, signal: AbortSignal, timeoutMs: 
       },
     );
     req.on("timeout", () => req.destroy(new Error(`node_exporter timeout after ${timeoutMs}ms`)));
-    req.on("error", reject);
+    req.on("error", (e) => reject(signal.aborted ? new Error(`node_exporter timeout after ${timeoutMs}ms`) : e));
     req.end();
   });
 }
@@ -221,6 +221,11 @@ export const systemAdapter: ProbeAdapter = {
       const parsed = parseScrape(body);
       const prev = cpuPrev.get(ctx.node.id);
       const observed = buildObserved(parsed, prev);
+      // Any web page can answer /metrics with a 200. Without a single metric
+      // there is nothing to judge the host by.
+      if (!parsed.cpuTotalSec && !Object.keys(observed).length) {
+        return { status: "unknown", latencyMs: latency(), message: "no node_exporter metrics" };
+      }
       cpuPrev.set(ctx.node.id, { idleSec: parsed.cpuIdleSec, totalSec: parsed.cpuTotalSec });
       return { status: "ok" as HealthStatus, latencyMs: latency(), message: "scraped", observed };
     } catch (e) {

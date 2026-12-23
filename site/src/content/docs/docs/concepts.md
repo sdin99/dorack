@@ -47,7 +47,7 @@ The UI shows these two states differently:
 | Shows | Meaning |
 | --- | --- |
 | **not monitored** | No probe is configured on any axis. |
-| `unknown` | A probe ran but could not decide, for example after a timeout, a 403, or when a job's history has been cleaned up. |
+| `unknown` | A probe ran but could not decide, for example after a 403, when the target is not `node_exporter`, or when a job's history has been cleaned up. |
 
 A node that shows **not monitored** is a gap in your monitoring. A node that
 shows `unknown` has a probe that needs attention.
