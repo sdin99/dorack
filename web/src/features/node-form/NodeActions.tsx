@@ -46,6 +46,30 @@ export function ActionMenu({ open, position, onClose, items, title }: ActionMenu
     };
   }, [open, onClose]);
 
+  // Focus moves into the menu and returns to the control that opened it. The
+  // cleanup runs before a dialog or editor opened by an item takes focus, so
+  // those keep it and still return to the same control.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const opener = document.activeElement as HTMLElement | null;
+    const menu = ref.current!;
+    (menu.querySelector<HTMLElement>("[role=menuitem]:enabled") ?? menu).focus({ preventScroll: true });
+    return () => {
+      const lost = !document.activeElement || document.activeElement === document.body || menu.contains(document.activeElement);
+      if (lost && opener?.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, [open]);
+  const onMenuKey = (e: React.KeyboardEvent) => {
+    if (e.key === "Tab") { e.preventDefault(); onClose(); return; }
+    const all = [...ref.current!.querySelectorAll<HTMLElement>("[role=menuitem]:enabled")];
+    const at = all.indexOf(document.activeElement as HTMLElement);
+    const next = { ArrowDown: at + 1, ArrowUp: at < 0 ? all.length - 1 : at - 1, Home: 0, End: all.length - 1 }[e.key];
+    if (next === undefined || !all.length) return;
+    e.preventDefault();
+    e.stopPropagation();
+    all[(next + all.length) % all.length].focus();
+  };
+
   // Translated labels, dividers and touch targets all change the menu size.
   useLayoutEffect(() => {
     const menu = ref.current;
@@ -77,16 +101,20 @@ export function ActionMenu({ open, position, onClose, items, title }: ActionMenu
         ref={ref}
         className={`action-menu ${position ? "action-menu--popover" : "action-menu--center"}`}
         role="menu"
+        aria-label={title}
+        tabIndex={-1}
+        onKeyDown={onMenuKey}
       >
         {title && <div className="action-menu-title">{title}</div>}
         {items.map((it) => (
-          <div key={it.key}>
-            {it.divider && <div className="action-menu-divider" />}
+          <div key={it.key} role="none">
+            {it.divider && <div className="action-menu-divider" role="separator" />}
             <button
               className={`action-menu-item ${it.danger ? "action-menu-item--danger" : ""} ${it.disabled ? "action-menu-item--disabled" : ""}`}
               onClick={() => { if (!it.disabled) it.onClick(); }}
               disabled={it.disabled}
               role="menuitem"
+              tabIndex={-1}
             >
               {it.icon && <span className="action-menu-icon">{it.icon}</span>}
               <span className="action-menu-label">{it.label}</span>

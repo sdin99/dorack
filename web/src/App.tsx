@@ -1036,7 +1036,7 @@ function Drawer({ onArchive, open, onClose, onJumpNode, currentId, settingsActiv
 const TAP_THRESHOLD = 8;   // px — below this, treat as tap (toggle), not drag
 const SNAP_THRESHOLD = 50; // px — over this, snap to next state
 
-function BottomSheet({ guard, leave, created, activeTags, onToggleFilter, branch, onBranchChange, onBranchPick, editor, closeEditor, onRemoveEdge, onLink, nodeId, onClose, onJumpNode, onOpenRunbook, onOpenActions, onIdChange, onOpenInfraGallery, onOpenSoftwareGallery }) {
+function BottomSheet({ rename, onRenameStart, guard, leave, created, activeTags, onToggleFilter, branch, onBranchChange, onBranchPick, editor, closeEditor, onRemoveEdge, onLink, nodeId, onClose, onJumpNode, onOpenRunbook, onOpenActions, onIdChange, onOpenInfraGallery, onOpenSoftwareGallery }) {
   const { t } = useTranslation();
   const { NODES } = useSorack();
   const isDesktop = useIsDesktop();
@@ -1053,6 +1053,10 @@ function BottomSheet({ guard, leave, created, activeTags, onToggleFilter, branch
   useEffectA(() => {
     if (editor) { setTab("links"); setSnap("expand"); }
   }, [editor]);
+  // The folded sheet sits where a phone keyboard opens. Lift the name above it.
+  useEffectA(() => {
+    if (rename) setSnap(s => s === 'peek' ? 'expand' : s);
+  }, [rename, nodeId]);
   useEffectA(() => {
     bodyRef.current?.scrollTo(0, tab === 'children' ? branch?.scroll ?? 0 : 0);
   }, [nodeId, tab, editor]);
@@ -1168,13 +1172,15 @@ function BottomSheet({ guard, leave, created, activeTags, onToggleFilter, branch
           <HeaderIcon node={node} />
           <div className="sheet-head-text">
             <EditableHeaderType node={node} onOpenGallery={() => onOpenInfraGallery?.()} />
-            <EditableHeaderName node={node} onIdChange={onIdChange} />
+            <EditableHeaderName node={node} onIdChange={onIdChange} rename={rename} onRenameStart={onRenameStart} />
           </div>
           <div className="sheet-head-actions">
             {!isDesktop && <button className="sheet-expand" aria-expanded={snap !== 'peek'}
               aria-label={t(snap === 'peek' ? 'topology.peek' : 'topology.fold')}
               onClick={() => setSnap(snap === 'peek' ? 'expand' : 'peek')}>{Ic.chevR}</button>}
-            <button className="sheet-kebab" onClick={(e) => {
+            <button className="sheet-kebab" aria-haspopup="menu" onClick={(e) => {
+              // Safari does not focus a clicked button. The menu returns here.
+              e.currentTarget.focus({ preventScroll: true });
               const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
               // Anchor the menu just below the kebab, right-aligned to it.
               onOpenActions?.(nodeId, { x: r.right - 180, y: r.bottom + 4 });
@@ -1771,6 +1777,11 @@ export function App() {
 
   const openActions = (kind, opts) => setActionsCtx({ kind, ...opts });
   const closeActions = () => setActionsCtx(null);
+  const [renameId, setRenameId] = useStateA<string | null>(null);
+  const requestRename = (id: string) => {
+    if (id === selectedId && showDetail) setRenameId(id);
+    else leave(() => { openView(id); setRenameId(id); });
+  };
 
   // Duplicate a single node — copies identity-ish fields (type, name, parent,
   // manual meta, tags) but strips per-instance state: probe configs would
@@ -1944,6 +1955,8 @@ export function App() {
         return vItems;
       }
       const items: ActionMenuItem[] = [
+        { key: 'rename', label: t('nodeActions.rename'), icon: Ic.pencil,
+          onClick: () => { const id = actionsCtx.nodeId; closeActions(); requestRename(id); } },
         { key: 'addchild', label: t('nodeActions.addChild'), icon: Ic.plus,
           onClick: () => { closeActions(); openCreate(actionsCtx.nodeId); } },
       ];
@@ -2162,7 +2175,7 @@ export function App() {
       )}
       {showDetail && isDesktop && <Splitter side="right" value={colR} onChange={setColR} />}
       {showDetail && (
-        <BottomSheet guard={detailGuard} leave={leave} created={mapLocation.state?.created}
+        <BottomSheet rename={renameId === selectedId} onRenameStart={() => setRenameId(null)} guard={detailGuard} leave={leave} created={mapLocation.state?.created}
           activeTags={activeFilters.tags ?? []}
           onToggleFilter={tag => activeFilters.tags?.includes(tag) ? removeFilter("tags", tag) : addFilter("tags", tag)}
           branch={branch} onBranchChange={changeBranch} onBranchPick={pickBranch}

@@ -821,6 +821,7 @@
     "id": "노드 ID"
   },
   "nodeActions": {
+    "rename": "이름 변경",
     "duplicate": "노드 복제",
     "edit": "수정",
     "addChild": "하위 노드 추가",

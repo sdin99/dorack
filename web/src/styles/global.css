@@ -521,6 +521,7 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 .sheet-head-name { font-size: 17px; font-weight: 600; letter-spacing: -0.005em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: text; padding: 1px 4px; margin: -1px -4px; border-radius: 3px; }
 .sheet-head-name:hover { background: color-mix(in oklab, var(--accent) 8%, transparent); }
 .sheet-head-name-input {
+  display: block; resize: none; overflow: hidden;
   font-size: 17px; font-weight: 600; letter-spacing: -0.005em;
   width: 100%;
   background: var(--surface-2);
@@ -1617,6 +1618,7 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
   overflow: auto; overscroll-behavior: contain;
 }
 .action-menu--popover { position: fixed; width: max-content; }
+.action-menu:focus { outline: none; }
 .action-menu > div { flex: none; overflow-wrap: anywhere; }
 .action-menu--center {
   position: fixed;

@@ -3,9 +3,10 @@
 // lab-detail.jsx — NodeDetail (sheet body / panel body).
 
 import * as React from "react";
-import { useState as useStateD, useEffect as useEffectD, useMemo as useMemoD, useRef as useRefD } from "react";
+import { useState as useStateD, useEffect as useEffectD, useLayoutEffect as useLayoutEffectD, useMemo as useMemoD, useRef as useRefD } from "react";
 import { useTranslation } from "react-i18next";
 import { useSorack } from "@/lib/data-source/SorackData";
+import { LineInput } from "@/components/LineInput";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { GearIcon } from "@/components/icons/GearIcon";
 import { ALL_ICON_KINDS, iconForNode, iconForType, kindLabelForType } from "@/lib/icon-map";
@@ -236,10 +237,14 @@ export function HeaderIcon({ node }) {
 }
 
 // Header name editor — name lives at the top of the sheet, so we don't
-// duplicate it in spec rows. Double-click swaps the text for an input.
+// duplicate it in spec rows. Double-click or `rename` (the node menu, which
+// also works by touch and keyboard) swaps the text for an input.
 // `onIdChange` is fired when the rename triggered an id re-slug (only
 // happens once, on the first rename of an auto-named placeholder).
-export function EditableHeaderName({ node, onIdChange }: { node: any; onIdChange?: (id: string) => void }) {
+export function EditableHeaderName({ node, onIdChange, rename, onRenameStart }: {
+  node: any; onIdChange?: (id: string) => void; rename?: boolean; onRenameStart?: () => void;
+}) {
+  const { t } = useTranslation();
   const { renameNode } = useSorack();
   const [editing, setEditing] = useStateD(false);
   const [draft, setDraft] = useStateD(node.name);
@@ -247,44 +252,64 @@ export function EditableHeaderName({ node, onIdChange }: { node: any; onIdChange
   // blur can both commit the same draft before the first request returns.
   const editStart = useRefD({ id: node.id, name: node.name, renameNode });
   const saving = useRefD(false);
-  useEffectD(() => { setEditing(false); }, [node.id, node.uid]);
+  const opener = useRefD<HTMLElement | null>(null);
+  const begin = () => {
+    opener.current = document.activeElement as HTMLElement | null;
+    editStart.current = { id: node.id, name: node.name, renameNode };
+    setDraft(node.name);
+    setEditing(true);
+  };
+  // In this order: moving to another node ends its edit, then a menu request
+  // for the node now shown starts one.
+  useLayoutEffectD(() => { setEditing(false); }, [node.id, node.uid]);
+  useLayoutEffectD(() => {
+    if (!rename) return;
+    begin();
+    onRenameStart?.();
+  }, [rename, node.id]);
+  // Enter and Escape return focus. Leaving the field by pointer does not.
+  // Wait for the field to be gone: after a save that is a later render.
+  const returnFocus = useRefD(false);
+  const finish = (byKey: boolean) => { returnFocus.current = byKey; setEditing(false); };
+  useLayoutEffectD(() => {
+    if (editing || !returnFocus.current) return;
+    returnFocus.current = false;
+    if (document.activeElement === document.body && opener.current?.isConnected) opener.current.focus({ preventScroll: true });
+  }, [editing]);
 
-  const commit = async () => {
+  const commit = async (byKey: boolean) => {
     if (saving.current) return;
     const start = editStart.current;
-    if (draft === start.name || !draft.trim() || start.id !== node.id) { setEditing(false); return; }
+    if (draft === start.name || !draft.trim() || start.id !== node.id) { finish(byKey); return; }
     saving.current = true;
     try {
       const newId = await start.renameNode(start.id, draft.trim());
       if (newId && newId !== start.id) onIdChange?.(newId);
-      setEditing(false);
+      finish(byKey);
     } catch {
       // The shared notice reports the failure. Keep the draft for review.
     } finally { saving.current = false; }
   };
-  const cancel = () => { setDraft(node.name); setEditing(false); };
+  const cancel = () => { setDraft(node.name); finish(true); };
 
   if (editing) {
     return (
-      <input
+      <LineInput
         className="sheet-head-name-input"
+        aria-label={t('nodeActions.rename')}
         value={draft}
         autoFocus
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
+        onValue={setDraft}
+        onBlur={() => commit(false)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter')  { e.preventDefault(); commit(); }
-          if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); commit(true); }
+          if (e.key === 'Escape' && !e.nativeEvent.isComposing) { e.preventDefault(); cancel(); }
         }}
       />
     );
   }
   return (
-    <div className="sheet-head-name" onDoubleClick={() => {
-      editStart.current = { id: node.id, name: node.name, renameNode };
-      setDraft(node.name);
-      setEditing(true);
-    }} title="double-click to rename">
+    <div className="sheet-head-name" onDoubleClick={begin} title={node.name}>
       {node.name}
     </div>
   );

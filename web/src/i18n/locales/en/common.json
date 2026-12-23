@@ -786,6 +786,7 @@
     "id": "Node ID"
   },
   "nodeActions": {
+    "rename": "Rename",
     "duplicate": "Duplicate node",
     "edit": "edit",
     "addChild": "add child node",
