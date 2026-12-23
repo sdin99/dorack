@@ -17,7 +17,7 @@
 .rw .rb-list-wrap[hidden] { display: none; }
 .rw-space { flex: 1; }
 .rw :is(button, strong, label) > svg { flex: none; }
-.rw button:disabled { cursor: default; opacity: .6; }
+.rw button:disabled, .rw-dialog button:disabled { cursor: default; opacity: .6; }
 .rw-top {
   min-height: var(--topbar-h); padding: 0 24px 0 var(--panel-inset); gap: 16px;
   background: var(--surface-1); border-bottom: 1px solid var(--border);

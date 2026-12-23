@@ -1,5 +1,5 @@
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -156,14 +156,102 @@ test.describe.serial("git remote", () => {
     expect(commits("first")).toEqual(before);
   });
 
-  test("changes on both sides can be joined through a branch", async ({ page }) => {
+  test("different runbooks changed on both sides are merged", async ({ page }) => {
     addFile("second", "their-change.md");
     await addRunbook(page, "Our change");
-    const refused = await (await page.request.post("/api/git/commit-push", { data: { message: "our change" } })).json();
-    expect(refused).toMatchObject({ ok: false, code: "diverged" });
+    await open(page);
+    await button(page, "commit & push").click();
+    const dialog = page.locator(".git-modal-panel");
+    await dialog.getByRole("button", { name: "commit & push" }).click();
+    await expect(dialog.getByRole("alert")).toContainText("원격에도 새 commit이 있습니다");
+    await expect(page.locator(".settings-field-value")).toHaveText("1개 push 대기 · 1개 pull 대기");
+
+    // The window that was refused leads on from there.
+    await dialog.getByRole("button", { name: "pull" }).click();
+    await expect(dialog.getByRole("status")).toContainText("원격의 변경과 합쳤습니다");
+    await expect(page.locator(".settings-field-value")).toHaveText("2개 push 대기");
+    await expect.poll(() => runbooks(page)).toEqual(expect.arrayContaining(["our-change", "their-change"]));
+    await dialog.getByRole("button", { name: "push" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator(".settings-field-value")).toHaveText("변경 없음");
+    expect(files("second")).toEqual(expect.arrayContaining(["our-change.md", "their-change.md"]));
+  });
+
+  test("only what both sides changed in the same place is asked", async ({ page }) => {
+    const text = async (id: string) => (await (await page.request.get(`/api/runbooks/${id}`)).json()).markdown.trim();
+    const change = async (id: string, data: object) =>
+      expect((await page.request.patch(`/api/runbooks/${id}`, { data })).status()).toBe(200);
+    const long = (first: string, last: string) => [first, "", "one", "two", "three", "four", "", last].join("\n");
+    await change("after-the-move", { markdown: long("start", "end") });
+    expect((await (await page.request.post("/api/git/commit-push", { data: { message: "a longer one" } })).json()).ok).toBe(true);
+
+    elsewhere("second", dir => {
+      const replace = (file: string, from: string, to: string) => {
+        const old = readFileSync(join(dir, file), "utf8");
+        expect(old).toContain(from);
+        writeFileSync(join(dir, file), old.replace(from, to));
+      };
+      replace("after-the-move.md", "end", "their end");
+      replace("kept-here.md", "# Kept here", "# Their heading");
+      rmSync(join(dir, "our-change.md"));
+      git("-C", dir, "add", "-A");
+      git("-C", dir, ...as, "commit", "-qm", "their edits");
+    });
+    await change("after-the-move", { markdown: long("our start", "end") });
+    await change("kept-here", { markdown: "# Our heading" });
+    await change("our-change", { markdown: "# Still needed" });
+    expect((await (await page.request.post("/api/git/commit-push", { data: { message: "our edits" } })).json()).code).toBe("diverged");
 
     await open(page);
+    await button(page, "pull").click();
+    const dialog = page.getByRole("dialog", { name: "남길 내용 고르기" });
+    await expect(dialog.locator("fieldset")).toHaveCount(2);
+    const apply = dialog.getByRole("button", { name: "고른 내용으로 합치기" });
+    await expect(apply).toBeDisabled();
+    // Leaving the question open changes nothing, and stays in the settings.
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator(".settings-err")).toContainText("같은 부분을 양쪽에서 다르게 고쳤습니다");
     await expect(page.locator(".settings-field-value")).toHaveText("1개 push 대기 · 1개 pull 대기");
+    expect(await text("after-the-move")).toBe(long("our start", "end"));
+    // Neither does an answer to an older question.
+    const stale = await (await page.request.post("/api/git/pull", { data: { at: "old", files: { "kept-here.md": "here", "our-change.md": "here" } } })).json();
+    expect(stale).toMatchObject({ ok: false, code: "overlap" });
+
+    await button(page, "pull").click();
+    const kept = dialog.getByRole("group", { name: "Kept here" });
+    await kept.getByText("비교").click();
+    await expect(kept.locator(".rb-diff-line--del", { hasText: "# Our heading" })).toBeVisible();
+    await expect(kept.locator(".rb-diff-line--add", { hasText: "# Their heading" })).toBeVisible();
+    await kept.getByLabel("원격의 내용").check();
+    await expect(apply).toBeDisabled();
+    const ours = dialog.getByRole("group", { name: "Our change" });
+    await expect(ours.getByLabel("원격처럼 삭제")).toBeVisible();
+    await ours.getByLabel("이 서버의 내용").check();
+    await apply.click();
+    await expect(dialog).toHaveCount(0);
+    // Two edits in one runbook that did not touch each other were joined.
+    await expect(page.locator(".settings-ok")).toContainText("내용을 확인하세요: After the move");
+    await expect.poll(() => text("after-the-move")).toBe(long("our start", "their end"));
+    await expect.poll(() => text("kept-here")).toBe("# Their heading");
+    expect(await text("our-change")).toBe("# Still needed");
+    await button(page, "push").click();
+    await expect(page.locator(".settings-field-value")).toHaveText("변경 없음");
+    expect(git("-C", bare("second"), "show", "main:our-change.md")).toContain("# Still needed");
+    expect(git("-C", bare("second"), "show", "main:kept-here.md")).toContain("# Their heading");
+  });
+
+  test("a remote that was started over is joined through a branch", async ({ page }) => {
+    elsewhere("second", dir => {
+      git("-C", dir, "checkout", "-q", "--orphan", "fresh");
+      git("-C", dir, ...as, "commit", "-qm", "start over");
+      git("-C", dir, "push", "-q", "-f", "origin", "fresh:main");
+      git("-C", dir, "checkout", "-q", "-B", "main");
+    });
+    await addRunbook(page, "One more");
+    expect((await (await page.request.post("/api/git/commit-push", { data: { message: "one more" } })).json()).code).toBe("diverged");
+    await open(page);
+    await button(page, "pull").click();
     await expect(page.locator(".settings-panel")).toContainText("새 브랜치를 만들어 push하고");
     await page.getByPlaceholder("새 브랜치 이름").fill("ours");
     await button(page, "생성").click();
@@ -172,13 +260,13 @@ test.describe.serial("git remote", () => {
     await expect(page.locator(".settings-panel form .settings-input").nth(1)).toHaveValue("ours");
     await button(page, "push").click();
     await expect(page.locator(".settings-field-value")).toHaveText("변경 없음");
-    expect(files("second", "ours")).toContain("our-change.md");
+    expect(files("second", "ours")).toContain("one-more.md");
 
-    elsewhere("second", dir => git("-C", dir, ...as, "merge", "-q", "-m", "join", "origin/ours"));
+    elsewhere("second", dir => git("-C", dir, ...as, "merge", "-q", "--allow-unrelated-histories", "-m", "join", "origin/ours"));
     await page.locator(".git-branch-row").filter({ hasText: "main" }).click();
     await expect(page.locator(".git-branch-row--current")).toContainText("main");
     await button(page, "pull").click();
     await expect(page.locator(".settings-field-value")).toHaveText("변경 없음");
-    await expect.poll(() => runbooks(page)).toEqual(expect.arrayContaining(["our-change", "their-change"]));
+    await expect.poll(() => runbooks(page)).toEqual(expect.arrayContaining(["one-more", "our-change"]));
   });
 });

@@ -12,6 +12,7 @@
 //   - No shell escape surface.
 
 import git from "isomorphic-git";
+import matter from "gray-matter";
 import nodeHttp from "isomorphic-git/http/node";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -30,8 +31,17 @@ export interface GitConfig {
 // the library's own text beside it.
 export type GitErrorCode =
   | "auth" | "not_found" | "network" | "tls" | "address" | "refused"
-  | "branch" | "dirty" | "diverged" | "incomplete" | "not_empty" | "nothing" | "exists" | "name";
+  | "branch" | "dirty" | "diverged" | "overlap" | "unmergeable" | "incomplete" | "not_empty" | "nothing" | "exists" | "name";
 export interface GitFailure { ok: false; reason: string; code?: GitErrorCode; branches?: string[] }
+
+// Both sides changed the same lines of a file, or one deleted what the other
+// changed. `here` and `remote` are its two texts, null where it is deleted
+// and absent for a file that is not text. `at` names the two commits that were
+// compared; an answer is only used while they are still the ones.
+export interface Overlap { path: string; here?: string | null; remote?: string | null }
+export type KeepSide = "here" | "remote";
+export interface Keep { at: string; files: Record<string, KeepSide> }
+type PullResult = { ok: true; merged?: boolean; combined?: string[] } | (GitFailure & { overlaps?: Overlap[]; at?: string });
 
 export function gitFailure(e: unknown): GitFailure {
   const { code = "", message, data } = (e ?? {}) as { code?: string; message?: string; data?: { statusCode?: number } };
@@ -188,7 +198,7 @@ export class GitClient {
     return (await git.currentBranch({ fs, dir: this.dir })) || this.cfg?.branch || "main";
   }
 
-  // Ahead/behind vs origin/<branch>, counted from the merge base. Without a
+  // Ahead/behind vs origin/<branch>: the commits only one side has. Without a
   // tracking ref the remote has no such branch (it is new, or empty), so
   // every commit that no other remote branch holds still has to be pushed.
   private async compare(branch: string): Promise<{ ahead: number; behind: number }> {
@@ -205,14 +215,15 @@ export class GitClient {
         const at = localLog.findIndex((c) => known.has(c.oid));
         return { ahead: at < 0 ? localLog.length : at, behind: 0 };
       }
-      const [base] = await git.findMergeBase({ fs, dir, oids: [local, remote] });
       const remoteLog = await git.log({ fs, dir, ref: remote, depth: 1000 });
-      // Unrelated histories share nothing: all of it differs on both sides.
-      if (!base) return { ahead: localLog.length, behind: remoteLog.length };
-      return {
-        ahead: Math.max(0, localLog.findIndex((c) => c.oid === base)),
-        behind: Math.max(0, remoteLog.findIndex((c) => c.oid === base)),
+      const only = (log: typeof localLog, other: typeof localLog) => {
+        const shared = new Set(other.map((c) => c.oid));
+        // Past the last shared commit is only what the other log cut off.
+        // Unrelated histories share nothing: all of it differs.
+        const end = log.map((c) => shared.has(c.oid)).lastIndexOf(true);
+        return log.slice(0, end < 0 ? undefined : end).filter((c) => !shared.has(c.oid)).length;
       };
+      return { ahead: only(localLog, remoteLog), behind: only(remoteLog, localLog) };
     } catch {
       return { ahead: 0, behind: 0 };
     }
@@ -362,18 +373,18 @@ export class GitClient {
     }
   }
 
-  // ff-only pull: fetch + verify the remote contains our local head, then
-  // checkout the remote oid. If the histories have diverged we throw and
-  // the caller surfaces a "merge needed — resolve in shell" error.
+  // Fetch, move the branch to the remote's commit, and check it out. If this
+  // side has commits of its own the two are merged first (see join); what
+  // cannot be merged comes back as a question, with nothing changed.
   //
   // Refuse to run when the working tree has uncommitted changes — a
   // `force: true` checkout in that state silently wipes the user's
   // edits. The user is told to commit (or discard via shell) first.
-  async pull(): Promise<{ ok: true } | GitFailure> {
-    return withLock(this.gitKey, () => this.pullInner());
+  async pull(keep?: Keep): Promise<PullResult> {
+    return withLock(this.gitKey, () => this.pullInner(keep));
   }
 
-  private async pullInner(): Promise<{ ok: true } | GitFailure> {
+  private async pullInner(keep?: Keep): Promise<PullResult> {
     if (!this.cfg) throw new Error("no git config");
     const branch = this.cfg.branch;
     // Dirty-tree fast-fail. Saves the network round-trip when the tree is
@@ -404,14 +415,21 @@ export class GitClient {
       return { ok: true };
     }
     if (localOid === remoteOid) return { ok: true };
+    let target = remoteOid;
+    let done: PullResult = { ok: true };
     if (localOid) {
       // Remote contains local? Walk back from remote and look for local oid.
       const remoteLog = await git.log({ fs, dir: this.dir, ref: remoteOid, depth: 1000 });
       if (!remoteLog.some((c) => c.oid === localOid)) {
-        return { ok: false, reason: "diverged: local has commits not on remote", code: "diverged" };
+        const joined = await this.join(localOid, remoteOid, keep);
+        if (!joined.ok) return joined;
+        // Everything the remote has is here already.
+        if (joined.oid === localOid) return { ok: true };
+        target = joined.oid;
+        done = { ok: true, merged: true, combined: joined.combined };
       }
     }
-    // ff: write remote oid as the new branch head, then checkout to realise
+    // Write the new commit as the branch head, then checkout to realise
     // it in the working tree. The tree lock + re-check close the TOCTOU
     // window: a save that landed during the fetch makes the tree dirty →
     // refuse (same UX as the fast-fail above); a save issued while we hold
@@ -421,10 +439,93 @@ export class GitClient {
       if (dirtyNow > 0) {
         return dirtyTree(dirtyNow);
       }
-      await git.writeRef({ fs, dir: this.dir, ref: `refs/heads/${branch}`, value: remoteOid, force: true });
+      await git.writeRef({ fs, dir: this.dir, ref: `refs/heads/${branch}`, value: target, force: true });
       await git.checkout({ fs, dir: this.dir, ref: branch, force: true });
-      return { ok: true as const };
+      return done;
     });
+  }
+
+  // Merge two commits into a new one. No ref, index or file changes here, so
+  // a refusal leaves nothing to undo. Edits to different runbooks, or to
+  // different lines of one, go together. The rest is for the caller to
+  // decide, file by file, in `keep`.
+  private async join(ours: string, theirs: string, keep?: Keep): Promise<
+    { ok: true; oid: string; combined: string[] } | (GitFailure & { overlaps?: Overlap[]; at?: string })
+  > {
+    const { dir } = this;
+    const at = `${ours}:${theirs}`;
+    const text = async (oid: string, filepath: string) => {
+      const found = await git.readBlob({ fs, dir, oid, filepath }).catch(() => null);
+      return found && Buffer.from(found.blob).toString("utf8");
+    };
+    const ask = async (paths: string[]): Promise<GitFailure & { overlaps: Overlap[]; at: string }> => ({
+      ok: false, code: "overlap", reason: `changed on both sides: ${paths.join(", ")}`, at,
+      overlaps: await Promise.all(paths.map(async (p) =>
+        p.endsWith(".md") ? { path: p, here: await text(ours, p), remote: await text(theirs, p) } : { path: p })),
+    });
+    try {
+      // Give both sides the version that was chosen: what both sides agree
+      // on merges like any other file.
+      let [a, b] = [ours, theirs];
+      const chosen = keep?.at === at ? Object.entries(keep.files) : [];
+      for (const [file, side] of chosen) {
+        if (side === "remote") a = await this.withFileFrom(a, theirs, file);
+        else b = await this.withFileFrom(b, ours, file);
+      }
+      const author = this.author();
+      const message = `Merge remote changes into ${this.cfg!.branch}`;
+      const { tree, alreadyMerged } = await git.merge({
+        fs, dir, ours: a, theirs: b, author, message, fastForward: false, noUpdateBranch: true,
+      });
+      if (alreadyMerged) return { ok: true, oid: ours, combined: [] };
+
+      // Files made of lines from both sides. Two edits that fit line by line
+      // can still leave front matter that no longer parses, and anything but
+      // a runbook may not be text at all.
+      const made: { path: string; valid: boolean }[] = await git.walk({
+        fs, dir, trees: [a, b].map((ref) => git.TREE({ ref })).concat(git.TREE({ ref: tree })),
+        map: async (path, [x, y, z]) => {
+          if (!z || (await z.type()) !== "blob") return undefined;
+          const oid = await z.oid();
+          if (oid === (await x?.oid()) || oid === (await y?.oid())) return undefined;
+          if (!path.endsWith(".md")) return { path, valid: false };
+          try { matter(Buffer.from((await z.content())!).toString("utf8"), {}); return { path, valid: true }; }
+          catch { return { path, valid: false }; }
+        },
+        reduce: async (parent, children) => [...(parent ? [parent] : []), ...children.flat()],
+      });
+      const broken = made.filter((f) => !f.valid).map((f) => f.path);
+      if (broken.length) return ask(broken);
+      const oid = await git.commit({ fs, dir, tree, parent: [ours, theirs], author, message, noUpdateBranch: true });
+      return { ok: true, oid, combined: made.map((f) => f.path) };
+    } catch (e) {
+      const { code, data } = e as { code?: string; data?: { filepaths?: string[] } };
+      if (code === "MergeConflictError" && data?.filepaths) return ask(data.filepaths);
+      // No common commit, or more than one: git needs a person for these.
+      if (code === "MergeNotSupportedError") return { ...gitFailure(e), code: "unmergeable" };
+      throw e;
+    }
+  }
+
+  // A commit on top of `oid` that has `file` as `source` has it, or not at all.
+  private async withFileFrom(oid: string, source: string, file: string): Promise<string> {
+    const { dir } = this;
+    type Entry = Awaited<ReturnType<typeof git.readTree>>["tree"][number];
+    const list = (tree: string, filepath?: string) => git.readTree({ fs, dir, oid: tree, filepath }).then((r) => r.tree, () => [] as Entry[]);
+    const replace = async (parts: string[], at: string[]): Promise<Entry | undefined> => {
+      const here = at.join("/") || undefined, name = parts[0];
+      const [mine, other] = await Promise.all([list(oid, here), list(source, here)]);
+      const entry = parts.length > 1 ? await replace(parts.slice(1), [...at, name]) : other.find((e) => e.path === name);
+      const tree = [...mine.filter((e) => e.path !== name), ...(entry ? [entry] : [])];
+      if (!tree.length && at.length) return undefined;
+      return { mode: "040000", type: "tree", path: at.at(-1) ?? "", oid: await git.writeTree({ fs, dir, tree }) };
+    };
+    const root = await replace(file.split("/"), []);
+    return git.commit({ fs, dir, tree: root!.oid, parent: [oid], author: this.author(), message: `choose ${file}`, noUpdateBranch: true });
+  }
+
+  private author() {
+    return { name: this.cfg?.authorName || "sorack", email: this.cfg?.authorEmail || "sorack@localhost" };
   }
 
   // Turn a directory that already has runbooks in it into a git repository
@@ -474,10 +575,7 @@ export class GitClient {
     }
 
     const branch = this.cfg.branch;
-    const author = {
-      name: this.cfg.authorName || "sorack",
-      email: this.cfg.authorEmail || "sorack@localhost",
-    };
+    const author = this.author();
     const gitDir = path.join(this.dir, ".git");
     const undo = async () => {
       await fs.promises.rm(gitDir, { recursive: true, force: true });
@@ -648,10 +746,7 @@ export class GitClient {
       fs,
       dir: this.dir,
       message,
-      author: {
-        name: this.cfg.authorName || "sorack",
-        email: this.cfg.authorEmail || "sorack@localhost",
-      },
+      author: this.author(),
     });
 
     const sent = await this.pushInner(branch);

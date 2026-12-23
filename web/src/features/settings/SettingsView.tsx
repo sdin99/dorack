@@ -13,6 +13,7 @@ import {
 import { useSorack } from "@/lib/data-source/SorackData";
 import { CommitPushModal } from "@/features/git/CommitPushModal";
 import { gitErrorText } from "@/features/git/git-error";
+import { OverlapDialog } from "@/features/git/OverlapDialog";
 import { useGitActions } from "@/features/git/use-git-actions";
 import { BranchPicker } from "@/features/git/BranchPicker";
 import { LanguageSelect } from "@/components/LanguageSelect";
@@ -427,7 +428,7 @@ function GitPanel({ onSaved }: { onSaved: () => void }) {
   const [savingState, setSavingState] = useState<"idle" | "busy" | "ok" | "err">("idle");
   const [saveErr, setSaveErr] = useState<string>("");
   const [unreachable, setUnreachable] = useState(false);
-  const { busy, message, pull, push, clone, adopt } = useGitActions();
+  const { busy, message, pull, overlap, keep, dismissOverlap, push, clone, adopt } = useGitActions();
   const [commitOpen, setCommitOpen] = useState(false);
 
   // The form follows the server until a field is edited. Switching branches
@@ -523,7 +524,7 @@ function GitPanel({ onSaved }: { onSaved: () => void }) {
           <div className="settings-field-value">{statusLabel}</div>
         </div>
         {gitStatus?.error && <div className="settings-err" role="alert">{gitErrorText(t, { reason: gitStatus.error, code: gitStatus.errorCode })}</div>}
-        {diverged && <div className="settings-field-hint">{t("git.error.diverged")}</div>}
+        {diverged && !message?.failed && <div className="settings-field-hint">{t("git.error.diverged")}</div>}
         <div className="settings-subcard-actions">
           {/* The first connection: bring the remote's runbooks here, or put
               the ones already here into it. An installation leaves this state
@@ -537,20 +538,22 @@ function GitPanel({ onSaved }: { onSaved: () => void }) {
             >{busy ? "…" : t(gitStatus.empty ? "git.clone" : "git.adopt")}</button>
           ) : <>
             <button
-              className="settings-btn"
+              className={`settings-btn ${diverged ? "settings-btn--primary" : ""}`}
               onClick={pull}
               disabled={busy || !repo || dirty > 0}
               title={dirty > 0 ? t("git.pullBlockedDirty") : undefined}
             >{busy ? "…" : t("git.pull")}</button>
             <button
-              className="settings-btn settings-btn--primary"
+              className={`settings-btn ${diverged ? "" : "settings-btn--primary"}`}
               onClick={pushOnly ? push : () => setCommitOpen(true)}
-              disabled={busy || !repo || (dirty === 0 && !pushOnly)}
+              disabled={busy || !repo || (dirty === 0 && (!pushOnly || diverged))}
+              title={pushOnly && diverged ? t("git.pullFirst") : undefined}
             >{t(pushOnly ? "git.push" : "git.commitAndPush")}</button>
           </>}
         </div>
-        {message && !(message.failed && (gitStatus?.error || diverged)) &&
+        {message && !(message.failed && gitStatus?.error) &&
           <div className={message.failed ? "settings-err" : "settings-ok"} role={message.failed ? "alert" : "status"}>{message.text}</div>}
+        {overlap && <OverlapDialog key={overlap.at} files={overlap.files} busy={busy} onKeep={keep} onClose={dismissOverlap} />}
       </div>}
 
       <form className="settings-subcard" onSubmit={event => {

@@ -10,6 +10,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useSorack } from "@/lib/data-source/SorackData";
 import { gitCommitPush } from "@/lib/data-source/api";
 import { gitErrorText } from "./git-error";
+import { OverlapDialog } from "./OverlapDialog";
+import { useGitActions } from "./use-git-actions";
 
 export function CommitPushModal({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
@@ -20,12 +22,17 @@ export function CommitPushModal({ onClose }: { onClose: () => void }) {
   );
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string>("");
+  const [refused, setRefused] = useState(false);
+  const { busy: pulling, message: pulled, pull, overlap, keep, dismissOverlap } = useGitActions();
   // A push that failed has still made the commit; the button then sends it.
-  const pushOnly = Boolean(err) && gitStatus?.dirty === 0 && gitStatus.ahead > 0;
+  // If the remote moved on meanwhile, both sides have to be merged first.
+  const unsent = refused && gitStatus?.dirty === 0 && gitStatus.ahead > 0;
+  const next = !unsent ? "commitAndPush" : gitStatus.behind > 0 ? "pull" : "push";
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      // The question on top closes first, and by itself.
+      if (e.key === "Escape" && !overlap) {
         e.preventDefault();
         e.stopImmediatePropagation();
         onClose();
@@ -33,17 +40,19 @@ export function CommitPushModal({ onClose }: { onClose: () => void }) {
     };
     window.addEventListener("keydown", onKey, { capture: true });
     return () => window.removeEventListener("keydown", onKey, { capture: true } as any);
-  }, [onClose]);
+  }, [onClose, overlap]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!message.trim()) return;
-    setBusy(true); setErr("");
+    setErr("");
+    if (next === "pull") return void pull();
+    setBusy(true);
     try {
       const r = await gitCommitPush(message.trim());
       qc.invalidateQueries({ queryKey: ["git-status"] });
       if (r.ok) onClose();
-      else setErr(gitErrorText(t, r));
+      else { setErr(gitErrorText(t, r)); setRefused(true); }
     } catch (ex: any) {
       setErr(String(ex?.message ?? ex));
     } finally {
@@ -51,7 +60,7 @@ export function CommitPushModal({ onClose }: { onClose: () => void }) {
     }
   };
 
-  return (
+  return (<>
     <div className="git-modal-overlay" onClick={onClose}>
       <form className="git-modal-panel" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
         <div className="git-modal-head">
@@ -74,9 +83,10 @@ export function CommitPushModal({ onClose }: { onClose: () => void }) {
             />
           </label>
           <div className="settings-field-hint">
-            {pushOnly ? t("git.commitKept") : <>{gitStatus?.dirty ?? 0} {t("git.filesChanged")}</>}
+            {!unsent ? <>{gitStatus?.dirty ?? 0} {t("git.filesChanged")}</> : err && next === "push" ? t("git.commitKept") : null}
           </div>
-          {err && <div className="settings-err" role="alert">{err}</div>}
+          {err ? <div className="settings-err" role="alert">{err}</div> : pulled &&
+            <div className={pulled.failed ? "settings-err" : "settings-ok"} role={pulled.failed ? "alert" : "status"}>{pulled.text}</div>}
         </div>
         <div className="git-modal-actions">
           <button type="button" className="settings-btn" onClick={onClose}>
@@ -85,10 +95,12 @@ export function CommitPushModal({ onClose }: { onClose: () => void }) {
           <button
             type="submit"
             className="settings-btn settings-btn--primary"
-            disabled={busy || !message.trim()}
-          >{busy ? "…" : t(pushOnly ? "git.push" : "git.commitAndPush")}</button>
+            disabled={busy || pulling || !message.trim()}
+          >{busy || pulling ? "…" : t("git." + next)}</button>
         </div>
       </form>
     </div>
-  );
+    {/* Outside the overlay, whose own click handler closes this window. */}
+    {overlap && <OverlapDialog key={overlap.at} files={overlap.files} busy={pulling} onKeep={keep} onClose={dismissOverlap} />}
+  </>);
 }

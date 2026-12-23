@@ -10,7 +10,9 @@
 //                    while in-flight, surfaces failures as a transient
 //                    hint below
 //   - Commit & Push: opens the shared modal. When everything is committed
-//                    but an earlier push failed, it becomes Push
+//                    but an earlier push failed, it becomes Push. While
+//                    the remote is ahead a push cannot succeed: Pull
+//                    merges first
 //
 // Status query is shared with the topbar via the ["git-status"] cache
 // entry, so a successful pull/commit-push from either spot updates both
@@ -21,12 +23,13 @@ import { useTranslation } from "react-i18next";
 import { useSorack } from "@/lib/data-source/SorackData";
 import { CommitPushModal } from "./CommitPushModal";
 import { gitErrorText } from "./git-error";
+import { OverlapDialog } from "./OverlapDialog";
 import { useGitActions } from "./use-git-actions";
 
 export function GitInline() {
   const { t } = useTranslation();
   const { gitStatus } = useSorack();
-  const { busy, message, pull, push } = useGitActions();
+  const { busy, message, pull, push, overlap, keep, dismissOverlap } = useGitActions();
   const [commitOpen, setCommitOpen] = useState(false);
 
   if (!gitStatus || !gitStatus.configured) return null;
@@ -70,12 +73,14 @@ export function GitInline() {
           type="button"
           className="git-inline-btn git-inline-btn--primary"
           onClick={pushOnly ? push : () => setCommitOpen(true)}
-          disabled={busy || (dirty === 0 && !pushOnly)}
+          disabled={busy || (dirty === 0 && (!pushOnly || behind > 0))}
+          title={pushOnly && behind > 0 ? t("git.pullFirst") : undefined}
         >{t(pushOnly ? "git.push" : "git.commitAndPush")}</button>
         {message && <span className={`git-inline-msg ${message.failed ? "git-inline-msg--err" : ""}`}
           role={message.failed ? "alert" : "status"} title={message.text}>{message.text}</span>}
       </div>
       {commitOpen && <CommitPushModal onClose={() => setCommitOpen(false)} />}
+      {overlap && <OverlapDialog key={overlap.at} files={overlap.files} busy={busy} onKeep={keep} onClose={dismissOverlap} />}
     </>
   );
 }

@@ -116,9 +116,20 @@ conflicting files.
 The commit stays on the server. Fix the cause and select **push** to send it
 again.
 
-If the remote and the server both have new commits, sorack does not merge them.
-Create a branch on the settings page and push it, merge it on the remote, then
-switch back to the original branch and pull.
+### When the remote has changed too
+
+Select **pull**, then **push**. Pull merges the commits on the remote with the
+ones on the server:
+
+- Edits to different runbooks, or to different parts of one runbook, are merged
+  automatically. sorack names the runbooks that both sides edited so that you can
+  check the result.
+- If both sides changed the same part, sorack shows the two versions and asks
+  which one to keep. The other version stays in the Git history.
+
+Commit your changes before you pull. If someone replaced the history on the
+remote, sorack cannot merge it. Create a branch on the settings page and push it,
+merge it on the remote, then switch back to the original branch and pull.
 
 ### Move to another repository
 

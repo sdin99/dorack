@@ -6,14 +6,20 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
-import { gitAdopt, gitClone, gitPull, gitPush } from "@/lib/data-source/api";
+import { gitAdopt, gitClone, gitPull, gitPush, type GitKeep, type GitOverlap } from "@/lib/data-source/api";
+import { useSorack } from "@/lib/data-source/SorackData";
 import { gitErrorText } from "./git-error";
 
-export interface GitMessage { text: string; failed: boolean }
+// `stay`: good news that still asks for something, so it does not fade.
+export interface GitMessage { text: string; failed: boolean; stay?: boolean }
 export interface GitActions {
   busy: boolean;
   message: GitMessage | null;
   pull: () => Promise<void>;
+  // Set while a pull waits for a choice; `keep` answers and pulls again.
+  overlap: { at: string; files: GitOverlap[] } | null;
+  keep: (sides: GitKeep["files"]) => Promise<void>;
+  dismissOverlap: () => void;
   push: () => Promise<void>;
   clone: () => Promise<void>;
   adopt: () => Promise<void>;
@@ -24,6 +30,8 @@ export function useGitActions(): GitActions {
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<GitMessage | null>(null);
+  const [overlap, setOverlap] = useState<GitActions["overlap"]>(null);
+  const { RUNBOOKS } = useSorack();
   const fade = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(fade.current), []);
 
@@ -41,15 +49,25 @@ export function useGitActions(): GitActions {
     setBusy(false);
     qc.invalidateQueries({ queryKey: ["git-status"] });
     qc.invalidateQueries({ queryKey: ["git-branches"] });
+    qc.invalidateQueries({ queryKey: ["git-diff"] });
     // Good news can leave on its own. A failure says what to do next, so it
     // stays until the next attempt.
-    if (!result.failed) fade.current = setTimeout(() => setMessage(null), 4000);
+    if (!result.failed && !result.stay) fade.current = setTimeout(() => setMessage(null), 4000);
   };
 
-  const pull = () => run(async () => {
-    const r = await gitPull();
-    return r.ok ? { text: t("git.pullOk"), failed: false } : { text: gitErrorText(t, r), failed: true };
+  const pullWith = (answer?: GitKeep) => run(async () => {
+    const r = await gitPull(answer);
+    setOverlap(!r.ok && r.overlaps && r.at ? { at: r.at, files: r.overlaps } : null);
+    if (!r.ok) return { text: gitErrorText(t, r), failed: true };
+    if (!r.merged) return { text: t("git.pullOk"), failed: false };
+    // Lines from both sides fitted together, but only a reader can tell
+    // whether the procedure still makes sense.
+    const names = (r.combined ?? []).map(p => p.replace(/\.md$/, "")).map(id => RUNBOOKS[id]?.title ?? id).join(", ");
+    return { text: t("git.pullMerged") + (names && " " + t("git.pullCombined", { names })), failed: false, stay: true };
   });
+  const pull = () => pullWith();
+  const keep = (files: GitKeep["files"]) => overlap ? pullWith({ at: overlap.at, files }) : Promise.resolve();
+  const dismissOverlap = () => setOverlap(null);
 
   const push = () => run(async () => {
     const r = await gitPush();
@@ -70,5 +88,5 @@ export function useGitActions(): GitActions {
     return { text: gitErrorText(t, r), failed: true };
   });
 
-  return { busy, message, pull, push, clone, adopt };
+  return { busy, message, pull, overlap, keep, dismissOverlap, push, clone, adopt };
 }

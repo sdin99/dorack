@@ -383,7 +383,14 @@ export const fetchGitStatus = () => getJSON<GitStatus>("/api/git/status");
 export const fetchGitConfig = () => getJSON<GitConfigView>("/api/git/config");
 export const updateGitConfig = (patch: GitConfigPatch) =>
   sendJSON<{ ok: true; check?: { ok: true } | GitFailure }>("PATCH", "/api/git/config", patch);
-export const gitPull = () => sendJSON<{ ok: true } | GitFailure>("POST", "/api/git/pull");
+// A runbook that both sides changed in the same place (code "overlap"). Text is
+// null on the side that deleted it, and missing for files that are not text.
+export interface GitOverlap { path: string; here?: string | null; remote?: string | null }
+export type GitKeep = { at: string; files: Record<string, "here" | "remote"> };
+export type GitPullResult =
+  | { ok: true; merged?: boolean; combined?: string[] }
+  | (GitFailure & { overlaps?: GitOverlap[]; at?: string });
+export const gitPull = (keep?: GitKeep) => sendJSON<GitPullResult>("POST", "/api/git/pull", keep);
 export const gitClone = () => sendJSON<{ ok: true } | GitFailure>("POST", "/api/git/clone");
 export const gitPush = () => sendJSON<{ ok: true } | GitFailure>("POST", "/api/git/push");
 // Turn an existing runbook directory into a repo on the configured remote.

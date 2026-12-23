@@ -1,13 +1,13 @@
 // Git operations exposed to the UI: status (for the topbar badge),
 // config get/set (for the Settings panel), and the two write actions
-// (pull = fetch + ff-merge, commit-push = stage all + commit + push).
+// (pull = fetch + merge, commit-push = stage all + commit + push).
 //
 // All write actions return a structured `{ok, ...}` payload instead of
 // throwing on known failures (non-ff, nothing to commit, auth errors) so
 // the UI can render them as in-place messages rather than generic 500s.
 
 import { Hono } from "hono";
-import { gitFailure } from "../git/client.js";
+import { gitFailure, type Keep } from "../git/client.js";
 import { getGitClient } from "../git/runtime.js";
 import { getConfigSource, getDisplayConfig, isGitEnabled, loadGitConfig, saveGitConfig, type SaveablePatch } from "../git/config.js";
 import { encryptToken } from "../git/crypto.js";
@@ -85,8 +85,12 @@ gitRoutes.patch("/config", async (c) => {
 gitRoutes.post("/pull", async (c) => {
   const client = await getGitClient();
   if (!client.cfg) return c.json({ ok: false, reason: "not configured" }, 412);
+  // The body is only there when it answers an earlier "overlap" result.
+  const body = (await c.req.json().catch(() => null)) as Partial<Keep> | null;
+  const files = Object.entries(body?.files ?? {}).filter(([, side]) => side === "here" || side === "remote");
+  const keep = typeof body?.at === "string" ? { at: body.at, files: Object.fromEntries(files) } : undefined;
   try {
-    const r = await client.pull();
+    const r = await client.pull(keep);
     return c.json(r);
   } catch (e) {
     return c.json(gitFailure(e));

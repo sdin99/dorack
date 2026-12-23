@@ -9,8 +9,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { diffLines } from "diff";
 import { useSorack } from "@/lib/data-source/SorackData";
+import { DiffLines } from "@/features/git/DiffLines";
 import { RunbookGitDiffModal } from "@/features/git/RunbookGitDiffModal";
 import { uploadRunbookAttachment } from "@/lib/data-source/api";
 import CodeMirror, { EditorView } from "@uiw/react-codemirror";
@@ -143,27 +143,6 @@ function DiffModal({ draft, external, title, closeLabel, emptyLabel, onClose }: 
     return () => window.removeEventListener("keydown", onKey, { capture: true } as any);
   }, [onClose]);
 
-  // diff once per (draft, external) pair. Modal usually opens, user reads,
-  // closes — recomputation only matters if a typing session reopens it.
-  const lines = useMemo(() => {
-    const parts = diffLines(external, draft);
-    const out: Array<{ kind: "add" | "del" | "ctx"; text: string; key: string }> = [];
-    parts.forEach((part, pi) => {
-      const kind: "add" | "del" | "ctx" = part.added ? "add" : part.removed ? "del" : "ctx";
-      // `diffLines` returns groups whose value ends in a trailing "\n" for
-      // each terminated line; splitting then drops the resulting empty
-      // sentinel without touching genuine blank lines inside the group.
-      const rawLines = part.value.split("\n");
-      if (rawLines.length > 0 && rawLines[rawLines.length - 1] === "") rawLines.pop();
-      rawLines.forEach((line, li) => {
-        out.push({ kind, text: line, key: `${pi}-${li}` });
-      });
-    });
-    return out;
-  }, [draft, external]);
-
-  const hasChanges = lines.some((l) => l.kind !== "ctx");
-
   return createPortal(
     <div className="rb-diff-overlay" onClick={onClose}>
       <div
@@ -178,18 +157,7 @@ function DiffModal({ draft, external, title, closeLabel, emptyLabel, onClose }: 
           <button className="rb-diff-close" onClick={onClose} aria-label={closeLabel} title={closeLabel}>✕</button>
         </div>
         <div className="rb-diff-body">
-          {!hasChanges ? (
-            <div className="rb-diff-empty">{emptyLabel}</div>
-          ) : (
-            lines.map((l) => (
-              <div key={l.key} className={`rb-diff-line rb-diff-line--${l.kind}`}>
-                <span className="rb-diff-prefix">
-                  {l.kind === "add" ? "+" : l.kind === "del" ? "-" : " "}
-                </span>
-                <span className="rb-diff-text">{l.text || " "}</span>
-              </div>
-            ))
-          )}
+          <DiffLines from={external} to={draft} empty={emptyLabel} />
         </div>
       </div>
     </div>,
