@@ -12,6 +12,7 @@ import {
 } from "@/lib/data-source/api";
 import { useSorack } from "@/lib/data-source/SorackData";
 import { CommitPushModal } from "@/features/git/CommitPushModal";
+import { gitErrorText } from "@/features/git/git-error";
 import { useGitActions } from "@/features/git/use-git-actions";
 import { BranchPicker } from "@/features/git/BranchPicker";
 import { LanguageSelect } from "@/components/LanguageSelect";
@@ -425,14 +426,26 @@ function GitPanel({ onSaved }: { onSaved: () => void }) {
   const [tokenDraft, setTokenDraft] = useState<string>("");
   const [savingState, setSavingState] = useState<"idle" | "busy" | "ok" | "err">("idle");
   const [saveErr, setSaveErr] = useState<string>("");
-  const { pulling, pullMsg, pull, adopt } = useGitActions();
+  const [unreachable, setUnreachable] = useState(false);
+  const { busy, message, pull, push, clone, adopt } = useGitActions();
   const [commitOpen, setCommitOpen] = useState(false);
 
-  // Mirror server state into the form once on first load (and again when
-  // the user discards). After that the form owns its draft.
+  // The form follows the server until a field is edited. Switching branches
+  // below changes the saved branch; an untouched field must take that over,
+  // or the next save would put the old branch back.
+  const shown = useRef<GitConfigView | null>(null);
   useEffect(() => {
-    if (cfgQ.data && !draft) setDraft(cfgQ.data);
-  }, [cfgQ.data, draft]);
+    const next = cfgQ.data, last = shown.current;
+    if (!next || next === last) return;
+    shown.current = next;
+    setDraft(draft => {
+      if (!draft || !last) return next;
+      const kept = { ...next };
+      for (const k of ["remote", "branch", "username", "authorName", "authorEmail"] as const)
+        if (draft[k] !== last[k]) kept[k] = draft[k];
+      return kept;
+    });
+  }, [cfgQ.data]);
 
   if (!cfgQ.data || !draft) {
     return <div className="settings-field-hint">…</div>;
@@ -446,6 +459,7 @@ function GitPanel({ onSaved }: { onSaved: () => void }) {
   const submit = async () => {
     if (!canSave) return;
     setSaveErr("");
+    setUnreachable(false);
     setSavingState("busy");
     try {
       const patch: GitConfigPatch = enabling ? { enabled: true } : {};
@@ -458,13 +472,18 @@ function GitPanel({ onSaved }: { onSaved: () => void }) {
       if (!isEnv("authorEmail")) patch.authorEmail = draft.authorEmail || null;
       // Token only if user typed a new value; empty string clears it.
       if (!isEnv("token") && tokenDraft) patch.token = tokenDraft;
-      await updateGitConfig(patch);
+      const { check } = await updateGitConfig(patch);
       setTokenDraft("");
       await qc.invalidateQueries({ queryKey: ["git-config"] });
       await qc.invalidateQueries({ queryKey: ["git-status"] });
       onSaved();
+      if (check?.ok === false) {
+        setUnreachable(true);
+        setSavingState("idle");
+        return;
+      }
       setSavingState("ok");
-      setTimeout(() => setSavingState("idle"), 2000);
+      setTimeout(() => setSavingState("idle"), 4000);
     } catch (ex: any) {
       setSaveErr(String(ex?.message ?? ex));
       setSavingState("err");
@@ -483,6 +502,12 @@ function GitPanel({ onSaved }: { onSaved: () => void }) {
     return parts.join(" · ");
   })();
 
+  const dirty = gitStatus?.dirty ?? 0;
+  const repo = Boolean(gitStatus?.configured && gitStatus.repo);
+  // Everything is committed, but an earlier push did not get through.
+  const pushOnly = repo && dirty === 0 && (gitStatus?.ahead ?? 0) > 0;
+  const diverged = repo && (gitStatus?.ahead ?? 0) > 0 && (gitStatus?.behind ?? 0) > 0;
+
   return (
     <>
       {!enabling && <div className="settings-subcard">
@@ -497,36 +522,35 @@ function GitPanel({ onSaved }: { onSaved: () => void }) {
           </div>
           <div className="settings-field-value">{statusLabel}</div>
         </div>
-        {gitStatus?.error && <div className="settings-err">{gitStatus.error}</div>}
+        {gitStatus?.error && <div className="settings-err" role="alert">{gitErrorText(t, { reason: gitStatus.error, code: gitStatus.errorCode })}</div>}
+        {diverged && <div className="settings-field-hint">{t("git.error.diverged")}</div>}
         <div className="settings-subcard-actions">
-          {/* Only when there is something to adopt: a remote is set, the
-              directory is not a repository yet. Hidden rather than disabled —
-              a greyed-out button that can never apply to you is a permanent
-              question, and this state is one an installation leaves for good
-              the first time it is used. */}
-          {gitStatus?.configured && !gitStatus?.repo && (
+          {/* The first connection: bring the remote's runbooks here, or put
+              the ones already here into it. An installation leaves this state
+              for good, so its button then makes way for the everyday two. */}
+          {gitStatus?.configured && !gitStatus.repo ? (
             <button
               className="settings-btn settings-btn--primary"
-              onClick={adopt}
-              disabled={pulling}
-              title={t("git.adoptHint", {
-                defaultValue: "Put the runbooks already on disk into the configured remote",
-              })}
-            >{pulling ? "…" : t("git.adopt", { defaultValue: "Adopt into remote" })}</button>
-          )}
-          <button
-            className="settings-btn"
-            onClick={pull}
-            disabled={pulling || !gitStatus?.configured || !gitStatus?.repo || (gitStatus?.dirty ?? 0) > 0}
-            title={(gitStatus?.dirty ?? 0) > 0 ? t("git.pullBlockedDirty") : undefined}
-          >{pulling ? "…" : t("git.pull")}</button>
-          <button
-            className="settings-btn settings-btn--primary"
-            onClick={() => setCommitOpen(true)}
-            disabled={!gitStatus?.configured || !gitStatus?.repo || (gitStatus?.dirty ?? 0) === 0}
-          >{t("git.commitAndPush")}</button>
+              onClick={gitStatus.empty ? clone : adopt}
+              disabled={busy}
+              title={t(gitStatus.empty ? "git.cloneHint" : "git.adoptHint")}
+            >{busy ? "…" : t(gitStatus.empty ? "git.clone" : "git.adopt")}</button>
+          ) : <>
+            <button
+              className="settings-btn"
+              onClick={pull}
+              disabled={busy || !repo || dirty > 0}
+              title={dirty > 0 ? t("git.pullBlockedDirty") : undefined}
+            >{busy ? "…" : t("git.pull")}</button>
+            <button
+              className="settings-btn settings-btn--primary"
+              onClick={pushOnly ? push : () => setCommitOpen(true)}
+              disabled={busy || !repo || (dirty === 0 && !pushOnly)}
+            >{t(pushOnly ? "git.push" : "git.commitAndPush")}</button>
+          </>}
         </div>
-        {pullMsg && <div className="settings-field-hint">{pullMsg}</div>}
+        {message && !(message.failed && (gitStatus?.error || diverged)) &&
+          <div className={message.failed ? "settings-err" : "settings-ok"} role={message.failed ? "alert" : "status"}>{message.text}</div>}
       </div>}
 
       <form className="settings-subcard" onSubmit={event => {
@@ -573,7 +597,8 @@ function GitPanel({ onSaved }: { onSaved: () => void }) {
         />
 
         {saveErr && <div className="settings-err">{saveErr}</div>}
-        {savingState === "ok" && <div className="settings-ok">{t("git.saved")}</div>}
+        {savingState === "ok" && <div className="settings-ok" role="status">{t("git.saved")}</div>}
+        {unreachable && gitStatus?.error && <div className="settings-err" role="alert">{t("git.savedUnreachable")}</div>}
         <div className="settings-subcard-actions">
           <button
             type={enabling ? "button" : "submit"}

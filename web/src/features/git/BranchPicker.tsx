@@ -25,6 +25,7 @@ import {
   gitCheckoutBranch,
   gitCreateBranch,
 } from "@/lib/data-source/api";
+import { gitErrorText } from "./git-error";
 
 export function BranchPicker() {
   const { t } = useTranslation();
@@ -54,7 +55,7 @@ export function BranchPicker() {
     setBusy(name); setMsg("");
     try {
       const r = await gitCheckoutBranch(name);
-      if (!r.ok) setMsg(r.reason);
+      if (!r.ok) setMsg(gitErrorText(t, r));
       await refresh();
     } catch (e: any) {
       setMsg(String(e?.message ?? e));
@@ -71,9 +72,9 @@ export function BranchPicker() {
     setBusy("create"); setMsg("");
     try {
       const c = await gitCreateBranch(name);
-      if (!c.ok) { setMsg(c.reason); return; }
+      if (!c.ok) { setMsg(gitErrorText(t, c)); return; }
       const r = await gitCheckoutBranch(name);
-      if (!r.ok) setMsg(r.reason);
+      if (!r.ok) setMsg(gitErrorText(t, r));
       else setNewName("");
       await refresh();
     } catch (e: any) {

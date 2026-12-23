@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSorack } from "@/lib/data-source/SorackData";
 import { gitCommitPush } from "@/lib/data-source/api";
+import { gitErrorText } from "./git-error";
 
 export function CommitPushModal({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
@@ -19,6 +20,8 @@ export function CommitPushModal({ onClose }: { onClose: () => void }) {
   );
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string>("");
+  // A push that failed has still made the commit; the button then sends it.
+  const pushOnly = Boolean(err) && gitStatus?.dirty === 0 && gitStatus.ahead > 0;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -38,12 +41,9 @@ export function CommitPushModal({ onClose }: { onClose: () => void }) {
     setBusy(true); setErr("");
     try {
       const r = await gitCommitPush(message.trim());
-      if (r.ok) {
-        qc.invalidateQueries({ queryKey: ["git-status"] });
-        onClose();
-      } else {
-        setErr(r.reason);
-      }
+      qc.invalidateQueries({ queryKey: ["git-status"] });
+      if (r.ok) onClose();
+      else setErr(gitErrorText(t, r));
     } catch (ex: any) {
       setErr(String(ex?.message ?? ex));
     } finally {
@@ -74,9 +74,9 @@ export function CommitPushModal({ onClose }: { onClose: () => void }) {
             />
           </label>
           <div className="settings-field-hint">
-            {gitStatus?.dirty ?? 0} {t("git.filesChanged")}
+            {pushOnly ? t("git.commitKept") : <>{gitStatus?.dirty ?? 0} {t("git.filesChanged")}</>}
           </div>
-          {err && <div className="settings-err">{err}</div>}
+          {err && <div className="settings-err" role="alert">{err}</div>}
         </div>
         <div className="git-modal-actions">
           <button type="button" className="settings-btn" onClick={onClose}>
@@ -86,7 +86,7 @@ export function CommitPushModal({ onClose }: { onClose: () => void }) {
             type="submit"
             className="settings-btn settings-btn--primary"
             disabled={busy || !message.trim()}
-          >{busy ? "…" : t("git.commitAndPush")}</button>
+          >{busy ? "…" : t(pushOnly ? "git.push" : "git.commitAndPush")}</button>
         </div>
       </form>
     </div>

@@ -94,14 +94,37 @@ screen and stored in the database. If you configure git only with environment
 variables, you do not need it. If you set it, it must be exactly 32 bytes,
 base64-encoded (`openssl rand -base64 32`); otherwise the api does not start.
 
-### Already have runbooks and want a remote now?
+### Connect a remote from the settings page
 
-If the runbooks directory has files, a remote is configured, and the directory
-is not yet a git repository, **Settings → Runbook** shows an **Adopt into
-remote** button. It commits the existing files and pushes them. If the remote
+Open **Settings → Runbook storage**, choose **Git sync**, and enter the remote.
+When you save, sorack asks the remote whether the address and the token work,
+and shows the reason if they do not. The next step depends on where your
+runbooks are.
+
+**The runbooks are in the remote.** While the runbooks directory is empty, the
+page shows a **Get from remote** button. It brings in the runbooks from the
+configured branch.
+
+**The runbooks are on this server.** If the runbooks directory has files and is
+not yet a git repository, the page shows an **Adopt into remote** button. It commits the existing files and pushes them. If the remote
 already has commits, sorack merges the two histories. If both sides have a file
 with the same name, sorack stops without changing anything and lists the
 conflicting files.
+
+### When a push fails
+
+The commit stays on the server. Fix the cause and select **push** to send it
+again.
+
+If the remote and the server both have new commits, sorack does not merge them.
+Create a branch on the settings page and push it, merge it on the remote, then
+switch back to the original branch and pull.
+
+### Move to another repository
+
+Save the new address while the old repository still exists. sorack keeps only
+recent history on the server, so it reads the rest from the old repository when
+you save. Later pushes go to the new address only.
 
 Credentials for optional adapters, such as Proxmox, are described in
 [Probes & adapters](/docs/adapters/).

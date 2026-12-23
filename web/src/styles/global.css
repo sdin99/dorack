@@ -1374,6 +1374,7 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
   white-space: nowrap;
   max-width: 280px; overflow: hidden; text-overflow: ellipsis;
 }
+.git-inline-msg--err { color: var(--err); }
 
 /* Hide the inline bar on narrow viewports — the mobile fs-head is
    already tight. Users can still get to the actions via Settings →

@@ -27,6 +27,7 @@ import { ActionMenu, ConfirmDialog, type ActionMenuItem } from "@/features/node-
 import { history } from "@/lib/history";
 import { TopologyFlow } from "@/features/topology-flow/TopologyFlow";
 import { BulkBar } from "@/features/topology-flow/BulkBar";
+import { gitErrorText } from "@/features/git/git-error";
 import { descendantRows, subtreeState, clusterIdFromVirtualPlatformGroupId, effectiveNamespaceTier, isNamespaceNode, nextManualTierForToggle } from "@/lib/topology-collapse";
 import { NodeDetail, EditableHeaderName, EditableHeaderType, HeaderIcon, MonitoringSlot } from "@/features/lab/LabDetail";
 import { softwareForInfra, program, newProgramId, softwareIds } from "@/features/lab/node-detail-schema";
@@ -169,7 +170,7 @@ function GitBadge({ status, onClick }: { status: any; onClick: () => void }) {
     'clean';
   const title =
     !status.repo ? t('git.notRepo') :
-    hasError ? status.error :
+    hasError ? gitErrorText(t, { reason: status.error, code: status.errorCode }) :
     isClean ? t('git.clean') :
     [
       dirty > 0 && t('git.dirtyN', { count: dirty }),

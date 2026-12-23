@@ -327,10 +327,17 @@ export async function fetchMe(): Promise<MeResponse | null> {
 
 // ── Git ──────────────────────────────────────────────────────────────
 export type GitFieldSource = "env" | "db" | null;
+export interface GitFailure {
+  ok: false;
+  reason: string;            // the git library's own text
+  code?: string;             // key under git.error in the translations
+  branches?: string[];       // code "branch": what the remote does have
+}
 export interface GitStatus {
   configured: boolean;       // git mode + remote OK (client has cfg)
   enabled: boolean;          // explicit storage-mode toggle
   repo: boolean;
+  empty?: boolean;           // no repo and no files yet: clone, not adopt
   branch?: string;
   dirty: number;
   dirtyFiles: string[];      // per-file paths (UI: per-runbook diff)
@@ -339,6 +346,7 @@ export interface GitStatus {
   lastFetchAt?: string;
   remote?: string;
   error?: string;
+  errorCode?: string;
 }
 export interface GitConfigView {
   enabled: boolean;
@@ -371,30 +379,31 @@ export type GitConfigPatch = Partial<{
 export const fetchGitStatus = () => getJSON<GitStatus>("/api/git/status");
 export const fetchGitConfig = () => getJSON<GitConfigView>("/api/git/config");
 export const updateGitConfig = (patch: GitConfigPatch) =>
-  sendJSON<{ ok: true }>("PATCH", "/api/git/config", patch);
-export const gitPull = () =>
-  sendJSON<{ ok: true } | { ok: false; reason: string }>("POST", "/api/git/pull");
+  sendJSON<{ ok: true; check?: { ok: true } | GitFailure }>("PATCH", "/api/git/config", patch);
+export const gitPull = () => sendJSON<{ ok: true } | GitFailure>("POST", "/api/git/pull");
+export const gitClone = () => sendJSON<{ ok: true } | GitFailure>("POST", "/api/git/clone");
+export const gitPush = () => sendJSON<{ ok: true } | GitFailure>("POST", "/api/git/push");
 // Turn an existing runbook directory into a repo on the configured remote.
 // `conflicts` lists filenames present on both sides — the one failure the
 // user can act on directly.
 export const gitAdopt = () =>
   sendJSON<
     | { ok: true; merged: boolean; filesCommitted: number }
-    | { ok: false; reason: string; conflicts?: string[] }
+    | (GitFailure & { conflicts?: string[] })
   >("POST", "/api/git/adopt");
 export const gitCommitPush = (message: string) =>
   sendJSON<
     | { ok: true; oid: string; filesCommitted: number }
-    | { ok: false; reason: string }
+    | GitFailure
   >("POST", "/api/git/commit-push", { message });
 export const fetchRunbookGitDiff = (id: string) =>
   getJSON<{ head: string | null; working: string | null }>(`/api/git/diff/${encodeURIComponent(id)}`);
 export const fetchGitBranches = () =>
   getJSON<{ current: string; branches: string[] }>("/api/git/branches");
 export const gitCreateBranch = (name: string) =>
-  sendJSON<{ ok: true } | { ok: false; reason: string }>("POST", "/api/git/branches", { name });
+  sendJSON<{ ok: true } | GitFailure>("POST", "/api/git/branches", { name });
 export const gitCheckoutBranch = (name: string) =>
-  sendJSON<{ ok: true } | { ok: false; reason: string }>("POST", "/api/git/checkout", { name });
+  sendJSON<{ ok: true } | GitFailure>("POST", "/api/git/checkout", { name });
 
 // ── Runbook attachments ──────────────────────────────────────────────
 export interface AttachmentUploaded {
