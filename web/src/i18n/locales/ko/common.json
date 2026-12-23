@@ -691,6 +691,22 @@
     "extra": "장애 {{count}}건 · {{names}}",
     "fault": "장애"
   },
+  "checkMessage": {
+    "refused": "연결이 거부됨",
+    "name": "주소를 찾을 수 없음",
+    "unreachable": "서버에 닿을 수 없음",
+    "timeout": "응답 시간 초과",
+    "closed": "연결이 중간에 끊김",
+    "expired": "인증서가 만료됨",
+    "certificate": "인증서를 신뢰할 수 없음",
+    "tls": "HTTPS 연결 실패",
+    "failed": "연결할 수 없음",
+    "noMetrics": "node_exporter 지표가 없음",
+    "cluster": "도락이 쿠버네티스 밖에서 실행 중",
+    "proxmox": "Proxmox 토큰이 설정되지 않음",
+    "connected": "연결됨",
+    "scraped": "지표 수집됨"
+  },
   "nodeWrite": {
     "conflict": "노드, 연결 또는 설정이 변경됐거나 실행 취소 기록이 만료됐습니다.",
     "failed": "저장 결과를 확인하지 못했습니다. 최신 상태를 확인한 뒤 다시 시도하세요.",
@@ -1241,6 +1257,7 @@
     "varies": "검사별 주기 다름",
     "enabled": "상태 검사 사용",
     "save": "모니터링 저장",
+    "systemHint": "대상 서버에 node_exporter가 설치되어 있어야 합니다. 없으면 TCP나 HTTP 검사를 사용하세요.",
     "startHint": "상태 검사를 켜면 방법과 대상을 설정할 수 있습니다.",
     "reset": "이전 검사 기록을 지울까요?",
     "resetHint": "대상이나 제한 시간을 바꾸면 이 검사의 이전 기록이 삭제됩니다.",

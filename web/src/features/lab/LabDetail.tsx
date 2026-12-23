@@ -29,6 +29,7 @@ import { SoftwareDialog } from "./SoftwareDialog";
 
 import { ConfirmDialog } from "@/features/node-form/NodeActions";
 
+import { checkMessage } from "@/lib/check-message";
 import { testProbe } from "@/lib/data-source/api";
 import { slugify, uniqueSlug } from "@/lib/slug";
 
@@ -743,7 +744,7 @@ function SoftwareKebab({ onConfigure, onRemove }: { onConfigure: () => void; onR
 // Never include query parameters, fragments or credentials in overview rows.
 function checkDetail(probe, health, check, t) {
   if (!probe) return "";
-  const parts = [check && check.reason !== "result" ? t("health." + check.reason) : health?.message];
+  const parts = [check && check.reason !== "result" ? t("health." + check.reason) : checkMessage(t, health?.message)];
   if (probe.type === "http") {
     try { parts.push(new URL(probe.url).pathname); } catch { /* Legacy incomplete target. */ }
   } else if (probe.type === "tcp" && probe.port) parts.push("TCP " + probe.port);
@@ -758,9 +759,9 @@ function BranchRow({ s, onJumpNode, parent = "" }) {
   const faults = apps.filter(id => checks?.[id]?.status === "err");
   const names = (faults.length ? faults : apps).map(id => program(s, id)?.name ?? id);
   const first = faults[0];
-  const reason = faults.length === 1 ? s.meta.observed?.software?.[first]?.health?.message : "";
+  const reason = faults.length === 1 ? checkMessage(t, s.meta.observed?.software?.[first]?.health?.message) : "";
   const summary = (checks?.infra?.status === "err" || (!checks && state === "err"))
-    ? [t("sw.baseCheck"), s.meta.observed?.health?.message, faults.length ? names.join(", ") : ""].filter(Boolean).join(" · ")
+    ? [t("sw.baseCheck"), checkMessage(t, s.meta.observed?.health?.message), faults.length ? names.join(", ") : ""].filter(Boolean).join(" · ")
     : [names.join(", "), reason].filter(Boolean).join(" · ");
   return <button type="button" key={s.id} className="nd-child svc-row" onClick={() => onJumpNode(s.id)}>
     <span className="nd-child-icon"><NodeIcon node={s} /></span>
@@ -859,7 +860,7 @@ function SoftwareSections({ node, updateNode, showAll, onConfigureSoftware }) {
         const reading = node.meta?.observed?.software?.[id]?.health;
         const detail = serviceType(node.type) || custom
           ? checkDetail(node.meta?.softwareProbes?.[id], reading, checks?.[id], t)
-          : ["err", "warn"].includes(state(id)) && reading?.message;
+          : ["err", "warn"].includes(state(id)) && checkMessage(t, reading?.message);
         const visible = selectable.map(def => ({ def, ...softwareField(node, id, def.key) }))
           .filter(row => row.mode !== 'unset' && isFieldSet(row.value));
         return (
@@ -933,7 +934,7 @@ function StatusLine({ node, onOpen }) {
       <span className="node-monitor-dot" />
       <span className="nd-health-status">
         {!off && label + " · "}{t(live || off ? "status." + status : "health." + reason)}
-        {live && reading?.message && " · " + reading.message}
+        {live && reading?.message && " · " + checkMessage(t, reading.message)}
       </span>
       {live && reading?.lastCheckedAt && <HealthAge iso={reading.lastCheckedAt} />}
       <span className="node-monitor-arrow" aria-hidden="true">›</span>
@@ -962,7 +963,7 @@ function StatusLine({ node, onOpen }) {
 
 function buildProbe(type, f) {
   if (type === 'tcp') return { type: 'tcp', host: f.host.trim(), port: Number(f.port) };
-  if (type === 'http') return { type: 'http', url: f.url.trim(), ...(f.expect.trim() ? { expect: f.expect.trim() } : {}) };
+  if (type === 'http') return { type: 'http', url: f.url.trim(), ...(f.expect.trim() ? { expect: f.expect.split(',').map(Number) } : {}) };
   if (type === 'k8s') return { type: 'k8s', namespace: f.namespace.trim() };
   // proxmox: PVE node name required; host optional (the adapter falls back to
   // the node's own manual.ip, so a blank host uses that).
@@ -1038,7 +1039,7 @@ function ProbeControl({ node, updateNode, aspect = 'infra' }: { node: any; updat
     port: probe?.port != null ? String(probe.port) : (type === 'system' ? '9100' : ''),
     freshness: probe?.freshnessMultiplier ?? 0,
     url: probe?.url ?? '',
-    expect: probe?.expect ?? '',
+    expect: String(probe?.expect ?? ''),
     namespace: probe?.namespace ?? (type === 'k8s' ? node.name : ''),
     pveNode: probe?.node ?? (type === 'proxmox' ? (node.meta?.manual?.hostname ?? '') : ''),
   }), [
@@ -1079,7 +1080,7 @@ function ProbeControl({ node, updateNode, aspect = 'infra' }: { node: any; updat
       const hostOk = !!f.host.trim() || !!manualIp;
       return hostOk && !!f.port.trim() && !Number.isNaN(Number(f.port));
     }
-    if (type === 'http') return !!f.url.trim();
+    if (type === 'http') return !!f.url.trim() && (!f.expect.trim() || f.expect.split(',').every(c => /^[1-5]\d\d$/.test(c.trim())));
     if (type === 'k8s') return !!f.namespace.trim();
     if (type === 'proxmox') return !!f.pveNode.trim();
     if (type === 'system') {
@@ -1094,7 +1095,9 @@ function ProbeControl({ node, updateNode, aspect = 'infra' }: { node: any; updat
   // helper keeps working without a signature change.
   const currentBuilt = () => {
 
-    const policy = f.freshness ? { freshnessMultiplier: f.freshness } : {};
+    const { failureThreshold, timeoutMs } = probe ?? {};
+    const policy = { ...(failureThreshold && { failureThreshold }), ...(timeoutMs && { timeoutMs }),
+      ...(f.freshness && { freshnessMultiplier: f.freshness }) };
     // Editing validity alone must not drop adapter-specific settings.
     if (probe && probe.type === type && Object.keys(initial).every(k => k === "freshness" || f[k] === initial[k])) {
       const { freshnessMultiplier, ...rest } = probe;
@@ -1229,11 +1232,12 @@ function ProbeControl({ node, updateNode, aspect = 'infra' }: { node: any; updat
         )}
         <FreshnessField value={f.freshness} onChange={freshness => setF({ ...f, freshness })} />
       </div>
+      {type === 'system' && <div className="probe-hint">{t("monitor.systemHint")}</div>}
       {test && (
         <div className={`probe-test ${test === 'running' ? '' : `probe-test--${test.status}`}`}>
           {test === 'running'
             ? t('nd.testing', { defaultValue: 'testing…' })
-            : `${test.status}${typeof test.latencyMs === 'number' ? ` · ${test.latencyMs}ms` : ''}${test.message ? ` · ${test.message}` : ''}`}
+            : `${test.status}${typeof test.latencyMs === 'number' ? ` · ${test.latencyMs}ms` : ''}${test.message ? ` · ${checkMessage(t, test.message)}` : ''}`}
         </div>
       )}
       {msg && <div className="probe-msg">{msg}</div>}
@@ -1335,7 +1339,7 @@ export function NodeDetail({ guard, activeTags, onToggleFilter, branch, onBranch
   });
   const infra = node.currentHealth?.checks.infra;
   const liveInfra = !node.meta?.maintenance && (!node.currentHealth || infra?.reason === "result");
-  if (liveInfra && obsHealth?.status === 'err') issues.push(obsHealth.message || 'probe failed');
+  if (liveInfra && obsHealth?.status === 'err') issues.push(checkMessage(t, obsHealth.message) || 'probe failed');
   for (const w of (liveInfra && node.meta?.observed?.k8s?.workloads || [])) {
     if (w.status === 'err' || w.status === 'warn') issues.push(`${w.name} · ${w.status}`);
   }

@@ -18,7 +18,7 @@ import { emitEvent } from "../events.js";
 import { collectorPolicy } from "../lib/node-write.js";
 import { currentHealth, primaryCheck } from "./current.js";
 import { isProbeConfig } from "../lib/monitored.js";
-import { due, softwareReading } from "./software-policy.js";
+import { countFailures, due, softwareReading } from "./software-policy.js";
 import { db } from "../db/index.js";
 import { nodes } from "../db/schema.js";
 import { env } from "../lib/env.js";
@@ -111,11 +111,11 @@ async function probeNode(node: NodeRow): Promise<void> {
   if (meta.maintenance) return;
   const swProbes = (meta.softwareProbes ?? {}) as Record<string, unknown>;
 
-  const infraTask = isProbeConfig(meta.probe)
-    ? runProbe(node, meta.probe as ProbeConfig)
-    : Promise.resolve(undefined);
   const swEntries = Object.entries(swProbes).filter(([, cfg]) => isProbeConfig(cfg));
-  const observed = meta.observed as { software?: Record<string, { health?: HealthRecord }> } | undefined;
+  const observed = meta.observed as { health?: HealthRecord; software?: Record<string, { health?: HealthRecord }> } | undefined;
+  const base = isProbeConfig(meta.probe) ? meta.probe : undefined;
+  const infraTask = base && runProbe(node, base)
+    .then(r => ({ ...r, record: countFailures(base, observed?.health, r.record) }));
   const startedAt = Date.now();
   let checked = false;
   const swTasks = swEntries.map(async ([swId, cfg]) => {

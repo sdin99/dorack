@@ -117,8 +117,9 @@ export function checkProbe(d: Draft, initial: Draft, previous?: Probe) {
   if (d.id !== "infra") {
     if (d.interval) probe.intervalMs = d.interval;
     else delete probe.intervalMs;
-    probe.failureThreshold = d.threshold;
   }
+  if (d.id !== "infra" || d.threshold > 1) probe.failureThreshold = d.threshold;
+  else delete probe.failureThreshold;
   return probe;
 }
 

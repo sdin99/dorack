@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useNow } from "@/lib/use-now";
+import { checkMessage } from "@/lib/check-message";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Dropdown } from "@/components/Dropdown";
@@ -63,8 +64,9 @@ function TargetRow({ node, target, onOpen }: Props & { target: Target }) {
     ? "PostgreSQL" : probe?.type?.toUpperCase();
   const port = probe?.type === "tcp" && probe.port ? " " + probe.port : "";
   const live = reason === "result";
-  const detail = !live ? null : status !== "ok" && reading?.message ? reading.message :
-    reading?.latencyMs != null ? reading.latencyMs + " ms" : reading?.message;
+  const message = checkMessage(t, reading?.message);
+  const detail = !live ? null : status !== "ok" && message ? message :
+    reading?.latencyMs != null ? reading.latencyMs + " ms" : message;
   return <button type="button" className="node-monitor-row" data-state={status} data-check={id}
     aria-haspopup="dialog" onClick={() => onOpen(id)}>
     {infra ? <NodeIcon node={node} size={25} /> :

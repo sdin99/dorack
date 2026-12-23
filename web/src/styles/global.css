@@ -2280,6 +2280,7 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 .probe-test--warn { color: var(--warn); border-color: var(--warn); }
 .probe-test--err  { color: var(--err); border-color: var(--err); }
 .probe-msg { font-family: var(--mono); font-size: 11px; color: var(--warn); }
+.probe-hint { font-size: 12px; color: var(--fg-3); }
 
 .probe-actions { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
 .probe-spacer { flex: 1; }

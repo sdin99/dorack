@@ -656,6 +656,22 @@
     "extra": "Failures ({{count}}) · {{names}}",
     "fault": "failed"
   },
+  "checkMessage": {
+    "refused": "Connection refused",
+    "name": "Address not found",
+    "unreachable": "Server unreachable",
+    "timeout": "No response in time",
+    "closed": "Connection closed early",
+    "expired": "Certificate expired",
+    "certificate": "Certificate not trusted",
+    "tls": "HTTPS connection failed",
+    "failed": "Could not connect",
+    "noMetrics": "No node_exporter metrics",
+    "cluster": "Dorack is running outside Kubernetes",
+    "proxmox": "Proxmox token not configured",
+    "connected": "Connected",
+    "scraped": "Metrics collected"
+  },
   "nodeWrite": {
     "conflict": "The node, connection or settings changed, or the undo record expired.",
     "failed": "Could not confirm the result. Check the latest state before trying again.",
@@ -1202,6 +1218,7 @@
     "varies": "Intervals vary by check",
     "enabled": "Enable check",
     "save": "Save monitoring",
+    "systemHint": "Requires node_exporter on the target server. Without it, use a TCP or HTTP check.",
     "startHint": "Enable the check to configure its method and target.",
     "reset": "Clear the previous readings?",
     "resetHint": "Changing the target or timeout deletes previous readings for this check.",

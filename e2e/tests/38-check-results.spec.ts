@@ -34,3 +34,44 @@ test("a check never calls a silent, closed or wrong target healthy, and says why
     await page.request.delete("/api/nodes/" + id);
   }
 });
+
+test("the base check explains its failure and can wait for several in a row", async ({ page, isMobile }) => {
+  const id = "worker", now = new Date().toISOString();
+  const raw = "connect ECONNREFUSED 192.0.2.9:9100";
+  const failed = { status: "err", reason: "result", periodMs: 30000, validForMs: 60000 };
+  const probe = { type: "system", host: "192.0.2.9" };
+  const node = {
+    id, uid: id, name: id, type: "vm", tags: [], status: "err", monitored: true, parentId: null,
+    meta: { probe, software: ["redis"], observed: { health: { status: "err", source: "system", message: raw, lastCheckedAt: now } } },
+    currentHealth: { ...failed, primary: "infra", extraFailures: [], checks: { infra: failed } },
+  };
+  const writes: { probe: object }[] = [];
+  await page.route("**/api/inventory", r => r.fulfill({ json: {
+    nodes: [node], edges: [], collector: { enabled: true, intervalMs: 30000, timeoutMs: 3000, freshnessMultiplier: 2 },
+  } }));
+  await page.route("**/api/nodes/worker", r => {
+    writes.push(r.request().postDataJSON().meta);
+    Object.assign(node.meta, writes.at(-1));
+    return r.fulfill({ json: node });
+  });
+  await page.goto("/?node=" + id);
+  if (isMobile) await page.locator(".sheet-expand").tap();
+  await expect(page.locator(".node-monitor-summary")).toContainText("장애 · 연결이 거부됨");
+  await page.locator(".node-monitor-summary").click();
+  await expect(page.locator('[data-check="redis"]')).toContainText("미감시");
+
+  const row = page.locator('[data-check="infra"]'), panel = page.locator(".check-settings");
+  await expect(row).toContainText("연결이 거부됨");
+  for (const [choice, saved] of [["3회", { ...probe, failureThreshold: 3 }], ["1회", probe]] as const) {
+    await row.click();
+    await expect(panel.locator(".check-settings-reading")).toContainText(raw);
+    await expect(panel).toContainText("node_exporter가 설치되어");
+    await panel.getByRole("combobox", { name: "연속 실패 기준" }).click();
+    await page.getByRole("option", { name: choice, exact: true }).click();
+    // Only the count changed, so the last result must not be thrown away.
+    await expect(panel).not.toContainText("기록이 삭제됩니다");
+    await panel.locator(".nf-btn--primary").click();
+    await expect(panel).toBeHidden();
+    expect(writes.at(-1)!.probe).toEqual(saved);
+  }
+});

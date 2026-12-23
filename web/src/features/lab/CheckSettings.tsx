@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { DismissOnBack } from "@/lib/DismissOnBack";
 import { useSorack } from "@/lib/data-source/SorackData";
+import { checkMessage } from "@/lib/check-message";
 import { testProbe, type ProbeTestResult } from "@/lib/data-source/api";
 import { Dropdown } from "@/components/Dropdown";
 import { NodeIcon } from "@/components/icons/NodeIcon";
@@ -134,6 +135,7 @@ export function CheckSettings({ node, target }: { node: SoftwareNode; target: Ta
   const choice = (label: string, key: "timeout" | "threshold" | "interval", values: number[], render: (n: number) => string) =>
     <div>{label}<Dropdown ariaLabel={label} value={String(draft[key])} onChange={n => edit({ [key]: Number(n) })}
       options={[...new Set([...values, draft[key]])].map(n => ({ value: String(n), label: render(n) }))} /></div>;
+  const threshold = choice(t("sw.threshold"), "threshold", [1, 2, 3, 5], count => t("sw.attempts", { count }));
   const warning = !monitor ? (infra ? "monitor.stopInfra" : "sw.stopHint") : "monitor.resetHint";
   return <dialog className="check-settings" ref={dialog} aria-labelledby={title} aria-modal="true" role="dialog"
     onCancel={event => { event.preventDefault(); close(); }}
@@ -164,7 +166,8 @@ export function CheckSettings({ node, target }: { node: SoftwareNode; target: Ta
           {reading && <section className="check-settings-reading" data-state={status}>
             <strong>{live && (reading.consecutiveFailures ?? 0) > 0 ?
               t("monitor.failures", { count: reading.consecutiveFailures }) : t("health.last", { state: t("status." + reading.status) })}</strong>
-            {reading.message && <p>{reading.message}</p>}
+            {reading.message && <p>{checkMessage(t, reading.message)}</p>}
+            {reading.message !== checkMessage(t, reading.message) && reading.status !== "ok" && <p><code>{reading.message}</code></p>}
             <p>{Number.isFinite(Date.parse(reading.lastCheckedAt)) &&
               <time dateTime={reading.lastCheckedAt}>{new Date(reading.lastCheckedAt).toLocaleString(i18n.language)}</time>}
               {reading.latencyMs != null && " · " + reading.latencyMs + " ms"}</p>
@@ -191,9 +194,10 @@ export function CheckSettings({ node, target }: { node: SoftwareNode; target: Ta
                 type === "k8s" ? field("namespace", t("infraChange.names.k8s_namespace")) :
                 type === "proxmox" ? <>{field("pve", t("sw.pve"))}{field("host", t("sw.host"))}</> :
                 <div className="check-settings-pair">{field("host", t("sw.host"))}{field("port", t("sw.port"))}</div>}
-              {!infra && <div className="check-settings-pair check-settings-options">
+              {type === "system" && <p>{t("monitor.systemHint")}</p>}
+              {infra ? threshold : <div className="check-settings-pair check-settings-options">
                 {choice(t("sw.interval"), "interval", [0, sweep * 2, sweep * 5, sweep * 10], ms => duration(ms || sweep))}
-                {choice(t("sw.threshold"), "threshold", [1, 2, 3, 5], count => t("sw.attempts", { count }))}
+                {threshold}
               </div>}
               <FreshnessField value={draft.freshness} interval={infra ? 0 : draft.interval} onChange={freshness => edit({ freshness })} />
             </div>
@@ -211,7 +215,8 @@ export function CheckSettings({ node, target }: { node: SoftwareNode; target: Ta
             </div>
             {test && test !== "running" && <p role="status" data-state={test.status} className="check-settings-result">
               {t("status." + test.status)}{test.latencyMs != null && " · " + test.latencyMs + " ms"}
-              {test.message && " · " + test.message}
+              {test.message && " · " + checkMessage(t, test.message)}
+              {test.status !== "ok" && test.message !== checkMessage(t, test.message) && <code>{test.message}</code>}
             </p>}
           </> : !initial.monitor && <p>{t("monitor.startHint")}</p>}
           {changed && <p className="check-settings-notice">{(!monitor || reset) && t(warning) + " "}{t("history.operational")}</p>}

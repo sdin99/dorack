@@ -5,6 +5,7 @@ import { DismissOnBack } from "@/lib/DismissOnBack";
 import { Dropdown } from "@/components/Dropdown";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { useSorack } from "@/lib/data-source/SorackData";
+import { checkMessage } from "@/lib/check-message";
 import { removalHint, settingsHint } from "@/lib/history";
 import { testProbe, type ProbeTestResult } from "@/lib/data-source/api";
 import { FreshnessField } from "./FreshnessField";
@@ -421,7 +422,7 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
         {t("sw.test", { type: type.toUpperCase() })}
       </button>
       <span role="status" data-status={test && test !== "running" ? test.status : ""}>
-        {test === "running" ? t("sw.running") : test ? resultLabel(test) + (test.message ? " · " + test.message : "") : ""}
+        {test === "running" ? t("sw.running") : test ? resultLabel(test) + (test.message ? " · " + checkMessage(t, test.message) : "") : ""}
       </span>
     </div>}
     {!pg && !valid && (monitor || changedTarget) && <p className="sw-hint">{t("sw.invalid")}</p>}
@@ -484,7 +485,7 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
         </div>
         {health && !changedTarget ? <>
           <p className="sw-hint">{assessment && assessment.reason !== "result" && t("health.last", { state: t("status." + health.status) }) + " · "}
-            {new Date(health.lastCheckedAt).toLocaleString(i18n.language)} {health.message}</p>
+            {new Date(health.lastCheckedAt).toLocaleString(i18n.language)} {checkMessage(t, health.message)}</p>
           {!!health.samples?.length && <><div className="sw-samples">
             {health.samples.map(s => {
               const label = new Date(s.at).toLocaleString(i18n.language) + " · " + t("status." + s.status);

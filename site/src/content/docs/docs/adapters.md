@@ -17,7 +17,13 @@ You attach probes in the UI, one per axis on each node. Each probe uses an
 | `system`  | `node_exporter` metrics (`:9100/metrics`) | None                      |
 
 If an adapter's environment is not configured, it returns `unknown` instead of
-an error.
+an error. A target that refuses the connection or does not answer in time is a
+failure (`err`).
+
+One failure is enough to raise an alert by default. To ride out short
+interruptions, set **Consecutive failures** in the monitoring settings
+(`failureThreshold` in the probe). Until the count is reached the node shows a
+warning and no alert is raised.
 
 ## Configuration
 
@@ -50,7 +56,8 @@ token does not also give access to production.
 
 No credentials are needed. Install
 [node_exporter](https://github.com/prometheus/node_exporter) on the host. The
-system probe reads `:9100/metrics`.
+system probe reads `:9100/metrics`. If something else answers there, the probe
+reports `unknown`, because it has no metrics to judge the host by.
 
 ### Kubernetes
 

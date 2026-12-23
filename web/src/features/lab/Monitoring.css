@@ -84,6 +84,8 @@
 .check-settings-test { border-top: 1px solid var(--border); padding-top: 14px; justify-content: flex-start; flex-wrap: wrap; }
 .check-settings-test button { color: var(--accent); flex: none; }
 .check-settings .check-settings-result { color: var(--tone); }
+.check-settings-reading code, .check-settings-result code { font: 12px/1.5 var(--mono); color: var(--fg-3); overflow-wrap: anywhere; }
+.check-settings-result code { display: block; }
 .check-settings .check-settings-notice { color: var(--warn); }
 .check-settings footer { padding: 14px var(--check-settings-inset); border-top: 1px solid var(--border); border-bottom: none; }
 .check-settings footer button:last-child { flex: 1; }
