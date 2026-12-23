@@ -39,7 +39,7 @@ test("search lists nodes and runbooks without moving the map or the tree", async
   const before = { camera: await settled(page), canvas: await page.locator(".map-canvas").boundingBox(), rows: await treeRows.count() };
   expect(before.rows).toBeGreaterThan(0);
 
-  const beside = page.getByTestId("topbar-runbooks"), place = await beside.boundingBox();
+  const beside = page.locator("#alert-bell"), place = await beside.boundingBox();
   await opener.click();
   await expect(input).toBeFocused();
   if (!isMobile) {

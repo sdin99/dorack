@@ -41,7 +41,7 @@ test("software settings keep drafts, bind only explicit links and confirm data l
     return route.fulfill({ json: nodes[0] });
   });
   await login(page);
-  await page.getByTestId("topbar-runbooks").click();
+  await page.getByTestId("open-runbooks").click();
   await page.getByTestId("runbook-close").click();
   await page.locator('.react-flow__node[data-id="worker-02"]').click();
   if (mobile) await page.locator(".sheet-expand").click();

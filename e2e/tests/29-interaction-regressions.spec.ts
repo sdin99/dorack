@@ -38,7 +38,7 @@ test("background shortcuts and offscreen inventory cannot create nodes", async (
 });
 
 test("new runbook protects a draft on backdrop, Escape and Back", async ({ page }) => {
-  await page.getByTestId("topbar-runbooks").click();
+  await page.getByTestId("open-runbooks").click();
   await page.getByTestId("runbook-new").first().click();
   const title = page.getByTestId("runbook-title");
   const discard = page.getByTestId("runbook-discard");

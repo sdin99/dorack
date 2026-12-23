@@ -199,6 +199,7 @@ function GitBadge({ status, onClick }: { status: any; onClick: () => void }) {
 // ─── TopBar ────────────────────────────────────────────────────────
 function TopBar({ onMenu, onSearch, search, tags, onClearTags, onAlerts, alertsCount, alertsOpen, breadcrumb, onCrumb, onRunbooks, onGitSettings, mode, collapsed, theme, setTheme }) {
   const { t } = useTranslation();
+  const isDesktop = useIsDesktop();
   const { gitStatus } = useSorack();
   const crumbsRef = useRefA(null);
   const dragRef = useRefA(null);
@@ -239,12 +240,11 @@ function TopBar({ onMenu, onSearch, search, tags, onClearTags, onAlerts, alertsC
   };
 
   return (
-    <header className="topbar">
+    <header className={`topbar ${collapsed ? 'topbar--rail' : ''}`}>
       <button className="topbar-menu" onClick={onMenu} aria-label={t('action.menu')}>{Ic.menu}</button>
       <div className="topbar-brand">
         <DorackLogo />
-        <button className="topbar-icon-btn sidebar-toggle" onClick={onMenu}
-          aria-expanded={!collapsed} aria-label={t(collapsed ? 'action.expandSidebar' : 'action.collapseSidebar')}>{Ic.sidebar}</button>
+        {!collapsed && <SidebarToggle onClick={onMenu} />}
       </div>
       {/* Desktop-only crumbs (own column, sits right of the brand border) */}
       <nav
@@ -281,7 +281,8 @@ function TopBar({ onMenu, onSearch, search, tags, onClearTags, onAlerts, alertsC
             onClick={e => { (e.currentTarget.previousElementSibling as HTMLElement).focus(); onClearTags(); }}>×</button>}
           {search}
         </div>
-        <button className="topbar-icon-btn" data-testid="topbar-runbooks" onClick={onRunbooks} aria-label={t('runbook.title')}>{Ic.book}</button>
+        {/* On a desktop this is in the sidebar, which is always in view there. */}
+        {!isDesktop && <button className="topbar-icon-btn" data-testid="open-runbooks" onClick={onRunbooks} aria-label={t('runbook.title')}>{Ic.book}</button>}
         <button className="topbar-icon-btn" id="alert-bell" aria-expanded={alertsOpen} aria-haspopup="dialog"
           onClick={onAlerts} aria-label={t('alerts.title') + (alertsCount.failed ? ' · ' + t('readState.incomplete') : alertsCount.total ? ' · ' + alertsCount.total : '')}>
           {Ic.bell}
@@ -327,6 +328,34 @@ function TopSearch({ onOpenChange, filters, onPickNode, onPickRunbook }) {
         action={<button type="button" className="search-close" onClick={close} aria-label={t('action.close')}>{Ic.close}</button>} />
     </div>
   );
+}
+
+// ─── Sidebar places ────────────────────────────────────────────────
+// Runbooks, the archive and settings open something other than the map. They
+// close the sidebar, and stay where they are as icons when it is folded.
+interface Place { id: string; icon: React.ReactNode; label: string; onOpen: () => void; current?: boolean }
+
+function SidebarToggle({ folded = false, onClick }: { folded?: boolean; onClick: () => void }) {
+  const { t } = useTranslation();
+  const label = t(folded ? 'action.expandSidebar' : 'action.collapseSidebar');
+  return <button type="button" className="topbar-icon-btn sidebar-toggle" onClick={onClick}
+    aria-expanded={!folded} aria-label={label} title={label}>{Ic.sidebar}</button>;
+}
+
+function PlaceButton({ place, iconOnly }: { place: Place; iconOnly?: boolean }) {
+  return <button type="button" className={`drawer-settings ${place.current ? 'drawer-settings--on' : ''}`}
+    data-testid={`open-${place.id}`} onClick={place.onOpen}
+    aria-label={iconOnly ? place.label : undefined} title={iconOnly ? place.label : undefined}>
+    <span className="drawer-settings-icon">{place.icon}</span>{!iconOnly && <span>{place.label}</span>}
+  </button>;
+}
+
+function SidebarRail({ places, onExpand }: { places: Place[]; onExpand: () => void }) {
+  const { t } = useTranslation();
+  return <nav className="sidebar-rail" aria-label={t('action.menu')}>
+    <SidebarToggle folded onClick={onExpand} />
+    {places.map(place => <PlaceButton key={place.id} place={place} iconOnly />)}
+  </nav>;
 }
 
 // ─── Drawer (left) ─────────────────────────────────────────────────
@@ -649,7 +678,7 @@ function FlatTreeRow({ node, currentId, onJump, onNodeContextMenu, selectedIds, 
   );
 }
 
-function Drawer({ onArchive, open, onClose, onJumpNode, currentId, settingsActive, onOpenSettings, onNodeContextMenu, isDimmed, selectedIds, onSelectedIdsChange, onCreateNode }) {
+function Drawer({ places, open, onClose, onJumpNode, currentId, onNodeContextMenu, isDimmed, selectedIds, onSelectedIdsChange, onCreateNode }) {
   const { t } = useTranslation();
   const { NODES, getChildren, bulkUpdate, inventoryRead } = useSorack();
   const isDesktop = useIsDesktop();
@@ -878,16 +907,7 @@ function Drawer({ onArchive, open, onClose, onJumpNode, currentId, settingsActiv
             <span>{t("nsTier.filter")}</span><b>{unclassified}</b>
           </button>
         )}
-        <button className="drawer-settings" onClick={onArchive} data-testid="open-archive">
-          <span className="drawer-settings-icon">{Ic.archive}</span>{t('archive.title')}
-        </button>
-        <button
-          className={`drawer-settings ${settingsActive ? 'drawer-settings--on' : ''}`}
-          onClick={onOpenSettings}
-        >
-          <span className="drawer-settings-icon">{Ic.gear}</span>
-          <span>{t('settings.title')}</span>
-        </button>
+        {places.map(place => <PlaceButton key={place.id} place={place} />)}
       </aside>
     </>
   );
@@ -1089,6 +1109,7 @@ function SearchOverlay({ onClose, filters, onPickNode, onPickRunbook }) {
 
 // ─── Splitter (desktop column resizer) ────────────────────────────
 const COL_L_MIN = 180;
+const RAIL_W = 60; // the folded sidebar: 20px of icon, --panel-inset either side
 const COL_L_MAX = 400;
 const COL_R_MIN = 320;
 const COL_R_MAX = 720;
@@ -1309,6 +1330,8 @@ export function App() {
       setDrawerCollapsed(false);
       setDrawerOpen(hideDrawer);
     } else setDrawerCollapsed(!hideDrawer);
+    // The button moves between the top bar and the rail. Focus goes with it.
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('.sidebar-toggle')?.focus({ preventScroll: true }));
   };
 
   // Tag filter derived state. `availableTags` = every tag currently on at
@@ -1405,7 +1428,7 @@ export function App() {
   const [rightWidth, setRightWidth] = useStateA(() => savedWidth('r', 400));
   const colL = clamp(leftWidth || (viewportWidth >= 1640 ? 272 : viewportWidth >= 1440 ? 240 : 224), COL_L_MIN, COL_L_MAX);
   const defaultRight = viewportWidth >= 1640 ? 400 : viewportWidth >= 1440 ? 368 : 344;
-  const colR = clamp(rightWidth || defaultRight, COL_R_MIN, Math.min(COL_R_MAX, viewportWidth - (hideDrawer ? 0 : colL) - 400));
+  const colR = clamp(rightWidth || defaultRight, COL_R_MIN, Math.min(COL_R_MAX, viewportWidth - (hideDrawer ? RAIL_W : colL) - 400));
   const setColL = (v) => { setLeftWidth(v); localStorage.setItem('dorack-col-l', String(v)); };
   const setColR = (v) => { setRightWidth(v); localStorage.setItem('dorack-col-r', String(v)); };
 
@@ -1799,7 +1822,7 @@ export function App() {
   const nodeCount = connections && linkedIds.size
     ? linkedIds.size + (selectedId && NODES[selectedId] && !linkedIds.has(selectedId) ? 1 : 0)
     : Object.keys(NODES).length;
-  const appStyle = isDesktop ? ({ '--brand-width': hideDrawer ? '178px' : `${colL}px`, '--col-l': `${colL}px`, '--col-r': `${colR}px` } as React.CSSProperties) : undefined;
+  const appStyle = isDesktop ? ({ '--brand-width': hideDrawer ? '140px' : `${colL}px`, '--col-l': `${hideDrawer ? RAIL_W : colL}px`, '--col-r': `${colR}px` } as React.CSSProperties) : undefined;
 
   // Map pane element — defined here (not split into a separate file)
   // so it can close over the contextual handlers (openActions,
@@ -1907,6 +1930,15 @@ export function App() {
     </>
   );
 
+  const places: Place[] = [
+    // The mobile top bar has this one, a tap closer.
+    ...(isDesktop ? [{ id: 'runbooks', icon: Ic.book, label: t('runbook.title'), onOpen: () => onOpenRunbook() }] : []),
+    { id: 'archive', icon: Ic.archive, label: t('archive.title'),
+      onOpen: () => { setArchiveIds([]); if (!isDesktop) setDrawerOpen(false); } },
+    { id: 'settings', icon: Ic.gear, label: t('settings.title'), current: isSettings,
+      onOpen: () => openSettings(isDesktop ? lastSettings.current : "") },
+  ];
+
   return (
     <BackScope fallback={isRunbook || pendingEdge ? undefined : detailGuard} enabled={!isSettings && !(isRunbook && location.state?.editing)}>
     <div className="app" style={appStyle} inert={isRunbook || undefined}>
@@ -1943,19 +1975,17 @@ export function App() {
         </div>
       )}
       <div className={`shell ${showDetail ? 'shell--has-detail' : ''} ${hideDrawer ? 'shell--drawer-collapsed' : ''}`}>
-        {/* When collapsed on desktop, the drawer AND its splitter are not
-            rendered at all (not display:none — that would still leave a
-            phantom grid slot and shove the map into a 0-width track). The
-            grid-template then matches exactly the items present. */}
-        {!hideDrawer && (
+        {/* When collapsed on desktop, a rail takes the place of the drawer AND
+            its splitter. Neither is hidden with display:none: that would leave
+            a phantom grid slot and shove the map into a 0-width track. The
+            grid-template matches exactly the items present. */}
+        {hideDrawer ? <SidebarRail places={places} onExpand={toggleDrawer} /> : (
           <Drawer
-            onArchive={() => { setArchiveIds([]); if (!isDesktop) setDrawerOpen(false); }}
+            places={places}
             open={drawerOpen}
             onClose={() => setDrawerOpen(false)}
             onJumpNode={onJumpNode}
             currentId={selectedId}
-            settingsActive={isSettings}
-            onOpenSettings={() => openSettings(isDesktop ? lastSettings.current : "")}
             onCreateNode={() => openCreate()}
             onNodeContextMenu={(nodeId, position) => openActions('node', { nodeId, position })}
             isDimmed={hasActiveFilters ? isDimmed : undefined}

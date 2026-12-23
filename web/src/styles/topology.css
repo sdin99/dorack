@@ -59,7 +59,8 @@
   flex: none; min-height: 56px; margin: 0; padding: 0 var(--panel-inset);
   border-top: 1px solid var(--border); border-radius: 0;
 }
-.drawer-settings::after { content: '›'; margin-left: auto; font-size: 18px; }
+.drawer .drawer-settings::after { content: '›'; margin-left: auto; font-size: 18px; }
+.drawer-settings-icon { flex: none; width: 20px; justify-content: center; }
 
 .map-workspace {
   height: 100%; min-width: 0; min-height: 0; display: flex; flex-direction: column;
@@ -282,6 +283,7 @@
 @media (min-width: 1024px) {
   .app .topbar { grid-template-columns: var(--brand-width) minmax(0,1fr) auto; gap: 0; }
   .app .topbar::after { left: calc(var(--brand-width) - 1px); }
+  .app .topbar--rail::after { display: none; }
   .app .topbar-brand { padding: 0 12px 0 var(--panel-inset); justify-content: space-between; height: 100%; }
   .app .topbar-actions { padding-right: 16px; }
   .topbar .sidebar-toggle { display: inline-flex; }
@@ -309,8 +311,17 @@
   .topbar .crumb-sep svg { width: 14px; height: 14px; }
   .app .shell { grid-template-columns: var(--col-l) 0 minmax(0,1fr); }
   .app .shell--has-detail { grid-template-columns: var(--col-l) 0 minmax(0,1fr) 0 var(--col-r); }
-  .app .shell--drawer-collapsed { grid-template-columns: minmax(0,1fr); }
-  .app .shell--drawer-collapsed.shell--has-detail { grid-template-columns: minmax(0,1fr) 0 var(--col-r); }
+  .app .shell--drawer-collapsed { grid-template-columns: var(--col-l) minmax(0,1fr); }
+  .app .shell--drawer-collapsed.shell--has-detail { grid-template-columns: var(--col-l) minmax(0,1fr) 0 var(--col-r); }
+  /* As wide as the drawer's own icon column and as tall per row, so folding
+     the sidebar leaves the icons exactly where they were. */
+  .sidebar-rail {
+    display: flex; flex-direction: column; align-items: center; min-height: 0; overflow: hidden auto; scrollbar-width: none;
+    background: var(--surface-1); border-right: 1px solid var(--border);
+  }
+  .sidebar-rail .sidebar-toggle { display: inline-flex; flex: none; width: 32px; height: 32px; min-width: 0; min-height: 0; margin: 12px 0 auto; }
+  .sidebar-rail .sidebar-toggle svg { width: 18px; height: 18px; }
+  .sidebar-rail .drawer-settings { flex: none; height: 56px; margin: 0; padding: 0; justify-content: center; border-radius: 0; }
   .app .splitter { width: 8px; margin-left: -4px; z-index: 52; }
   .app .splitter::after { left: 3px; }
   .app .splitter--right::after { left: 4px; }

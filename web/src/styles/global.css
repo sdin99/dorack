@@ -2126,31 +2126,6 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
   .shell { display: grid; grid-template-columns: var(--col-l, 240px) 6px 1fr; grid-template-rows: minmax(0, 1fr); min-height: 0; }
   .shell--has-detail { grid-template-columns: var(--col-l, 240px) 6px 1fr 6px var(--col-r, 400px); }
 
-  /* Collapsed left sidebar — drawer + its splitter tracks go to zero so the
-     map (and detail, if open) take the full width. Toggled by the ☰ button. */
-  /* Collapsed: drawer + left splitter aren't rendered, so the grid has
-     just the map (and optionally the right splitter + detail sheet). */
-  .shell--drawer-collapsed { grid-template-columns: 1fr; }
-  .shell--drawer-collapsed.shell--has-detail { grid-template-columns: 1fr 6px var(--col-r, 400px); }
-
-  /* Expand button — only shown when the sidebar is collapsed, at the
-     map's top-left corner. (Collapse lives inside the sidebar status bar.) */
-  .sidebar-expand {
-    position: absolute; top: 10px; left: 10px; z-index: 6;
-    width: 28px; height: 28px; min-width: 0; min-height: 0;
-    display: inline-flex; align-items: center; justify-content: center;
-    background: color-mix(in oklab, var(--surface-1) 92%, transparent);
-    backdrop-filter: blur(6px);
-    border: 1px solid var(--border); border-radius: var(--radius-sm);
-    color: var(--fg-2);
-  }
-  .sidebar-expand:hover { background: var(--hover-bg); color: var(--fg-1); }
-  /* Full-screen routes (settings) have their own header at top-left, so
-     when collapsed, shift their header content right to clear the expand
-     button. (The map route has no top-left header — controls sit bottom.) */
-  .shell--drawer-collapsed .settings-topbar { padding-left: 48px; }
-
-
   /* Splitter handles. 6px-wide grid track with the visual hair-line pinned
      to one edge so it coincides with the adjacent column's border (matches
      the topbar's brand-column border-right at the same x). */

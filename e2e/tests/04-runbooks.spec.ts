@@ -43,7 +43,7 @@ test.describe("runbooks", () => {
   });
 
   test("the toolbar button reaches the runbook screen on a fresh install", async ({ page }) => {
-    await page.getByTestId("topbar-runbooks").click();
+    await page.getByTestId("open-runbooks").click();
 
     await expect(page).toHaveURL(/\/runbooks$/);
     await expect(page.getByTestId("runbooks-empty")).toBeVisible();
@@ -89,7 +89,7 @@ test.describe("runbooks", () => {
     // still believes there are none and the assertions below would fail on a
     // stale view rather than on the thing under test.
     await page.goto("/");
-    await page.getByTestId("topbar-runbooks").click();
+    await page.getByTestId("open-runbooks").click();
 
     // Both viewport sizes start in the library.
     await expect(page.getByTestId(`runbook-item-${first}`)).toBeVisible();
