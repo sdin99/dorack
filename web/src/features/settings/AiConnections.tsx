@@ -13,11 +13,12 @@ import "./AiConnections.css";
 
 type Link = { books: boolean; booksOn: boolean; proposals: number; id: string; app: string; uids: string[]; last: string | null; expires: string;
   pending: boolean; deadline: string; paused: boolean; suspended: boolean; revoked: boolean };
-type State = { endpoint: string | null; generation: number; locked: boolean; rows: Link[] };
+type State = { endpoint: string | null; missing: string[]; generation: number; locked: boolean; rows: Link[] };
 type RequestInfo = { books: boolean; app: string; callback: string; deadline: string };
 type Page = "choose" | "books" | "manage" | "claude" | "codex" | "code" | "scope" | "demo" | "stop" | "unlock" | "revoke" | "pc";
 const primary = "settings-btn settings-btn--primary";
 const danger = "settings-btn mc-danger";
+const withStatus: Page[] = ["choose", "claude", "codex", "code", "pc", "manage"];
 const apps = { claude: "Claude", codex: "Codex CLI", code: "Claude Code" } as const;
 
 async function api<T>(path = "", body?: object): Promise<T> {
@@ -41,12 +42,46 @@ function Copy({ text, title }: { text: string; title: string }) {
   </div>;
 }
 
-function Setup({ app, url: endpoint }: { app: keyof typeof apps; url: string | null }) {
+// The one place that says whether a new connection can work right now.
+function Status({ info, unlock }: { info: State; unlock?: () => void }) {
+  const { t } = useMcp();
+  const state = !info.endpoint ? "off" : info.locked ? "locked" : "ready";
+  return <section className={(state === "ready" ? "sk-info" : "sk-warning") + " ai-status"}
+    data-testid="ai-status" data-state={state}>
+    <strong>{t(state === "off" ? "ai.notReady" : state === "locked" ? "ai.locked" : "ai.ready")}</strong>
+    {state === "off" && <><p>{t("ai.needs")}</p>
+      <ul>{info.missing.map(code => <li key={code}>{t("ai.need." + code, { defaultValue: code })}</li>)}</ul></>}
+    {state === "ready" && <p>{t("ai.order")}</p>}
+    {info.locked && <p>{t("ai.lock")}</p>}
+    {state === "locked" && unlock && <button className="settings-btn" onClick={unlock}>{t("ai.unlock")}</button>}
+  </section>;
+}
+
+function Setup({ app, url: endpoint, ready }: { app: keyof typeof apps; url: string | null; ready: boolean }) {
   const { t } = useMcp();
   const [books,setBooks] = useState(false);
   const url = endpoint && endpoint + (books ? "/runbooks" : "");
   const name = books ? "dorack-books" : "dorack";
   const prompt = t(app === "code" ? "ai.codePrompt" : "ai.codexPrompt");
+  const guide = <div className="sk-start">
+    {app !== "claude" && <section className="sk-block">
+      <h3>{t("ai.help")}</h3><div className="ai-text">{prompt}</div>
+      {ready && <Copy text={prompt} title={t("ai.copyPrompt")} />}<p>{t("ai.omit")}</p>
+    </section>}
+    <section className="sk-block">
+      <h3>{t("ai.address")}</h3>
+      {url ? <code>{url}</code> : <p>{t("ai.disabled")}</p>}
+      {url && ready && <Copy text={url} title={t("ai.copy")} />}
+      {app !== "claude" && <>
+        <h3>{t("ai.direct")}</h3>
+        <code>{app === "codex" ? "codex mcp add " + name + " --url " : "claude mcp add --transport http " + name + " "}
+          {url ?? "<MCP_URL>"}</code>
+        <p>{t("ai.run")}</p><code>{app === "codex" ? "codex mcp login " + name : "/mcp"}</code>
+      </>}
+    </section>
+    {app === "claude" && <div className="mc-stack"><p>{t("ai.steps")}</p>
+      <p className="sk-info">{t("ai.internal")}</p></div>}
+  </div>;
   return <>
     <div className="sk-top"><h2>{apps[app]}</h2><span className="mc-tag">Remote MCP</span></div>
     <div className="ab-modes" role="group" aria-label={t("books.kind")}>
@@ -54,25 +89,10 @@ function Setup({ app, url: endpoint }: { app: keyof typeof apps; url: string | n
       <button data-testid="ai-book-url" aria-pressed={books} onClick={() => setBooks(true)}>{t("books.both")}</button>
     </div>
     {books && <p className="sk-info">{t("books.request")} {t("books.clientApproval")}</p>}
-    <div className="sk-start">
-      {app !== "claude" && <section className="sk-block">
-        <h3>{t("ai.help")}</h3><div className="ai-text">{prompt}</div>
-        <Copy text={prompt} title={t("ai.copyPrompt")} /><p>{t("ai.omit")}</p>
-      </section>}
-      <section className="sk-block">
-        <h3>{t("ai.address")}</h3>
-        {url ? <><code>{url}</code><Copy text={url} title={t("ai.copy")} /></> : <p>{t("ai.config")}</p>}
-        {app !== "claude" && <>
-          <h3>{t("ai.direct")}</h3>
-          <code>{app === "codex" ? "codex mcp add " + name + " --url " : "claude mcp add --transport http " + name + " "}
-            {url ?? "<MCP_URL>"}</code>
-          <p>{t("ai.run")}</p><code>{app === "codex" ? "codex mcp login " + name : "/mcp"}</code>
-        </>}
-      </section>
-      {app === "claude" && <div className="mc-stack"><p>{t("ai.steps")}</p>
-        <p className="sk-info">{t("ai.internal")}</p></div>}
-    </div>
-    {url && <p>{t("ai.waiting")} {t("ai.manageHint")}</p>}
+    {/* Nothing here can be used yet, so it stays readable but not copyable. */}
+    {ready ? guide : <details className="ai-guide" data-testid="ai-guide">
+      <summary>{t("ai.guide")}</summary>{guide}</details>}
+    {ready && <p>{t("ai.waiting")} {t("ai.manageHint")}</p>}
   </>;
 }
 
@@ -167,6 +187,8 @@ export function AiConnections({ backSlot }: { backSlot: HTMLElement | null }) {
   if (!info || state.isError) return <section className="sk">{state.isPending ? "…" :
     <button className="settings-btn" onClick={() => void state.refetch()}>{t("ai.again")}</button>}</section>;
   const url = info.endpoint;
+  const ready = !!url && !info.locked;
+  const status = <Status info={info} unlock={ticket ? undefined : () => open("unlock")} />;
   const app = page === "claude" || page === "codex" || page === "code" ? page : null;
   const toManage = (page === "books" && selected) || ["unlock", "stop", "revoke"].includes(page);
   const back = () => guard(() => open(toManage ? "manage" : "choose"));
@@ -179,13 +201,11 @@ export function AiConnections({ backSlot }: { backSlot: HTMLElement | null }) {
       {app && <button className="settings-btn" onClick={() => open("manage")}>{t("ai.manage")}</button>}
     </div>}
     {error && <p role="alert" className="settings-err">{t("ai." + error)}</p>}
-    {!url && page !== "scope" && page !== "choose" && <div className="sk-info">{t("ai.off")}</div>}
-    {info.locked && page !== "unlock" && <p className="sk-warning">{t("ai.lock")}</p>}
+    {page !== "choose" && (withStatus.includes(page) || (!ready && (ticket || (page === "books" && selected)))) && status}
     {page === "choose" && <>
       <div className="sk-top ai-title"><h2 tabIndex={-1}>{t("mcp.title")}</h2>
         <button className="settings-btn" onClick={() => open("manage")}>{t("ai.manage")} · {info.rows.length}</button></div>
-      {!url ? <div className="sk-info ai-off"><strong>{t("ai.remoteOff")}</strong>
-        <span>{t("ai.available")}</span></div> : <p>{t("ai.intro")}</p>}
+      {status}
       <div className="ai-apps" role="group" aria-label={t("ai.choose")}>
         {(["claude","codex","code"] as const).map(k => <button key={k} className={"ai-row ai-" + k}
           data-testid={"ai-" + k} onClick={() => open(k)}>
@@ -211,7 +231,7 @@ export function AiConnections({ backSlot }: { backSlot: HTMLElement | null }) {
     </>}
     {page === "books" && <AiRunbooks id={selected || undefined} api={api}
       link={info.rows.find(item=>item.id===selected)} update={() => void state.refetch()} />}
-    {app && <Setup key={app} app={app} url={url} />}
+    {app && <Setup key={app} app={app} url={url} ready={ready} />}
     {page === "pc" && <>
       <div className="sk-top"><h2>{t("ai.pc")}</h2><span className="mc-tag">{t("ai.session")}</span></div>
       <div className="sk-start">
@@ -221,7 +241,7 @@ export function AiConnections({ backSlot }: { backSlot: HTMLElement | null }) {
           <small>{t("legal.adapter")}</small>
           <code>node<br />&lt;path-to-dorack-pc.mjs&gt;<br />{url ?? "<MCP_URL>"}</code>
           <p>{t("ai.args")}</p>
-          {url ? <Copy text={url} title={t("ai.copy")} /> : <p>{t("ai.config")}</p>}
+          {url && ready && <Copy text={url} title={t("ai.copy")} />}
         </section>
         <section className="mc-stack">
           <p>{t("ai.pcHelp")}</p><p className="sk-warning">{t("ai.pcLimit")}</p>
@@ -233,6 +253,7 @@ export function AiConnections({ backSlot }: { backSlot: HTMLElement | null }) {
     {page === "scope" && <>
       <div className="sk-top"><h2 tabIndex={-1}>{t(review ? "ai.preview" : "ai.targets")}</h2>
         {!ticket && <span className="mc-tag">{t("ai.scope")}</span>}</div>
+      {!ticket && <p className="sk-info">{t("ai.previewOnly")}</p>}
       {ticket && (expired || info.locked || !url ? <p role="alert">{t("ai.expired")}</p> : request ?
         <div className="sk-info"><strong>{request.app === "Claude" ? "Claude" : t("ai.local")} · {time(Date.parse(request.deadline))}</strong>
           <code>{request.callback}</code><p>{t("ai.request")}</p>{request.books && <p>{t("books.request")}</p>}<LicenseLinks /></div> : "…")}
@@ -252,7 +273,6 @@ export function AiConnections({ backSlot }: { backSlot: HTMLElement | null }) {
         <button className={danger} onClick={() => open("stop")}>{label("stop")}</button></div>
       <div className="ai-buttons">
         <button className="settings-btn" onClick={() => void state.refetch()}>{t("ai.again")}</button>
-        {info.locked && url && <button className="settings-btn" onClick={() => open("unlock")}>{t("ai.unlock")}</button>}
       </div>
       {!info.rows.length && <p>{t("ai.noRecords")}</p>}
       {info.rows.some(row => !row.books) && <p>{t("books.reconnect")}</p>}

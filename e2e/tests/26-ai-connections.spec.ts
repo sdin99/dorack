@@ -21,8 +21,12 @@ test("AI setup keeps credentials out of the prompt and shares only the explicit 
     return route.fulfill({ json: { labels: nodes.filter(n => shared.includes(n.uid)), overlap: false,
       summary: { ok: 0, warn: 0, err: 0, unknown: 0, unmonitored: shared.length, maintenance: 0 } } });
   });
-  await page.goto("/settings/mcp");
   const get = (id: string) => page.getByTestId("ai-" + id);
+  await page.route("**/api/ai", route => route.fulfill({ json: {
+    endpoint: "https://mcp.example.com/mcp", missing: [], rows: [], locked: false, generation: 0,
+  } }));
+  await page.goto("/settings/mcp");
+  await expect(get("status")).toHaveAttribute("data-state", "ready");
   await get("codex").click();
   await page.getByText("설정 프롬프트 복사", { exact: true }).click();
   const prompt = await page.locator("body").getAttribute("data-copied");
@@ -52,6 +56,47 @@ test("AI setup keeps credentials out of the prompt and shares only the explicit 
   expect(await adapter.text()).toMatch(/^#!\/usr\/bin\/env node/);
 });
 
+test("setup says what is missing and stays a preview until a connection can work", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("sorack-lang", "ko"));
+  await login(page);
+  const get = (id: string) => page.getByTestId("ai-" + id);
+  const status = get("status");
+  const copy = page.locator(".ai-copy");
+  // The test server has no MCP listener. This is its real answer.
+  const real = await (await page.request.get("/api/ai", { headers: { "X-Dorack-UI": "ai" } })).json();
+  expect(real.endpoint).toBeNull();
+  expect(real.missing).toEqual(["receiver", "cookie", "origin"]);
+  await page.goto("/settings/mcp");
+  await expect(status).toHaveCount(1);
+  await expect(status).toHaveAttribute("data-state", "off");
+  await expect(status.getByRole("listitem")).toHaveCount(3);
+  await expect(status).toContainText("SORACK_SUMMARY_API_ENABLED");
+  await expect(page.locator(".ai-emergency button")).toBeVisible();
+  await get("codex").click();
+  await expect(status).toHaveCount(1);
+  await expect(page.locator(".ai-text")).toBeHidden();
+  await get("guide").locator("summary").click();
+  await expect(page.locator(".ai-text")).toContainText("Codex CLI");
+  await expect(copy).toHaveCount(0);
+
+  let locked = true;
+  await page.route("**/api/ai", route => route.fulfill({ json: {
+    endpoint: "https://mcp.example.com/mcp", missing: [], rows: [], locked, generation: 1,
+  } }));
+  await page.goto("/settings/mcp");
+  await expect(status).toHaveAttribute("data-state", "locked");
+  await get("claude").click();
+  await expect(copy).toHaveCount(0);
+  await status.getByRole("button", { name: "신규 연결 허용" }).click();
+  await expect(page.locator('.ai-settings input[type="password"]')).toBeVisible();
+  locked = false;
+  await page.goto("/settings/mcp");
+  await get("claude").click();
+  await expect(status).toHaveAttribute("data-state", "ready");
+  await expect(copy).toHaveCount(1);
+  await expect(get("guide")).toHaveCount(0);
+});
+
 test("app request needs fresh consent and returns only to the reviewed callback", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("sorack-lang", "ko"));
   await login(page);
@@ -61,7 +106,7 @@ test("app request needs fresh consent and returns only to the reviewed callback"
     parentId: null, status: "ok", monitored: false, tags: [], meta: {} };
   await page.route("**/api/inventory", route => route.fulfill({ json: { nodes: [node], edges: [] } }));
   await page.route("**/api/ai", route => route.fulfill({ json: {
-    endpoint: "https://mcp.example.com/mcp", rows: [], locked: false, generation: 0,
+    endpoint: "https://mcp.example.com/mcp", missing: [], rows: [], locked: false, generation: 0,
   } }));
   await page.route("**/api/ai/request", route => route.fulfill({ json: {
     app: "Local MCP", callback, deadline: new Date(Date.now() + 60000).toISOString(),

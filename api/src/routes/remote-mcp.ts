@@ -28,14 +28,25 @@ const scope = SUMMARY_SCOPE;
 export const opaque = () => randomBytes(32).toString("base64url");
 export const hash = (value: string) => digest(JSON.stringify(["ai", resource, ui, value]));
 export const clientLabel = (redirect: string) => redirect === claude ? "Claude" : "Local MCP";
-export function endpoint() {
-  if (!ui || !env.COOKIE_SECURE || summaryStatus() !== "ready") return null;
+function uiOrigin() {
+  if (!ui) return "origin";
   try {
     const url = new URL(ui);
-    if (ui !== url.origin || url.protocol !== "https:" || url.hostname === new URL(issuer).hostname) return null;
-    return resource;
-  } catch { return null; }
+    if (ui === url.origin && url.protocol === "https:" && url.hostname !== new URL(issuer).hostname) return null;
+  } catch { /* reported below */ }
+  return "origin_invalid";
 }
+// What still blocks new connections. Fixed codes only, never a configured
+// address, path or certificate detail.
+export function endpointMissing() {
+  const receiver = summaryStatus();
+  return [
+    receiver === "ready" ? null : receiver === "off" ? "receiver" : receiver === "config" ? "receiver_config" : "receiver_tls",
+    env.COOKIE_SECURE ? null : "cookie",
+    uiOrigin(),
+  ].filter(code => code !== null);
+}
+export const endpoint = () => endpointMissing().length ? null : resource;
 
 // Public clients only. The registration binds the exact callback, never an app
 // identity. Do not resolve client-provided metadata or fetch arbitrary URLs.

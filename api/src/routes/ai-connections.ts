@@ -14,7 +14,7 @@ import { summaryState } from "../lib/summary-control.js";
 import { stopMcpConnection } from "../lib/mcp-control.js";
 import { collectorPolicy } from "../lib/node-write.js";
 import { readStatusSummary, SUMMARY_POLICY_VERSION, SUMMARY_SCOPE, uidPattern } from "../lib/status-summary.js";
-import { clientLabel, endpoint, hash, limitedBody, opaque } from "./remote-mcp.js";
+import { clientLabel, endpoint, endpointMissing, hash, limitedBody, opaque } from "./remote-mcp.js";
 
 import { manageBooks } from "./runbook-access.js";
 
@@ -50,7 +50,7 @@ aiConnections.get("/", async c => {
     l.redirect_uri AS uri, l.code_hash IS NOT NULL AS pending, l.deadline
     FROM auth.mcp_connections g JOIN auth.ai_links l ON g.id=l.connection_id
     WHERE g.issuer_id=${c.get("user").id} ORDER BY g.issued_at DESC`);
-  return c.json({ endpoint: endpoint(), locked: gate?.generation !== state.stopGeneration,
+  return c.json({ endpoint: endpoint(), missing: endpointMissing(), locked: gate?.generation !== state.stopGeneration,
     generation: state.stopGeneration, rows: rows.map(({uri,...row}) => ({...row, app: clientLabel(String(uri))})) });
 });
 

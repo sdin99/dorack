@@ -58,7 +58,9 @@ try{
   const rows=await sql`INSERT INTO inventory.nodes(id,type,name) VALUES ('ss-a','vm','private-a'),
     ('ss-b','vm','private-b'),('ss-c','vm','private-c') RETURNING uid`;
   const uids=rows.slice(0,2).map(x=>x.uid);
-  assert.equal((await admin("")).endpoint,resource);
+  const ready=await admin("");
+  assert.equal(ready.endpoint,resource);
+  assert.deepEqual(ready.missing,[]);
   await admin("",undefined,403,{"x-dorack-ui":"other"});
   await admin("/preview",{uids,expires:Date.now()+60000},403,{origin:"https://other.example.com"});
   await call("/api/inventory",404);
