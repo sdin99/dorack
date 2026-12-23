@@ -64,6 +64,7 @@ export interface ApiRunbook {
   meta: RunbookMeta;
   createdAt: string;
   updatedAt: string;
+  revision: string;          // changes with the content; see updateRunbook
 }
 
 export interface ApiAlert {
@@ -114,14 +115,15 @@ export function writeKey(): string {
 type Method = "POST" | "PATCH" | "DELETE";
 type Guard = Pick<ApiNode, "uid" | "editVersion">;
 
-async function sendJSON<T>(method: Method, url: string, body?: unknown, guard?: Guard, key?: string): Promise<T> {
+async function sendJSON<T>(method: Method, url: string, body?: unknown, guard?: Guard | string, key?: string): Promise<T> {
+  const match = typeof guard === "string" ? guard : guard?.uid && guard.editVersion ? `${guard.uid}:${guard.editVersion}` : "";
   const r = await fetch(url, {
     method,
     signal: key ? AbortSignal.timeout(15000) : undefined,
     credentials: "include",
     headers: { ...(body !== undefined ? { "content-type": "application/json" } : {}),
       ...(key ? { "Idempotency-Key": key } : {}),
-      ...(guard?.uid && guard.editVersion ? { "If-Match": `"${guard.uid}:${guard.editVersion}"` } : {}) },
+      ...(match ? { "If-Match": `"${match}"` } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   if (r.status === 401) { onUnauthorized?.(); throw new UnauthorizedError(); }
@@ -207,8 +209,9 @@ export type RunbookUpdatePayload = Partial<RunbookCreatePayload>;
 
 export const createRunbook = (payload: RunbookCreatePayload) =>
   sendJSON<ApiRunbook>("POST", "/api/runbooks", payload);
-export const updateRunbook = (id: string, patch: RunbookUpdatePayload) =>
-  sendJSON<ApiRunbook>("PATCH", `/api/runbooks/${encodeURIComponent(id)}`, patch);
+// Fails with 412 if the runbook is no longer the revision the caller has seen.
+export const updateRunbook = (row: Pick<ApiRunbook, "id" | "revision">, patch: RunbookUpdatePayload) =>
+  sendJSON<ApiRunbook>("PATCH", `/api/runbooks/${encodeURIComponent(row.id)}`, patch, row.revision);
 export const deleteRunbook = (id: string) =>
   sendJSON<void>("DELETE", `/api/runbooks/${encodeURIComponent(id)}`);
 

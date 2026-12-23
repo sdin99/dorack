@@ -128,6 +128,9 @@ export const runbooks = docs.table("runbooks", {
   }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  // A database trigger (0016) renews it when the content changes. Editors send
+  // it back in If-Match, so a save cannot undo an edit they have not seen.
+  revision: uuid("draft_revision").notNull().defaultRandom(),
 });
 
 // ── monitoring.alerts ────────────────────────────────────────────────

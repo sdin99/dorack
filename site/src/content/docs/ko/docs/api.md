@@ -184,6 +184,10 @@ PostgreSQL 대상인 경우에는 ID 변경이 제한됩니다.
 모니터링 측정값과 상태, 갱신 시각은 편집 버전에 영향을 주지 않습니다.
 따옴표 안에 UUID만 보내면 같은 노드인지만 검사합니다.
 
+런북도 같은 방식입니다. 런북 응답의 `revision`을 `PATCH /api/runbooks/:id` 요청에
+`If-Match: "revision"` 형식으로 보냅니다. 그사이 내용이 바뀌었으면 `412`를 반환하고
+저장하지 않습니다. 헤더가 없으면 보낸 필드가 현재 내용을 대체합니다.
+
 여러 노드를 한 번에 저장하려면 `POST /api/nodes/batch`에 `items` 배열을 보냅니다.
 각 항목에 중복되지 않는 `id`와 해당 노드의 `uid`, `editVersion`, `patch`를 넣습니다.
 변경할 수 있는 필드는 `tags`, `parentId`, `position`, `meta.orderIdx`, `meta.manual`입니다.

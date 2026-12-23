@@ -6,7 +6,7 @@ import { runbookVersion, WriteError, type ApiRunbook } from "@/lib/data-source/a
 import { Modal } from "./RunbookControls";
 import "@/styles/runbook-versions.css";
 
-type Snapshot = Omit<ApiRunbook, "createdAt" | "updatedAt">;
+type Snapshot = Omit<ApiRunbook, "createdAt" | "updatedAt" | "revision">;
 type History = {
   uid: string; revision: string; head: number; snapshot: Snapshot;
   versions: { version: number; confirmed: string; matches: boolean }[];

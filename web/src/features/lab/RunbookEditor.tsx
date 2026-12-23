@@ -213,7 +213,7 @@ export function RunbookEditor({ row, previewRender, onJumpNode, onJumpRunbook, m
 
   const [uploads, setUploads] = useState(0);
   const uploading = uploads > 0;
-  const { draft, incoming, change, conflict: hasConflict, reload, save, valid, saving, state, notice, guard } = useRunbookDraft(row, uploading);
+  const { draft, mine, incoming, change, conflict: hasConflict, reload, save, valid, saving, state, notice, guard } = useRunbookDraft(row, uploading);
   const [diffOpen, setDiffOpen] = useState(false);
   const diffText = ({ markdown, ...meta }: typeof draft) =>
     JSON.stringify(meta, null, 2) + "\n\n" + markdown;
@@ -518,7 +518,7 @@ export function RunbookEditor({ row, previewRender, onJumpNode, onJumpRunbook, m
       )}
       {hasConflict && diffOpen && (
         <DiffModal
-          draft={diffText(draft)}
+          draft={diffText(mine)}
           external={diffText(incoming)}
           title={t("runbook.conflict.diffTitle")}
           closeLabel={t("runbook.conflict.dismiss")}

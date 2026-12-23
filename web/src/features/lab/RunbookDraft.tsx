@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useBlocker } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import type { ApiRunbook, RunbookUpdatePayload } from "@/lib/data-source/api";
+import { WriteError, type ApiRunbook, type RunbookUpdatePayload } from "@/lib/data-source/api";
 import { useSorack } from "@/lib/data-source/SorackData";
 import { CopyButton, Modal } from "./RunbookControls";
 
@@ -25,6 +25,17 @@ function changes(base: Draft, next: Draft): RunbookUpdatePayload {
   return patch;
 }
 
+// Someone else saved while this draft was open. Fields only they changed come
+// in as they are, so just the ones changed on both sides are left to choose.
+function combine(base: Draft, mine: Draft, theirs: Draft) {
+  const keys = Object.keys(base) as (keyof Draft)[];
+  const kept = keys.filter(key => !equal(mine[key], base[key]));
+  return {
+    draft: { ...theirs, ...Object.fromEntries(kept.map(key => [key, mine[key]])) } as Draft,
+    clash: kept.some(key => !equal(theirs[key], base[key]) && !equal(theirs[key], mine[key])),
+  };
+}
+
 export function useRunbookDraft(row: ApiRunbook, uploading: boolean) {
   const { updateRunbook } = useSorack();
   const { t } = useTranslation();
@@ -40,7 +51,8 @@ export function useRunbookDraft(row: ApiRunbook, uploading: boolean) {
   const incoming = fields(row);
   const dirty = !equal(draft, saved);
   const changed = !saving && !equal(incoming, saved);
-  const conflict = changed && dirty && !equal(incoming, draft);
+  const combined = combine(saved, draft, incoming);
+  const conflict = changed && combined.clash;
   const valid = !!draft.title.trim();
   const busy = saving || uploading;
   const state = saving ? "saving" : failed ? "failed" : dirty ? "dirty" : hasSaved ? "saved" : "idle";
@@ -48,13 +60,13 @@ export function useRunbookDraft(row: ApiRunbook, uploading: boolean) {
 
   // An SSE refresh may be a self-echo, including while a newer draft is
   // being typed. Wait for the pending request before comparing snapshots.
-  function reload() {
-    setDraft(incoming);
+  function reload(next = incoming) {
+    setDraft(next);
     setSaved(incoming);
     setFailed(false);
   }
   useEffect(() => {
-    if (changed && !conflict) reload();
+    if (changed && !conflict) reload(combined.draft);
   }, [changed, conflict, row]);
 
   function change(patch: Partial<Draft>) {
@@ -67,19 +79,25 @@ export function useRunbookDraft(row: ApiRunbook, uploading: boolean) {
     window.clearTimeout(timer.current);
     if (pending.current || !valid || (conflict && !overwrite)) return false;
     if (!dirty) return true;
+    const base = overwrite ? incoming : saved, next = overwrite ? combined.draft : draft;
+    if (overwrite) reload(next);
     pending.current = true;
     setSaving(true);
     setFailed(false);
     try {
-      const result = await updateRunbook(row.id, changes(overwrite ? incoming : saved, draft));
+      // Without a conflict the row still reads as the saved snapshot, so its
+      // revision is the one this draft is based on.
+      const result = await updateRunbook(row, changes(base, next));
       const confirmed = fields(result);
       setSaved(confirmed);
       // Never put an earlier response on top of a subsequent keystroke.
-      setDraft(current => current === draft ? confirmed : current);
+      setDraft(current => current === next ? confirmed : current);
       setHasSaved(true);
       return true;
-    } catch {
-      setFailed(true);
+    } catch (error) {
+      // Refused, not failed: the newer version is here by now. Either it
+      // shows as a conflict, or the autosave tries again on top of it.
+      setFailed(!(error instanceof WriteError && error.status === 412));
       return false;
     } finally {
       pending.current = false;
@@ -125,7 +143,7 @@ export function useRunbookDraft(row: ApiRunbook, uploading: boolean) {
   const copyDraft = <CopyButton label={ui("draft")} value={() => draft.markdown} />;
   const error = <div className="rw-error" role="alert">{ui("failed")} · {ui("failedHint")}</div>;
   return {
-    state, draft, incoming, change, conflict, reload, save, valid, saving,
+    state, draft, mine: combined.draft, incoming, change, conflict, reload, save, valid, saving,
     notice: failed && <div className="rw-notice">{error}{copyDraft}
       <button className="rw-btn" data-testid="runbook-retry" onClick={() => void save()} disabled={conflict}>{ui("retry")}</button></div>,
     guard: blocker.state === "blocked" && <Modal title={ui("leave")} onCancel={() => { setLeaving(false); blocker.reset(); }}>

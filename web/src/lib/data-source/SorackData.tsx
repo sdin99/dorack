@@ -22,6 +22,7 @@ import {
   updateBatch,
   createRunbook,
   updateRunbook,
+  WriteError,
   deleteRunbook,
   type NodeCreatePayload,
   type NodeUpdatePayload,
@@ -100,7 +101,7 @@ interface SorackData {
   // Runbook mutations (Epic 5 Phase 1b). File is the source of truth on disk;
   // these endpoints write the file + cache row, then react-query refetches.
   createRunbook: (payload: RunbookCreatePayload) => Promise<ApiRunbook>;
-  updateRunbook: (id: string, patch: RunbookUpdatePayload) => Promise<ApiRunbook>;
+  updateRunbook: (row: ApiRunbook, patch: RunbookUpdatePayload) => Promise<ApiRunbook>;
   deleteRunbook: (id: string) => Promise<void>;
   // Sets node.name. If the node was created with meta.idAuto (an
   // auto-named "New" placeholder), this also re-slugs the id from the
@@ -231,8 +232,14 @@ function DataInner({ children }: { children: ReactNode }) {
   };
   const createRunbookM = useMutation({ mutationFn: createRunbook, onSuccess: cacheRunbook });
   const updateRunbookM = useMutation({
-    mutationFn: ({ id, patch }: { id: string; patch: RunbookUpdatePayload }) => updateRunbook(id, patch),
+    mutationFn: ({ row, patch }: { row: ApiRunbook; patch: RunbookUpdatePayload }) => updateRunbook(row, patch),
     onSuccess: cacheRunbook,
+    // Someone else saved first. Bring their version in before the editor
+    // hears about it, so that it can show the two side by side.
+    onError: async error => {
+      if (error instanceof WriteError && error.status === 412)
+        await qc.refetchQueries({ queryKey: ["runbooks"] }, { throwOnError: true });
+    },
   });
   const deleteRunbookM = useMutation({ mutationFn: deleteRunbook, onSuccess: invalidateRunbooks });
 
@@ -468,7 +475,7 @@ function DataInner({ children }: { children: ReactNode }) {
       },
       saveConnection: commit,
       createRunbook: (payload: RunbookCreatePayload) => createRunbookM.mutateAsync(payload),
-      updateRunbook: (id: string, patch: RunbookUpdatePayload) => updateRunbookM.mutateAsync({ id, patch }),
+      updateRunbook: (row: ApiRunbook, patch: RunbookUpdatePayload) => updateRunbookM.mutateAsync({ row, patch }),
       deleteRunbook: (id: string) => deleteRunbookM.mutateAsync(id),
       renameNode: async (id: string, newName: string, opts?: { nextId?: string }) => {
         const name = newName.trim();

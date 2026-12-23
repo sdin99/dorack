@@ -199,6 +199,11 @@ A different UUID or editable state returns `412`. Refresh and review the change
 before submitting again. Probe readings, status and timestamps do not change
 this version. Sending only the quoted UUID checks identity alone.
 
+Runbooks work the same way. Read `revision` from the runbook and send it as
+`If-Match: "revision"` with `PATCH /api/runbooks/:id`. If the content has
+changed since then, the request returns `412` and saves nothing. Without the
+header, the fields you send replace the current ones.
+
 Use `POST /api/nodes/batch` for a single transaction. Send an `items` array
 with a unique `id`, its `uid`, `editVersion` and a `patch` for each node.
 The supported fields are `tags`, `parentId`, `position`, `meta.orderIdx`
