@@ -29,6 +29,7 @@ runbooks-test
 design
 
 # Not part of the app image (also prevents compose/script edits from busting build cache).
+agent
 site
 examples
 deploy

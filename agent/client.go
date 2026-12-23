@@ -1,0 +1,269 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"time"
+)
+
+const configFile = "/etc/dorack-agent/agent.json"
+
+// The key is made on this host and never leaves it.
+type config struct {
+	URL     string `json:"url"`
+	AgentID string `json:"agentId"`
+	Key     []byte `json:"key"` // Ed25519 seed
+}
+
+func readConfig(path string) (config, error) {
+	var c config
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return c, errors.New("this host is not connected yet; run the install command from Dorack")
+	}
+	if err != nil {
+		return c, err
+	}
+	if json.Unmarshal(raw, &c) != nil || c.URL == "" || c.AgentID == "" || len(c.Key) != ed25519.SeedSize {
+		return c, fmt.Errorf("%s is damaged; connect again with a new code from Dorack", path)
+	}
+	return c, nil
+}
+
+func newInstance() string { return rand.Text() }
+
+// Accept what people paste, but nothing that would hide where reports go.
+func checkURL(raw string) (string, error) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return "", errors.New("--url must be the address of Dorack, such as https://dorack.example.com")
+	}
+	return strings.TrimRight(u.String(), "/"), nil
+}
+
+type client struct {
+	url  string
+	key  ed25519.PrivateKey
+	http *http.Client
+}
+
+func newClient(address string, key ed25519.PrivateKey) *client {
+	return &client{address, key, &http.Client{
+		Timeout: 10 * time.Second,
+		// Following would turn a report into a page visit, or send it elsewhere.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}}
+}
+
+// The only fields read from an answer. There is no place for an instruction.
+type answer struct {
+	status  int
+	place   string
+	AgentID string `json:"agentId"`
+	Next    string `json:"next"`
+	Full    bool   `json:"full"`
+	Error   string `json:"error"`
+}
+
+func (c *client) post(ctx context.Context, path, purpose string, message any, headers map[string]string) (answer, error) {
+	var a answer
+	body, err := json.Marshal(message)
+	if err != nil {
+		return a, err
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, c.url+"/api/agent/"+path, bytes.NewReader(body))
+	if err != nil {
+		return a, err
+	}
+	signature := ed25519.Sign(c.key, append([]byte(purpose+"\n"), body...))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("User-Agent", "dorack-agent/"+version)
+	request.Header.Set("X-Dorack-Signature", base64.StdEncoding.EncodeToString(signature))
+	// Sending a message twice is harmless: a used number or code gets its own
+	// answer. So let Go repeat it when the server just closed an idle connection.
+	request.Header["Idempotency-Key"] = []string{}
+	for name, value := range headers {
+		request.Header.Set(name, value)
+	}
+	response, err := c.http.Do(request)
+	if err != nil {
+		return a, err
+	}
+	defer response.Body.Close()
+	a.status, a.place = response.StatusCode, response.Header.Get("Location")
+	raw, err := io.ReadAll(io.LimitReader(response.Body, 64<<10))
+	if err != nil {
+		return a, err
+	}
+	if json.Unmarshal(raw, &a) != nil {
+		a.AgentID, a.Next, a.Error = "", "", "" // a login or error page
+	}
+	return a, nil
+}
+
+// enroll trades a one-time code for a connection.
+func enroll(ctx context.Context, address, code string) (config, error) {
+	public, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return config{}, err
+	}
+	host := readHost()
+	message := struct {
+		report
+		Code      string `json:"code"`
+		PublicKey []byte `json:"publicKey"`
+	}{report{Instance: newInstance(), Version: version, Host: &host}, code, public}
+	c := newClient(address, private)
+	var a answer
+	// If only the answer was lost, Dorack gives it again to the same key.
+	for try := 1; ; try++ {
+		a, err = c.post(ctx, "enroll", "dorack-agent-enroll", message, nil)
+		if err == nil || try == 3 {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return config{}, ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
+	}
+	if err != nil {
+		return config{}, fmt.Errorf("Dorack could not be reached: %w", err)
+	}
+	if a.status == http.StatusOK && a.AgentID != "" {
+		return config{URL: address, AgentID: a.AgentID, Key: private.Seed()}, nil
+	}
+	return config{}, errors.New(refusal(a))
+}
+
+func refusal(a answer) string {
+	const again = " Make a new one in the node's monitoring settings."
+	switch a.Error {
+	case "code_used":
+		return "this code has already been used." + again
+	case "code_expired":
+		return "this code has expired." + again
+	case "code_unknown":
+		return "Dorack does not know this code." + again
+	case "invalid_request":
+		return "Dorack could not read the code. Copy the whole command again."
+	case "rate_limited":
+		return "too many attempts. Wait a minute and try again."
+	}
+	if a.place != "" {
+		return fmt.Sprintf("this address leads to %s. Use the address Dorack itself answers on, and let /api/agent/ through if a login page stands in front of it.", a.place)
+	}
+	return fmt.Sprintf("this address did not answer as Dorack (status %d). Check it, update Dorack if it is older than this agent, and let /api/agent/ through if a login page stands in front of it.", a.status)
+}
+
+const (
+	reportEvery = 5 * time.Second
+	hostEvery   = 10 * time.Minute
+	// Still well within the shortest time after which Dorack reports a loss.
+	refusedEvery = 15 * time.Second
+	refusedTimes = 3
+)
+
+type agent struct {
+	client   *client
+	id       string
+	instance string
+	number   string
+	hostAt   time.Time // when Dorack last received the host's details
+	state    string    // what the journal last said
+	refused  int
+}
+
+func newAgent(c config) *agent {
+	return &agent{client: newClient(c.URL, ed25519.NewKeyFromSeed(c.Key)), id: c.AgentID, instance: newInstance()}
+}
+
+func (a *agent) run(ctx context.Context) error {
+	readMetrics()
+	for wait := time.Second; ; { // the first second is what CPU use is measured over
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(wait):
+		}
+		began := time.Now()
+		pause, connected := a.beat(ctx)
+		if !connected {
+			return nil
+		}
+		wait = max(0, pause-time.Since(began))
+	}
+}
+
+// beat sends one report. It returns the time until the next one, and whether
+// this host is still connected.
+func (a *agent) beat(ctx context.Context) (time.Duration, bool) {
+	message := report{Instance: a.instance, Version: version, Metrics: readMetrics()}
+	if a.hostAt.IsZero() || time.Since(a.hostAt) >= hostEvery {
+		host := readHost()
+		message.Host = &host
+	}
+	r, err := a.send(ctx, message)
+	// Dorack was restarted, or its last answer was lost. It names the number to use.
+	if err == nil && r.status == http.StatusConflict && r.Next != "" {
+		a.number = r.Next
+		r, err = a.send(ctx, message)
+	}
+	if ctx.Err() != nil {
+		return 0, true
+	}
+	if r.Error != "disconnected" {
+		a.refused = 0
+	}
+	switch {
+	case err != nil:
+		a.say("unreachable", "Dorack cannot be reached: "+err.Error())
+	case r.status == http.StatusOK && r.Next != "":
+		a.number = r.Next
+		if message.Host != nil {
+			a.hostAt = time.Now()
+		}
+		if r.Full {
+			a.hostAt = time.Time{}
+		}
+		a.say("ok", "reports arrive")
+	case r.Error == "disconnected":
+		// Asked again before giving up: over http anyone on the way could say this.
+		if a.refused++; a.refused == refusedTimes {
+			a.say("disconnected", "this host was disconnected in Dorack; stopping")
+			return 0, false
+		}
+		return refusedEvery, true
+	case r.Error == "unauthorized":
+		a.say("unauthorized", "Dorack does not know this agent; connect again with a new code")
+		return refusedEvery, true
+	default:
+		a.say(fmt.Sprint(r.status), fmt.Sprintf("the address does not answer as Dorack (status %d)", r.status))
+	}
+	return reportEvery, true
+}
+
+func (a *agent) send(ctx context.Context, message report) (answer, error) {
+	return a.client.post(ctx, "report", "dorack-agent-report\n"+a.id+"\n"+a.number, message,
+		map[string]string{"X-Dorack-Agent": a.id, "X-Dorack-Number": a.number})
+}
+
+// say writes to the journal when something changed, not every five seconds.
+func (a *agent) say(state, text string) {
+	if state != a.state {
+		log.Println(text)
+		a.state = state
+	}
+}

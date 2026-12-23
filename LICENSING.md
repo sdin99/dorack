@@ -6,7 +6,7 @@ Copyright © 2026 the Sorack authors (Dorack).
 
 | Component | Terms |
 | --- | --- |
-| Dorack server, web UI, remote MCP server and remaining first-party files unless marked otherwise | [GNU Affero General Public License version 3 only](LICENSE) (`AGPL-3.0-only`) |
+| Dorack server, web UI, host agent, remote MCP server and remaining first-party files unless marked otherwise | [GNU Affero General Public License version 3 only](LICENSE) (`AGPL-3.0-only`) |
 | Standalone PC adapter, `web/public/dorack-pc.mjs`, also distributed as `/dorack-pc.mjs` | [Apache License 2.0](LICENSES/Apache-2.0.txt) (`Apache-2.0`). The file includes the license text. |
 | Third-party dependencies, fonts and artwork | Their respective terms and notices continue to apply. The bundled Pretendard and JetBrains Mono licenses accompany the files under `assets/fonts`. |
 
