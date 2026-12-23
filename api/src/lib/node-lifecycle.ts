@@ -15,15 +15,17 @@ export async function linkedRunbooks(tx: Pick<Tx, "select">, ids: Set<string>) {
     id: runbooks.id, title: runbooks.title, refs: runbooks.nodeRefs, body: runbooks.markdown,
   }).from(runbooks).orderBy(runbooks.id);
   return docs.flatMap(doc => {
-    const refs = new Set(doc.refs.filter(id => ids.has(id)));
+    const listed = new Set(doc.refs.filter(id => ids.has(id)));
+    const mentioned = new Set<string>();
     // Match explicit and legacy mentions, and already expanded Markdown links.
     for (const [, kind, id] of doc.body.matchAll(/\[\[(?:(node|runbook):)?([\w/-]+)\]\]/g)) {
-      if ((kind === "node" || (!kind && !id.startsWith("rb-"))) && ids.has(id)) refs.add(id);
+      if ((kind === "node" || (!kind && !id.startsWith("rb-"))) && ids.has(id)) mentioned.add(id);
     }
     for (const [, id] of doc.body.matchAll(/sorack-node:([\w/-]+)/g)) {
-      if (ids.has(id)) refs.add(id);
+      if (ids.has(id)) mentioned.add(id);
     }
-    return refs.size ? [{ id: doc.id, title: doc.title, nodeIds: [...refs].sort() }] : [];
+    const nodeIds = [...new Set([...listed, ...mentioned])].sort();
+    return nodeIds.length ? [{ id: doc.id, title: doc.title, nodeIds, listed, mentioned }] : [];
   });
 }
 

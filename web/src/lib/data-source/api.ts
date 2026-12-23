@@ -158,7 +158,9 @@ export const fetchInventory = () =>
 
 type Identity = Pick<ApiNode, "id" | "uid" | "name">;
 export type ArchivedNode = Identity & { archivedAt: string };
-export type ArchiveEntry = ArchivedNode & { books: string[]; managed: boolean };
+// The metadata list and the document body are edited in different places.
+export type ArchiveReference = { id: string; title: string; listed: boolean; mentioned: boolean };
+export type ArchiveEntry = ArchivedNode & { references: ArchiveReference[]; managed: boolean };
 export interface ArchivePlan {
   affectedKeys?: number;
   token: string;

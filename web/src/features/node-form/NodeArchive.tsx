@@ -5,16 +5,20 @@ import {
   applyArchive, changeArchive, fetchArchives, previewArchive,
   type ArchivePlan, type ArchiveEntry,
 } from "@/lib/data-source/api";
+import { DismissOnBack } from "@/lib/DismissOnBack";
 import { history } from "@/lib/history";
 import "./NodeArchive.css";
 
 interface Props {
   ids: string[];
+  // Return to this archived node after reading one of its runbooks.
+  focusUid?: string;
   onClose: () => void;
   onArchived: (ids: string[]) => void;
+  onOpenRunbook: (id: string, uid: string) => void;
 }
 
-export function NodeArchive({ ids, onClose, onArchived }: Props) {
+export function NodeArchive({ ids, focusUid, onClose, onArchived, onOpenRunbook }: Props) {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const ref = useRef<HTMLDialogElement>(null);
@@ -52,6 +56,15 @@ export function NodeArchive({ ids, onClose, onArchived }: Props) {
     return () => { active = false; };
   }, [ids, revision]);
 
+  const target = useRef<HTMLDivElement>(null);
+  const returned = useRef(false);
+  useEffect(() => {
+    if (!rows || returned.current) return;
+    returned.current = true;
+    target.current?.focus({ preventScroll: true });
+    target.current?.scrollIntoView({ block: "center" });
+  }, [rows]);
+
   async function submit(entry?: ArchiveEntry) {
     if (busy || failed) return;
     setBusy(true);
@@ -85,6 +98,7 @@ export function NodeArchive({ ids, onClose, onArchived }: Props) {
       startedOutside.current = false;
     }}
     onKeyDown={e => e.stopPropagation()}>
+    <DismissOnBack dismiss={close} />
     <header><strong id="archive-title">{title}</strong>
       <button disabled={busy} type="button" aria-label={t("action.close")} onClick={close}>
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M3 13 13 3" stroke="currentColor" strokeWidth="1.5" /></svg>
@@ -119,14 +133,27 @@ export function NodeArchive({ ids, onClose, onArchived }: Props) {
         </div>}
       </> : rows ? <>
         <p>{t(rows.length ? "archive.restoreNote" : "archive.empty")}</p>
-        {rows.map(n => <div key={n.uid} className="na-group">
+        {rows.map(n => <div key={n.uid} className="na-group" role="group" aria-label={n.name}
+          ref={n.uid === focusUid ? target : undefined} tabIndex={n.uid === focusUid ? -1 : undefined}>
           <strong>{n.name}</strong>
           <p>{n.id} · {new Date(n.archivedAt).toLocaleDateString(i18n.language)}</p>
-          {n.books.length > 0 && <p>{t("archive.referenced", { names: n.books.join(", ") })}</p>}
+          {n.references.length > 0 && <>
+            <p id={"refs-" + n.uid}>{t("archive.referenced", { count: n.references.length })}</p>
+            <ul className="na-books" aria-labelledby={"refs-" + n.uid}>
+              {n.references.map(b => <li key={b.id}>
+                <button disabled={busy} data-testid="archive-book" onClick={() => onOpenRunbook(b.id, n.uid)}>
+                  <span>{b.title}<small>{[b.id, b.listed && t("archive.inInfo"), b.mentioned && t("archive.inBody")]
+                    .filter(Boolean).join(" · ")}</small></span>
+                  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
+                </button>
+              </li>)}
+            </ul>
+          </>}
           {n.managed && <p>{t("archive.managed")}</p>}
           <div className="na-options">
             <button disabled={busy} onClick={() => submit(n)}>{t("archive.restore")}</button>
-            <button disabled={busy || !!n.books.length || n.managed} onClick={() => setPurge(n)}>{t("archive.purge")}</button>
+            <button disabled={busy || !!n.references.length || n.managed} onClick={() => setPurge(n)}>{t("archive.purge")}</button>
           </div>
         </div>)}
       </> : <p role="status">{t("archive.loading")}</p>}

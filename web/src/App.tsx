@@ -1427,6 +1427,10 @@ function RunbookRoute({ onJumpNode, onClose }: { onJumpNode: (id: string) => voi
   );
 }
 
+// No selected nodes means the list of archived nodes. Keep one identity so
+// a render never reloads it.
+const archiveList: string[] = [];
+
 // ─── Main App ──────────────────────────────────────────────────────
 export function App() {
   const { t } = useTranslation();
@@ -1629,6 +1633,16 @@ export function App() {
   //                 | 'edge_picker' (post-drag type chooser)
   const [actionsCtx, setActionsCtx] = useStateA(null);
   const [archiveIds, setArchiveIds] = useStateA<string[] | null>(null);
+  // The history entry keeps the archived node, so both Back and "To map"
+  // return to the same row after a runbook was opened from the archive.
+  const archiveUid: string | undefined = isRunbook || isSettings ? undefined : location.state?.archive;
+  const archiveOpen = !!archiveIds || !!archiveUid;
+  const closeArchive = () => {
+    setArchiveIds(null);
+    if (!archiveUid) return;
+    const { archive: _, ...state } = location.state;
+    navigate(location.pathname + location.search, { replace: true, state });
+  };
   const detailGuard: DetailGuard = useRefA(null);
   const leave = (next: () => void) => {
     if (detailGuard.current) detailGuard.current.leave(next);
@@ -1686,7 +1700,7 @@ export function App() {
   const [histAvail, setHistAvail] = useStateA(history.state);
   useEffectA(() => history.subscribe(() => setHistAvail(history.state())), []);
   const runHistory = async (direction: 'undo' | 'redo') => {
-    if (!onMap || archiveIds || document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) return;
+    if (!onMap || archiveOpen || document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) return;
     const result = await history.run(direction, refreshNodes);
     if (!result) return;
     const { previous, current } = result;
@@ -1718,8 +1732,14 @@ export function App() {
     const mapFrom = { search: mapLocation.search, branch: mapLocation.state?.branch };
     navigate(id ? "/runbooks/" + encodeURIComponent(id) : "/runbooks", { state: { mapFrom, createFor } });
   });
+  const onOpenArchivedRunbook = (id: string, uid: string) => leave(() => {
+    const mapFrom = { search: location.search, branch: location.state?.branch, archive: uid };
+    navigate(location.pathname + location.search, { replace: true, state: { ...location.state, archive: uid } });
+    setArchiveIds(null);
+    navigate("/runbooks/" + encodeURIComponent(id), { state: { mapFrom } });
+  });
   const onCloseRunbook = () => navigate({ pathname: "/", search: mapFrom?.search ?? "" }, {
-    state: { branch: mapFrom?.branch },
+    state: { branch: mapFrom?.branch, archive: mapFrom?.archive },
   });
 
   const alertsCount = {
@@ -1846,7 +1866,7 @@ export function App() {
   // search overlay's own Cmd+K close) stay where they are — they own the
   // state they cancel. Everything here is global to the app shell.
   const overlayOpen = isSettings || isRunbook || alertsOpen || (!isDesktop && drawerOpen)
-    || creating || actionsCtx || archiveIds || softwareDialog || infraGalleryNodeId || pendingEdge;
+    || creating || actionsCtx || archiveOpen || softwareDialog || infraGalleryNodeId || pendingEdge;
   useKeyboardShortcuts(overlayOpen ? [] : [
     // Search overlay toggle
     { key: 'k', cmd: true, handler: () => setSearchOpen((o) => !o) },
@@ -2298,7 +2318,8 @@ export function App() {
         sp.set("node", id);
         setSearchParams(sp, { state: { created: true } });
       }} />}
-      {archiveIds && <NodeArchive ids={archiveIds} onClose={() => setArchiveIds(null)}
+      {archiveOpen && <NodeArchive ids={archiveIds ?? archiveList} focusUid={archiveUid} onClose={closeArchive}
+        onOpenRunbook={onOpenArchivedRunbook}
         onArchived={ids => {
           setArchiveIds(null);
           setSelectedIds(new Set());

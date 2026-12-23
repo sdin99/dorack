@@ -17,6 +17,16 @@
 .node-archive p { margin: 4px 0 0; color: var(--fg-2); font-size: 13px; }
 .node-archive button:disabled { opacity: .48; cursor: not-allowed; }
 .na-group { border-top: 1px solid var(--border); margin-top: 18px; padding-top: 16px; }
+.na-group:focus { outline: none; }
+.na-group:focus > strong { color: var(--accent); }
+.na-books { list-style: none; margin: 8px 0 0; padding: 0; border: 1px solid var(--border); border-radius: 6px; }
+.na-books li + li { border-top: 1px solid var(--border); }
+.na-books button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 8px 12px; text-align: left; }
+.na-books button:enabled:hover { background: var(--hover-bg); }
+.na-books button:focus-visible { outline-offset: -2px; }
+.na-books span { flex: 1; min-width: 0; font-weight: 600; font-size: 13px; }
+.na-books small { display: block; margin-top: 2px; color: var(--fg-2); font-weight: 400; font-size: 12px; }
+.na-books svg { flex: none; color: var(--fg-3); }
 .na-options, .na-group label { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; }
 .na-group input { accent-color: var(--accent); width: 16px; height: 16px; flex: none; margin: 0; }
 .na-options button { flex: 1; padding: 7px; border: 1px solid var(--border); border-radius: 6px; font-weight: 600; }

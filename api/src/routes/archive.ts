@@ -32,7 +32,7 @@ async function impact(tx: Tx, ids: string[], session: boolean) {
     });
   const links = await tx.select({ id: edges.id, sourceId: edges.sourceId, targetId: edges.targetId, type: edges.type })
     .from(edges).where(or(inArray(edges.sourceId, ids), inArray(edges.targetId, ids))).orderBy(edges.id);
-  const books = await linkedRunbooks(tx, selected);
+  const books = (await linkedRunbooks(tx, selected)).map(({ id, title, nodeIds }) => ({ id, title, nodeIds }));
   const keys = session ? await tx.select({ id: summaryKeys.id }).from(summaryKeys).where(and(
     arrayOverlaps(summaryKeys.nodeUids, targets.map(n => n.uid)), isNotNull(summaryKeys.issuedAt),
     isNull(summaryKeys.revokedAt), isNull(summaryKeys.suspendedAt), gt(summaryKeys.expiresAt, new Date()),
@@ -92,8 +92,12 @@ archiveRoutes.get("/list", async c => {
     .from(nodes).where(isNotNull(nodes.archivedAt)).orderBy(nodes.name);
   const books = await linkedRunbooks(db, new Set(rows.map(n => n.id)));
   const managed = new Set(publicPostgresTargets(rows).map(t => t.nodeId));
-  return c.json(rows.map(n => ({ ...n, managed: managed.has(n.id),
-    books: books.filter(b => b.nodeIds.includes(n.id)).map(b => b.title) })));
+  return c.json(rows.map(n => {
+    const linked = books.filter(b => b.nodeIds.includes(n.id));
+    // Titles repeat. References carry the ID and where each one must be removed.
+    return { ...n, managed: managed.has(n.id), books: linked.map(b => b.title),
+      references: linked.map(b => ({ id: b.id, title: b.title, listed: b.listed.has(n.id), mentioned: b.mentioned.has(n.id) })) };
+  }));
 });
 
 async function archivedAction(c: Context, purge: boolean) {

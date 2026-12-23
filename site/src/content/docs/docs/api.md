@@ -186,7 +186,9 @@ active inventory and stop being monitored. There is no automatic purge.
    same node at the top level. Detached links and moved children stay as they are.
 3. For permanent removal, send the same three fields to
    `POST /api/nodes/archive/purge`. Runbook references and server-managed
-   PostgreSQL targets must be removed first. A stale archive entry returns `409`.
+   PostgreSQL targets must be removed first. `references` in the list has the
+   ID of each runbook. `listed` means its document info, `mentioned` its text.
+   A stale archive entry returns `409`.
 
 ### Concurrent edits and retries
 
