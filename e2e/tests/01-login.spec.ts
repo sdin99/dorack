@@ -24,6 +24,19 @@ test.describe("login", () => {
   });
 });
 
+test("the sign-in screen shows which theme is on and keeps the choice", async ({ page }) => {
+  await page.goto("/");
+  const light = page.locator(".login-preferences .settings-seg-btn").first();
+  const dark = page.locator(".login-preferences .settings-seg-btn").last();
+  await expect(dark).toHaveAttribute("aria-pressed", "true");
+  await light.click();
+  await expect(light).toHaveAttribute("aria-pressed", "true");
+  await expect(dark).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.reload();
+  await expect(light).toHaveAttribute("aria-pressed", "true");
+});
+
 test("license details and source offer stay outside the sign-in form", async ({page}) => {
   await page.goto("/");
   await expect(page.getByTestId("login-submit")).toBeVisible();

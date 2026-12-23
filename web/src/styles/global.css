@@ -1022,17 +1022,12 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 .login-submit:disabled { background: var(--surface-3); color: var(--fg-3); cursor: not-allowed; }
 .login-preferences {
   display: flex; align-items: center; justify-content: center; flex-wrap: wrap;
-  margin: var(--space-3) auto auto;
+  margin: var(--space-4) auto auto;
   flex: none; max-width: 100%; gap: var(--space-2);
-  color: var(--fg-2); font-size: var(--text-sm);
 }
-.login-preferences button {
-  min-height: var(--option-h); max-width: 100%;
-  padding: 0 var(--space-2); gap: var(--space-2);
-  font: inherit; color: inherit; background: var(--bg);
-  border: none; border-radius: var(--radius-sm); cursor: pointer;
-}
-.login-preferences button:hover { background: var(--hover-bg); }
+.login-preferences .sd-dropdown { width: 100px; } /* the same in every language */
+.login-preferences .settings-seg { width: auto; }
+.login-preferences .settings-seg-btn { min-width: 44px; }
 .dorack-legal {
   display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px;
   font-size: 13px; color: var(--fg-2);
@@ -1061,9 +1056,6 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 .legal-dialog p + p { margin: 14px 0; }
 .legal-dialog hr { margin: 20px 0; border: 0; border-top: 1px solid var(--border); }
 .legal-dialog a { display: flex; color: var(--accent); width: fit-content; }
-.login-language.sd-dropdown { width: 116px; padding-inline: var(--control-inset); }
-.login-preferences .sd-dropdown:focus-visible { outline: none; }
-.login-preferences button:not(.sd-dropdown) { min-width: 84px; }
 
 /* ── Drawer settings entry (footer) ── */
 .drawer-settings {
@@ -1259,6 +1251,7 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 }
 .settings-seg-btn + .settings-seg-btn { margin-left: -1px; border-radius: 0 var(--radius) var(--radius) 0; }
 .settings-seg-btn:hover { background: var(--surface-3); color: var(--fg-1); }
+.settings-seg-btn:focus-visible { z-index: 2; }
 .settings-seg-btn--on {
   z-index: 1; background: var(--surface-1); border-color: var(--accent);
   color: var(--accent); font-weight: 600;

@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { SUPPORTED_LANGS } from "@/i18n";
 import { Dropdown } from "./Dropdown";
 
-export function LanguageSelect({ className }: { className: string }) {
+export function LanguageSelect({ className }: { className?: string }) {
   const { t, i18n } = useTranslation();
   return (
     <Dropdown
