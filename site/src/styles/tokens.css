@@ -1,0 +1,51 @@
+/* Colors and fonts of the Dorack app (web/src/styles/theme.css), shared by the
+   landing page and the Starlight theme. The fonts ship with the site. */
+
+:root {
+  --sans: "Pretendard Variable", system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --mono: "JetBrains Mono Variable", ui-monospace, Consolas, monospace;
+
+  color-scheme: dark;
+  --bg: #101317;
+  --surface-1: #181c21;
+  --surface-2: #1f242a;
+  --line: #30363e;
+  --line-strong: #414953;
+  --dot: #262c34;
+  --fg-1: #edf0f4;
+  --fg-2: #ccd2db;
+  --fg-3: #a0abb9;
+  --primary: #5a9af2;
+  --on-primary: #081120;
+  --accent: #82b4ff;
+  --accent-soft: #1b314c;
+  --ok: #72d6b1;
+  --err: #ff938c;
+  --err-line: #f16e76;
+  --err-soft: #2b2022;
+  --mount: #6fd0ae;
+  --tree: #6d7b8d;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f8f9fa;
+  --surface-1: #ffffff;
+  --surface-2: #f2f4f6;
+  --line: #dde1e6;
+  --line-strong: #c4cbd4;
+  --dot: #dfe3e8;
+  --fg-1: #14191f;
+  --fg-2: #303944;
+  --fg-3: #566271;
+  --primary: #155cc5;
+  --on-primary: #ffffff;
+  --accent: #155cc5;
+  --accent-soft: #e9f1fc;
+  --ok: #10704b;
+  --err: #b32e2c;
+  --err-line: #b32e2c;
+  --err-soft: #fdf1f0;
+  --mount: #17805a;
+  --tree: #7d8ba0;
+}

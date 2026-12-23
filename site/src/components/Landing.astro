@@ -1,10 +1,35 @@
 ---
 // The landing page, in one copy. src/pages/index.astro (English) and
-// src/pages/ko/index.astro (Korean) render this with a language; the only
-// thing that differs between them is src/i18n/landing.ts.
+// src/pages/ko/index.astro (Korean) render this with a language. The words are
+// in src/i18n/landing.ts and the screenshots in src/assets/shots.
+import type { ImageMetadata } from "astro";
+import "@fontsource-variable/pretendard/dynamic-subset.css";
+import "@fontsource-variable/jetbrains-mono";
+import "../styles/landing.css";
+import logoDark from "../assets/dorack-dark.svg?url";
+import logoLight from "../assets/dorack-light.svg?url";
 import { strings, type Lang } from "../i18n/landing";
+import { mapHtml, mapText, panelHtml, start } from "../lib/hero-map";
+import { icon, palette, type Kind } from "../lib/node-icons";
+
 interface Props { lang: Lang }
-const t = strings(Astro.props.lang);
+const { lang } = Astro.props;
+const t = strings(lang);
+const repo = "https://github.com/sdin99/dorack";
+const files = import.meta.glob<{ default: ImageMetadata }>("../assets/shots/*.webp", { eager: true });
+const shots = (name: string, alt: string) => (["dark", "light"] as const).map((theme) => {
+  const { src, width, height } = files[`../assets/shots/${name}-${lang}-${theme}.webp`].default;
+  return { src, width, height, alt, class: `on-${theme}` };
+});
+// Side by side at the scale of the app, whatever the width of each capture.
+const sum = shots("sum", t.agentShotSum), check = shots("check", t.agentShotCheck);
+const logo = [{ src: logoDark, class: "on-dark" }, { src: logoLight, class: "on-light" }];
+const marker = (kind: Kind, label: string) => ({ icon: icon(kind), style: palette(kind), label });
+const agent = marker("host", t.navAgent), runbook = marker("runbook", t.navRunbook);
+const ai = marker("external", t.navAi), install = marker("container", t.navInstall);
+const commands = `git clone ${repo} && cd dorack
+node scripts/init-compose.mjs
+docker compose -p dorack --env-file "$HOME/.dorack/compose.env" -f compose.test.yaml up -d --build --wait`;
 ---
 <!doctype html>
 <html lang={t.lang} data-theme="dark">
@@ -17,600 +42,181 @@ const t = strings(Astro.props.lang);
 <link rel="alternate" hreflang="ko" href="https://dorack.dev/ko/" />
 <link rel="alternate" hreflang="x-default" href="https://dorack.dev/" />
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-
-<!-- FOUC-free theme: set before paint -->
+<!-- Before the first paint. The docs share this choice. -->
 <script is:inline>
   (function () {
-    try {
-      var t = localStorage.getItem('starlight-theme');
-      if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
-    } catch (e) {}
+    var t;
+    try { t = localStorage.getItem('starlight-theme'); } catch (e) {}
+    if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+    document.documentElement.dataset.theme = t;
   })();
 </script>
-
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-
-<style>
-/* ============================================================
-   dorack.dev — design tokens (single source of truth)
-   To theme Starlight, override these same CSS variables.
-   ============================================================ */
-:root {
-  --bg:#0a0d12;   --surface-1:#0f141b;  --surface-2:#141a23;  --surface-3:#1a212c;
-  --border:#1f2733;  --border-strong:#2a3340;  --hover-bg:#1c2531;
-  --fg-1:#e6edf3;  --fg-2:#aab4c0;  --fg-3:#6e7886;  --fg-4:#4a5360;
-  --accent:#58a6ff;  --accent-soft:#1b2c44;  --primary:#3b82f6;  --on-primary:#fff;
-  --ok:#00e58e;  --warn:#ffcc00;  --err:#ff5c5c;
-  --radius-sm:4px;  --radius:8px;  --radius-lg:14px;
-
-  --sans:'Inter', system-ui, -apple-system, sans-serif;
-  --mono:'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
-  --shadow:0 1px 0 rgba(255,255,255,.02) inset, 0 8px 30px -12px rgba(0,0,0,.6);
-  --maxw:1160px;
-  --grid-line: rgba(255,255,255,.022);
-}
-[data-theme="light"] {
-  --bg:#f7f7f4;   --surface-1:#ffffff;  --surface-2:#ffffff;  --surface-3:#f0efe9;
-  --border:#e4e2da;  --border-strong:#d6d3c8;  --hover-bg:#f0efe9;
-  --fg-1:#1a1a1a;  --fg-2:#4a4a4a;  --fg-3:#76746c;  --fg-4:#a3a097;
-  --accent:#2058c8;  --accent-soft:#e0ebff;  --primary:#2058c8;  --on-primary:#fff;
-  --ok:#1f8a5b;  --warn:#c08a2e;  --err:#b14a3a;
-  --shadow:0 1px 2px rgba(20,18,12,.04), 0 12px 30px -16px rgba(20,18,12,.18);
-  --grid-line: rgba(20,18,12,.03);
-}
-
-* { box-sizing:border-box; }
-html { scroll-behavior:smooth; }
-@media (prefers-reduced-motion: reduce){ html { scroll-behavior:auto; } }
-body {
-  margin:0; background:var(--bg); color:var(--fg-1);
-  font-family:var(--sans); font-size:15px; line-height:1.55;
-  -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
-  background-image:
-    linear-gradient(var(--grid-line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
-  background-size:44px 44px;
-}
-a { color:inherit; text-decoration:none; }
-::selection { background:var(--accent-soft); color:var(--fg-1); }
-:focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:var(--radius-sm); }
-
-/* ---- shared atoms ----------------------------------------- */
-.wrap { max-width:var(--maxw); margin:0 auto; padding:0 24px; }
-.mono { font-family:var(--mono); }
-
-.kicker {
-  font-family:var(--mono); font-size:10px; font-weight:500;
-  letter-spacing:.12em; text-transform:uppercase; color:var(--fg-3);
-  padding-bottom:8px; border-bottom:1px solid var(--border);
-  display:flex; align-items:center; gap:8px;
-}
-.kicker::before { content:'/'; color:var(--accent); }
-
-.dot { width:7px; height:7px; border-radius:999px; flex:none; display:inline-block; }
-.dot.ok{ background:var(--ok); } .dot.warn{ background:var(--warn); }
-.dot.err{ background:var(--err); } .dot.unknown{ background:var(--fg-4); }
-.dot.pulse { box-shadow:0 0 0 0 currentColor; animation:pulse 2.4s ease-out infinite; }
-.dot.ok.pulse{ color:var(--ok); } .dot.warn.pulse{ color:var(--warn); }
-@keyframes pulse {
-  0%{ box-shadow:0 0 0 0 color-mix(in srgb, currentColor 55%, transparent); }
-  70%{ box-shadow:0 0 0 7px color-mix(in srgb, currentColor 0%, transparent); }
-  100%{ box-shadow:0 0 0 0 color-mix(in srgb, currentColor 0%, transparent); }
-}
-
-.pill {
-  display:inline-flex; align-items:center; gap:6px;
-  font-family:var(--mono); font-size:11px; font-weight:500; color:var(--fg-2);
-  padding:3px 9px; border:1px solid var(--border); border-radius:999px;
-  background:var(--surface-2);
-}
-.chip {
-  font-family:var(--mono); font-size:10px; font-weight:500; color:var(--fg-3);
-  padding:1px 6px; border:1px solid var(--border); border-radius:var(--radius-sm);
-  background:var(--surface-3);
-}
-
-.btn {
-  display:inline-flex; align-items:center; gap:8px;
-  font-family:var(--sans); font-size:14px; font-weight:600;
-  padding:10px 18px; border-radius:var(--radius); cursor:pointer;
-  border:1px solid transparent; transition:transform .12s ease, background .15s ease, border-color .15s ease;
-}
-.btn:active { transform:translateY(1px); }
-.btn-primary { background:var(--primary); color:var(--on-primary); }
-.btn-primary:hover { background:color-mix(in srgb, var(--primary) 88%, #fff); }
-.btn-ghost { background:var(--surface-2); color:var(--fg-1); border-color:var(--border-strong); }
-.btn-ghost:hover { background:var(--hover-bg); }
-.btn .arrow { font-family:var(--mono); font-size:13px; opacity:.8; }
-
-/* ---- dev-notes bar ---------------------------------------- */
-.devnotes {
-  border-bottom:1px solid var(--border); background:var(--surface-1);
-  font-family:var(--mono); font-size:11.5px; color:var(--fg-3);
-}
-.devnotes summary {
-  list-style:none; cursor:pointer; padding:7px 24px; display:flex; gap:10px; align-items:center;
-  max-width:var(--maxw); margin:0 auto;
-}
-.devnotes summary::-webkit-details-marker{ display:none; }
-.devnotes summary::before { content:'▸'; color:var(--accent); transition:transform .15s; }
-.devnotes[open] summary::before { transform:rotate(90deg); }
-.devnotes summary b { color:var(--fg-2); font-weight:500; }
-.devnotes .body { max-width:var(--maxw); margin:0 auto; padding:4px 24px 18px; }
-.devnotes .cols { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:22px; }
-.devnotes h4 { color:var(--fg-2); font-weight:600; font-size:10px; letter-spacing:.1em; text-transform:uppercase; margin:0 0 8px; }
-.devnotes table { border-collapse:collapse; width:100%; }
-.devnotes td { padding:1px 8px 1px 0; color:var(--fg-3); white-space:nowrap; }
-.devnotes td:last-child { color:var(--fg-2); }
-.sw { display:inline-block; width:10px; height:10px; border-radius:2px; vertical-align:-1px; margin-right:6px; border:1px solid var(--border-strong); }
-.devnotes ul { margin:0; padding-left:16px; }
-.devnotes li { margin:2px 0; }
-
-/* ---- nav -------------------------------------------------- */
-header.nav {
-  position:sticky; top:0; z-index:50;
-  background:color-mix(in srgb, var(--surface-1) 88%, transparent);
-  backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
-  border-bottom:1px solid var(--border);
-}
-.nav-inner { display:flex; align-items:center; justify-content:space-between; height:58px; }
-.brand { display:flex; align-items:center; gap:11px; }
-.mark { width:18px; height:18px; position:relative; flex:none; }
-.mark i { position:absolute; width:12px; height:12px; border-radius:999px; mix-blend-mode:screen; opacity:.9; }
-.mark i.a { left:0; top:0; background:var(--accent); }
-.mark i.b { right:0; bottom:0; background:var(--ok); opacity:.85; }
-[data-theme="light"] .mark i { mix-blend-mode:multiply; opacity:.95; }
-.wordmark { line-height:1; }
-.wordmark .w { font-weight:700; font-size:16px; letter-spacing:-0.01em; color:var(--fg-1); }
-.wordmark .sub { font-family:var(--mono); font-size:8px; letter-spacing:.18em; color:var(--fg-3); text-transform:uppercase; display:block; margin-top:2px; }
-.nav-links { display:flex; align-items:center; gap:4px; }
-.nav-links a {
-  font-size:13.5px; font-weight:500; color:var(--fg-2); padding:7px 11px; border-radius:var(--radius-sm);
-}
-.nav-links a:hover { color:var(--fg-1); background:var(--hover-bg); }
-.nav-links a .ext { font-family:var(--mono); font-size:11px; opacity:.6; }
-.toggle {
-  width:32px; height:32px; display:grid; place-items:center; margin-left:6px;
-  border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface-2);
-  color:var(--fg-2); cursor:pointer; font-size:14px;
-}
-.toggle:hover { background:var(--hover-bg); color:var(--fg-1); }
-.toggle .sun { display:none; } .toggle .moon { display:block; }
-[data-theme="light"] .toggle .sun { display:block; } [data-theme="light"] .toggle .moon { display:none; }
-.menu-btn { display:none; }
-
-/* ---- hero ------------------------------------------------- */
-.hero { position:relative; overflow:hidden; border-bottom:1px solid var(--border); }
-.hero-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.02fr); gap:40px; align-items:center; padding:84px 24px 88px; }
-.hero-left { max-width:520px; }
-.hero h1 {
-  font-size:clamp(34px,4.6vw,56px); line-height:1.04; letter-spacing:-0.025em; font-weight:700;
-  margin:20px 0 0; text-wrap:balance;
-}
-.hero h1 em { font-style:normal; color:var(--accent); }
-/* Korean. Browsers break Hangul between any two syllables by default, which
-   splits words from their particles at line ends ("홈랩 / 을 위한"); keep-all
-   breaks at spaces only. The small labels are set for uppercase Latin with
-   wide tracking, which leaves Hangul looking spaced out. */
-html:lang(ko) body { word-break:keep-all; overflow-wrap:break-word; }
-html:lang(ko) .kicker,
-html:lang(ko) .card .clabel,
-html:lang(ko) .wordmark .sub { letter-spacing:.02em; }
-.hero .ko {
-  font-family:var(--mono); font-size:13px; color:var(--fg-3); letter-spacing:.01em;
-  margin-top:16px; padding-left:12px; border-left:2px solid var(--border-strong);
-}
-.hero .lede { color:var(--fg-2); font-size:16px; margin-top:22px; max-width:480px; }
-.hero-cta { display:flex; flex-wrap:wrap; gap:12px; margin-top:30px; }
-.hero-meta { display:flex; flex-wrap:wrap; gap:8px; margin-top:26px; }
-
-/* topology canvas */
-.topo {
-  position:relative; height:430px; border:1px solid var(--border); border-radius:var(--radius-lg);
-  background:
-    radial-gradient(120% 120% at 70% 0%, color-mix(in srgb,var(--accent-soft) 40%, transparent), transparent 60%),
-    var(--surface-1);
-  box-shadow:var(--shadow); overflow:hidden;
-}
-.topo .floatchrome {
-  position:absolute; z-index:4; left:14px; top:14px;
-  display:flex; align-items:center; gap:8px;
-  background:color-mix(in srgb, var(--surface-1) 90%, transparent);
-  backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px);
-  border:1px solid var(--border); border-radius:999px; padding:5px 11px;
-  font-family:var(--mono); font-size:10.5px; color:var(--fg-3); letter-spacing:.04em;
-}
-.topo .zoommeta {
-  position:absolute; z-index:4; right:14px; bottom:14px;
-  display:flex; gap:6px;
-}
-.topo .zoommeta span {
-  background:color-mix(in srgb, var(--surface-1) 90%, transparent);
-  backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px);
-  border:1px solid var(--border); border-radius:var(--radius-sm); padding:3px 7px;
-  font-family:var(--mono); font-size:10px; color:var(--fg-3);
-}
-.edges { position:absolute; inset:0; width:100%; height:100%; z-index:1; }
-.edges path { fill:none; stroke-width:1.4; }
-.edges .solid { stroke:var(--border-strong); }
-.edges .accent { stroke:var(--accent); opacity:.6; }
-.edges .dash { stroke:var(--fg-4); stroke-dasharray:4 4; }
-.edges .flow { stroke-dasharray:3 6; animation:flow 2.6s linear infinite; }
-@keyframes flow { to { stroke-dashoffset:-18; } }
-
-.node {
-  position:absolute; z-index:2; width:148px;
-  background:var(--surface-2); border:1px solid var(--border-strong); border-radius:var(--radius);
-  padding:9px 10px; box-shadow:var(--shadow);
-  animation:bob 7s ease-in-out infinite;
-}
-.node.n2 { animation-delay:-1.4s; } .node.n3 { animation-delay:-2.8s; }
-.node.n4 { animation-delay:-4.2s; } .node.n5 { animation-delay:-5.6s; } .node.n6{ animation-delay:-3.5s; }
-@keyframes bob { 0%,100%{ transform:translateY(0); } 50%{ transform:translateY(-6px); } }
-.node .nhead { display:flex; align-items:center; gap:6px; }
-.node .nname { font-size:12px; font-weight:600; color:var(--fg-1); letter-spacing:-0.01em; white-space:nowrap; }
-.node .nkind { font-family:var(--mono); font-size:8.5px; letter-spacing:.08em; text-transform:uppercase; color:var(--fg-3); margin-top:3px; white-space:nowrap; }
-.node .nrow { display:flex; align-items:center; justify-content:space-between; margin-top:7px; }
-.node .nip { font-family:var(--mono); font-size:10px; color:var(--fg-2); }
-.node .nsoft { display:flex; align-items:center; gap:4px; margin-top:6px; }
-.node .nsoft .stag { font-family:var(--mono); font-size:8.5px; color:var(--accent); background:var(--accent-soft); padding:1px 5px; border-radius:3px; }
-
-@media (prefers-reduced-motion: reduce){
-  .node, .dot.pulse, .edges .flow { animation:none !important; }
-}
-
-/* ---- section frame ---------------------------------------- */
-section.block { padding:76px 0; border-bottom:1px solid var(--border); }
-.sec-head { display:flex; align-items:flex-end; justify-content:space-between; gap:20px; margin-bottom:34px; }
-.sec-head h2 { font-size:clamp(22px,2.4vw,28px); font-weight:700; letter-spacing:-0.02em; margin:12px 0 0; }
-.sec-head p { color:var(--fg-3); font-size:14px; margin:8px 0 0; max-width:440px; }
-.sec-head .left { max-width:560px; }
-
-/* ---- features --------------------------------------------- */
-.feat-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; }
-.card {
-  background:var(--surface-1); border:1px solid var(--border); border-radius:var(--radius-lg);
-  padding:20px; display:flex; flex-direction:column; gap:12px; transition:border-color .15s ease, transform .15s ease;
-}
-.card:hover { border-color:var(--border-strong); transform:translateY(-2px); }
-.card .clabel { font-family:var(--mono); font-size:9.5px; letter-spacing:.12em; text-transform:uppercase; color:var(--fg-4); }
-.card h3 { font-size:16px; font-weight:600; letter-spacing:-0.01em; margin:0; }
-.card p { font-size:13.5px; color:var(--fg-2); margin:0; line-height:1.5; }
-.card .demo { margin-top:auto; padding-top:6px; }
-.card.wide { grid-column:span 2; }
-
-/* inline demos */
-.demo-axes { display:flex; gap:8px; align-items:stretch; }
-.axis-box { flex:1; border:1px solid var(--border); border-radius:var(--radius-sm); padding:8px 9px; background:var(--surface-3); }
-.axis-box .at { font-family:var(--mono); font-size:8.5px; letter-spacing:.1em; text-transform:uppercase; color:var(--fg-4); }
-.axis-box .av { font-family:var(--mono); font-size:11px; color:var(--fg-1); margin-top:3px; }
-.merge { display:grid; place-items:center; color:var(--fg-4); font-family:var(--mono); font-size:14px; }
-
-.gauge { background:var(--surface-3); border-radius:999px; height:6px; overflow:hidden; }
-.gauge > i { display:block; height:100%; background:var(--accent); border-radius:999px; }
-.gauge-row { display:flex; justify-content:space-between; font-family:var(--mono); font-size:10px; color:var(--fg-3); margin-bottom:5px; }
-.gauge-row b { color:var(--fg-1); font-weight:500; }
-
-.statusline { display:flex; flex-wrap:wrap; gap:6px; }
-
-.adapters { display:flex; flex-wrap:wrap; gap:6px; }
-
-.runbook-demo { font-family:var(--mono); font-size:11px; color:var(--fg-2); background:var(--surface-3); border:1px solid var(--border); border-radius:var(--radius-sm); padding:9px 10px; line-height:1.7; }
-.runbook-demo .lnk { color:var(--accent); background:var(--accent-soft); padding:0 4px; border-radius:3px; }
-
-/* ---- showcase --------------------------------------------- */
-.browser { border:1px solid var(--border-strong); border-radius:var(--radius-lg); overflow:hidden; background:var(--surface-1); box-shadow:var(--shadow); }
-.browser .bar { display:flex; align-items:center; gap:8px; padding:10px 14px; border-bottom:1px solid var(--border); background:var(--surface-2); }
-.lights { display:flex; gap:6px; } .lights i { width:11px; height:11px; border-radius:999px; display:block; }
-.lights .r{ background:#ff5f57; } .lights .y{ background:#febc2e; } .lights .g{ background:#28c840; }
-.browser .url { flex:1; text-align:center; font-family:var(--mono); font-size:11px; color:var(--fg-3); background:var(--bg); border:1px solid var(--border); border-radius:999px; padding:3px 12px; max-width:340px; margin:0 auto; }
-.shot {
-  position:relative; aspect-ratio:16/9;
-  background:
-    repeating-linear-gradient(135deg, var(--surface-2) 0 14px, var(--surface-1) 14px 28px);
-  display:grid; place-items:center;
-}
-.shot .cap { font-family:var(--mono); font-size:12px; color:var(--fg-3); background:color-mix(in srgb,var(--surface-1) 84%, transparent); border:1px solid var(--border); border-radius:var(--radius-sm); padding:6px 12px; backdrop-filter:blur(2px); }
-.shot.gif { aspect-ratio:21/9; }
-/* The detail card sits in the 1fr column next to the 1.5fr topology card, and
-   the grid stretches both to one height. At 16/9 the narrower card's image
-   ended well above its frame. 32/27 is 16/9 scaled by 1.5, so the two images
-   are the same height at any width; detail.png is cropped to exactly this. */
-.shot.detail { aspect-ratio:32/27; }
-.shot img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:center; display:block; }
-.showcase-grid { display:grid; grid-template-columns:1.5fr 1fr; gap:16px; }
-
-/* ---- quickstart ------------------------------------------- */
-.qs-grid { display:grid; grid-template-columns:1fr 1.3fr; gap:36px; align-items:center; }
-.term { border:1px solid var(--border-strong); border-radius:var(--radius-lg); overflow:hidden; background:#06090d; box-shadow:var(--shadow); }
-[data-theme="light"] .term { background:#16191c; }
-.term .bar { display:flex; align-items:center; gap:8px; padding:9px 13px; border-bottom:1px solid rgba(255,255,255,.07); }
-.term .bar .t { font-family:var(--mono); font-size:10.5px; color:#7d8794; margin-left:6px; }
-.term pre { margin:0; padding:16px 18px; font-family:var(--mono); font-size:12.5px; line-height:1.85; color:#c7d0db; overflow-x:auto; }
-.term .p { color:var(--accent); }
-.term .cm { color:#5e6a78; } .term .ok { color:var(--ok); } .term .kw{ color:#9ecbff; }
-
-/* ---- footer ----------------------------------------------- */
-footer.foot { padding:46px 0 56px; }
-.foot-inner { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:18px; }
-.foot .left { display:flex; align-items:center; gap:14px; }
-.foot .fmono { font-family:var(--mono); font-size:11.5px; color:var(--fg-3); }
-.foot .fmono a { color:var(--fg-2); } .foot .fmono a:hover{ color:var(--accent); }
-.foot .links { display:flex; gap:18px; font-family:var(--mono); font-size:11.5px; }
-.foot .links a { color:var(--fg-3); } .foot .links a:hover { color:var(--fg-1); }
-
-/* ---- responsive ------------------------------------------- */
-@media (max-width: 920px){
-  .hero-grid { grid-template-columns:1fr; gap:30px; padding:56px 24px 64px; }
-  /* The hero topology is laid out at a fixed desktop width (px-positioned
-     nodes + a stretch-to-fit edge SVG); it distorts below ~560px, so hide
-     it once the hero stacks. The real topology is in the showcase below. */
-  .topo { display:none; }
-  .feat-grid { grid-template-columns:repeat(2,1fr); }
-  .card.wide { grid-column:span 2; }
-  .showcase-grid { grid-template-columns:1fr; }
-  .qs-grid { grid-template-columns:1fr; gap:24px; }
-}
-@media (max-width: 620px){
-  .nav-links { display:none; }
-  .nav-links.open { display:flex; position:absolute; top:58px; left:0; right:0; flex-direction:column; gap:0; padding:8px; background:var(--surface-1); border-bottom:1px solid var(--border); }
-  .nav-links.open a { padding:11px; }
-  .menu-btn { display:grid; place-items:center; width:32px; height:32px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface-2); color:var(--fg-2); cursor:pointer; }
-  .feat-grid { grid-template-columns:1fr; }
-  .card.wide { grid-column:span 1; }
-  section.block { padding:54px 0; }
-}
-</style>
 </head>
 <body>
-
-<!-- ====== NAV ====== -->
-<header class="nav">
-  <div class="wrap nav-inner">
-    <a class="brand" href="#top" aria-label={t.homeAria}>
-      <span class="mark" aria-hidden="true"><i class="a"></i><i class="b"></i></span>
-      <span class="wordmark">
-        <span class="w">Dorack</span>
-        <span class="sub">{t.brandSub}</span>
-      </span>
-    </a>
-    <nav class="nav-links" id="navlinks">
-      <a href="#features">{t.navFeatures}</a>
-      <a href={t.docsHref}>{t.navDocs}</a>
-      <a href="https://github.com/sdin99/dorack" target="_blank" rel="noopener">GitHub <span class="ext">↗</span></a>
-      <a href={t.langSwitchHref} hreflang={t.lang === "en" ? "ko" : "en"} lang={t.lang === "en" ? "ko" : "en"}>{t.langSwitchLabel}</a>
-      <button class="toggle" id="themeBtn" aria-label={t.themeLabel} title={t.themeLabel}>
-        <span class="moon">☾</span><span class="sun">☀</span>
-      </button>
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="#top" aria-label={t.homeAria}>{logo.map((l) => <img {...l} alt="" width="220" height="64" />)}</a>
+    <nav aria-label={t.navAria}>
+      <a href="#agent">{t.navAgent}</a>
+      <a href="#runbook">{t.navRunbook}</a>
+      <a href="#ai">{t.navAi}</a>
+      <a href="#install">{t.navInstall}</a>
     </nav>
-    <button class="menu-btn" id="menuBtn" aria-label={t.menuLabel}>≡</button>
+    <div class="end">
+      <a href={t.docsHref}>{t.navDocs}</a>
+      <a class="github" href={repo}>GitHub</a>
+      <a href={t.langSwitchHref} lang={lang === "en" ? "ko" : "en"}>{t.langSwitchLabel}</a>
+      <span class="segments" role="group" aria-label={t.themeLabel}>
+        <button type="button" data-set-theme="light" aria-label={t.themeLight} aria-pressed="false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" /></svg>
+        </button>
+        <button type="button" data-set-theme="dark" aria-label={t.themeDark} aria-pressed="false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z" /></svg>
+        </button>
+      </span>
+    </div>
   </div>
 </header>
 
-<!-- ====== HERO ====== -->
-<section class="hero" id="top">
-  <div class="wrap hero-grid">
-    <div class="hero-left">
-      <div class="kicker">{t.heroKicker}</div>
-      <h1>{t.heroTitlePre}<em>{t.heroTitleEm}</em>{t.heroTitlePost}</h1>
-      <p class="lede">{t.heroLede}</p>
-      <div class="hero-cta">
-        <a class="btn btn-primary" href="https://github.com/sdin99/dorack" target="_blank" rel="noopener">{t.ctaGithub} <span class="arrow">↗</span></a>
-        <a class="btn btn-ghost" href={t.docsHref}>{t.ctaDocs} <span class="arrow">→</span></a>
-      </div>
-    </div>
-
-    <!-- live topology -->
-    <div class="topo" aria-hidden="true">
-      <div class="floatchrome"><span class="dot ok"></span> topology · auto-layout</div>
-      <div class="zoommeta"><span>100%</span><span>fit ⤢</span></div>
-      <svg class="edges" viewBox="0 0 560 430" preserveAspectRatio="none">
-        <path class="solid accent flow" d="M120,92 C200,92 200,210 286,210" />
-        <path class="solid" d="M286,210 C360,210 360,96 432,96" />
-        <path class="dash" d="M286,210 C360,210 360,318 432,318" />
-        <path class="solid accent" d="M120,92 C120,200 60,250 132,330" />
-      </svg>
-
-      <div class="node n1" style="left:30px; top:56px;">
-        <div class="nhead"><span class="dot ok"></span><span class="nname">edge-router</span></div>
-        <div class="nkind">router · vlan-trunk</div>
-        <div class="nrow"><span class="nip">10.0.0.1</span><span class="chip">VL10</span></div>
-      </div>
-
-      <div class="node n2" style="left:212px; top:172px;">
-        <div class="nhead"><span class="dot ok"></span><span class="nname">pve-01</span></div>
-        <div class="nkind">host · proxmox</div>
-        <div class="nrow"><span class="nip">10.0.10.4</span><span class="chip">VL10</span></div>
-        <div class="nsoft"><span class="stag">Proxmox VE</span></div>
-      </div>
-
-      <div class="node n3" style="right:24px; top:50px;">
-        <div class="nhead"><span class="dot ok"></span><span class="nname">vm-postgres</span></div>
-        <div class="nkind">vm · database</div>
-        <div class="nrow"><span class="nip">10.0.10.21</span><span class="chip">VL10</span></div>
-        <div class="nsoft"><span class="stag">PostgreSQL</span></div>
-      </div>
-
-      <div class="node n4" style="right:24px; top:272px;">
-        <div class="nhead"><span class="dot warn"></span><span class="nname">ct-jellyfin</span></div>
-        <div class="nkind">container · lxc</div>
-        <div class="nrow"><span class="nip">10.0.20.12</span><span class="chip">VL20</span></div>
-        <div class="nsoft"><span class="stag">Jellyfin</span></div>
-      </div>
-
-      <div class="node n5" style="left:62px; top:300px;">
-        <div class="nhead"><span class="dot ok"></span><span class="nname">k8s-prod</span></div>
-        <div class="nkind">k8s_namespace</div>
-        <div class="nrow"><span class="nip">svc/12</span><span class="chip">in-cluster</span></div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ====== FEATURES ====== -->
-<section class="block" id="features">
-  <div class="wrap">
-    <div class="sec-head">
-      <div class="left">
-        <div class="kicker">{t.featKicker}</div>
-        <h2>{t.featTitle}</h2>
-        <p>{t.featLede}</p>
-      </div>
-    </div>
-
-    <div class="feat-grid">
-
-      <!-- topology -->
-      <article class="card">
-        <div class="clabel">{t.topoLabel}</div>
-        <h3>{t.topoTitle}</h3>
-        <p>{t.topoBody}</p>
-        <div class="demo">
-          <div class="statusline">
-            <span class="pill"><span class="dot ok"></span> create</span>
-            <span class="pill"><span class="dot ok"></span> reparent</span>
-            <span class="pill">typed edge</span>
-          </div>
-        </div>
-      </article>
-
-      <!-- 2-axis model -->
-      <article class="card">
-        <div class="clabel">{t.axesLabel}</div>
-        <h3>{t.axesTitle}</h3>
-        <p>{t.axesBody}</p>
-        <div class="demo demo-axes">
-          <div class="axis-box"><div class="at">infra</div><div class="av">host</div></div>
-          <div class="merge">+</div>
-          <div class="axis-box"><div class="at">software</div><div class="av">Proxmox VE</div></div>
-        </div>
-      </article>
-
-      <!-- per-axis monitoring -->
-      <article class="card">
-        <div class="clabel">{t.monLabel}</div>
-        <h3>{t.monTitle}</h3>
-        <p>{t.monBody}</p>
-        <div class="demo">
-          <div class="gauge-row"><span>cpu</span><b>34%</b></div>
-          <div class="gauge"><i style="width:34%"></i></div>
-          <div class="statusline" style="margin-top:10px">
-            <span class="pill"><span class="dot ok"></span> reachable</span>
-            <span class="pill"><span class="dot ok"></span> pve api</span>
-          </div>
-        </div>
-      </article>
-
-      <!-- adapters -->
-      <article class="card wide">
-        <div class="clabel">{t.adaptLabel}</div>
-        <h3>{t.adaptTitle}</h3>
-        <p>{t.adaptBody}</p>
-        <div class="demo adapters">
-          <span class="chip">tcp</span><span class="chip">http</span><span class="chip">k8s</span>
-          <span class="chip">proxmox</span><span class="chip">system</span>
-          <span class="chip" style="color:var(--accent); border-color:var(--accent); background:var(--accent-soft)">+ register()</span>
-        </div>
-      </article>
-
-      <!-- runbooks -->
-      <article class="card">
-        <div class="clabel">{t.rbLabel}</div>
-        <h3>{t.rbTitle}</h3>
-        <p>{t.rbBodyPre}<span class="mono" style="font-size:12px;color:var(--accent)">[[node:]]</span>{t.rbBodyPost}</p>
-        <div class="demo">
-          <div class="runbook-demo">## restart <span class="lnk">[[node:pve-01]]</span><br/>see <span class="lnk">[[runbook:backup]]</span></div>
-        </div>
-      </article>
-
-    </div>
-  </div>
-</section>
-
-<!-- ====== SHOWCASE ====== -->
-<section class="block">
-  <div class="wrap">
-    <div class="sec-head">
-      <div class="left">
-        <div class="kicker">{t.showKicker}</div>
-        <h2>{t.showTitle}</h2>
-        <p>{t.showLede}</p>
-      </div>
-    </div>
-    <div class="showcase-grid">
-      <div class="browser">
-        <div class="bar">
-          <div class="lights"><i class="r"></i><i class="y"></i><i class="g"></i></div>
-          <div class="url">Dorack / topology</div>
-        </div>
-        <div class="shot"><img src="/shots/topology.png" alt={t.shotTopoAlt} loading="lazy" /></div>
-      </div>
-      <div class="browser">
-        <div class="bar">
-          <div class="lights"><i class="r"></i><i class="y"></i><i class="g"></i></div>
-          <div class="url">Dorack / node/k8s-cluster</div>
-        </div>
-        <div class="shot detail"><img src="/shots/detail.png" alt={t.shotDetailAlt} loading="lazy" /></div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ====== QUICKSTART ====== -->
-<section class="block">
-  <div class="wrap qs-grid">
+<main id="top">
+  <div class="wrap hero">
+    <h1><span>{t.heroTitle1}</span> <span>{t.heroTitle2}</span></h1>
     <div>
-      <div class="kicker">{t.qsKicker}</div>
-      <h2 style="font-size:clamp(22px,2.4vw,28px); font-weight:700; letter-spacing:-0.02em; margin:14px 0 0;">{t.qsTitle}</h2>
-      <p style="color:var(--fg-2); font-size:14.5px; margin:14px 0 0; max-width:380px;">{t.qsBody}</p>
-      <a class="btn btn-ghost" style="margin-top:22px" href={t.docsHref}>{t.qsCta} <span class="arrow">→</span></a>
-    </div>
-    <div class="term">
-      <div class="bar">
-        <div class="lights"><i class="r"></i><i class="y"></i><i class="g"></i></div>
-        <span class="t">bash — dorack</span>
+      <p class="lede">{t.heroLede}</p>
+      <div class="cta">
+        <a class="btn main" href="#install">{t.ctaInstall}</a>
+        <a class="btn plain" href={t.docsHref}>{t.ctaDocs}</a>
       </div>
-<pre><span class="cm">{t.qsComment1}</span>
-<span class="p">$</span> git clone https://github.com/sdin99/dorack && cd dorack
-<span class="p">$</span> pnpm install
-
-<span class="cm">{t.qsComment2}</span>
-<span class="p">$</span> export POSTGRES_HOST=localhost POSTGRES_PASSWORD=...
-<span class="p">$</span> pnpm dev
-<span class="ok">✓</span> web → <span class="kw">http://localhost:5173</span> · api → :3001
-</pre>
     </div>
   </div>
-</section>
+  <div class="stage" data-text={JSON.stringify(mapText(t))}>
+    <div class="wrap">
+      <div class="canvas">
+        <div class="situation">
+          <span class="segments" role="group" aria-label={t.mapAria}>
+            <button type="button" data-down="false" aria-pressed="false">{t.mapNormal}</button>
+            <button type="button" data-down="true" aria-pressed="true">{t.mapDown}</button>
+          </span>
+          <span>{t.mapHint}</span>
+        </div>
+        <div class="map wide" data-map="wide" set:html={mapHtml("wide", start, t)} />
+        <div class="map narrow" data-map="narrow" set:html={mapHtml("narrow", start, t)} />
+      </div>
+      <aside class="panel" aria-live="polite" set:html={panelHtml(start, t)} />
+    </div>
+  </div>
 
-<!-- ====== FOOTER ====== -->
-<footer class="foot">
-  <div class="wrap foot-inner">
-    <div class="left">
-      <span class="mark" aria-hidden="true"><i class="a"></i><i class="b"></i></span>
-      <span class="fmono">{t.footTagline} · <a href="https://spdx.org/licenses/AGPL-3.0-only.html" target="_blank" rel="noopener">AGPL-3.0-only</a></span>
-    </div>
-    <div class="links">
-      <a href="https://github.com/sdin99/dorack" target="_blank" rel="noopener">GitHub ↗</a>
-      <a href={t.docsHref}>{t.navDocs}</a>
-      <a href="#features">{t.navFeatures}</a>
-    </div>
+  <div class="wrap tree">
+    <section class="section" id="agent">
+      <div class="rail"><div class="marker" style={agent.style}><Fragment set:html={agent.icon} />{agent.label}</div></div>
+      <div>
+        <h2>{t.agentTitle}</h2>
+        <p class="text">{t.agentBody}</p>
+        <div class="figure pair" style={`--columns:${sum[0].width}fr ${check[0].width}fr`}>
+          <div class="frame">{sum.map((s) => <img {...s} loading="lazy" />)}</div>
+          <div class="frame">{check.map((s) => <img {...s} loading="lazy" />)}</div>
+        </div>
+        <ul class="facts">
+          <li><b>{t.agentFact1}</b>{t.agentFact1Body}</li>
+          <li><b>{t.agentFact2}</b>{t.agentFact2Body}</li>
+          <li><b>{t.agentFact3}</b>{t.agentFact3Body}</li>
+        </ul>
+      </div>
+    </section>
+    <section class="section" id="runbook">
+      <div class="rail"><div class="marker" style={runbook.style}><Fragment set:html={runbook.icon} />{runbook.label}</div></div>
+      <div>
+        <h2>{t.runbookTitle}</h2>
+        <p class="text">{t.runbookBody}</p>
+        <div class="figure frame crop">{shots("runbook", t.runbookShot).map((s) => <img {...s} loading="lazy" />)}</div>
+      </div>
+    </section>
+    <section class="section" id="ai">
+      <div class="rail"><div class="marker" style={ai.style}><Fragment set:html={ai.icon} />{ai.label}</div></div>
+      <div>
+        <h2>{t.aiTitle}</h2>
+        <p class="text">{t.aiBody}</p>
+        <div class="figure frame crop">{shots("scope", t.aiShot).map((s) => <img {...s} loading="lazy" />)}</div>
+      </div>
+    </section>
+    <section class="section" id="install">
+      <div class="rail"><div class="marker" style={install.style}><Fragment set:html={install.icon} />{install.label}</div></div>
+      <div>
+        <h2>{t.installTitle}</h2>
+        <p class="text">{t.installBody}</p>
+        <div class="command">
+          <div>Docker Compose<button type="button" data-copied={t.installCopied}>{t.installCopy}</button></div>
+          <pre tabindex="0">{commands}</pre>
+        </div>
+        <p class="text">{t.installAfterPre}<code>http://127.0.0.1:18301</code>{t.installAfterMid}<code>~/.dorack/compose.env</code>{t.installAfterPost}</p>
+        <p class="text">{t.installMorePre}<a href={`${t.docsHref}kubernetes/`}>{t.installMoreLink}</a>{t.installMorePost}</p>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span class="logo">{logo.map((l) => <img {...l} alt="Dorack" width="220" height="64" />)}</span>
+    <a href={t.docsHref}>{t.navDocs}</a>
+    <a href={repo}>GitHub</a>
+    <a href={`${repo}/blob/main/LICENSING.md`}>{t.footLicense}</a>
+    <a href={t.langSwitchHref} lang={lang === "en" ? "ko" : "en"}>{t.langSwitchLabel}</a>
   </div>
 </footer>
 
-<script is:inline>
-  // theme toggle
-  var root = document.documentElement, btn = document.getElementById('themeBtn');
-  btn.addEventListener('click', function () {
-    var next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
-    root.setAttribute('data-theme', next);
-    try { localStorage.setItem('starlight-theme', next); } catch (e) {}
+<script>
+  import { isNode, mapHtml, panelHtml, start, type MapText } from "../lib/hero-map";
+
+  const all = <T extends HTMLElement>(selector: string) => [...document.querySelectorAll<T>(selector)];
+  const root = document.documentElement;
+
+  const themes = all<HTMLButtonElement>("[data-set-theme]");
+  const showTheme = () => themes.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.setTheme === root.dataset.theme)));
+  for (const b of themes) b.addEventListener("click", () => {
+    root.dataset.theme = b.dataset.setTheme;
+    try { localStorage.setItem("starlight-theme", b.dataset.setTheme!); } catch {}
+    showTheme();
   });
-  // mobile menu
-  var mb = document.getElementById('menuBtn'), nl = document.getElementById('navlinks');
-  mb.addEventListener('click', function () { nl.classList.toggle('open'); });
+  showTheme();
+
+  const stage = document.querySelector<HTMLElement>(".stage")!;
+  const text: MapText = JSON.parse(stage.dataset.text!);
+  const panel = stage.querySelector<HTMLElement>(".panel")!;
+  const switches = all<HTMLButtonElement>("[data-down]");
+  let state = start;
+  function draw() {
+    for (const map of all("[data-map]")) map.innerHTML = mapHtml(map.dataset.map as "wide" | "narrow", state, text);
+    panel.innerHTML = panelHtml(state, text);
+    switches.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.down === String(state.down))));
+  }
+  stage.addEventListener("click", (event) => {
+    const at = event.target as Element;
+    const id = at.closest<HTMLElement>("[data-node]")?.dataset.node;
+    const down = at.closest<HTMLElement>("[data-down]")?.dataset.down;
+    if (isNode(id)) {
+      state = { ...state, selected: id };
+      draw();
+      // The button that had the focus was drawn again.
+      all(`.node[data-node="${id}"]`).find((n) => n.offsetParent)?.focus({ preventScroll: true });
+    } else if (down) {
+      state = { selected: down === "true" ? "nas" : state.selected, down: down === "true" };
+      draw();
+    }
+  });
+
+  const copy = document.querySelector<HTMLButtonElement>("[data-copied]")!;
+  const label = copy.textContent;
+  copy.addEventListener("click", async () => {
+    const pre = document.querySelector(".command pre")!;
+    try {
+      await navigator.clipboard.writeText(pre.textContent!);
+      copy.textContent = copy.dataset.copied!;
+      setTimeout(() => { copy.textContent = label; }, 1600);
+    } catch {
+      getSelection()?.selectAllChildren(pre);
+    }
+  });
 </script>
 </body>
 </html>

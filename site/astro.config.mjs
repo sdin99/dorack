@@ -9,9 +9,13 @@ export default defineConfig({
     starlight({
       title: 'Dorack',
       description:
-        'Self-hosted homelab control plane — topology, per-axis monitoring and node-linked runbooks.',
-      logo: { src: './src/assets/dorack-mark.svg', alt: 'Dorack' },
-      customCss: ['./src/styles/dorack.css'],
+        'Self-hosted homelab map with status, connections and node-linked runbooks.',
+      logo: { light: './src/assets/dorack-light.svg', dark: './src/assets/dorack-dark.svg', alt: 'Dorack', replacesTitle: true },
+      customCss: [
+        '@fontsource-variable/pretendard/dynamic-subset.css',
+        '@fontsource-variable/jetbrains-mono',
+        './src/styles/dorack.css',
+      ],
       favicon: '/favicon.svg',
       // English stays at the root (`/docs/...`), Korean sits under `/ko/`.
       // ‼ `root` is load-bearing. The other way to write this is
@@ -26,18 +30,6 @@ export default defineConfig({
       },
       social: [
         { icon: 'github', label: 'GitHub', href: 'https://github.com/sdin99/dorack' },
-      ],
-      // Inter + JetBrains Mono, matching the app UI.
-      head: [
-        { tag: 'link', attrs: { rel: 'preconnect', href: 'https://fonts.googleapis.com' } },
-        { tag: 'link', attrs: { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: true } },
-        {
-          tag: 'link',
-          attrs: {
-            rel: 'stylesheet',
-            href: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap',
-          },
-        },
       ],
       // Docs live under /docs/* (content/docs/docs/**). The site root /
       // is a custom landing page (src/pages/index.astro).
