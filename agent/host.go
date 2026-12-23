@@ -15,20 +15,22 @@ import (
 
 // Everything that is ever sent is in these types.
 type report struct {
-	Instance string    `json:"instance"`
-	Version  string    `json:"version"`
-	Host     *hostInfo `json:"host,omitempty"`
-	Metrics  metrics   `json:"metrics"`
+	Instance string      `json:"instance"`
+	Version  string      `json:"version"`
+	Host     *hostInfo   `json:"host,omitempty"`
+	Docker   *dockerInfo `json:"docker,omitempty"`
+	Metrics  metrics     `json:"metrics"`
 }
 
 type hostInfo struct {
-	Name           string    `json:"name,omitempty"`
-	OS             string    `json:"os,omitempty"`
-	Kernel         string    `json:"kernel,omitempty"`
-	Arch           string    `json:"arch,omitempty"`
-	Virtualization string    `json:"virtualization,omitempty"`
-	CPUs           int       `json:"cpus,omitempty"`
-	Addresses      []address `json:"addresses,omitempty"`
+	Name           string            `json:"name,omitempty"`
+	OS             string            `json:"os,omitempty"`
+	Kernel         string            `json:"kernel,omitempty"`
+	Arch           string            `json:"arch,omitempty"`
+	Virtualization string            `json:"virtualization,omitempty"`
+	CPUs           int               `json:"cpus,omitempty"`
+	Addresses      []address         `json:"addresses,omitempty"`
+	Programs       map[string]string `json:"programs,omitempty"`
 }
 
 type address struct {
@@ -86,6 +88,7 @@ func readHost() hostInfo {
 		h.Virtualization = kind
 	}
 	h.Addresses = readAddresses()
+	h.Programs = readPrograms()
 	return h
 }
 

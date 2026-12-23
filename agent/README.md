@@ -2,12 +2,29 @@
 
 A small program for Linux hosts with systemd. Every five seconds it sends CPU,
 memory and disk use to one Dorack server. At the start and every ten minutes it
-adds the host name, operating system, kernel and addresses. `dorack-agent show`
-prints all of it.
+adds the host name, operating system, kernel, addresses, and the versions of the
+installed packages that Dorack knows, such as nginx, Redis and Docker.
+`dorack-agent show` prints all of it.
 
 It only sends. It opens no port, runs as its own account without privileges, and
 has no way to receive a command. Every report is signed with a key that is made
 on the host and never leaves it.
+
+## Docker containers
+
+The list of containers is off until you ask for it, with `--docker` at the
+installation or later:
+
+```sh
+sudo dorack-agent docker on   # or: docker off
+```
+
+Whoever can reach the Docker socket can control the whole host, so the agent
+itself never gets that right. A second service, `dorack-agent-docker`, runs as
+root without capabilities and without a network. It only asks Docker for its
+version, its containers and the names of their images. The names, images, states
+and version labels go to a file that the agent reads. Environment variables, commands and mounts
+are left out.
 
 ## Build
 
@@ -31,5 +48,6 @@ export DORACK_AGENT_FROM=http://192.0.2.10:8080
 curl -fsSL "$DORACK_AGENT_FROM/install.sh" | sh -s -- --url https://dorack.example.com --code XXXX-XXXX-XXXX
 ```
 
-Run `install.sh` without options to update a connected host. Remove the agent
-with `dorack-agent uninstall`.
+Run `install.sh` without options to update a connected host; the list of
+containers stays on or off as it was. Remove both services with
+`dorack-agent uninstall`.

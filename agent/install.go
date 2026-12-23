@@ -16,14 +16,16 @@ import (
 )
 
 const (
-	account  = "dorack-agent"
-	program  = "/usr/local/bin/dorack-agent"
-	unitFile = "/etc/systemd/system/dorack-agent.service"
+	account = "dorack-agent"
+	program = "/usr/local/bin/dorack-agent"
 )
 
-// The account can read its own key and what everybody can read. The rest takes
-// away what a program that only reads and sends never needs.
-const unit = `[Unit]
+type service struct{ name, unit string }
+
+func (s service) file() string { return "/etc/systemd/system/" + s.name + ".service" }
+
+// The account can read its own key and what everybody can read.
+var reporter = service{account, `[Unit]
 Description=Dorack agent, reports the state of this host
 Documentation=https://github.com/sdin99/sorack
 Wants=network-online.target
@@ -32,11 +34,32 @@ After=network-online.target
 [Service]
 ExecStart=` + program + ` run
 User=` + account + `
-Restart=on-failure
+RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK AF_UNIX
+UMask=0077
+` + limits}
+
+// Root, but without what makes root powerful, and without a network. It only
+// needs to own the socket. See docker.go.
+var lister = service{account + "-docker", `[Unit]
+Description=Dorack agent, lists the Docker containers of this host
+Documentation=https://github.com/sdin99/sorack
+After=docker.service
+
+[Service]
+ExecStart=` + program + ` list-containers
+Group=` + account + `
+RuntimeDirectory=` + account + `-docker
+RuntimeDirectoryMode=0750
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+UMask=0027
+` + limits}
+
+// Takes away what a program that only reads and sends never needs.
+const limits = `Restart=on-failure
 RestartSec=5
 NoNewPrivileges=yes
 CapabilityBoundingSet=
-RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK AF_UNIX
 RestrictNamespaces=yes
 RestrictRealtime=yes
 RestrictSUIDSGID=yes
@@ -44,7 +67,6 @@ LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
-UMask=0077
 %s
 [Install]
 WantedBy=multi-user.target
@@ -67,6 +89,7 @@ func install(args []string) error {
 	flags := flag.NewFlagSet("install", flag.ContinueOnError)
 	address := flags.String("url", "", "address of Dorack")
 	code := flags.String("code", "", "one-time code from the node's monitoring settings")
+	docker := flags.Bool("docker", false, "list this host's Docker containers as well")
 	if err := flags.Parse(args); err != nil {
 		return errors.New("nothing was changed")
 	}
@@ -102,6 +125,44 @@ func install(args []string) error {
 	if strings.HasPrefix(saved.URL, "http://") {
 		fmt.Println("Note: over http others on the network can read the reports, though not forge them.")
 	}
+	if _, err := os.Stat(lister.file()); *docker || err == nil {
+		if err := listDocker(); err != nil {
+			return fmt.Errorf("%w\nOnly the list of containers is missing. After fixing this, run \"dorack-agent docker on\"", err)
+		}
+	}
+	return nil
+}
+
+func switchDocker(args []string) error {
+	if len(args) != 1 || (args[0] != "on" && args[0] != "off") {
+		return errors.New("say \"docker on\" or \"docker off\"")
+	}
+	if err := ready(); err != nil {
+		return err
+	}
+	if args[0] == "off" {
+		if err := errors.Join(remove(lister), command("systemctl", "daemon-reload")); err != nil {
+			return err
+		}
+		fmt.Println("The containers of this host are no longer listed.")
+		return nil
+	}
+	if _, err := readConfig(configFile); err != nil {
+		return err
+	}
+	return listDocker()
+}
+
+func listDocker() error {
+	if _, err := os.Stat(lister.file()); err != nil { // not on already
+		if _, err := os.Stat(dockerSocket); err != nil {
+			return errors.New("Docker was not found on this host; there is no " + dockerSocket)
+		}
+	}
+	if err := start(lister); err != nil {
+		return err
+	}
+	fmt.Println("The containers of this host are listed too.")
 	return nil
 }
 
@@ -156,7 +217,7 @@ func place(saved config) error {
 	if err := placeProgram(); err != nil {
 		return err
 	}
-	return start()
+	return start(reporter)
 }
 
 func placeProgram() error {
@@ -174,17 +235,17 @@ func placeProgram() error {
 	return replace(program, raw, 0o755)
 }
 
-func start() error {
+func start(s service) error {
 	for _, sandbox := range []string{fileSystem, ""} {
-		if err := replace(unitFile, fmt.Appendf(nil, unit, sandbox), 0o644); err != nil {
+		if err := replace(s.file(), fmt.Appendf(nil, s.unit, sandbox), 0o644); err != nil {
 			return err
 		}
-		for _, args := range [][]string{{"daemon-reload"}, {"enable", "--quiet", account}, {"restart", account}} {
+		for _, args := range [][]string{{"daemon-reload"}, {"enable", "--quiet", s.name}, {"restart", s.name}} {
 			if err := command("systemctl", args...); err != nil {
 				return err
 			}
 		}
-		up, status := settle()
+		up, status := settle(s.name)
 		if up {
 			return nil
 		}
@@ -192,15 +253,15 @@ func start() error {
 			break
 		}
 	}
-	return errors.New("the service does not stay up; see: journalctl -u dorack-agent")
+	return errors.New("the service does not stay up; see: journalctl -u " + s.name)
 }
 
 // settle waits until the service has run for a moment. If it has not, the exit
 // status says why.
-func settle() (up bool, status string) {
+func settle(name string) (up bool, status string) {
 	for range 3 {
 		time.Sleep(time.Second)
-		out, err := exec.Command("systemctl", "show", "--property=ActiveState,ExecMainStatus", account).Output()
+		out, err := exec.Command("systemctl", "show", "--property=ActiveState,ExecMainStatus", name).Output()
 		if err != nil || !strings.Contains(string(out), "ActiveState=active\n") {
 			_, rest, _ := strings.Cut(string(out), "ExecMainStatus=")
 			status, _, _ = strings.Cut(rest, "\n")
@@ -215,16 +276,14 @@ func uninstall() error {
 		return err
 	}
 	// Carry on past what is already gone, so a second try can finish the first.
-	if _, err := os.Stat(unitFile); err == nil {
-		if err := command("systemctl", "disable", "--now", "--quiet", account); err != nil {
+	for _, s := range []service{lister, reporter} {
+		if err := remove(s); err != nil {
 			return err
 		}
 	}
 	errs := []error{os.RemoveAll(filepath.Dir(configFile))}
-	for _, path := range []string{unitFile, program} {
-		if err := os.Remove(path); !errors.Is(err, os.ErrNotExist) {
-			errs = append(errs, err)
-		}
+	if err := os.Remove(program); !errors.Is(err, os.ErrNotExist) {
+		errs = append(errs, err)
 	}
 	errs = append(errs, command("systemctl", "daemon-reload"))
 	if _, err := user.Lookup(account); err == nil {
@@ -235,6 +294,16 @@ func uninstall() error {
 	}
 	fmt.Println("The agent is removed. Disconnect this host in Dorack too, or it will be reported as lost.")
 	return nil
+}
+
+func remove(s service) error {
+	if _, err := os.Stat(s.file()); err != nil {
+		return nil
+	}
+	if err := command("systemctl", "disable", "--now", "--quiet", s.name); err != nil {
+		return err
+	}
+	return os.Remove(s.file())
 }
 
 // replace writes a file completely or not at all.

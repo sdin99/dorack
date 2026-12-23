@@ -182,6 +182,7 @@ type agent struct {
 	instance string
 	number   string
 	hostAt   time.Time // when Dorack last received the host's details
+	docker   string    // what it last received about Docker
 	state    string    // what the journal last said
 	refused  int
 }
@@ -215,6 +216,11 @@ func (a *agent) beat(ctx context.Context) (time.Duration, bool) {
 		host := readHost()
 		message.Host = &host
 	}
+	containers, _ := readDocker()
+	raw, _ := json.Marshal(containers)
+	if message.Host != nil || string(raw) != a.docker {
+		message.Docker = &containers
+	}
 	r, err := a.send(ctx, message)
 	// Dorack was restarted, or its last answer was lost. It names the number to use.
 	if err == nil && r.status == http.StatusConflict && r.Next != "" {
@@ -235,6 +241,7 @@ func (a *agent) beat(ctx context.Context) (time.Duration, bool) {
 		if message.Host != nil {
 			a.hostAt = time.Now()
 		}
+		a.docker = string(raw)
 		if r.Full {
 			a.hostAt = time.Time{}
 		}

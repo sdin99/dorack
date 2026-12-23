@@ -4,6 +4,7 @@
 #
 #   curl -fsSL <this file> | sudo sh -s -- --url https://dorack.example.com --code XXXX-XXXX-XXXX
 #
+# Add --docker to list the Docker containers of this host too.
 # Run it without --url and --code to update an agent that is already connected.
 set -eu
 
