@@ -27,12 +27,15 @@
 .ai-settings .sk-option { min-height: 52px; }
 .ai-settings .ai-status { margin: 0; }
 .ai-status.sk-info strong { color: var(--fg-1); }
-.ai-status ul { margin: 6px 0 0; padding-left: 20px; line-height: 1.7; }
+.ai-status ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.ai-status li { border-top: 1px solid var(--border); }
+.ai-status li p { margin: 0 0 8px 20px; color: var(--fg-2); line-height: 1.6; word-break: keep-all; }
+.ai-status li code { margin: 0 0 12px 20px; padding: 8px 12px; white-space: pre-wrap; }
 .ai-status .settings-btn { margin-top: 12px; }
-.ai-guide > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 10px; font-weight: 600; }
-.ai-guide > summary::before { content: "›"; color: var(--fg-3); font-size: 20px; font-weight: 400; }
-.ai-guide[open] > summary::before { transform: rotate(90deg); }
-.ai-guide > summary::-webkit-details-marker { display: none; }
+:is(.ai-guide, .ai-status details) > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 10px; font-weight: 600; }
+:is(.ai-guide, .ai-status details) > summary::before { content: "›"; color: var(--fg-3); font-size: 20px; font-weight: 400; }
+:is(.ai-guide, .ai-status details)[open] > summary::before { transform: rotate(90deg); }
+:is(.ai-guide, .ai-status details) > summary::-webkit-details-marker { display: none; }
 .ai-setup { display: inline-flex; align-items: center; gap: 12px; white-space: nowrap; }
 .ai-setup b { font-size: 20px; font-weight: 400; }
 .ai-emergency { border-top: 1px solid var(--border); padding-top: 16px; }

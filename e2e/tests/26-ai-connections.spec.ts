@@ -70,7 +70,13 @@ test("setup says what is missing and stays a preview until a connection can work
   await expect(status).toHaveCount(1);
   await expect(status).toHaveAttribute("data-state", "off");
   await expect(status.getByRole("listitem")).toHaveCount(3);
-  await expect(status).toContainText("SORACK_SUMMARY_API_ENABLED");
+  // Each missing part explains itself. The first one starts open.
+  const help = status.locator("details");
+  await expect(help.nth(0).locator("code")).toHaveText("SORACK_SUMMARY_API_ENABLED=true");
+  await expect(help.nth(0).locator("code")).toBeVisible();
+  await expect(help.nth(1).locator("code")).toBeHidden();
+  await help.nth(1).locator("summary").click();
+  await expect(help.nth(1).locator("p")).toContainText("HTTPS");
   await expect(page.locator(".ai-emergency button")).toBeVisible();
   await get("codex").click();
   await expect(status).toHaveCount(1);

@@ -132,9 +132,10 @@ docker compose -p dorack --env-file "$HOME/.dorack/compose.env" -f compose.test.
 
 In **Settings → AI connections**, check that the address matches the MCP
 hostname. Verify discovery and access as described below before approving
-a client. If the page is not ready to connect, finish the server settings
-it lists. Setup can be copied only when it is ready. A 404 on
-discovery can also indicate a wrong Host or proxy peer.
+a client. If the page is not ready to connect, open each item it lists for
+the setting to change, then restart the server. Setup can be copied only
+when it is ready. A 404 on discovery can also indicate a wrong Host or
+proxy peer.
 
 To turn off access, use emergency stop, remove the proxy route and repeat
 the original Compose command with only `compose.test.yaml`. Keep the

@@ -74,16 +74,24 @@
     "notReady": "Not ready to connect",
     "ready": "Ready to connect",
     "order": "Copy setup → Sign in from the app → Approve in Dorack",
-    "needs": "Finish these server settings to connect.",
+    "needs": "Finish these server settings and restart to connect.",
     "guide": "Preview setup",
     "previewOnly": "Preview only · No permissions change. Choose the actual nodes on the approval page after the app starts connecting.",
     "need": {
-      "receiver": "Turn on the dedicated MCP listener · SORACK_SUMMARY_API_ENABLED",
-      "receiver_config": "Check the listener host, proxy and auth secret · SORACK_SUMMARY_HOST, SORACK_AUTH_SECRET",
-      "receiver_tls": "Check the listener certificate and port · server log",
-      "cookie": "HTTPS session for this page · SORACK_COOKIE_SECURE",
-      "origin": "Address of this page · SORACK_MCP_UI_ORIGIN",
-      "origin_invalid": "Fix the address of this page (https, different host from MCP) · SORACK_MCP_UI_ORIGIN"
+      "receiver": "Turn on the dedicated MCP listener",
+      "receiver_config": "Check the listener host, proxy and auth secret",
+      "receiver_tls": "Check the listener certificate and port",
+      "cookie": "HTTPS session for this page",
+      "origin": "Address of this page",
+      "origin_invalid": "Fix the address of this page"
+    },
+    "needHelp": {
+      "receiver": "Opens a separate entrance for AI apps, apart from this page. No outside request is accepted until it is on.",
+      "receiver_config": "Check the MCP hostname. Behind a proxy, its IP must also be the real one. The auth secret cannot be empty or an example value.",
+      "receiver_tls": "The certificate could not be read or the port could not be opened. The server log has the exact cause.",
+      "cookie": "Turn this on once this page opens over HTTPS. Sign-in no longer works over plain HTTP afterwards.",
+      "origin": "The HTTPS address where the approval page opens. Leave out the path and the trailing slash.",
+      "origin_invalid": "It must start with https and differ from the MCP hostname. Leave out the path and the trailing slash."
     },
     "choose": "Which app do you want to connect?",
     "claude": "Web or desktop app",

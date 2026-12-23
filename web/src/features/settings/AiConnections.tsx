@@ -43,6 +43,15 @@ function Copy({ text, title }: { text: string; title: string }) {
 }
 
 // The one place that says whether a new connection can work right now.
+// The settings behind each missing part, with documentation values only.
+const settings: Record<string, string> = {
+  receiver: "SORACK_SUMMARY_API_ENABLED=true",
+  receiver_config: "SORACK_SUMMARY_HOST=mcp.example.com\nSORACK_SUMMARY_TRUSTED_PROXY_IP=192.0.2.10\nSORACK_AUTH_SECRET",
+  cookie: "SORACK_COOKIE_SECURE=true",
+  origin: "SORACK_MCP_UI_ORIGIN=https://admin.example.com",
+  origin_invalid: "SORACK_MCP_UI_ORIGIN=https://admin.example.com",
+};
+
 function Status({ info, unlock }: { info: State; unlock?: () => void }) {
   const { t } = useMcp();
   const state = !info.endpoint ? "off" : info.locked ? "locked" : "ready";
@@ -50,7 +59,11 @@ function Status({ info, unlock }: { info: State; unlock?: () => void }) {
     data-testid="ai-status" data-state={state}>
     <strong>{t(state === "off" ? "ai.notReady" : state === "locked" ? "ai.locked" : "ai.ready")}</strong>
     {state === "off" && <><p>{t("ai.needs")}</p>
-      <ul>{info.missing.map(code => <li key={code}>{t("ai.need." + code, { defaultValue: code })}</li>)}</ul></>}
+      <ul>{info.missing.map((code, i) => <li key={code}><details open={!i}>
+        <summary>{t("ai.need." + code, { defaultValue: code })}</summary>
+        <p>{t("ai.needHelp." + code, { defaultValue: "" })}</p>
+        {settings[code] && <code>{settings[code]}</code>}
+      </details></li>)}</ul></>}
     {state === "ready" && <p>{t("ai.order")}</p>}
     {info.locked && <p>{t("ai.lock")}</p>}
     {state === "locked" && unlock && <button className="settings-btn" onClick={unlock}>{t("ai.unlock")}</button>}
