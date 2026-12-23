@@ -153,14 +153,14 @@ test("tag selection batches removals and new labels, preserves the draft on Back
     await page.locator(".nd-tag-strip button").nth(1).tap();
     await page.locator(".sheet-close").tap();
     await active.locator("button").first().tap();
-    const filters = page.locator(".fs-filter");
+    const filters = page.locator(".search-field");
     const removeLong = filters.getByRole("button", { name: /zone:aaa/ });
     await expect(removeLong).toBeInViewport({ ratio: 0.99 });
     expect((await removeLong.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await removeLong.tap();
     await expect(filters).not.toContainText("zone:");
     await expect(filters).toContainText("team:qa");
-    await filters.getByRole("button", { name: "필터 해제" }).tap();
+    await filters.getByRole("button", { name: /team:qa/ }).tap();
     await expect(active).toHaveCount(0);
   }
   expect(writes).toHaveLength(1);

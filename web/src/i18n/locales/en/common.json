@@ -903,9 +903,12 @@
   },
   "search": {
     "title": "search",
-    "placeholder": "hosts, services, namespaces, runbooks…",
+    "placeholder": "Node or runbook name, or #tag",
+    "tags": "Tags",
+    "noTagged": "No node has all the picked tags.",
     "hintNav": "nav",
     "hintOpen": "open",
+    "hintPick": "pick",
     "empty": "no matches for \"{{q}}\"",
     "nodes": "Nodes ({{count}})",
     "runbooks": "Runbooks ({{count}})",

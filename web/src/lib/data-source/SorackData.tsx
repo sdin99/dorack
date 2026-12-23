@@ -81,8 +81,10 @@ interface SorackData {
   getNode: (id: string) => any;
   getChildren: (id: string) => any[];
   getPath: (id: string) => any[];
-  // Every match, nodes first. The view decides how many of each to show.
-  searchAll: (q: string) => SearchHit[];
+  // Every match, nodes first. The view decides how many of each to show. Tags
+  // narrow the nodes and list them all when there is no text. Runbooks have no
+  // node tags, so only the text finds them.
+  searchAll: (q: string, tags?: string[]) => SearchHit[];
 
   // description overrides (localStorage-backed)
   getOverride: typeof getOverride;
@@ -377,19 +379,20 @@ function DataInner({ children }: { children: ReactNode }) {
       }
       return path;
     };
-    const searchAll = (q: string) => {
+    const searchAll = (q: string, only: string[] = []) => {
       const needle = q.trim().toLowerCase();
-      if (!needle) return [];
+      if (!needle && !only.length) return [];
       const results: SearchHit[] = [];
       for (const n of Object.values(NODES) as any[]) {
         const tags = (n.tags ?? []) as string[];
+        if (!only.every(tag => tags.includes(tag))) continue;
         const nameHit = n.name?.toLowerCase().includes(needle);
         const idHit = n.id.toLowerCase().includes(needle);
         // Tags match by substring against the whole stored string ("env:prod"
         // is matched by "env", "prod", or "env:prod"). The matched tag is
         // forwarded so the result row can highlight which one hit.
-        const matchedTag = tags.find((tg) => tg.toLowerCase().includes(needle));
-        if (nameHit || idHit || matchedTag) {
+        const matchedTag = !needle ? undefined : tags.find((tg) => tg.toLowerCase().includes(needle));
+        if (!needle || nameHit || idHit || matchedTag) {
           results.push({
             type: "node",
             id: n.id,
@@ -401,7 +404,7 @@ function DataInner({ children }: { children: ReactNode }) {
           });
         }
       }
-      for (const r of Object.values(RUNBOOKS) as any[]) {
+      if (needle) for (const r of Object.values(RUNBOOKS) as any[]) {
         if (r.title?.toLowerCase().includes(needle) || r.id.toLowerCase().includes(needle)) {
           results.push({
             type: "runbook",

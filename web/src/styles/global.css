@@ -2449,10 +2449,6 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 .filter-bar-chips .tag-chip { min-width: 0; max-width: 100%; }
 .filter-bar-chips .tag-chip-lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .filter-bar-chips .tag-chip-x { flex: none; }
-.fs-filter .tag-chip { border-radius: 5px; padding: 0 0 0 10px; font-size: 12px; }
-.fs-filter .tag-chip-x {
-  width: 44px; height: 44px; margin: 0; font-size: 18px; opacity: .85;
-}
 .filter-bar-lbl {
   font-family: var(--mono); font-size: 10px;
   color: var(--fg-3);
@@ -2490,13 +2486,6 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 }
 .node-write-notice button { color: var(--accent); flex: none; min-height: 36px; padding: 4px; font-weight: 600; }
 .node-write-notice button:last-child { color: var(--fg-2); font-size: 18px; width: 32px; }
-/* SearchOverlay filter strip — borrows the FilterBar chip styles but lives
-   inside the modal between the input and the results. Border underneath
-   separates it visually. */
-.fs-filter {
-  border-bottom: 1px solid var(--border);
-}
-
 /* Picker trigger in the filter row — dotted border + smaller font to read
    as a "+ add" rather than a value-bearing dropdown. */
 .filter-picker.sd-dropdown {
@@ -2510,11 +2499,6 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 }
 .filter-picker.sd-dropdown:hover { color: var(--fg-1); border-color: var(--border-strong); }
 .filter-picker.sd-dropdown--open { border-style: solid; }
-.fs-filter :is(.filter-bar-lbl, .filter-picker.sd-dropdown, .filter-row-clear) {
-  font: 13px/20px var(--sans); color: var(--fg-2); text-transform: none; letter-spacing: normal;
-}
-.fs-filter :is(.filter-picker.sd-dropdown, .filter-row-clear) { min-height: 44px; }
-.fs-filter .filter-row-clear { margin-left: auto; color: var(--accent); }
 
 /* ─── Dropdown (sd-) — reusable single-select. Trigger styled to fit
    inline like an input; portal-rendered menu sits in body so it escapes

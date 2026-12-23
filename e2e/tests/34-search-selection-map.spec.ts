@@ -86,13 +86,13 @@ test("search lists nodes and runbooks without moving the map or the tree", async
   await page.keyboard.press("Control+k");
   await input.press("Control+k");
   await expect(input).toHaveCount(0);
-  // The close button returns to the opener. So does Escape from the tag filter.
+  // The close button returns to the opener. So does Escape from another control.
   await opener.click();
   await page.locator(".search-close").click();
   await expect(input).toHaveCount(0);
   await expect(opener).toBeFocused();
   await opener.click();
-  await page.locator(".search-pop .filter-picker").focus();
+  await page.getByTestId("search-tag-add").focus();
   await page.keyboard.press("Escape");
   await expect(input).toHaveCount(0);
   await expect(opener).toBeFocused();
@@ -103,19 +103,81 @@ test("search lists nodes and runbooks without moving the map or the tree", async
   await opener.click();
   await beside.focus();
   await expect(input).toHaveCount(0);
-  // Picking a tag keeps the search open and returns to the field.
-  await opener.click();
-  await page.locator(".search-pop .filter-picker").click();
-  await page.getByRole("option", { name: "team:infra" }).click();
+});
+
+test("# picks tags inside the search field", async ({ page, isMobile }) => {
+  const nodes = [node("nas-a", null, ["env:prod", "team:infra"]), node("nas-b", null, ["env:prod"]),
+    node("web-a", null, ["env:prod"]), node("web-b", null, ["env:preprod"]), node("nas-c")];
+  const books = ["nas 점검", "#1 점검"].map((title, i) => ({
+    id: "book-" + i, title, summary: "", markdown: "", category: "task",
+    status: "planned", nodeRefs: [], meta: {}, updatedAt: new Date().toISOString(),
+  }));
+  await page.route("**/api/inventory", route => route.fulfill({ json: { nodes, edges: [] } }));
+  await page.route("**/api/runbooks", route => route.fulfill({ json: books }));
+  await login(page);
+  const input = page.locator(".search-input");
+  const chips = page.locator(".search-field .tag-chip");
+  const strip = page.locator(".filter-bar .tag-chip");
+  const labels = (group: string) => page.getByTestId("search-" + group).locator(".search-row-label");
+  await page.locator(".topbar-search").click();
+
+  // The button does what typing # does, for those who do not know the sign.
+  await page.getByTestId("search-tag-add").click();
   await expect(input).toBeFocused();
-  await input.fill("nas");
-  await expect(nodeRows).toHaveCount(5);
-  await expect(bookRows).toHaveCount(2);
-  await expect(page.locator(".filter-bar .tag-chip")).toHaveCount(1);
-  await page.locator(".search-pop .tag-chip-x").click();
+  await expect(input).toHaveValue("#");
+  await expect(labels("tag")).toHaveText(["env:preprod", "env:prod", "team:infra"]);
+  await expect(page.getByTestId("search-tag").getByRole("option").nth(1)).toContainText("노드 3개");
+  // A whole value comes before a longer one that only contains it.
+  await input.pressSequentially("prod");
+  await expect(labels("tag")).toHaveText(["env:prod", "env:preprod"]);
+  await input.press("Enter");
+  await expect(chips).toHaveText([/env:prod/]);
+  await expect(input).toHaveValue("");
+  await expect(labels("node")).toHaveText(["nas-a", "nas-b", "web-a"]);
+  await expect(labels("runbook")).toHaveCount(0);
+  if (!isMobile) await expect(strip).toHaveCount(1);
+
+  // Text narrows further. A space after a whole tag picks it like Enter.
+  await input.pressSequentially("nas ");
+  await expect(labels("node")).toHaveText(["nas-a", "nas-b"]);
+  await expect(labels("runbook")).toHaveText(["nas 점검"]);
+  await input.pressSequentially("#infra ");
+  await expect(chips).toHaveCount(2);
+  await expect(input).toHaveValue("nas");
+  await expect(labels("node")).toHaveText(["nas-a"]);
+
+  // Backspace first empties the text and then takes the last tag.
+  for (let i = 0; i < 3; i++) await input.press("Backspace");
+  await expect(chips).toHaveCount(2);
+  await input.press("Backspace");
+  await expect(chips).toHaveText([/env:prod/]);
+  await chips.getByRole("button").click();
+  await expect(chips).toHaveCount(0);
   await expect(input).toBeFocused();
-  await expect(page.locator(".filter-bar")).toHaveCount(0);
-  await expect(bookRows).toHaveCount(2);
+  await expect(strip).toHaveCount(0);
+
+  // Without a matching tag, # is ordinary text.
+  await input.fill("#1");
+  await expect(labels("runbook")).toHaveText(["#1 점검"]);
+  await input.fill("#none");
+  await expect(page.locator(".search-empty")).toContainText("#none");
+
+  // Two tags without a common node say so instead of showing nothing.
+  await input.fill("");
+  await input.pressSequentially("#env:preprod #team:infra ");
+  await expect(chips).toHaveCount(2);
+  await expect(page.locator(".search-empty")).toHaveText("고른 태그를 모두 가진 노드가 없습니다.");
+  if (isMobile) {
+    // Chips that fill a small phone must not push the text out of the field.
+    await page.setViewportSize({ width: 320, height: 520 });
+    await input.pressSequentially("#prod ");
+    await expect(chips).toHaveCount(3);
+    await expect(input).toBeInViewport({ ratio: 0.9 });
+  }
+  // Tags stay on the map after the search closes.
+  await input.press("Escape");
+  await expect(input).toHaveCount(0);
+  await expect(isMobile ? page.locator(".nt-active") : strip.first()).toContainText("env:preprod");
 });
 
 test("bulk actions show their targets and drop nodes that are gone", async ({ page }, info) => {

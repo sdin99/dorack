@@ -936,9 +936,12 @@
   },
   "search": {
     "title": "검색",
-    "placeholder": "호스트·서비스·네임스페이스·런북…",
+    "placeholder": "노드·런북 이름 또는 #태그",
+    "tags": "태그",
+    "noTagged": "고른 태그를 모두 가진 노드가 없습니다.",
     "hintNav": "이동",
     "hintOpen": "열기",
+    "hintPick": "선택",
     "empty": "\"{{q}}\" 결과 없음",
     "nodes": "노드 {{count}}개",
     "runbooks": "런북 {{count}}개",

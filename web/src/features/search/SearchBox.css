@@ -8,8 +8,29 @@
   border-radius: var(--radius); transition: border-color 0.1s;
 }
 .search-input-wrap:has(.search-input:focus) { border-color: var(--accent); }
+/* Picked tags share the field with the text and wrap when they need room. */
+.search-field {
+  flex: 1; min-width: 0; max-height: 30dvh; overflow-y: auto;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px;
+}
+.search-field .tag-chip { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.search-field .tag-chip-lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.search-field .tag-chip-x { flex: none; width: 16px; height: 16px; font-size: 13px; opacity: .8; }
+.search-tag-add {
+  flex: none; min-width: 0; min-height: 0; padding: 1px 8px; border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm); color: var(--fg-2); font: 12px/20px var(--sans); white-space: nowrap;
+}
+.search-tag-add:hover { color: var(--fg-1); background: var(--hover-bg); }
+.fs-overlay--search .search-input-wrap { padding: 4px 4px 4px 14px; }
+/* On a phone the chips stay small. Their buttons and the text reach over the
+   space between the rows, so each still takes a 44px finger. */
+.fs-overlay--search .search-field { gap: 16px 6px; padding: 8px 0; overflow-x: hidden; }
+.fs-overlay--search .search-input { height: 44px; margin: -8px 0; }
+.fs-overlay--search .search-tag-add { min-height: 44px; padding: 0 12px; border: 0; color: var(--accent); font-size: 13px; }
+.fs-overlay--search .tag-chip { height: 28px; padding: 0 0 0 8px; gap: 0; font-size: 12px; }
+.fs-overlay--search .tag-chip-x { width: 44px; height: 44px; margin: -8px 0 -8px -6px; font-size: 16px; }
 .search-input {
-  flex: 1; min-width: 0; padding: 0; background: transparent; border: none;
+  flex: 1 1 96px; min-width: 0; padding: 0; background: transparent; border: none;
   color: var(--fg-1); font-size: 16px; outline: none; -webkit-appearance: none;
 }
 .search-input-wrap .search-input:focus-visible { outline: none; }
@@ -28,6 +49,7 @@
 .search-row--cur { background: var(--hover-bg); }
 .search-row--more { display: block; color: var(--accent); font: 600 13px/20px var(--sans); }
 .search-row-icon { grid-area: 1 / 1; display: inline-flex; align-items: center; color: var(--fg-2); }
+.search-row-icon .tag-dot { margin: 6px; }
 .search-row-label { grid-area: 1 / 2; color: var(--fg-1); font-size: 15px; font-weight: 600; line-height: 1.45; }
 .search-row-sub { grid-area: 2 / 2; color: var(--fg-3); font: 13px/1.5 var(--sans); }
 .search-row-tags { grid-area: 3 / 2; display: inline-flex; align-items: center; gap: 4px; }
@@ -42,21 +64,23 @@
 /* Desktop: the field covers the top bar button, grows to the left and drops
    the panel below. The top bar rises above the pane splitters meanwhile. */
 .topbar:has(.search-pop) { z-index: 55; }
-.search-pop { position: absolute; top: 0; right: 0; width: min(560px, calc(100vw - var(--brand-width) - 200px)); }
+.search-pop {
+  position: absolute; top: 0; right: 0; width: min(560px, calc(100vw - var(--brand-width) - 200px));
+  display: flex; flex-direction: column; max-height: calc(100dvh - 24px);
+}
 .search-pop .search-panel {
-  position: absolute; top: calc(100% + 6px); left: 0; right: 0; max-height: min(calc(100dvh - 72px), 600px);
+  margin-top: 6px; min-height: 0; max-height: 600px;
   display: flex; flex-direction: column; overflow: hidden;
   background: var(--surface-1); border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg); box-shadow: var(--shadow-md);
 }
 .search-pop .search-panel:empty { display: none; }
-.search-pop .filter-bar-chips { flex: none; }
 .search-pop .search-input-wrap {
-  height: 34px; margin: 0; padding: 0 10px; box-sizing: border-box; background: var(--bg);
+  min-height: 34px; margin: 0; padding: 3px 10px; box-sizing: border-box; background: var(--bg);
   /* Keeps a gap to the breadcrumb it covers. */
   box-shadow: -8px 0 0 var(--surface-1);
 }
-.search-pop .search-input { height: 100%; font-size: 14px; }
+.search-pop .search-input { height: 26px; font-size: 14px; }
 .search-pop .search-group { padding: 10px 14px 4px; }
 .search-pop .search-row {
   grid-template-columns: 20px minmax(0,1fr) minmax(0,auto) auto 8px; align-items: center;
@@ -67,7 +91,6 @@
 .search-pop .search-row-tags { grid-area: 1 / 4; }
 .search-pop .search-row-dot { grid-area: 1 / 5; }
 .search-pop .search-results { padding-bottom: 6px; }
-.search-pop .filter-bar-chips + * { border-top: 1px solid var(--border); }
 .search-pop .search-keys {
   display: flex; gap: 16px; flex: none; padding: 8px 14px; border-top: 1px solid var(--border);
   color: var(--fg-3); font: 12px/18px var(--sans);

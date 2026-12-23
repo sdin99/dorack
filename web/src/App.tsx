@@ -294,20 +294,18 @@ function TopBar({ onMenu, onSearch, search, onAlerts, alertsCount, alertsOpen, b
 }
 
 // ─── Tag filters ───────────────────────────────────────────────────
-// Active tags plus a picker. The strip above the map, the desktop search and
-// the phone search all edit the same filter.
-function TagFilters({ className = '', activeTags, availableTags, onAddTag, onRemoveTag, onClearAll }) {
+// Active tags plus a picker, above the map. The search edits the same filter.
+function TagFilters({ activeTags, availableTags, onAddTag, onRemoveTag, onClearAll }) {
   const { t } = useTranslation();
   const pickable = availableTags.filter(tag => !activeTags.includes(tag));
-  if (!activeTags.length && !pickable.length) return null;
   return (
-    <div className={'filter-bar-chips ' + className}>
+    <div className="filter-bar filter-bar-chips">
       <span className="filter-bar-lbl">{t('filter.tagsLabel')}</span>
       {activeTags.map(tag => <TagChip key={tag} value={tag} onRemove={() => onRemoveTag(tag)} active />)}
       {pickable.length > 0 && <Dropdown value="" placeholder={t('filter.addTag')} className="filter-picker"
         options={pickable.map(tag => ({ value: tag, label: tag }))}
         onChange={tag => tag && onAddTag(tag)} ariaLabel={t('filter.addTag')} />}
-      {activeTags.length > 0 && <button type="button" className="filter-row-clear" onClick={onClearAll}>{t('filter.clear')}</button>}
+      <button type="button" className="filter-row-clear" onClick={onClearAll}>{t('filter.clear')}</button>
     </div>
   );
 }
@@ -318,8 +316,7 @@ function TagFilters({ className = '', activeTags, availableTags, onAddTag, onRem
 function TopSearch({ onOpenChange, filters, onPickNode, onPickRunbook }) {
   const { t } = useTranslation();
   const root = useRefA<HTMLDivElement>(null);
-  // The tag menu is portalled to body and still belongs to the search.
-  const outside = (el: Element) => !root.current?.contains(el) && !el.closest('.sd-dropdown-menu');
+  const outside = (el: Element) => !root.current?.contains(el);
   useEffectA(() => {
     const press = (e: PointerEvent) => { if (outside(e.target as Element)) onOpenChange(false); };
     document.addEventListener('pointerdown', press, true);
@@ -328,11 +325,6 @@ function TopSearch({ onOpenChange, filters, onPickNode, onPickRunbook }) {
   const close = () => {
     onOpenChange(false);
     document.querySelector<HTMLElement>('.topbar-search')?.focus({ preventScroll: true });
-  };
-  // Changing a tag can remove the control that had the focus.
-  const refocus = (change: (tag?: string) => void) => (tag?: string) => {
-    change(tag);
-    requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('.search-input')?.focus());
   };
   return (
     <div className="search-pop" role="search" ref={root}
@@ -343,11 +335,8 @@ function TopSearch({ onOpenChange, filters, onPickNode, onPickRunbook }) {
         e.stopPropagation();
         close();
       }}>
-      <SearchBox activeTags={filters.activeTags} onPickNode={onPickNode} onPickRunbook={onPickRunbook} onClose={close}
-        action={<button type="button" className="search-close" onClick={close} aria-label={t('action.close')}>{Ic.close}</button>}>
-        <TagFilters {...filters} onAddTag={refocus(filters.onAddTag)} onRemoveTag={refocus(filters.onRemoveTag)}
-          onClearAll={refocus(filters.onClearAll)} />
-      </SearchBox>
+      <SearchBox filters={filters} onPickNode={onPickNode} onPickRunbook={onPickRunbook} onClose={close}
+        action={<button type="button" className="search-close" onClick={close} aria-label={t('action.close')}>{Ic.close}</button>} />
     </div>
   );
 }
@@ -1105,9 +1094,7 @@ function SearchOverlay({ onClose, filters, onPickNode, onPickRunbook }) {
         <div className="fs-title">{t('search.title')}</div>
         <span style={{ width: 44 }} />
       </header>
-      <SearchBox activeTags={filters.activeTags} onPickNode={onPickNode} onPickRunbook={onPickRunbook} onClose={onClose}>
-        <TagFilters {...filters} className="fs-filter" />
-      </SearchBox>
+      <SearchBox filters={filters} onPickNode={onPickNode} onPickRunbook={onPickRunbook} onClose={onClose} />
     </div>
   );
 }
@@ -1957,7 +1944,7 @@ export function App() {
       />
 
       {/* Only active tags take space above the map. */}
-      {onMap && isDesktop && filters.activeTags.length > 0 && <div className="filter-bar"><TagFilters {...filters} /></div>}
+      {onMap && isDesktop && filters.activeTags.length > 0 && <TagFilters {...filters} />}
 
       {onMap && !isDesktop && !!activeFilters.tags?.length && (
         <div className="nt-active">
