@@ -48,6 +48,10 @@ export DORACK_AGENT_FROM=http://192.0.2.10:8080
 curl -fsSL "$DORACK_AGENT_FROM/install.sh" | sh -s -- --url https://dorack.example.com --code XXXX-XXXX-XXXX
 ```
 
+[scripts/test-agent-install.mjs](../scripts/test-agent-install.mjs) goes through
+all of this on a throwaway machine: a refused code, a damaged download, the
+installation, Docker, an update and the removal.
+
 Run `install.sh` without options to update a connected host; the list of
 containers stays on or off as it was. Remove both services with
 `dorack-agent uninstall`.
