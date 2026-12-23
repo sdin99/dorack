@@ -12,8 +12,10 @@ import { eventBus, type DorackEvent } from "../events.js";
 
 export const eventsRoutes = new Hono();
 
-eventsRoutes.get("/", (c) =>
-  streamSSE(c, async (stream) => {
+eventsRoutes.get("/", (c) => {
+  // nginx holds a response back until its buffer fills, unless told not to.
+  c.header("X-Accel-Buffering", "no");
+  return streamSSE(c, async (stream) => {
     const onEvent = (ev: DorackEvent) => {
       // Fire-and-forget — Hono buffers writes; awaiting here would block
       // the emitter's other listeners.
@@ -46,5 +48,5 @@ eventsRoutes.get("/", (c) =>
     await new Promise<void>((resolve) => {
       stream.onAbort(() => resolve());
     });
-  })
-);
+  });
+});
