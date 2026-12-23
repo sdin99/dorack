@@ -124,7 +124,9 @@ test("the map stays where it is while the sidebar folds", async ({ page, isMobil
 test("the unclassified count belongs to its label", async ({ page, isMobile }) => {
   await open(page, [...nodes, node("blog", "k8s_namespace", "atlas")]);
   if (isMobile) await page.locator(".topbar-menu, .topbar .topbar-icon-btn").first().click();
-  const [label, count] = await Promise.all(["span", "b"].map(tag => place(page.locator(`.ns-filter ${tag}`))));
+  // Both at once: on a phone the sidebar is still sliding in.
+  const [label, count] = await page.locator(".ns-filter").evaluate(el =>
+    ["span", "b"].map(tag => el.querySelector(tag)!.getBoundingClientRect().toJSON() as DOMRect));
   expect(count.x - label.x - label.width).toBeLessThan(12);
   expect(Math.abs(count.y + count.height / 2 - label.y - label.height / 2)).toBeLessThan(2);
 });
