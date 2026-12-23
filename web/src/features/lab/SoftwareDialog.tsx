@@ -11,7 +11,7 @@ import { testProbe, type ProbeTestResult } from "@/lib/data-source/api";
 import { FreshnessField } from "./FreshnessField";
 import { CardIcon, ProgramIcon } from "./CardGallery";
 import { Glyph } from "./InfraTypeDialog";
-import { program, newProgramId, allowedProbeTypesFor, canonicalType, isWidget, loc, fieldValue, fieldModes, resolveFieldMode,
+import { program, newProgramId, allowedProbeTypesFor, canonicalType, isWidget, loc, collectedValue, fieldValue, fieldModes, resolveFieldMode,
   softwareForInfra, softwareIds, type FieldMode } from "./node-detail-schema";
 import { endpoint, fieldsFor, makeDraft, softwarePatch, validTarget, type Draft, type SoftwareNode } from "./software-settings";
 import "./SoftwareDialog.css";
@@ -378,12 +378,15 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
       </button>}
     </>}
     <div className="sw-grid">
-      {fieldsFor(id).filter(def => !def.selectable).map(def =>
-        <label className="sw-field" key={def.key}>
+      {fieldsFor(id).filter(def => !def.selectable).map(def => {
+        const reading = collectedValue(node, def, id);
+        return <label className="sw-field" key={def.key}>
           {def.label === "version" ? t("sw.version") : loc(def.hint, i18n.language) || def.label}
-          <input className="nf-input" value={draft.fields[def.key]} onChange={e =>
+          <input className="nf-input" value={draft.fields[def.key]}
+            placeholder={reading == null ? undefined : t("sw.mode.collected", { value: reading })} onChange={e =>
             edit({ fields: { ...draft.fields, [def.key]: e.target.value } })} />
-        </label>)}
+        </label>;
+      })}
     </div>
     <label className="sw-field">{t("sw.memo")}
       <textarea className="nf-input" rows={3} value={draft.memo} onChange={e => edit({ memo: e.target.value })} />

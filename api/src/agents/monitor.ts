@@ -2,6 +2,7 @@
 // sweep: nothing is called here, unless a host has gone quiet and its owner
 // named a port to try.
 
+import { isDeepStrictEqual } from "node:util";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { nodes } from "../db/schema.js";
@@ -9,9 +10,13 @@ import { emitEvent } from "../events.js";
 import { tcpAdapter } from "../health/adapters/tcp.js";
 import { primaryCheck } from "../health/current.js";
 import { recordChecks } from "../health/incidents.js";
-import type { HealthRecord } from "../health/types.js";
+import type { HealthRecord, HealthStatus } from "../health/types.js";
 import { env } from "../lib/env.js";
-import { agentStatus, isAgentProbe, SAVE_EVERY_MS, type AgentProbe, type AgentState } from "./policy.js";
+import { containerFacts } from "./containers.js";
+import {
+  agentStatus, CONTAINER_DOWN_AFTER_MS, containerState, isAgentProbe, isContainerProbe, SAVE_EVERY_MS,
+  type AgentProbe, type ContainerProbe,
+} from "./policy.js";
 import { observedFrom } from "./report.js";
 import { agentOf, clock, loadAgents, restartWait, saveAgents, stateOf, type Live } from "./store.js";
 
@@ -23,6 +28,8 @@ const PORT_EVERY_MS = 30_000;
 let timer: NodeJS.Timeout | null = null;
 let running = false;
 let beat = 0;
+// When a container was first seen down, by its node.
+const downSince = new Map<string, number>();
 
 export function startAgentMonitor() {
   if (timer) return;
@@ -48,8 +55,10 @@ async function tick() {
     await saveAgents();
     if (!env.HEALTH_ENABLED) return;
     const rows = await db.select().from(nodes).where(and(isNull(nodes.archivedAt),
-      sql`${nodes.meta}->'probe'->>'transport' = 'agent'`));
+      sql`${nodes.meta}->'probe'->>'transport' in ('agent', 'container')`));
     await Promise.all(rows.map(judge));
+    const judged = new Set(rows.map(node => node.uid));
+    for (const uid of downSince.keys()) if (!judged.has(uid)) downSince.delete(uid);
   } catch (e) {
     console.error("[agents] tick failed:", e);
   } finally {
@@ -69,7 +78,12 @@ async function tryPort(node: NodeRow, agent: Live, probe: AgentProbe) {
 
 async function judge(node: NodeRow) {
   const probe = node.meta.probe;
-  if (node.meta.maintenance || !isAgentProbe(probe)) return;
+  if (node.meta.maintenance) {
+    downSince.delete(node.uid);
+    return;
+  }
+  if (isContainerProbe(probe)) return judgeContainer(node, probe);
+  if (!isAgentProbe(probe)) return;
   const agent = agentOf(node.uid);
   if (agent && ["lost", "stopped"].includes(stateOf(agent, probe))) {
     if (probe.checkPort) await tryPort(node, agent, probe);
@@ -77,28 +91,39 @@ async function judge(node: NodeRow) {
   }
   const state = stateOf(agent, probe);
   if (state === "waiting") return;
-  const { status, message } = agentStatus[state];
-  const last = (node.meta.observed as Observed | undefined)?.health;
-  const age = Math.abs(Date.now() - Date.parse(last?.lastCheckedAt ?? ""));
-  if (last && !last.awaitingCheck && last.status === status && last.message === message && age < SAVE_EVERY_MS) return;
-  await save(node.uid, state, agent);
+  const heard = state === "ok" || state === "duplicate";
+  await save(node, agentStatus[state], agent && heard ? observedFrom(agent.report) : {});
+}
+
+async function judgeContainer(node: NodeRow, probe: ContainerProbe) {
+  const host = agentOf(probe.hostUid), docker = host?.report.docker;
+  const reading = containerState(probe.container, docker, stateOf(host, undefined));
+  if (reading?.status !== "err") downSince.delete(node.uid);
+  if (!reading) return;
+  if (reading.status === "err") {
+    const since = downSince.get(node.uid) ?? clock();
+    downSince.set(node.uid, since);
+    if (clock() - since < CONTAINER_DOWN_AFTER_MS) return;
+  }
+  const found = docker?.containers?.find(c => c.name === probe.container);
+  const { program, version, image } = found ? containerFacts(found) : {};
+  await save(node, reading, found ? { image, versions: program && version ? { [program]: version } : {} } : {});
 }
 
 // The collector writes the same bag for software checks. Read it again under
 // the row lock and touch only what belongs to this check.
-async function save(uid: string, state: AgentState, agent: Live | undefined) {
-  const { status, message } = agentStatus[state];
+async function save(judged: NodeRow, { status, message }: { status: HealthStatus; message: string }, readings: Record<string, unknown>) {
+  const before = (judged.meta.observed as Observed | undefined)?.health;
+  const age = Math.abs(Date.now() - Date.parse(before?.lastCheckedAt ?? ""));
+  if (before && !before.awaitingCheck && before.status === status && before.message === message && age < SAVE_EVERY_MS) return;
   const changed = await db.transaction(async tx => {
-    const [node] = await tx.select().from(nodes).where(and(eq(nodes.uid, uid), isNull(nodes.archivedAt))).for("update");
-    if (!node || node.meta.maintenance || !isAgentProbe(node.meta.probe)) return false;
+    const [node] = await tx.select().from(nodes).where(and(eq(nodes.uid, judged.uid), isNull(nodes.archivedAt))).for("update");
+    if (!node || node.meta.maintenance || !isDeepStrictEqual(node.meta.probe, judged.meta.probe)) return false;
     const observed = (node.meta.observed ?? {}) as Observed;
     const record: HealthRecord = { status, message, lastCheckedAt: new Date().toISOString(), source: "agent" };
-    const heard = state === "ok" || state === "duplicate";
-    const meta = { ...node.meta, observed: {
-      ...observed, ...(agent && heard ? observedFrom(agent.report.host, agent.report.metrics ?? {}) : {}), health: record,
-    } };
+    const meta = { ...node.meta, observed: { ...observed, ...readings, health: record } };
     await tx.update(nodes).set({ meta, updatedAt: new Date(), ...(primaryCheck(meta) === "infra" ? { status } : {}) })
-      .where(eq(nodes.uid, uid));
+      .where(eq(nodes.uid, node.uid));
     const incident = await recordChecks(tx, node, new Map([["infra", status]]));
     const last = observed.health;
     return incident || last?.awaitingCheck || last?.status !== status || last?.message !== message;

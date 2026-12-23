@@ -2,6 +2,7 @@
 // signed with its own key, so keep only known fields, in known sizes.
 
 import { gibFromBytes, humanizeUptime } from "../health/adapters/system.js";
+import { DOCKER_STATES, versionsOf, type DockerFacts } from "./containers.js";
 
 export interface HostFacts {
   name?: string;
@@ -11,6 +12,8 @@ export interface HostFacts {
   virtualization?: string;
   cpus?: number;
   addresses?: { name: string; mac?: string; ips: string[] }[];
+  // Versions of installed packages, by the id of the program here.
+  programs?: Record<string, string>;
 }
 
 export interface HostMetrics {
@@ -27,6 +30,8 @@ export interface AgentReport {
   version: string;
   // Sent at the start and every ten minutes, or when the app asks for it.
   host?: HostFacts;
+  // Sent along with it, and whenever it changed.
+  docker?: DockerFacts;
   metrics: HostMetrics;
 }
 
@@ -59,11 +64,30 @@ function facts(value: unknown): HostFacts | undefined {
       .filter(ip => /^[0-9a-f.:]+$/i.test(ip));
     return name ? [present({ name, mac: mac && /^[0-9a-f:]{17}$/i.test(mac) ? mac.toLowerCase() : undefined, ips })] : [];
   });
+  const programs = Object.fromEntries(Object.entries(bag(h.programs)).slice(0, 64).flatMap(([id, value]) => {
+    const version = text(value, 32);
+    return /^[a-z][a-z0-9-]{0,31}$/.test(id) && version ? [[id, version]] : [];
+  }));
   return present({
     name: text(h.name, 253), os: text(h.os, 128), kernel: text(h.kernel, 128), arch: text(h.arch, 32),
     virtualization: text(h.virtualization, 32), cpus: amount(h.cpus, 65_536),
     addresses: addresses.length ? addresses : undefined,
+    programs: Object.keys(programs).length ? programs : undefined,
   });
+}
+
+function dockerFacts(value: unknown): DockerFacts | undefined {
+  const d = bag(value), state = DOCKER_STATES.find(state => state === d.state);
+  if (!state) return undefined;
+  if (state !== "on") return { state };
+  const containers = (Array.isArray(d.containers) ? d.containers.slice(0, 200) : []).map(bag).flatMap(c => {
+    const name = text(c.name, 128), state = text(c.state, 16);
+    return name && state ? [present({
+      name, project: text(c.project, 64), image: text(c.image, 200), label: text(c.label, 64),
+      state, health: text(c.health, 16), exitCode: amount(c.exitCode, 255),
+    })] : [];
+  });
+  return present({ state, engine: text(d.engine, 32), total: amount(d.total, 100_000), containers });
 }
 
 export function readReport(value: unknown): AgentReport | null {
@@ -72,7 +96,7 @@ export function readReport(value: unknown): AgentReport | null {
   const version = text(r.version, 32);
   if (!instance || !version) return null;
   return present({
-    instance, version, host: facts(r.host),
+    instance, version, host: facts(r.host), docker: dockerFacts(r.docker),
     metrics: present({
       cpuPercent: amount(m.cpuPercent, 100),
       memoryUsed: amount(m.memoryUsed), memoryTotal: amount(m.memoryTotal),
@@ -84,7 +108,7 @@ export function readReport(value: unknown): AgentReport | null {
 
 // The same observed.* shape the node_exporter check writes, so the detail view,
 // the map and the assistant connection read both alike.
-export function observedFrom(host: HostFacts | undefined, m: HostMetrics): Bag {
+export function observedFrom({ host, docker, metrics: m = {} }: Partial<AgentReport>): Bag {
   const size = (used?: number, total?: number) => used === undefined || !total ? undefined
     : { used: gibFromBytes(Math.min(used, total)), total: gibFromBytes(total), unit: "GB" };
   const metrics = present({
@@ -95,5 +119,6 @@ export function observedFrom(host: HostFacts | undefined, m: HostMetrics): Bag {
     os: host?.os, kernel: host?.kernel,
     uptime: m.uptimeSeconds === undefined ? undefined : humanizeUptime(m.uptimeSeconds),
     metrics: Object.keys(metrics).length ? metrics : undefined,
+    versions: host || docker ? versionsOf(host?.programs, docker) : undefined,
   });
 }

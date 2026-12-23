@@ -97,9 +97,16 @@ export function fieldValue(node: any, def: FieldDef, swId?: string): unknown {
   const meta = node?.meta ?? {};
   const manualVal = meta.manual?.[def.key];
   if (manualVal !== undefined && manualVal !== null && manualVal !== '') return manualVal;
-  if (def.source === "manual") return undefined;
-  if (swId) return meta.observed?.software?.[swId]?.[def.key];
-  return meta.observed?.[def.key];
+  if (def.source !== "manual" && swId) return meta.observed?.software?.[swId]?.[def.key];
+  return collectedValue(node, def, swId);
+}
+
+// What was read, whether or not somebody typed something else. An agent finds
+// the version of a program in its package or in the image of its container.
+export function collectedValue(node: any, def: FieldDef, swId?: string): unknown {
+  const observed = node?.meta?.observed;
+  if (def.source === "manual") return swId && def.label === "version" ? observed?.versions?.[swId] : undefined;
+  return swId ? undefined : observed?.[def.key];
 }
 
 // ── Axis 1: infra type → ordered detail entries ─────────────────────
@@ -145,6 +152,7 @@ export const TYPE_DETAIL: Record<string, DetailEntry[]> = {
     { key: "ctId", label: "CTID", source: "manual", hint: { en: "Proxmox container ID", ko: "Proxmox 컨테이너 ID" } },
     { key: "ip", label: "IP", source: "manual", hint: { en: "Primary IP on the LAN", ko: "LAN 상의 주 IP" } },
     { key: "port", label: "port", source: "manual", hint: { en: "Primary service port", ko: "주 서비스 포트" } },
+    { key: "image", label: "image", source: "system", hint: { en: "Docker image it was started from", ko: "컨테이너를 만든 Docker 이미지" } },
     { key: "os", label: "OS", source: "system", hint: { en: "Container OS template", ko: "컨테이너 OS 템플릿" } },
     { key: "kernel", label: "kernel", source: "system", hint: { en: "Shared host kernel", ko: "공유 호스트 커널" } },
     { key: "vcpu", label: "vCPU", source: "system", hint: { en: "Allocated vCPU count", ko: "할당된 vCPU 수" } },

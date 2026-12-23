@@ -2,6 +2,7 @@
 
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
+import { containerFacts } from "../agents/containers.js";
 import { isAgentProbe } from "../agents/policy.js";
 import { observedFrom } from "../agents/report.js";
 import { agentOf, agentView, codeHash, forget, newCode } from "../agents/store.js";
@@ -38,7 +39,8 @@ agentsRoutes.get(`/node/:uid${id}`, async c => {
     eq(agentEnrollments.nodeUid, uid), isNull(agentEnrollments.usedAt), gt(agentEnrollments.expiresAt, sql`now()`)));
   const agent = agentOf(uid);
   return c.json({
-    agent: agent ? { ...agentView(agent, node.meta.probe), observed: observedFrom(agent.report.host, agent.report.metrics ?? {}) } : null,
+    agent: agent ? { ...agentView(agent, node.meta.probe), observed: observedFrom(agent.report),
+      containers: agent.report.docker?.containers?.map(containerFacts) } : null,
     enrollment: waiting ?? null,
   });
 });

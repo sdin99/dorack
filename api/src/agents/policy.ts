@@ -2,6 +2,7 @@
 // without waiting for them.
 
 import type { HealthStatus, ProbeConfig } from "../health/types.js";
+import type { DockerFacts } from "./containers.js";
 
 // The agent reports on its own, so this check has no address to call. The
 // optional port only tells a dead host apart from a dead agent.
@@ -23,6 +24,34 @@ export const DUPLICATE_FOR_MS = 10 * 60_000;
 export function isAgentProbe(value: unknown): value is AgentProbe {
   const probe = value as ProbeConfig | null | undefined;
   return probe?.type === "system" && probe.transport === "agent";
+}
+
+// A container on a host with an agent. Judged by the list that agent sends.
+export interface ContainerProbe extends ProbeConfig {
+  type: "system";
+  transport: "container";
+  hostUid: string;
+  container: string;
+}
+
+export function isContainerProbe(value: unknown): value is ContainerProbe {
+  const probe = value as ProbeConfig | null | undefined;
+  return probe?.type === "system" && probe.transport === "container";
+}
+
+// Nothing to call: agents/monitor.ts judges these instead of the collector.
+export const isReported = (value: unknown) => isAgentProbe(value) || isContainerProbe(value);
+
+export function containerProbeError(probe: ContainerProbe): string | undefined {
+  const allowed = ["type", "transport", "hostUid", "container", "freshnessMultiplier"];
+  const unknown = Object.keys(probe).find(key => !allowed.includes(key));
+  if (unknown) return `a container check has no "${unknown}"`;
+  if (typeof probe.hostUid !== "string" || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(probe.hostUid)) {
+    return "hostUid must be the uid of the node whose agent lists the container";
+  }
+  if (typeof probe.container !== "string" || !/^[^\s/]{1,128}$/.test(probe.container)) {
+    return "container must be the name of a container";
+  }
 }
 
 export function agentProbeError(probe: AgentProbe): string | undefined {
@@ -62,6 +91,31 @@ export function agentState(now: {
   if (!now.reported) return "waiting";
   if (now.quietMs >= LATE_AFTER_MS) return "late";
   return now.duplicate ? "duplicate" : "ok";
+}
+
+// Recreating a container for an update takes a moment. That is no failure.
+export const CONTAINER_DOWN_AFTER_MS = 30_000;
+
+type Reading = { status: HealthStatus; message: string };
+
+// Null means nothing is known yet, so the last reading stays.
+export function containerState(name: string, docker: DockerFacts | undefined, host: AgentState): Reading | null {
+  if (host === "waiting") return null;
+  if (host === "disconnected") return agentStatus.disconnected;
+  // The host itself raises the alert. One for each of its containers would not help.
+  if (host === "lost" || host === "stopped") return { status: "unknown", message: "the agent on its host is silent" };
+  if (docker?.state === "down") return { status: "err", message: "Docker does not answer" };
+  if (docker?.state !== "on") return { status: "unknown", message: "containers are not listed" };
+  const found = docker.containers?.find(c => c.name === name);
+  if (!found) return (docker.total ?? 0) > (docker.containers?.length ?? 0)
+    ? { status: "unknown", message: "containers are not listed" } : { status: "err", message: "container not found" };
+  if (found.state === "restarting") return { status: "warn", message: "container restarting" };
+  if (found.state === "paused") return { status: "warn", message: "container paused" };
+  if (found.state !== "running") {
+    return { status: "err", message: "container stopped" + (found.exitCode ? ` (exit ${found.exitCode})` : "") };
+  }
+  return found.health === "unhealthy" ? { status: "warn", message: "container unhealthy" }
+    : { status: "ok", message: "container running" };
 }
 
 // Every process start has its own instance ID. A restart moves on to a new one

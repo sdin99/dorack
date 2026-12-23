@@ -19,7 +19,7 @@ import { emitEvent } from "../events.js";
 import { collectorPolicy } from "../lib/node-write.js";
 import { currentHealth, primaryCheck } from "./current.js";
 import { isProbeConfig } from "../lib/monitored.js";
-import { isAgentProbe } from "../agents/policy.js";
+import { isReported } from "../agents/policy.js";
 import { countFailures, due, softwareReading } from "./software-policy.js";
 import { db } from "../db/index.js";
 import { nodes } from "../db/schema.js";
@@ -58,7 +58,7 @@ async function tick(): Promise<void> {
     // probe set. Both are polled in the same sweep.
     const targets = rows.filter((n) => {
       const meta = (n.meta ?? {}) as Record<string, unknown>;
-      if (isProbeConfig(meta.probe) && !isAgentProbe(meta.probe)) return true;
+      if (isProbeConfig(meta.probe) && !isReported(meta.probe)) return true;
       const sw = (meta.softwareProbes ?? {}) as Record<string, unknown>;
       return Object.values(sw).some(isProbeConfig);
     });
@@ -116,7 +116,7 @@ async function probeNode(node: NodeRow): Promise<void> {
   const swEntries = Object.entries(swProbes).filter(([, cfg]) => isProbeConfig(cfg));
   const observed = meta.observed as { health?: HealthRecord; software?: Record<string, { health?: HealthRecord }> } | undefined;
   // An agent reports by itself; agents/monitor.ts judges it.
-  const base = isProbeConfig(meta.probe) && !isAgentProbe(meta.probe) ? meta.probe : undefined;
+  const base = isProbeConfig(meta.probe) && !isReported(meta.probe) ? meta.probe : undefined;
   const infraTask = base && runProbe(node, base)
     .then(r => ({ ...r, record: countFailures(base, observed?.health, r.record) }));
   const startedAt = Date.now();
@@ -140,7 +140,7 @@ async function probeNode(node: NodeRow): Promise<void> {
   if (!await persist(node, infra, swResults)) {
     // An agent's reading may have been saved during this sweep. That changes
     // the row but not what these checks measured, so save them beside it.
-    const fresh = isAgentProbe(meta.probe) && await sameTargets(node);
+    const fresh = isReported(meta.probe) && await sameTargets(node);
     if (!fresh || !await persist(fresh, infra, swResults)) return;
   }
 

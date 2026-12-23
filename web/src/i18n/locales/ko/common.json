@@ -711,7 +711,17 @@
     "agentStopped": "에이전트만 멈춤",
     "agentLost": "신호 끊김",
     "agentWaiting": "첫 보고를 기다리는 중",
-    "agentNone": "연결된 에이전트가 없음"
+    "agentNone": "연결된 에이전트가 없음",
+    "containerRunning": "실행 중",
+    "containerUnhealthy": "컨테이너 자체 검사 실패",
+    "containerRestarting": "재시작 중",
+    "containerPaused": "일시 정지됨",
+    "containerStopped": "컨테이너가 멈춤",
+    "containerExited": "컨테이너가 멈춤 (종료 코드 {{value}})",
+    "containerGone": "컨테이너를 찾을 수 없음",
+    "containerUnlisted": "컨테이너 목록을 받지 못함",
+    "dockerDown": "Docker가 응답하지 않음",
+    "hostSilent": "상위 서버의 신호가 끊김"
   },
   "nodeWrite": {
     "conflict": "노드, 연결 또는 설정이 변경됐거나 실행 취소 기록이 만료됐습니다.",
@@ -1304,6 +1314,23 @@
     "checkPort": "서버 확인 포트 (선택)",
     "checkPortHint": "신호가 끊겼을 때 이 포트로 서버가 켜져 있는지 한 번 더 확인합니다. SSH를 쓰면 22를 입력하세요.",
     "portInvalid": "포트는 1~65535 사이로 입력하세요. 이 노드에 IP가 없으면 호스트도 입력해야 합니다.",
+    "docker": {
+      "title": "Docker 목록",
+      "include": "Docker 컨테이너 목록도 가져오기",
+      "why": "목록을 읽으려면 관리자급 권한이 필요합니다. 네트워크를 쓰지 않는 별도 프로그램에만 그 권한을 줍니다.",
+      "on": "켜짐 · 컨테이너 {{count}}개",
+      "off": "꺼짐",
+      "down": "Docker가 응답하지 않음",
+      "stopped": "조회 프로그램이 멈춤",
+      "turnOn": "컨테이너 목록을 보려면 서버에서 실행하세요.",
+      "look": "서버에서 확인하세요.",
+      "short": {
+        "on": "Docker 켜짐",
+        "off": "Docker 꺼짐",
+        "down": "Docker 응답 없음",
+        "stopped": "Docker 조회 멈춤"
+      }
+    },
     "disconnect": "연결 해제",
     "disconnecting": "해제하는 중…",
     "disconnectTitle": "에이전트 연결을 해제할까요?",
@@ -1322,8 +1349,36 @@
     "noneHint": "호스트, VM, 컨테이너 노드의 모니터링 탭에서 맨 위 검사를 열고 검사 방식을 '에이전트'로 바꾸면 설치 명령이 나옵니다.",
     "listFailed": "에이전트 목록을 불러오지 못했습니다. 잠시 후 다시 확인합니다."
   },
+  "containers": {
+    "title": "컨테이너",
+    "none": "이 서버에 컨테이너가 없습니다.",
+    "add": "지도에 추가",
+    "addNamed": "{{name}} 지도에 추가",
+    "adding": "추가 중…",
+    "failed": "추가를 확인하지 못했습니다. 지도를 확인하고 다시 시도하세요.",
+    "onMap": "지도에 있음",
+    "open": "{{name}} 노드 열기",
+    "asSoftware": "소프트웨어로 등록됨",
+    "more": "{{count}}개 더 보기",
+    "cut": "너무 많아 {{count}}개는 목록에 없습니다.",
+    "which": "컨테이너",
+    "pick": "컨테이너를 고르세요",
+    "hint": "상위 노드의 에이전트가 알려 주는 상태를 봅니다. 30초 넘게 멈춰 있으면 장애로 표시합니다.",
+    "unlisted": "상위 노드의 에이전트가 컨테이너 목록을 보내지 않고 있습니다. 상위 노드의 모니터링 설정에서 Docker 상태를 확인하세요.",
+    "state": {
+      "running": "실행 중",
+      "unhealthy": "비정상",
+      "restarting": "재시작 중",
+      "paused": "일시 정지",
+      "exited": "멈춤",
+      "dead": "멈춤",
+      "created": "시작 전",
+      "removing": "삭제 중"
+    }
+  },
   "monitor": {
     "agent": "에이전트",
+    "container": "컨테이너 상태",
     "system": "시스템",
     "add": "검사 추가",
     "coverage": "모니터링 {{n}} / {{total}}",

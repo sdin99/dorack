@@ -11,7 +11,7 @@ import { canonicalType, program, softwareIds } from "./node-detail-schema";
 import type { SoftwareNode } from "./software-settings";
 import { CheckSettings } from "./CheckSettings";
 import { HealthAge } from "./HealthAge";
-import { isAgentProbe } from "../../../../api/src/agents/policy";
+import { isAgentProbe, isContainerProbe, isReported } from "../../../../api/src/agents/policy";
 import { serviceType } from "../../../../api/src/lib/service-software";
 import "./Monitoring.css";
 
@@ -63,7 +63,7 @@ function pathOf(url: unknown) {
 export function CheckRow({ node, target, onOpen, children }: Props & { target: Target; children?: ReactNode }) {
   const { t } = useTranslation();
   const { id, infra, name, probe, reading, status, reason } = target;
-  const method = isAgentProbe(probe) ? t("monitor.agent") : probe?.type === "system" ? t("monitor.system") : probe?.type === "postgresql"
+  const method = isAgentProbe(probe) ? t("monitor.agent") : isContainerProbe(probe) ? t("monitor.container") : probe?.type === "system" ? t("monitor.system") : probe?.type === "postgresql"
     ? "PostgreSQL" : probe?.type?.toUpperCase();
   const place = probe?.type === "tcp" && probe.port ? " " + probe.port : probe?.type === "http" ? pathOf(probe.url) : "";
   const live = reason === "result";
@@ -103,7 +103,7 @@ export function Monitoring({ node, onOpen }: Props) {
   const all = [infra, ...software];
   const watched = all.filter(row => row.status !== "unmonitored");
   const primary = node.currentHealth?.primary ?? node.meta.statusPrimary ?? watched[0]?.id;
-  const periods = new Set(watched.map(row => isAgentProbe(row.probe) ? AGENT_PERIOD_MS : row.check?.periodMs ?? collector?.intervalMs));
+  const periods = new Set(watched.map(row => isReported(row.probe) ? AGENT_PERIOD_MS : row.check?.periodMs ?? collector?.intervalMs));
   const [period] = periods;
   async function apply(meta: Record<string, unknown>) {
     if (busy) return;

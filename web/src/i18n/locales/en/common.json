@@ -676,7 +676,17 @@
     "agentStopped": "Only the agent stopped",
     "agentLost": "Signal lost",
     "agentWaiting": "Waiting for the first report",
-    "agentNone": "No agent connected"
+    "agentNone": "No agent connected",
+    "containerRunning": "Running",
+    "containerUnhealthy": "The container's own check fails",
+    "containerRestarting": "Restarting",
+    "containerPaused": "Paused",
+    "containerStopped": "Container stopped",
+    "containerExited": "Container stopped (exit code {{value}})",
+    "containerGone": "Container not found",
+    "containerUnlisted": "No container list received",
+    "dockerDown": "Docker does not answer",
+    "hostSilent": "No signal from its server"
   },
   "nodeWrite": {
     "conflict": "The node, connection or settings changed, or the undo record expired.",
@@ -1266,6 +1276,24 @@
     "checkPort": "Server check port (optional)",
     "checkPortHint": "When the signal is lost, this port is tried to see whether the server is still on. Enter 22 if it runs SSH.",
     "portInvalid": "Enter a port from 1 to 65535. If this node has no IP address, enter the host as well.",
+    "docker": {
+      "title": "Docker list",
+      "include": "Also list Docker containers",
+      "why": "Reading the list takes administrator-level access. Only a separate program without a network gets it.",
+      "on_one": "On · {{count}} container",
+      "on_other": "On · {{count}} containers",
+      "off": "Off",
+      "down": "Docker does not answer",
+      "stopped": "The listing program stopped",
+      "turnOn": "To see the containers, run this on the server:",
+      "look": "Check this on the server:",
+      "short": {
+        "on": "Docker on",
+        "off": "Docker off",
+        "down": "Docker not answering",
+        "stopped": "Docker listing stopped"
+      }
+    },
     "disconnect": "Disconnect",
     "disconnecting": "Disconnecting…",
     "disconnectTitle": "Disconnect the agent?",
@@ -1284,8 +1312,38 @@
     "noneHint": "Open the first check on the Monitoring tab of a host, VM or container and change the check method to Agent to get an install command.",
     "listFailed": "Could not load the agents. Trying again shortly."
   },
+  "containers": {
+    "title": "Containers",
+    "none": "This server has no containers.",
+    "add": "Add to map",
+    "addNamed": "Add {{name}} to the map",
+    "adding": "Adding…",
+    "failed": "Could not confirm that it was added. Check the map and try again.",
+    "onMap": "On the map",
+    "open": "Open the node {{name}}",
+    "asSoftware": "Listed as software",
+    "more_one": "Show {{count}} more",
+    "more_other": "Show {{count}} more",
+    "cut_one": "{{count}} more is not listed because there are too many.",
+    "cut_other": "{{count}} more are not listed because there are too many.",
+    "which": "Container",
+    "pick": "Choose a container",
+    "hint": "Follows what the agent on the parent node reports. A container that stays down for over 30 seconds counts as an error.",
+    "unlisted": "The agent on the parent node does not send its containers. Check Docker in the monitoring settings of the parent node.",
+    "state": {
+      "running": "Running",
+      "unhealthy": "Unhealthy",
+      "restarting": "Restarting",
+      "paused": "Paused",
+      "exited": "Stopped",
+      "dead": "Stopped",
+      "created": "Not started",
+      "removing": "Being removed"
+    }
+  },
   "monitor": {
     "agent": "Agent",
+    "container": "Container state",
     "system": "System",
     "add": "Add check",
     "coverage": "Monitoring {{n}} / {{total}}",

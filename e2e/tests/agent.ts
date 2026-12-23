@@ -32,9 +32,9 @@ export class Agent {
       { "x-dorack-agent": this.id, "x-dorack-number": number }, key);
   }
   // A refused number comes with the right one, as after a restart of the app.
-  async report() {
-    let r = await this.send();
-    if (r.status() === 409) r = await this.send((await r.json()).next);
+  async report(more = {}) {
+    let r = await this.send(this.next, this.key, more);
+    if (r.status() === 409) r = await this.send((await r.json()).next, this.key, more);
     const body = await r.json();
     if (body.next) this.next = body.next;
     return r.status();

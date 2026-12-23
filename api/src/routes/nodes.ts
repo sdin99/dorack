@@ -1,6 +1,6 @@
 import { endMonitoring } from "../health/incidents.js";
 import { awaitRecheck } from "../health/current.js";
-import { agentStatus, isAgentProbe } from "../agents/policy.js";
+import { agentStatus, containerState, isAgentProbe, isContainerProbe, isReported } from "../agents/policy.js";
 import { agentOf, stateOf } from "../agents/store.js";
 import { Hono } from "hono";
 import { isDeepStrictEqual } from "node:util";
@@ -269,7 +269,7 @@ export function mergeNodeMeta(cur: Record<string, unknown>, inc: Record<string, 
     const p = target(next);
     if (!isDeepStrictEqual(target(old), p)) return true;
     if (renamed && p.type === "k8s" && !p.namespace) return true;
-    return !p.host && !isAgentProbe(next) && ["system", "proxmox", "tcp"].includes(String(p.type)) && curManual.ip !== mergedManual.ip;
+    return !p.host && !isReported(next) && ["system", "proxmox", "tcp"].includes(String(p.type)) && curManual.ip !== mergedManual.ip;
   };
   let mergedObserved: Record<string, unknown> = (cur.observed ?? {}) as Record<string, unknown>;
   if (changed(cur.probe, "probe" in incRest ? incRest.probe : cur.probe)) {
@@ -328,6 +328,10 @@ nodesRoutes.post("/:id/probe/test", async (c) => {
   const [node] = await db.select().from(nodes).where(active(id));
   if (!node) return c.json({ error: "not found" }, 404);
   if (isAgentProbe(config)) return c.json(agentStatus[stateOf(agentOf(node.uid), config)]);
+  if (isContainerProbe(config)) {
+    const host = agentOf(config.hostUid);
+    return c.json(containerState(config.container, host?.report.docker, stateOf(host, undefined)) ?? agentStatus.waiting);
+  }
   const adapter = getAdapter(config.type);
   if (!adapter) return c.json({ status: "unknown", message: `no adapter for "${config.type}"` });
   const timeoutMs = typeof config.timeoutMs === "number" ? config.timeoutMs : env.HEALTH_TIMEOUT_MS;

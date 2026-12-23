@@ -10,7 +10,7 @@ import { LineInput } from "@/components/LineInput";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { GearIcon } from "@/components/icons/GearIcon";
 import { ALL_ICON_KINDS, iconForNode, iconForType, kindLabelForType } from "@/lib/icon-map";
-import { SOFTWARE, isWidget, fieldValue, loc, softwareField, humanizeKey, defaultProbeType as infraProbeType, softwareProbeType, infraEntries, softwareIds, softwareForInfra, PROBE_TYPES, allowedProbeTypesFor } from "./node-detail-schema";
+import { SOFTWARE, collectedValue, isWidget, fieldValue, loc, softwareField, humanizeKey, defaultProbeType as infraProbeType, softwareProbeType, infraEntries, softwareIds, softwareForInfra, PROBE_TYPES, allowedProbeTypesFor } from "./node-detail-schema";
 import { descendantRows, subtreeState } from "@/lib/topology-collapse";
 import { NamespaceTier } from "./NamespaceTier";
 import { NodeNote } from "./NodeNote";
@@ -25,7 +25,8 @@ import { TagsEditor } from "./TagsEditor";
 import { InfraTypeDialog } from "./InfraTypeDialog";
 import { CheckRow, Monitoring, infraLabel, useCheckEditor, checkInfo } from "./Monitoring";
 import { useLiveNode } from "./agent";
-import { isAgentProbe } from "../../../../api/src/agents/policy";
+import { Containers } from "./Containers";
+import { isReported } from "../../../../api/src/agents/policy";
 import { CardIcon } from "./CardGallery";
 import { SoftwareDialog } from "./SoftwareDialog";
 
@@ -599,17 +600,14 @@ function FieldRows({ node, fieldDefs, setManual, showAll, swId }: { node: any; f
         const has = isFieldSet(val);
         if (!has && !showAll) return null;
         // Manual override = the user typed a value into meta.manual.<key>.
-        // For manual-source fields this is the only source; for auto-source
-        // fields it wins over the adapter reading. Delete is offered only
-        // when there's something the user owns to remove (an override or a
-        // manual-source value) — you can't "delete" an adapter reading.
+        // It wins over a reading. Delete is offered only when there's something
+        // the user owns to remove — you can't "delete" a reading.
         const overridden = isFieldSet(node?.meta?.manual?.[def.key]);
-        const canDelete = def.source === 'manual' ? has : overridden;
         const text = has
           ? `${fmtVal(val)}${def.unit ? ` ${def.unit}` : ''}`
           : t('nd.autoField', { defaultValue: '(auto)' });
         // A typed value stays until someone chooses the collected one.
-        const collected = def.source === 'manual' || swId ? undefined : node?.meta?.observed?.[def.key];
+        const collected = collectedValue(node, def, swId);
         const display = !has || !isFieldSet(collected) ? text
           : !overridden ? <>{text} <small className="spec-auto">{t('sw.mode.auto')}</small></>
           : String(collected) === String(val) ? text
@@ -623,7 +621,7 @@ function FieldRows({ node, fieldDefs, setManual, showAll, swId }: { node: any; f
             value={has ? String(val) : ''}
             display={display}
             onSave={(v) => setManual(def.key, v)}
-            onDelete={canDelete ? () => setManual(def.key, null) : undefined}
+            onDelete={overridden ? () => setManual(def.key, null) : undefined}
           />
         );
       })}
@@ -1240,7 +1238,7 @@ export function MonitoringSlot({ node, updateNode, aspect = 'infra' }: { node: a
   return (
     <div className="gallery-detail-monitoring">
       <div className="gallery-detail-fields-h">{t('nd.galleryMonitoring', { defaultValue: 'Monitoring' })}</div>
-      {aspect === 'infra' && isAgentProbe(node.meta?.probe)
+      {aspect === 'infra' && isReported(node.meta?.probe)
         ? <p className="probe-hint">{t('agent.elsewhereHint')}</p>
         : <ProbeControl node={node} updateNode={updateNode} aspect={aspect} />}
     </div>
@@ -1509,6 +1507,7 @@ export function NodeDetail({ guard, activeTags, onToggleFilter, branch, onBranch
             </button>
           </section>
         )}
+        <Containers key={"containers:" + noteId} node={node} onJump={onJumpNode} />
         {children.length > 0 && (
           <section className="nd-section">
             <div className="nd-section-h">

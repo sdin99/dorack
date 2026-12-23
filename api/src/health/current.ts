@@ -1,6 +1,6 @@
 import type { HealthRecord, HealthStatus, ProbeConfig } from "./types.js";
 import { isProbeConfig } from "../lib/monitored.js";
-import { isAgentProbe, SAVE_EVERY_MS } from "../agents/policy.js";
+import { isReported, SAVE_EVERY_MS } from "../agents/policy.js";
 import { effectivePeriod } from "./software-policy.js";
 
 type Meta = Record<string, unknown>;
@@ -56,7 +56,7 @@ export function currentHealth(meta: Meta, policy: HealthPolicy, now: number) {
     const infra = key === "infra";
     const probe = infra ? meta.probe as ProbeConfig : sw[key];
     const reading = infra ? observed.health : observed.software?.[key]?.health;
-    const periodMs = isAgentProbe(probe) ? SAVE_EVERY_MS
+    const periodMs = isReported(probe) ? SAVE_EVERY_MS
       : infra ? policy.intervalMs : effectivePeriod(probe, policy.intervalMs);
     const multiplier = validMultiplier(probe.freshnessMultiplier) ? probe.freshnessMultiplier : policy.freshnessMultiplier;
     const validForMs = periodMs * multiplier;

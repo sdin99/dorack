@@ -97,6 +97,12 @@ test("only a node's own check can be an agent, with settings that make sense", a
     const software = await page.request.patch("/api/nodes/" + target.id,
       { data: { meta: { software: ["redis"], softwareProbes: { redis: agent } } } });
     expect(software.status()).toBe(400);
+    const follow = { type: "system", transport: "container", hostUid: target.uid, container: "web" };
+    for (const wrong of [{ hostUid: "x" }, { container: "a/b" }, { port: 1 }, { type: "tcp" }]) {
+      expect((await target.patch({ ...follow, ...wrong })).status(), JSON.stringify(wrong)).toBe(400);
+    }
+    expect((await page.request.patch("/api/nodes/" + target.id, { data: { meta: { softwareProbes: { redis: follow } } } })).status()).toBe(400);
+    expect((await target.patch(follow)).ok()).toBe(true);
     expect((await target.patch({ ...agent, lostAfterMs: 180_000, checkPort: 22 })).ok()).toBe(true);
     const tried = await page.request.post(`/api/nodes/${target.id}/probe/test`, { data: agent });
     expect(await tried.json()).toEqual({ status: "unknown", message: "no agent connected" });

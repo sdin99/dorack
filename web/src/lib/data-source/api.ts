@@ -1,6 +1,8 @@
 // API client — fetches the inventory/runbooks/alerts the web shell needs.
 // Errors bubble to React Query; callers don't need try/catch.
 
+import type { ContainerView, DockerFacts } from "../../../../api/src/agents/containers";
+
 export type CurrentState = "ok" | "warn" | "err" | "unknown" | "maintenance" | "unmonitored";
 type Assessment = {
   status: CurrentState;
@@ -224,6 +226,7 @@ export interface ApiRunbookTemplate {
   markdown: string;
 }
 // ── agents that report from a host ──────────────────────────────────
+export type { ContainerView };
 export interface AgentView {
   id: string;
   nodeUid: string;
@@ -231,11 +234,12 @@ export interface AgentView {
   status: "ok" | "warn" | "err" | "unknown";
   version?: string;
   host?: { name?: string; os?: string };
+  docker?: Pick<DockerFacts, "state" | "engine" | "total">;
   connectedAt: string;
   lastSeenAt: string | null;
 }
 export interface NodeAgent {
-  agent: (AgentView & { observed?: Record<string, unknown> }) | null;
+  agent: (AgentView & { observed?: Record<string, unknown>; containers?: ContainerView[] }) | null;
   enrollment: { expiresAt: string } | null;
 }
 export const fetchAgents = () => getJSON<(AgentView & { nodeId: string; nodeName: string })[]>("/api/agents");

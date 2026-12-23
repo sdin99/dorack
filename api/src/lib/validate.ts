@@ -18,7 +18,7 @@ export class ValidationError extends Error {
   }
 }
 
-import { agentProbeError, isAgentProbe } from "../agents/policy.js";
+import { agentProbeError, containerProbeError, isAgentProbe, isContainerProbe } from "../agents/policy.js";
 import { validMultiplier } from "../health/current.js";
 import { NODE_TYPES } from "./node-types.js";
 import { serviceSoftwareError } from "./service-software.js";
@@ -89,6 +89,10 @@ function checkProbePolicy(value: unknown, key?: string) {
   }
   if (probe?.transport === "agent") {
     const error = key || !isAgentProbe(probe) ? "only a node's own system check can use an agent" : agentProbeError(probe);
+    if (error) throw new ValidationError(error);
+  }
+  if (probe?.transport === "container") {
+    const error = key || !isContainerProbe(probe) ? "only a node's own check can follow a container" : containerProbeError(probe);
     if (error) throw new ValidationError(error);
   }
   if (probe?.type !== "postgresql") return;

@@ -41,6 +41,12 @@ test("choosing the agent gives a command, and the host that runs it takes over t
     await address.fill(" https://dorack.example.com/ ");
     await expect(command).toHaveText(/^curl -fsSL https:\S+\/install\.sh \| sudo sh -s -- --url 'https:\/\/dorack\.example\.com' --code [0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/);
     expect(await panel.locator(".check-settings-body").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    // Docker needs more rights on the host, so it is asked for.
+    const docker = panel.getByRole("checkbox", { name: /Docker 컨테이너 목록도/ });
+    await docker.check();
+    await expect(command).toContainText(/ --docker$/);
+    await docker.uncheck();
+    await expect(command).not.toContainText("--docker");
     const first = (await command.textContent())!.split("--code ")[1];
 
     // Closing loses nothing, so it does not ask. The command is not shown twice.

@@ -1,7 +1,10 @@
 // Pure rules only: run after the api build. The addresses themselves are
 // covered by e2e/tests/39-agent-reports.spec.ts.
 import assert from "node:assert/strict";
-import { agentProbeError, agentState, DUPLICATE_FOR_MS, isAgentProbe, takesTurns } from "../api/dist/agents/policy.js";
+import { programOf, versionOf, versionsOf } from "../api/dist/agents/containers.js";
+import {
+  agentProbeError, agentState, containerProbeError, containerState, DUPLICATE_FOR_MS, isAgentProbe, takesTurns,
+} from "../api/dist/agents/policy.js";
 import { observedFrom, readReport } from "../api/dist/agents/report.js";
 import { currentHealth } from "../api/dist/health/current.js";
 
@@ -50,16 +53,59 @@ assert.ok(hostile.host.kernel.isWellFormed());
 assert.equal(hostile.host.addresses.length, 16);
 assert.deepEqual(hostile.host.addresses[0], { name: "eth0", ips: ["192.0.2.7"] });
 
-assert.deepEqual(observedFrom({ os: "Debian GNU/Linux 12", kernel: "6.1.0" }, metrics), {
-  os: "Debian GNU/Linux 12", kernel: "6.1.0", uptime: "1d 1h",
+assert.deepEqual(observedFrom({ host: { os: "Debian GNU/Linux 12", kernel: "6.1.0", programs: { nginx: "1.26.3" } }, metrics }), {
+  os: "Debian GNU/Linux 12", kernel: "6.1.0", uptime: "1d 1h", versions: { nginx: "1.26.3" },
   metrics: { cpu: { pct: 12.3 }, mem: { used: 1, total: 4, unit: "GB" }, disk: { used: 7.5, total: 7.5, unit: "GB" } },
 });
-assert.deepEqual(observedFrom(undefined, {}), {});
+assert.deepEqual(observedFrom({}), {});
+
+// Containers: only known fields, and a version only where it is certain.
+const listed = readReport({ ...good, host: { programs: { nginx: "1.26.3", "<b>": "1", docker: 28 } }, docker: { state: "on", engine: "28.4.0", total: 300,
+  containers: [{ name: "web", image: "nginx:1.27", state: "running", env: ["TOKEN=secret"], exitCode: "0" }, { state: "running" },
+    ...[...Array(299)].map((_, i) => ({ name: "c" + i, state: "exited", exitCode: 137 }))] } });
+assert.deepEqual(listed.host, { programs: { nginx: "1.26.3" } });
+assert.equal(listed.docker.containers.length, 199);
+assert.deepEqual(listed.docker.containers[0], { name: "web", image: "nginx:1.27", state: "running" });
+assert.deepEqual(readReport({ ...good, docker: { state: "off", containers: [{ name: "x", state: "running" }] } }).docker, { state: "off" });
+assert.equal("docker" in readReport({ ...good, docker: { state: "rooted" } }), false);
+
+for (const [image, program] of [["nginx:1.27", "nginx"], ["docker.io/library/redis", "redis"], ["lscr.io/linuxserver/jellyfin:stable", "jellyfin"],
+  ["ghcr.io/home-assistant/home-assistant:2026.1", "homeassistant"], ["quay.io/prometheus/prometheus:v3.1.0", "prometheus"],
+  ["example/nginx:7", undefined], ["registry.example.com:5000/nginx", undefined], [undefined, undefined]]) {
+  assert.equal(programOf(image), program, image);
+}
+for (const [image, label, version] of [
+  ["nginx:1.27.3-alpine", undefined, "1.27.3"], ["traefik:v3.2", "v3.2.1", "3.2.1"], ["traefik:v3.2", "24.04", "3.2"], ["redis:7", undefined, "7"],
+  ["jellyfin/jellyfin:stable", "10.10.3", "10.10.3"], ["linuxserver/jellyfin", "10.10.3ubu2404-ls45", "10.10.3"],
+  ["grafana/grafana:main", undefined, undefined], ["app:20260101", undefined, undefined], ["localhost:5000/app", undefined, undefined], ["app:stable", "stable", undefined],
+]) assert.equal(versionOf(image, label), version, image + " " + label);
+const run = (...images) => ({ state: "on", engine: "28.4.0", containers: images.map((image, i) => ({ name: "c" + i, image, state: "running" })) });
+assert.deepEqual(versionsOf({ docker: "28.3.0", kubelet: "1.33.1" }, run("nginx:1.27.3", "redis:7.4", "redis:7.2")), { docker: "28.4.0", kubelet: "1.33.1", nginx: "1.27.3" });
+assert.deepEqual(versionsOf({ nginx: "1.26.3" }, run("nginx:1.26.3", "redis:7.4", "redis:stable")), { docker: "28.4.0", nginx: "1.26.3" });
+assert.deepEqual(versionsOf(undefined, { state: "off" }), {});
+
+const follow = { type: "system", transport: "container", hostUid: "0190aaaa-0000-7000-8000-000000000001", container: "web" };
+assert.equal(containerProbeError(follow), undefined);
+for (const wrong of [{ hostUid: "x" }, { container: "a/b" }, { container: "" }, { host: "192.0.2.7" }]) assert.ok(containerProbeError({ ...follow, ...wrong }));
+const of = (more, state = "ok", docker = {}) => containerState("web", { state: "on", containers: [{ name: "web", state: "running", ...more }], ...docker }, state);
+assert.deepEqual(of({}), { status: "ok", message: "container running" });
+assert.equal(of({ health: "starting" }).status, "ok");
+assert.deepEqual([{ health: "unhealthy" }, { state: "restarting", exitCode: 1 }, { state: "paused" }].map(c => of(c).status), ["warn", "warn", "warn"]);
+assert.deepEqual(of({ state: "exited", exitCode: 137 }), { status: "err", message: "container stopped (exit 137)" });
+assert.deepEqual(of({ state: "exited", exitCode: 0 }), { status: "err", message: "container stopped" });
+assert.equal(of({ name: "db" }).message, "container not found");
+assert.equal(of({ name: "db" }, "ok", { total: 300 }).status, "unknown");
+assert.equal(of({}, "ok", { state: "down" }).status, "err");
+// Its host raises the alert; and nobody guesses before the first report.
+assert.deepEqual(["lost", "stopped", "disconnected"].map(host => of({ state: "exited" }, host).status), ["unknown", "unknown", "unknown"]);
+assert.equal(of({}, "waiting"), null);
+assert.deepEqual(["off", "stopped"].map(state => of({}, "ok", { state }).status), ["unknown", "unknown"]);
 
 // Readings are saved once a minute, so they must stay valid for longer than that.
 const now = Date.parse("2026-01-01T00:02:00Z");
 const health = { status: "ok", source: "agent", lastCheckedAt: "2026-01-01T00:00:30Z" };
 const policy = { enabled: true, intervalMs: 30_000, freshnessMultiplier: 2 };
 assert.equal(currentHealth({ probe: agent, observed: { health } }, policy, now).status, "ok");
+assert.equal(currentHealth({ probe: follow, observed: { health } }, policy, now).status, "ok");
 assert.equal(currentHealth({ probe: { type: "system" }, observed: { health } }, policy, now).reason, "stale");
-console.log("ok: silence, restarts, copied keys, untrusted reports, observed shape and freshness");
+console.log("ok: silence, restarts, copied keys, untrusted reports, containers, versions, observed shape and freshness");

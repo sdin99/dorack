@@ -37,6 +37,7 @@ export function Agents() {
           <div>
             <strong>{agent.nodeName}</strong>{agent.host?.os && <small>{agent.host.os}</small>}
             <p>{[agent.version, state && <b key="state">{state}</b>,
+              !quiet(agent) && agent.docker && agent.docker.state !== "none" && t("agent.docker.short." + agent.docker.state),
               !quiet(agent) && agent.lastSeenAt && <HealthAge key="age" iso={agent.lastSeenAt} />,
               node && !isAgentProbe(node.meta.probe) && t("agent.unused")]
               .filter(Boolean).map((part, i) => <span key={i}>{i > 0 && " · "}{part}</span>)}</p>

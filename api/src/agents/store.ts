@@ -108,15 +108,16 @@ export async function acceptReport(id: string, number: string, signature: string
 
   const now = clock(), last = agent.report;
   if (takesTurns(agent.instances, last.instance, report.instance, now)) agent.duplicateUntil = now + DUPLICATE_FOR_MS;
-  if (report.version !== last.version || (report.host && JSON.stringify(report.host) !== JSON.stringify(last.host))) {
-    agent.changed = true;
-  }
-  agent.report = { ...report, host: report.host ?? last.host };
+  const differs = (key: "host" | "docker") => report[key] && JSON.stringify(report[key]) !== JSON.stringify(last[key]);
+  if (report.version !== last.version || differs("host") || differs("docker")) agent.changed = true;
+  agent.report = { ...report, host: report.host ?? last.host, docker: report.docker ?? last.docker };
+  // What it said just before a restart may not have been saved.
+  const full = !agent.report.host || (agent.seenAt === undefined && !report.host);
   agent.seenAt = now;
   agent.lastSeenAt = new Date();
   agent.number = newNumber();
   delete agent.port;
-  return { status: 200, body: { next: agent.number, ...(!agent.report.host && { full: true }) } };
+  return { status: 200, body: { next: agent.number, ...(full && { full: true }) } };
 }
 
 export async function saveAgents() {
@@ -149,11 +150,12 @@ export function stateOf(agent: Live | undefined, probe: unknown): AgentState {
 }
 
 export function agentView(agent: Live, probe: unknown) {
-  const { instance: _process, version, host, metrics } = agent.report;
+  const { instance: _process, version, host, metrics, docker } = agent.report;
   const state = stateOf(agent, probe);
   return {
     id: agent.id, nodeUid: agent.nodeUid, state, status: agentStatus[state].status,
-    version, host, metrics, connectedAt: agent.connectedAt, lastSeenAt: agent.lastSeenAt,
+    version, host, metrics, docker: docker && { state: docker.state, engine: docker.engine, total: docker.total },
+    connectedAt: agent.connectedAt, lastSeenAt: agent.lastSeenAt,
   };
 }
 

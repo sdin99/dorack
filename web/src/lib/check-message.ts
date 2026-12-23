@@ -24,9 +24,22 @@ const reasons: [RegExp, string][] = [
   [/^agent signal lost$/, "agentLost"],
   [/^waiting for the agent$/, "agentWaiting"],
   [/^no agent connected$/, "agentNone"],
+  [/^container running$/, "containerRunning"],
+  [/^container unhealthy$/, "containerUnhealthy"],
+  [/^container restarting$/, "containerRestarting"],
+  [/^container paused$/, "containerPaused"],
+  [/^container stopped$/, "containerStopped"],
+  [/^container stopped \(exit (\d+)\)$/, "containerExited"],
+  [/^container not found$/, "containerGone"],
+  [/^containers are not listed$/, "containerUnlisted"],
+  [/^Docker does not answer$/, "dockerDown"],
+  [/^the agent on its host is silent$/, "hostSilent"],
 ];
 
 export function checkMessage(t: TFunction, message?: string) {
-  const reason = message && reasons.find(([pattern]) => pattern.test(message))?.[1];
-  return reason ? t("checkMessage." + reason) : message;
+  for (const [pattern, reason] of message ? reasons : []) {
+    const found = message!.match(pattern);
+    if (found) return t("checkMessage." + reason, { value: found[1] });
+  }
+  return message;
 }

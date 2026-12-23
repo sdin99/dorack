@@ -15,6 +15,7 @@ function TimeLeft({ until }: { until: number }) {
 function Command({ setup, name }: { setup: AgentSetup; name: string }) {
   const { t } = useTranslation();
   const [address, setAddress] = useState(location.origin);
+  const [docker, setDocker] = useState(setup.agent?.docker?.state === "on");
   const [copied, setCopied] = useState("");
   const { code, state, busy } = setup;
   const renew = <button type="button" className="nf-btn" disabled={busy} onClick={() => { setCopied(""); void setup.renew(); }}>
@@ -25,12 +26,15 @@ function Command({ setup, name }: { setup: AgentSetup; name: string }) {
     <div className="agent-actions">{renew}</div>
   </section>;
   const target = agentAddress(address);
-  const command = target && installCommand(target.url, code.code);
+  const command = target && installCommand(target.url, code.code, docker);
   return <section className="agent-command" data-code={state}>
     <label>{t("agent.address")}<input className="nf-input" type="url" autoComplete="off" spellCheck={false}
       value={address} aria-invalid={!target} onChange={e => { setAddress(e.target.value); setCopied(""); }} /></label>
     {!target ? <p role="alert" className="node-monitor-error">{t("agent.addressInvalid")}</p>
       : (target.local || target.plain) && <p className="agent-warning">{t(target.local ? "agent.addressLocal" : "agent.addressPlain")}</p>}
+    <label className="agent-docker"><input type="checkbox" checked={docker}
+      onChange={e => { setDocker(e.target.checked); setCopied(""); }} />
+      <span>{t("agent.docker.include")}<small>{t("agent.docker.why")}</small></span></label>
     {command && <>
       <p>{t("agent.run", { name })}</p>
       <pre tabIndex={0} aria-label={t("agent.command")}><code>{command}</code></pre>
@@ -51,7 +55,9 @@ function Agent({ agent, checkPort }: { agent: AgentView; checkPort: boolean }) {
   const { t, i18n } = useTranslation();
   const { state, host, lastSeenAt } = agent;
   const quiet = state === "lost" || state === "stopped";
-  const facts = [["agent.host", host?.name], ["agent.os", host?.os], ["agent.version", agent.version]] as const;
+  const docker = agent.docker?.state;
+  const facts = [["agent.host", host?.name], ["agent.os", host?.os], ["agent.version", agent.version],
+    ["agent.docker.title", docker && docker !== "none" && t("agent.docker." + docker, { count: agent.docker?.total ?? 0 })]] as const;
   return <section className="agent-card" data-state={agent.status}>
     <strong role="status">{t("agent.state." + state)}</strong>
     {lastSeenAt && <p>{t("agent.lastSignal")} {quiet
@@ -60,6 +66,8 @@ function Agent({ agent, checkPort }: { agent: AgentView; checkPort: boolean }) {
       {quiet && checkPort && " · " + t(state === "lost" ? "agent.portSilent" : "agent.portAnswers")}</p>}
     {["late", "duplicate", "stopped", "lost"].includes(state) && <p>{t("agent.hint." + state)}</p>}
     <dl>{facts.map(([label, value]) => value && <div key={label}><dt>{t(label)}</dt><dd>{value}</dd></div>)}</dl>
+    {!quiet && docker === "off" && <p>{t("agent.docker.turnOn")} <code>sudo dorack-agent docker on</code></p>}
+    {!quiet && docker === "stopped" && <p>{t("agent.docker.look")} <code>systemctl status dorack-agent-docker</code></p>}
   </section>;
 }
 

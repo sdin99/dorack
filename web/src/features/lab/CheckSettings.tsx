@@ -1,18 +1,19 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { DismissOnBack } from "@/lib/DismissOnBack";
 import { useSorack } from "@/lib/data-source/SorackData";
 import { checkMessage } from "@/lib/check-message";
-import { testProbe, type ProbeTestResult } from "@/lib/data-source/api";
+import { fetchNodeAgent, testProbe, type ProbeTestResult } from "@/lib/data-source/api";
 import { Dropdown } from "@/components/Dropdown";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { CardIcon } from "./CardGallery";
 import { AgentCheck } from "./AgentCheck";
-import { useAgentSetup } from "./agent";
+import { agentKey, useAgentSetup } from "./agent";
 import { FreshnessField } from "./FreshnessField";
 import { allowedProbeTypesFor, program, softwareIds } from "./node-detail-schema";
-import { makeDraft, endpoint, checkProbe, validTarget, type Draft, type SoftwareNode } from "./software-settings";
+import { dockerHostOf, makeDraft, endpoint, checkProbe, validTarget, type Draft, type SoftwareNode } from "./software-settings";
 import type { Target } from "./Monitoring";
 import { newDuplicate, serviceType } from "../../../../api/src/lib/service-software";
 import { customId } from "../../../../api/src/lib/custom-software";
@@ -22,10 +23,11 @@ type Confirmation = "discard" | "stop" | "reset" | "disconnect";
 
 export function CheckSettings({ node, target }: { node: SoftwareNode; target: Target }) {
   const { t, i18n } = useTranslation();
-  const { collector, updateNode, refreshNodes } = useSorack();
+  const { NODES, collector, updateNode, refreshNodes } = useSorack();
   const navigate = useNavigate();
   const { id, name, infra, status, check, reading, reason } = target;
-  const [initial, setInitial] = useState(() => makeDraft(node, id));
+  const [dockerHost] = useState(() => infra ? dockerHostOf(node, NODES) : undefined);
+  const [initial, setInitial] = useState(() => makeDraft(node, id, dockerHost));
   const [draft, setDraft] = useState(initial);
   const [confirm, setConfirm] = useState<Confirmation | null>(null);
   const [saving, setSaving] = useState(false);
@@ -38,13 +40,18 @@ export function CheckSettings({ node, target }: { node: SoftwareNode; target: Ta
   const title = useId();
   const { type, monitor } = draft;
   const byAgent = type === "agent";
+  // Its host's agent lists it. There is no address, and no schedule to set.
+  const byHost = type === "container";
+  const reported = byAgent || byHost;
+  const host = useQuery({ queryKey: agentKey(draft.hostUid), queryFn: () => fetchNodeAgent(draft.hostUid),
+    enabled: byHost && monitor && !!draft.hostUid, refetchInterval: 5000 }).data?.agent;
   const setup = useAgentSetup(node.uid, byAgent);
   // Until a host connects there is nothing to save, and nothing to lose.
   const waiting = byAgent && monitor && !setup.agent;
   // Connecting switches the node over while this window waits for it.
   const usesAgent = infra && isAgentProbe(node.meta.probe);
   if (byAgent && usesAgent && initial.type !== "agent") {
-    const connected = makeDraft(node, id);
+    const connected = makeDraft(node, id, dockerHost);
     setInitial(connected);
     setDraft(connected);
   }
@@ -57,7 +64,7 @@ export function CheckSettings({ node, target }: { node: SoftwareNode; target: Ta
     binding.database === draft.database : validTarget(draft, ip);
   const installed = softwareIds(node);
   const stale = !saving && ((!infra && !installed.includes(id)) ||
-    JSON.stringify(makeDraft(node, id)) !== JSON.stringify(initial));
+    JSON.stringify(makeDraft(node, id, dockerHost)) !== JSON.stringify(initial));
   const changed = !waiting && (initial.monitor !== monitor || (monitor && JSON.stringify(initial) !== JSON.stringify(draft)));
   // The API drops the old reading on a target or timeout change, but retains
   // it across cadence, freshness and threshold changes, and for one agent.
@@ -71,13 +78,13 @@ export function CheckSettings({ node, target }: { node: SoftwareNode; target: Ta
   const blocked = !!duplicate || (monitor && !valid) || waiting || stale || saving;
   const sweep = collector?.intervalMs || 30000;
   const duration = (ms: number) => t("sw.seconds", { count: ms / 1000 });
-  const protocol = (value: string) => value === "agent" ? t("monitor.agent") : value === "system" ? t("monitor.system") :
+  const protocol = (value: string) => value === "agent" ? t("monitor.agent") : value === "container" ? t("monitor.container") : value === "system" ? t("monitor.system") :
     value === "postgresql" ? "PostgreSQL" : value.toUpperCase();
   const live = reason === "result";
   const activeLabel = t(live || status === "unmonitored" ? "status." + status : "health." + reason);
   const detail = infra ? t("nd.aspectInfra") : node.name;
   const allowed = allowedProbeTypesFor(node, id);
-  const protocols = [...new Set([...allowed.flatMap(value => infra && value === "system" ? [value, "agent"] : value), initial.type])];
+  const protocols = [...new Set([...(dockerHost ? ["container"] : []), ...allowed.flatMap(value => infra && value === "system" ? [value, "agent"] : value), initial.type])];
 
   useLayoutEffect(() => {
     const el = dialog.current!;
@@ -214,10 +221,10 @@ export function CheckSettings({ node, target }: { node: SoftwareNode; target: Ta
           </div>
           {monitor ? <>
             <div className="check-settings-fields">
-              <div className={byAgent ? "" : "check-settings-pair check-settings-options"}>
+              <div className={reported ? "" : "check-settings-pair check-settings-options"}>
                 <div>{t("monitor.method")}<Dropdown value={type} ariaLabel={t("monitor.method")}
                   options={protocols.map(value => ({ value, label: protocol(value) }))} onChange={protocolChange} /></div>
-                {!byAgent && choice(t("monitor.timeout"), "timeout", [0, 1000, 3000, 5000, 10000, 15000], ms =>
+                {!reported && choice(t("monitor.timeout"), "timeout", [0, 1000, 3000, 5000, 10000, 15000], ms =>
                   ms ? duration(ms) : t("monitor.inherit", { value: duration(collector?.timeoutMs ?? 5000) }))}
               </div>
               {byAgent ? <div className="agent-check">
@@ -232,6 +239,11 @@ export function CheckSettings({ node, target }: { node: SoftwareNode; target: Ta
                   </div>
                   <p>{t("agent.checkPortHint")}</p>
                 </>}
+              </div> : byHost ? <div>{t("containers.which")}
+                <Dropdown value={draft.container} ariaLabel={t("containers.which")} onChange={container => edit({ container })}
+                  options={[...new Set([draft.container, ...(host?.containers ?? []).map(c => c.name)])]
+                    .map(name => ({ value: name, label: name || t("containers.pick") }))} />
+                <p>{t(host && host.docker?.state !== "on" ? "containers.unlisted" : "containers.hint")}</p>
               </div> : pg ? <div className="check-settings-binding">
                 {valid ? <code>{draft.host}:{draft.port} / {draft.database}</code> : <>
                   <p>{t(binding ? "pg.changed" : "pg.missing")}</p>
@@ -242,20 +254,20 @@ export function CheckSettings({ node, target }: { node: SoftwareNode; target: Ta
                 type === "proxmox" ? <>{field("pve", t("sw.pve"))}{field("host", t("sw.host"))}</> :
                 <div className="check-settings-pair">{field("host", t("sw.host"))}{field("port", t("sw.port"))}</div>}
               {type === "system" && <p>{t("monitor.systemHint")}</p>}
-              {byAgent ? null : infra ? threshold : <div className="check-settings-pair check-settings-options">
+              {reported ? null : infra ? threshold : <div className="check-settings-pair check-settings-options">
                 {choice(t("sw.interval"), "interval", [0, sweep * 2, sweep * 5, sweep * 10], ms => duration(ms || sweep))}
                 {threshold}
               </div>}
-              {!byAgent && <FreshnessField value={draft.freshness} interval={infra ? 0 : draft.interval} onChange={freshness => edit({ freshness })} />}
+              {!reported && <FreshnessField value={draft.freshness} interval={infra ? 0 : draft.interval} onChange={freshness => edit({ freshness })} />}
             </div>
-            {check && !byAgent && <p>{t("monitor.savedPolicy", { period: duration(check.periodMs), validity: duration(check.validForMs) })}</p>}
-            {!pg && !valid && <p className="node-monitor-error">{t(byAgent ? "agent.portInvalid" : "sw.invalid")}</p>}
+            {check && !reported && <p>{t("monitor.savedPolicy", { period: duration(check.periodMs), validity: duration(check.validForMs) })}</p>}
+            {!pg && !byHost && !valid && <p className="node-monitor-error">{t(byAgent ? "agent.portInvalid" : "sw.invalid")}</p>}
             {duplicate && <p role="alert" className="node-monitor-error">{t("monitor.duplicate", {
               name: duplicate === "infra" ? t("sw.baseCheck") : program(node, duplicate)?.name ?? duplicate,
             })}</p>}
             {node.meta.maintenance || collector?.enabled === false ?
               <p>{t(node.meta.maintenance ? "sw.maintenance" : "sw.paused")}</p> : null}
-            {!byAgent && <div className="check-settings-test">
+            {!reported && <div className="check-settings-test">
               <button className="nf-btn" disabled={blocked || test === "running"} onClick={run}>
                 {test === "running" ? t("sw.running") : t("monitor.test")}
               </button><p>{t("monitor.testHint")}</p>

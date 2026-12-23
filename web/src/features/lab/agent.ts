@@ -22,8 +22,8 @@ export function agentAddress(value: string) {
   } catch { return null; }
 }
 
-export const installCommand = (url: string, code: string) =>
-  `curl -fsSL ${INSTALLER} | sudo sh -s -- --url '${url}' --code ${code}`;
+export const installCommand = (url: string, code: string, docker: boolean) =>
+  `curl -fsSL ${INSTALLER} | sudo sh -s -- --url '${url}' --code ${code}${docker ? " --docker" : ""}`;
 
 // The stored reading is up to a minute old. While a node is open, show what
 // its agent last said.
