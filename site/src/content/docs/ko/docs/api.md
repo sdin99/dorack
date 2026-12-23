@@ -1,6 +1,7 @@
 ---
 title: API 키
 description: 선택한 노드의 상태 요약을 외부 서비스에서 조회하고 기존 자동화 키의 지원 종료에 대비하는 방법.
+sourceCommit: 5664360389c0c6f32a4cd9d992842913af84f78f
 ---
 
 **설정 → API 키**에서 키 이름과 만료일을 정하고 대상 노드를 선택합니다.
@@ -60,7 +61,7 @@ description: 선택한 노드의 상태 요약을 외부 서비스에서 조회�
 `checks`에서 검사별 상태와 사유, 실제 주기(`periodMs`), 유효 기간(`validForMs`)을
 확인할 수 있습니다. `extraFailures`는 대표 검사 이외에 장애가 발생한 검사 목록입니다.
 
-점검 중(`maintenance`)과 미감시(`unmonitored`)를 우선 판정합니다. 수집 중단,
+점검 중(`maintenance`)과 검사 없음(`unmonitored`)를 우선 판정합니다. 수집 중단,
 첫 검사 대기, 잘못된 시각, 유효 기간 초과 시 미확인(`unknown`)으로 표시합니다.
 `reason` 값은 각각 `disabled`, `pending`, `invalidTime`, `stale`입니다.
 유효한 검사 결과(`result`)는 `ok`, `warn`, `err`, `unknown` 중 하나입니다.
@@ -82,7 +83,7 @@ API로 설정하려면 기존 `meta.probe` 또는 `meta.softwareProbes`의 해�
 각 검사는 `nodeUid`와 `checkKey`(인프라는 `infra`, 소프트웨어는 등록 ID)로 구분합니다.
 유효한 장애 결과가 들어오면 `opened`를 한 번만 기록합니다. 해당 검사에서 정상 결과를
 받으면 발생 기록에 `closedAt`을 채우고 같은 `incidentId`로 `recovered`를 기록합니다.
-검사 해제, 대상 변경, 노드 영구 삭제 시에는 `ended`로 감시 종료를 기록합니다.
+검사 해제, 대상 변경, 노드 영구 삭제 시에는 `ended`로 모니터링 종료를 기록합니다.
 
 `closedAt`이 없는 발생 기록 중 `currentHealth.checks[checkKey].status`가 `err`인 것만
 현재 장애로 셉니다. 점검 중, 보관, 수집 중단, 경고, 결과 만료 시에는 확인을 기다립니다.

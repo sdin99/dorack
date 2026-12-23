@@ -58,7 +58,7 @@ test("the base check explains its failure and can wait for several in a row", as
   if (isMobile) await page.locator(".sheet-expand").tap();
   await expect(page.locator(".node-monitor-summary")).toContainText("장애 · 연결이 거부됨");
   await page.locator(".node-monitor-summary").click();
-  await expect(page.locator('[data-check="redis"]')).toContainText("미감시");
+  await expect(page.locator('[data-check="redis"]')).toContainText("검사 없음");
 
   const row = page.locator('[data-check="infra"]'), panel = page.locator(".check-settings");
   await expect(row).toContainText("연결이 거부됨");
