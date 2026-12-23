@@ -16,7 +16,6 @@ services:
       retries: 45
   tests:
     build: ../..
-    image: dorack-mcp-local:permissions
     depends_on:
       postgres:
         condition: service_healthy

@@ -11,7 +11,6 @@ services:
     build:
       context: .
       target: issuer
-    image: dorack-mcp-local:issuer
     user: "65534:65534"
     network_mode: none
     read_only: true
@@ -23,7 +22,6 @@ services:
       postgres:
         condition: service_healthy
   tests:
-    image: dorack-mcp-local:issuer-tests
     build:
       target: issuer-tests
     environment:

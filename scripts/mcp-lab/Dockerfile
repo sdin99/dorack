@@ -1,4 +1,7 @@
 # syntax=docker/dockerfile:1
+# Compose replaces this stage with the app image it has just built.
+FROM scratch AS runtime
+
 FROM rust:1.100-alpine@sha256:b8769b1979dc43609b76fbdedeef1cf9eab05958d18dea18cf8a73e6f50a4ba8 AS compiler
 WORKDIR /lab/rust
 COPY rust/Cargo.toml rust/Cargo.lock ./
@@ -13,6 +16,7 @@ RUN --network=none cargo test --offline --locked --release --features proof --bi
 
 FROM runtime AS proof-lab
 COPY --from=proof-compiler /lab/rust/target/release/dorack-proof /usr/local/bin/dorack-proof
+USER 1000:1000
 
 FROM compiler AS issuer-deps
 RUN cargo build --release --locked --features issuer --bin dorack-issuer -j 4 && cargo clean --release -p dorack-mock
@@ -30,6 +34,7 @@ ENTRYPOINT ["/issuer"]
 
 FROM runtime AS issuer-tests
 COPY --from=signer /lab/rust/target/release/dorack-proof /usr/local/bin/dorack-proof
+USER 1000:1000
 
 FROM compiler AS binary
 COPY tool.json fixtures.json /lab/
@@ -39,3 +44,4 @@ RUN --network=none cargo test --offline --locked --release --features transport 
 
 FROM runtime
 COPY --from=binary /lab/rust/target/release/dorack-mock /usr/local/bin/dorack-mcp-lab
+USER 1000:1000

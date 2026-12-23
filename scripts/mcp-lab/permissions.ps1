@@ -102,7 +102,7 @@ try {
     }
 } finally {
     try {
-        docker compose @compose down --volumes
+        docker compose @compose down --volumes --rmi local
         if ($LASTEXITCODE) { throw 'Test project cleanup failed' }
     } finally {
         $env:LAB_PASSWORD = $before

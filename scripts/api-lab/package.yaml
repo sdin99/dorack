@@ -5,17 +5,14 @@ services:
       context: ../..
       target: build
   runtime:
-    image: dorack-a1b-local:baseline
     build:
       context: ../..
   paired:
-    image: dorack-a1b-local:compare
     build:
       context: ./rust
       additional_contexts:
         runtime: service:runtime
   bench:
-    image: dorack-a1b-local:package
     build:
       context: .
       additional_contexts:

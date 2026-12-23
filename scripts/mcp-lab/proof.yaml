@@ -1,7 +1,6 @@
 # Used only with the disposable permissions project and its Rust build.
 services:
   tests:
-    image: dorack-mcp-local:proof
     build:
       target: proof-lab
     environment:

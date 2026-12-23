@@ -1,11 +1,9 @@
 # Compose override used only by the compatibility checks.
 services:
   runtime:
-    image: dorack-a1b-local:baseline
     build:
       context: ../..
   bench:
-    image: dorack-a1b-local:compare
     build:
       context: ./rust
       additional_contexts:

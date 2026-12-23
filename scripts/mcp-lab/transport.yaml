@@ -1,10 +1,8 @@
 # Only the integration suite needs the Rust stdio executable.
 services:
   runtime:
-    image: dorack-mcp-local:permissions
     build: ../..
   tests:
-    image: dorack-mcp-local:transport
     build:
       context: .
       additional_contexts:

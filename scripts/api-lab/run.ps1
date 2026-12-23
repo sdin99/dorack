@@ -16,6 +16,7 @@ $contract = $Mode -in 'Check','Compare','Package'
 if ($contract -and ($Case -ne 'matrix' -or $Rate)) { throw 'Load options require a measurement mode' }
 $compose = Join-Path $PSScriptRoot 'compose.yaml'
 $envBefore = $env:LAB_PASSWORD
+$variantBefore = $env:LAB_VARIANT
 try {
     $env:LAB_PASSWORD = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
     $project = 'dorack-a1b-' + [guid]::NewGuid().ToString('N').Substring(0,12)
@@ -26,8 +27,15 @@ try {
     $buildFiles = $files
     if ($Mode -eq 'Compare' -or $paired) { $buildFiles += @('-f',(Join-Path $PSScriptRoot 'compare.yaml')) }
     if ($Mode -eq 'Package') { $buildFiles += @('-f',(Join-Path $PSScriptRoot 'package.yaml')) }
+    # The build and every lane name the image to run by this variant.
+    $env:LAB_VARIANT = if ($Mode -eq 'Package') { 'package' }
+        elseif ($paired -or $Mode -eq 'Compare') { 'compare' } else { 'baseline' }
     docker compose -p $project @buildFiles build --quiet bench
     if ($LASTEXITCODE) { throw 'Image build failed' }
+    # Only the images it was built from carry the project name. They are done.
+    $bases = @(docker image ls --filter "reference=$project-*" --format '{{.Repository}}:{{.Tag}}')
+    if ($bases) { docker image rm @bases | Out-Null }
+    if ($LASTEXITCODE) { Write-Warning 'Image cleanup failed' }
     $cases = if ($contract) { 0 } elseif ($paired -and $Case -eq 'matrix') { 0..15 } else { 0..3 }
     $groups = [Math]::Ceiling(@($cases).Count / $Parallel)
     for ($batch=0; $batch -lt $groups; $batch++) {
@@ -51,8 +59,6 @@ try {
             $start.CreateNoWindow = $true
             $start.Environment['LAB_API_CPUS'] = "$first,$($first + 1)"
             $start.Environment['LAB_DB_CPU'] = "$($first + 2)"
-            $start.Environment['LAB_VARIANT'] = if ($command -eq 'package') { 'package' }
-                elseif ($using:paired -or $command -eq 'compare') { 'compare' } else { 'baseline' }
             if ($using:paired) {
                 $start.Environment['LAB_API_CPUS'] = "$first"
                 $start.Environment['LAB_DB_CPU'] = "$first"
@@ -99,4 +105,5 @@ try {
     }
 } finally {
     $env:LAB_PASSWORD = $envBefore
+    $env:LAB_VARIANT = $variantBefore
 }

@@ -33,3 +33,4 @@ RUN set -eu; { \
 
 FROM scratch
 COPY --from=build /dist /
+USER 65534:65534
