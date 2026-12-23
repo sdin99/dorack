@@ -1,5 +1,7 @@
 import { endMonitoring } from "../health/incidents.js";
 import { awaitRecheck } from "../health/current.js";
+import { agentStatus, isAgentProbe } from "../agents/policy.js";
+import { agentOf, stateOf } from "../agents/store.js";
 import { Hono } from "hono";
 import { isDeepStrictEqual } from "node:util";
 import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
@@ -212,7 +214,7 @@ nodesRoutes.patch("/:id", async (c) => {
 });
 
 // Merge partial edits without trusting a stale copy of collector-owned observations.
-function mergeNodeMeta(cur: Record<string, unknown>, inc: Record<string, unknown>, ended: string[], renamed = false) {
+export function mergeNodeMeta(cur: Record<string, unknown>, inc: Record<string, unknown>, ended: string[], renamed = false) {
   const { observed: _ignored, manual: incManual, softwareProbes: incSwProbes, ...incRest } = inc;
   const curManual = (cur.manual ?? {}) as Record<string, unknown>;
   // Merge manual; a null value means "delete this key" (the UI sends null to
@@ -260,13 +262,14 @@ function mergeNodeMeta(cur: Record<string, unknown>, inc: Record<string, unknown
   // freshness alone must preserve samples and failure counts.
   const target = (value: unknown) => {
     const { intervalMs, failureThreshold, freshnessMultiplier, ...rest } = (value ?? {}) as Record<string, unknown>;
-    return rest;
+    // The agent stays the same one, however long it may be silent.
+    return isAgentProbe(value) ? { type: value.type, transport: value.transport } : rest;
   };
   const changed = (old: unknown, next: unknown) => {
     const p = target(next);
     if (!isDeepStrictEqual(target(old), p)) return true;
     if (renamed && p.type === "k8s" && !p.namespace) return true;
-    return !p.host && ["system", "proxmox", "tcp"].includes(String(p.type)) && curManual.ip !== mergedManual.ip;
+    return !p.host && !isAgentProbe(next) && ["system", "proxmox", "tcp"].includes(String(p.type)) && curManual.ip !== mergedManual.ip;
   };
   let mergedObserved: Record<string, unknown> = (cur.observed ?? {}) as Record<string, unknown>;
   if (changed(cur.probe, "probe" in incRest ? incRest.probe : cur.probe)) {
@@ -324,6 +327,7 @@ nodesRoutes.post("/:id/probe/test", async (c) => {
   const config = body as { type: string; [k: string]: unknown };
   const [node] = await db.select().from(nodes).where(active(id));
   if (!node) return c.json({ error: "not found" }, 404);
+  if (isAgentProbe(config)) return c.json(agentStatus[stateOf(agentOf(node.uid), config)]);
   const adapter = getAdapter(config.type);
   if (!adapter) return c.json({ status: "unknown", message: `no adapter for "${config.type}"` });
   const timeoutMs = typeof config.timeoutMs === "number" ? config.timeoutMs : env.HEALTH_TIMEOUT_MS;

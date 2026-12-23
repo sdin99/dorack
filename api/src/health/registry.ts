@@ -22,8 +22,8 @@ register(tcpAdapter);
 register(postgresqlAdapter);
 register(k8sAdapter);
 register(proxmoxAdapter);
-register(systemAdapter); // first transport: node_exporter scrape
-// Phase 2+: register(prometheusAdapter); register(sorackAgentAdapter); …
+register(systemAdapter); // node_exporter scrape; agents report on their own
+// Phase 2+: register(prometheusAdapter); …
 
 export function getAdapter(type: string): ProbeAdapter | undefined {
   return adapters.get(type);

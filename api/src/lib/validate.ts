@@ -18,6 +18,7 @@ export class ValidationError extends Error {
   }
 }
 
+import { agentProbeError, isAgentProbe } from "../agents/policy.js";
 import { validMultiplier } from "../health/current.js";
 import { NODE_TYPES } from "./node-types.js";
 import { serviceSoftwareError } from "./service-software.js";
@@ -85,6 +86,10 @@ function checkProbePolicy(value: unknown, key?: string) {
   const probe = value as Record<string, unknown> | undefined;
   if (probe?.freshnessMultiplier !== undefined && !validMultiplier(probe.freshnessMultiplier)) {
     throw new ValidationError("freshnessMultiplier must be an integer from 2 to 10");
+  }
+  if (probe?.transport === "agent") {
+    const error = key || !isAgentProbe(probe) ? "only a node's own system check can use an agent" : agentProbeError(probe);
+    if (error) throw new ValidationError(error);
   }
   if (probe?.type !== "postgresql") return;
   const allowed = ["type", "host", "port", "database", "intervalMs", "failureThreshold", "timeoutMs", "freshnessMultiplier"];

@@ -1,7 +1,6 @@
 // System probe — host-axis identity + metrics, fetched from a node_exporter
-// HTTP /metrics endpoint. First transport for the "system" source; an
-// sorack-shaped agent will follow as a second transport later, configurable
-// per-probe (config.transport).
+// HTTP /metrics endpoint. With config.transport "agent" nothing is fetched:
+// the host reports by itself (agents/store.ts).
 //
 // Why this and not SSH: read-only pull, no remote command execution, the
 // exporter is unprivileged by design. Standard Prometheus pattern.
@@ -30,8 +29,6 @@ import type { HealthStatus, ProbeAdapter, ProbeConfig, ProbeContext, ProbeResult
 interface SystemProbe extends ProbeConfig {
   host?: string;
   port?: number;
-  // Reserved for future multi-transport: 'node_exporter' (default) | 'sorack_agent' | …
-  transport?: string;
 }
 
 const DEFAULT_PORT = 9100;
@@ -88,11 +85,11 @@ function forEachSample(body: string, fn: (metric: string, labels: Record<string,
   }
 }
 
-function gibFromBytes(bytes: number): number {
+export function gibFromBytes(bytes: number): number {
   return Math.round((bytes / 2 ** 30) * 10) / 10;
 }
 
-function humanizeUptime(sec: number): string | undefined {
+export function humanizeUptime(sec: number): string | undefined {
   if (!Number.isFinite(sec) || sec <= 0) return undefined;
   const d = Math.floor(sec / 86400);
   const h = Math.floor((sec % 86400) / 3600);

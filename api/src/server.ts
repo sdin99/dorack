@@ -7,6 +7,7 @@ import { env } from "./lib/env.js";
 import { ensureAdminUser } from "./lib/bootstrap.js";
 import { runMigrations } from "./db/migrate.js";
 import { startCollector, stopCollector } from "./health/collector.js";
+import { pruneAgents } from "./agents/store.js";
 import { initialScan, startWatcher, stopWatcher } from "./runbooks/sync.js";
 import { requireAuth } from "./middleware/auth.js";
 import { summaryApi } from "./middleware/summary-api.js";
@@ -15,6 +16,8 @@ import { pruneSummaryReads } from "./lib/summary-reads.js";
 import { pruneMcpHistory } from "./lib/mcp-reads.js";
 import { authRoutes } from "./routes/auth.js";
 import { nodesRoutes } from "./routes/nodes.js";
+import { agentRoutes } from "./routes/agent.js";
+import { agentsRoutes } from "./routes/agents.js";
 import { topologyRoutes } from "./routes/topology.js";
 import { edgesRoutes } from "./routes/edges.js";
 import { runbooksRoutes } from "./routes/runbooks.js";
@@ -41,8 +44,9 @@ app.use("*", summaryApi);
 // The private MCP paths must never reach the SPA fallback or access log.
 app.use("/internal/mcp/*", async c => c.body(null, 404, { "Cache-Control": "no-store" }));
 const requestLog = logger();
-// Hono's default formatter includes the raw query string.
-app.use("*", (c, next) => c.req.url.includes("?") ? next() : requestLog(c, next));
+// Hono's default formatter includes the raw query string. Every agent reports
+// every few seconds, which would bury the rest.
+app.use("*", (c, next) => c.req.url.includes("?") || c.req.path === "/api/agent/report" ? next() : requestLog(c, next));
 
 // Same-origin in practice (Vite proxy / Traefik). credentials:true so the
 // session cookie is allowed. Reflective CORS + credentials is a CSRF
@@ -65,6 +69,7 @@ app.use("/api/*", cors({
 // ── public routes ──
 app.get("/api/health", (c) => c.json({ status: "ok" }));
 app.route("/api/auth", authRoutes); // login/logout public; /me self-guards
+app.route("/api/agent", agentRoutes); // hosts, by one-time code or signature
 
 // ── auth gate ── ORDER MATTERS: everything mounted below requires a valid
 // session. New data routes MUST be added after this line.
@@ -74,6 +79,7 @@ app.all("/api/keys", c => c.notFound());
 app.all("/api/keys/*", c => c.notFound());
 
 app.route("/api/nodes", nodesRoutes);
+app.route("/api/agents", agentsRoutes);
 app.route("/api/edges", edgesRoutes);
 app.route("/api/topology", topologyRoutes);
 app.route("/api/runbooks", runbooksRoutes);
@@ -120,6 +126,7 @@ const prune = () => Promise.all([pruneSummaryReads(), pruneMcpHistory()])
   .catch(() => console.warn("[summary] audit cleanup failed"));
 void prune();
 setInterval(prune, 60_000).unref();
+setInterval(() => pruneAgents().catch(() => console.warn("[agents] cleanup failed")), 60 * 60_000).unref();
 // Create the admin user on first boot before accepting traffic.
 await ensureAdminUser();
 // If a git remote is configured and the runbooks dir is empty, clone it

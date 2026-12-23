@@ -155,6 +155,28 @@ export const alerts = monitoring.table("alerts", {
   index("alerts_created_idx").on(table.createdAt),
 ]);
 
+// ── monitoring.agents ────────────────────────────────────────────────
+// Only the public half of a key made on the host. Reports live in memory
+// (agents/store.ts) and are copied here when they change or once a minute.
+
+export const agents = monitoring.table("agents", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  nodeUid: uuid("node_uid").notNull().references(() => nodes.uid, { onDelete: "cascade" }),
+  publicKey: text("public_key").notNull().unique(),
+  report: jsonb("report").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+}, table => [uniqueIndex("agents_one_per_node").on(table.nodeUid).where(sql`${table.revokedAt} IS NULL`)]);
+
+export const agentEnrollments = monitoring.table("agent_enrollments", {
+  nodeUid: uuid("node_uid").primaryKey().references(() => nodes.uid, { onDelete: "cascade" }),
+  codeHash: text("code_hash").notNull().unique(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  agentId: uuid("agent_id").references(() => agents.id, { onDelete: "set null" }),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+});
+
 // ── auth.users / auth.sessions ───────────────────────────────────────
 // Single-admin auth (grafana/argocd-style built-in login). users is
 // kept multi-row-capable for the future; sessions holds opaque session
