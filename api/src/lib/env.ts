@@ -2,6 +2,7 @@ import { validMultiplier } from "../health/current.js";
 import { randomBytes } from "node:crypto";
 import { isIP } from "node:net";
 import { isAbsolute } from "node:path";
+import { proxyList } from "./client-address.js";
 
 // A dedicated HTTPS authority (Host, optionally with port), never a URL,
 // wildcard or list. Reject invalid configuration without opening the endpoint.
@@ -120,6 +121,8 @@ export const env = {
 
   // ── auth ──
   AUTH_SECRET: authSecret(),
+  // Proxies whose X-Forwarded-For counts when sign-in attempts are limited.
+  TRUSTED_PROXIES: proxyList(process.env.DORACK_TRUSTED_PROXIES),
   SUMMARY_REQUESTED: process.env.DORACK_SUMMARY_API_ENABLED === "true",
   SUMMARY_CONFIG_VALID: !!summaryAuthority && validTransport && !!persistentSecret,
   SUMMARY_TRANSPORT: summaryMode,

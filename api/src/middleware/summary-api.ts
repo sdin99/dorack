@@ -1,8 +1,8 @@
-import { isIP } from "node:net";
 import { TLSSocket } from "node:tls";
 import type { IncomingMessage } from "node:http";
 import type { MiddlewareHandler } from "hono";
 import { db } from "../db/index.js";
+import { plainAddress as address } from "../lib/client-address.js";
 import { env } from "../lib/env.js";
 import { summaryState } from "../lib/summary-control.js";
 import { summaryStatus } from "../lib/summary-transport.js";
@@ -16,11 +16,6 @@ const errors = {
   400: "invalid_request", 401: "unauthorized", 403: "forbidden", 404: "not_found",
   429: "rate_limited", 503: "unavailable",
 } as const;
-
-function address(ip: string | undefined) {
-  if (!ip || !isIP(ip)) return null;
-  return ip.startsWith("::ffff:") && isIP(ip.slice(7)) === 4 ? ip.slice(7) : ip;
-}
 
 // Trust only the socket peer. A configured TLS terminator must replace
 // both forwarding headers with single values, never append to client input.
