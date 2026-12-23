@@ -128,6 +128,26 @@ test("browser notes preserve a failed draft and retry without losing legacy note
   await expect(note).toContainText("hold this draft");
 });
 
+test("notes and favorites saved before the rename are still there", async ({ page, isMobile }) => {
+  await page.evaluate(() => {
+    for (const key of ["dorack-overrides-v1", "dorack-favorites-v1"]) localStorage.removeItem(key);
+    localStorage.setItem("sorack-overrides-v1", JSON.stringify({ primary: { description: "from before" } }));
+    localStorage.setItem("sorack-favorites-v1", JSON.stringify(["primary"]));
+    localStorage.setItem("sorack-lang", "en");
+  });
+  await openDetail(page, isMobile);
+  await expect(page.locator(".node-note")).toContainText("from before");
+  // Copied once. A newer value under the new name is never overwritten.
+  await page.reload();
+  const saved = await page.evaluate(() => {
+    localStorage.setItem("dorack-overrides-v1", "{}");
+    return [localStorage.getItem("dorack-favorites-v1"), localStorage.getItem("dorack-lang")];
+  });
+  expect(saved).toEqual(['["primary"]', "ko"]);
+  await page.reload();
+  expect(await page.evaluate(() => localStorage.getItem("dorack-overrides-v1"))).toBe("{}");
+});
+
 test("child draft survives Back and does not write before confirmation", async ({ page, isMobile }) => {
   await openDetail(page, isMobile);
   const writes: unknown[] = [];

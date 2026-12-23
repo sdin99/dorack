@@ -11,6 +11,14 @@
          the page repaint from dark → light. Mirrors the App.tsx storage key
          ('dorack-theme'). -->
     <script>
+      // Notes and favorites live only in this browser. Copy the ones saved
+      // before the rename. Remove with the SORACK_ check in api/src/lib/env.ts.
+      try {
+        Object.keys(localStorage).forEach(function (old) {
+          var key = old.replace(/^sorack-(?!col-)/, 'dorack-');
+          if (localStorage.getItem(key) === null) localStorage.setItem(key, localStorage.getItem(old));
+        });
+      } catch (e) {}
       (function () {
         try {
           var t = localStorage.getItem('dorack-theme');

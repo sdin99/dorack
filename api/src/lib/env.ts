@@ -19,7 +19,17 @@ function summaryHost(value: string | undefined) {
   } catch { return undefined; }
 }
 
-/const summaryAuthority = summaryHost(process.env.DORACK_SUMMARY_HOST);
+// Installations from before the rename used SORACK_ names. Ignoring them would
+// generate new keys and make stored tokens unreadable, so stop before touching
+// the database. Remove once those installations have moved.
+const renamed = Object.keys(process.env).filter(name =>
+  /^SORACK_(ADMIN|ALLOWED|AUTH|COOKIE|GIT|HEALTH|MCP|PG|PROXMOX|RUNBOOKS|STATIC|SUMMARY)_/.test(name)).sort();
+if (renamed.length) {
+  throw new Error("Rename these settings and keep their values: " +
+    renamed.map(name => name + " -> " + name.replace("SORACK_", "DORACK_")).join(", "));
+}
+
+const summaryAuthority = summaryHost(process.env.DORACK_SUMMARY_HOST);
 const summaryPeer = process.env.DORACK_SUMMARY_TRUSTED_PROXY_IP?.trim();
 const summaryMode = process.env.DORACK_SUMMARY_TRANSPORT?.trim() ?? "proxy";
 const tlsDir = process.env.DORACK_SUMMARY_TLS_DIR?.trim();
