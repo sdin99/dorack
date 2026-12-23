@@ -1,5 +1,5 @@
 ---
-title: Probes & adapters
+title: Integrations
 description: Built-in probe adapters, how to configure them, and how to write your own.
 ---
 

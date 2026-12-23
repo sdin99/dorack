@@ -1,10 +1,10 @@
 ---
-title: 설정
-description: Dorack api의 환경변수.
+title: 환경 변수
+description: Dorack을 설정하는 환경 변수.
 ---
 
-Dorack은 설정을 환경변수에서 읽습니다. 쿠버네티스 Secret, `docker -e`, 로컬 `.env`
-파일로 설정할 수 있습니다. 전체 목록은
+Dorack은 설정을 환경 변수에서 읽습니다. Docker Compose에서는 `.env` 파일에, 쿠버네티스에서는
+`dorack-app` Secret에 적습니다. 전체 목록은
 [`api/.env.example`](https://github.com/sdin99/dorack/blob/main/api/.env.example) 파일에
 있으며, 자주 쓰는 항목은 아래와 같습니다.
 
@@ -27,7 +27,7 @@ Dorack은 설정을 환경변수에서 읽습니다. 쿠버네티스 Secret, `do
 | `DORACK_ADMIN_PASSWORD`  | 무작위 | 설정하지 않으면 첫 시작 때 생성되어 로그에 한 번 출력됩니다.        |
 | `DORACK_COOKIE_SECURE`   | `true` | 로컬에서 평문 HTTP로 접속할 때만 `false`로 설정합니다.              |
 | `DORACK_ALLOWED_ORIGINS` | —      | 쉼표로 구분한 CORS 허용 목록. 웹 UI를 api와 다른 origin에서 제공할 때만 필요합니다. |
-| `DORACK_TRUSTED_PROXIES` | —      | 리버스 프록시의 주소나 주소 범위. 쉼표로 구분합니다. [리버스 프록시를 쓸 때](/ko/docs/sign-in/#리버스-프록시를-쓸-때)를 참고하십시오. |
+| `DORACK_TRUSTED_PROXIES` | —      | 리버스 프록시의 IP 주소나 대역. 쉼표로 구분합니다. [리버스 프록시와 HTTPS](/ko/docs/reverse-proxy/#dorack-설정)를 참고하십시오. |
 
 :::caution[API 키를 만들기 전에 `DORACK_AUTH_SECRET`을 설정하십시오]
 빈 값이나 Compose·Kubernetes 문서의 예시값은 미설정으로 처리합니다.
@@ -67,7 +67,7 @@ git 동기화는 선택 사항입니다. 쓰지 않으면 `DORACK_RUNBOOKS_DIR` 
 
 | 변수                       | 기본값   | 비고                                               |
 | -------------------------- | -------- | -------------------------------------------------- |
-| `DORACK_GIT_ENABLED`       | —        | 환경변수로 git을 설정할 때 필수입니다. 아래를 참고하십시오. |
+| `DORACK_GIT_ENABLED`       | —        | 환경 변수로 git을 설정할 때 필수입니다. 아래를 참고하십시오. |
 | `DORACK_GIT_REMOTE`        | —        | clone과 push에 쓰는 URL                            |
 | `DORACK_GIT_BRANCH`        | `main`   |                                                    |
 | `DORACK_GIT_USERNAME`      | —        | GitHub이라면 비어 있지 않은 아무 값. 인증은 토큰이 합니다. |
@@ -75,20 +75,20 @@ git 동기화는 선택 사항입니다. 쓰지 않으면 `DORACK_RUNBOOKS_DIR` 
 | `DORACK_GIT_AUTHOR_NAME`   | `dorack` | 커밋 author                                        |
 | `DORACK_GIT_AUTHOR_EMAIL`  | —        |                                                    |
 
-:::caution[환경변수로 git을 설정할 때는 `DORACK_GIT_ENABLED=true`를 설정하십시오]
-git 동기화는 설정 화면이 데이터베이스에 저장하는 값으로 켜집니다. 환경변수만으로
+:::caution[환경 변수로 git을 설정할 때는 `DORACK_GIT_ENABLED=true`를 설정하십시오]
+git 동기화는 설정 화면이 데이터베이스에 저장하는 값으로 켜집니다. 환경 변수만으로
 설정하면 그 값이 없으므로 git 동기화가 꺼진 채로 남습니다.
 
 `DORACK_GIT_REMOTE`와 `DORACK_GIT_TOKEN`만 설정하면 동기화하지 않으며,
 `/api/git/pull`은 `412 not configured`를 돌려줍니다.
 :::
 
-환경변수는 설정 화면에서 저장한 값보다 우선하며, 필드마다 따로 적용됩니다. 설정 화면은
-환경변수로 정해진 필드를 비활성화하고 각 값이 어디서 왔는지 표시합니다. UI에서 먼저
-설정한 필드를 나중에 환경변수로 설정하면 환경변수 값이 쓰입니다.
+환경 변수는 설정 화면에서 저장한 값보다 우선하며, 필드마다 따로 적용됩니다. 설정 화면은
+환경 변수로 정해진 필드를 비활성화하고 각 값이 어디서 왔는지 표시합니다. UI에서 먼저
+설정한 필드를 나중에 환경 변수로 설정하면 환경 변수 값이 쓰입니다.
 
 `DORACK_GIT_TOKEN_KEY`는 설정 화면에서 저장해 데이터베이스에 보관하는 토큰을 암호화합니다.
-환경변수로만 git을 설정한다면 필요하지 않습니다. 설정한다면 base64로 인코딩한 정확히
+환경 변수로만 git을 설정한다면 필요하지 않습니다. 설정한다면 base64로 인코딩한 정확히
 32바이트 값이어야 하며(`openssl rand -base64 32`), 그렇지 않으면 api가 시작하지 않습니다.
 
 ### 설정 화면에서 원격 저장소 연결하기
@@ -128,5 +128,5 @@ Dorack이 병합할 수 없습니다. 설정 화면에서 브랜치를 만들어
 예전 저장소가 아직 있을 때 새 주소를 저장하십시오. 서버에는 최근 이력만 있어서, 저장할 때
 Dorack이 나머지 이력을 예전 저장소에서 읽어 옵니다. 그 뒤의 push는 새 주소로만 갑니다.
 
-Proxmox 같은 선택적 어댑터의 자격 증명은 [프로브와 어댑터](/ko/docs/adapters/)에서
+Proxmox 같은 선택적 어댑터의 자격 증명은 [외부 시스템 연동](/ko/docs/adapters/)에서
 설명합니다.

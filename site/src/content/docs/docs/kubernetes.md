@@ -1,54 +1,54 @@
 ---
-title: Deploy on Kubernetes
-description: Self-host Dorack on a Kubernetes cluster using the included manifests.
+title: Kubernetes
+description: Install Dorack on a Kubernetes cluster with the included manifests.
 ---
 
-Dorack runs on Kubernetes from the published image, `ghcr.io/sdin99/dorack`.
-`deploy/base` is a Kustomize base. You write an overlay that points at it and
-adds the values specific to your cluster: namespace, image digest, storage
-class, and hostname. The base leaves these out, so applying it without an
-overlay fails instead of guessing.
+You install Dorack from the published image, `ghcr.io/sdin99/dorack`, and the
+Kustomize manifests in the repository. Values that differ between clusters, such
+as the namespace, image, and storage class, go into an overlay that you write.
 
-:::note
-`deploy/dev` is a development setup, not an installation method. It mounts
-source code from the node through `hostPath`. See
-[Developing on Dorack](#developing-on-dorack).
-:::
+## Requirements
 
-## Prerequisites
-
-- A Kubernetes cluster with a default `StorageClass`.
+- A Kubernetes cluster with x86-64 nodes and a storage class.
 - `kubectl` with Kustomize (built in since 1.14).
-- Optional: an ingress controller and cert-manager, if you want HTTPS through
-  an Ingress. Otherwise `kubectl port-forward` is enough.
+- For HTTPS, an ingress controller and cert-manager.
 
-## 1. Create the Secrets
+## 1. Download the manifests
 
-Dorack uses two Secrets, so you can rotate database and app settings
-separately:
+Replace `<version>` with a [release](https://github.com/sdin99/dorack/releases)
+tag.
 
-| Secret       | Source                     | Used by                    |
-| ------------ | -------------------------- | -------------------------- |
-| `dorack-db`  | `examples/secret-db.yaml`  | postgres statefulset + api |
-| `dorack-app` | `examples/secret-app.yaml` | api only                   |
+```bash
+git clone --depth 1 --branch <version> https://github.com/sdin99/dorack
+cd dorack
+```
+
+## 2. Create the Secrets
+
+`dorack-db` holds the database account. `dorack-app` holds the encryption keys
+and the admin password.
 
 ```bash
 kubectl create namespace dorack
 
-# Copy the examples and fill in real values. Do not commit the filled-in copies.
-cp examples/secret-db.yaml  /tmp/dorack-db.yaml
-cp examples/secret-app.yaml /tmp/dorack-app.yaml
-$EDITOR /tmp/dorack-db.yaml /tmp/dorack-app.yaml
-kubectl apply -f /tmp/dorack-db.yaml
-kubectl apply -f /tmp/dorack-app.yaml
+kubectl create secret generic dorack-db -n dorack \
+  --from-literal=POSTGRES_USERNAME=dorack \
+  --from-literal=POSTGRES_PASSWORD="$(openssl rand -hex 32)"
+
+kubectl create secret generic dorack-app -n dorack \
+  --from-literal=DORACK_AUTH_SECRET="$(openssl rand -base64 48)" \
+  --from-literal=DORACK_GIT_TOKEN_KEY="$(openssl rand -base64 32)" \
+  --from-literal=DORACK_ADMIN_PASSWORD="$(openssl rand -hex 16)"
 ```
 
-## 2. Write an overlay
+If you lose the encryption keys, stored tokens and API keys cannot be used
+again, so include them in your [backup](/docs/backup/#kubernetes). If you manage
+Secrets as files, use the examples in `examples/`.
 
-The base has no namespace, image pin, storage class, or hostname. A full
-annotated template is in
+## 3. Write an overlay
+
+A minimal overlay looks like this. A full annotated template is in
 [`deploy/base/README.md`](https://github.com/sdin99/dorack/blob/main/deploy/base/README.md).
-A minimal overlay looks like this:
 
 ```yaml
 # kustomization.yaml
@@ -86,63 +86,35 @@ patches:
         value: <your-storage-class>
 ```
 
-## 3. Apply
+## 4. Apply
+
+In `deploy/postgres/statefulset.yaml`, change `storageClassName` to the storage
+class of your cluster. The default is `local-path`. Then apply both:
 
 ```bash
 kubectl apply -f deploy/postgres/
 kubectl apply -k path/to/your/overlay
 ```
 
-The api runs database migrations when it starts. There is no separate migration
-step.
+Dorack creates the database tables when it starts.
 
-## 4. Open the UI
+## 5. Sign in
 
-The image serves the api and the web UI on one port.
+To try it locally first, use port forwarding:
 
 ```bash
 kubectl port-forward -n dorack svc/dorack 8080:80
-# then open http://localhost:8080
 ```
 
-The session cookie is marked `Secure`, so login does not persist over plain
-HTTP such as a port-forward. Put the service behind HTTPS, or for local testing
-set `DORACK_COOKIE_SECURE: "false"` in the `dorack-app` Secret.
-
-If you did not set `DORACK_ADMIN_PASSWORD`, the api generates an admin password
-and prints it to its log once, on first start:
+Open [http://localhost:8080](http://localhost:8080). The username is `admin`. To
+see the password:
 
 ```bash
-kubectl logs -n dorack deploy/dorack | grep -i password
+kubectl get secret -n dorack dorack-app -o jsonpath='{.data.DORACK_ADMIN_PASSWORD}' | base64 -d
 ```
 
-## Developing on Dorack
+By default, the session is sent over HTTPS only, so some browsers do not keep
+you signed in over HTTP. In that case, add `DORACK_COOKIE_SECURE: "false"` to
+the `dorack-app` Secret and restart Dorack.
 
-`deploy/dev` is for working on Dorack itself. It mounts a checkout from the
-node through `hostPath` and runs `pnpm dev` inside the pod, so edits on the
-node take effect immediately. Do not use it to run Dorack:
-
-- The source must be present on the node where the pod runs.
-- It uses a `hostPath` volume, which the project's security settings check
-  rejects. Namespaces that enforce the `restricted` Pod Security Standard do
-  not admit it.
-- It serves Vite on port 5173 instead of the single-port image, so the port
-  and container name differ from the steps above.
-
-Point the volume at your checkout and apply:
-
-```yaml
-volumes:
-  - name: src
-    hostPath:
-      path: /home/youruser/projects/dorack
-      type: Directory
-```
-
-```bash
-kubectl apply -f deploy/postgres/
-kubectl apply -f deploy/dev/
-kubectl port-forward -n dorack svc/dorack 5173:80
-```
-
-The container is named `dev`, so `kubectl logs` needs `-c dev`.
+For regular use, [set up HTTPS with an Ingress](/docs/reverse-proxy/#kubernetes).

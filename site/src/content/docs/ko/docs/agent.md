@@ -1,6 +1,7 @@
 ---
 title: 에이전트
 description: Linux 서버에 dorack-agent를 설치해 서버 상태, 설치된 버전, Docker 컨테이너 정보를 수집하는 방법.
+sourceCommit: 3179b35adfe5f2f6f4d505cf672700e51fa935d8
 ---
 
 `dorack-agent`는 Linux 서버에 설치하는 작은 서비스입니다. 서버 상태를 수집해 5초마다
@@ -87,7 +88,7 @@ journalctl -u dorack-agent -n 50
 데이터는 도착하는데 노드 상태가 바뀌지 않으면 `DORACK_HEALTH_ENABLED` 값이 `false`인지
 확인합니다.
 
-## 로그인 프록시 뒤에서 사용하기
+## 프록시에서 로그인을 요구할 때
 
 리버스 프록시가 요청을 넘기기 전에 로그인을 요구한다면(SSO, forward auth, basic auth)
 `/api/agent/` 경로는 로그인 없이 통과시킵니다. 에이전트는 브라우저 로그인을 할 수 없습니다.

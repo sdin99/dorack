@@ -1,0 +1,86 @@
+---
+title: Quickstart
+description: Install Dorack, add a server to the map, and check its status.
+---
+
+import Shot from "../../../components/Shot.astro";
+
+Install Dorack with Docker Compose, add a server to the map, and check its
+status. If you use Kubernetes, install Dorack as described in
+[Kubernetes](/docs/kubernetes/) and continue with step 3.
+
+## Requirements
+
+- An x86-64 server with Docker and Docker Compose v2.
+- The IP address of another server or device to check.
+
+## 1. Install
+
+Run these commands on the server. On Windows, use the
+[PowerShell commands](/docs/compose/#install-on-windows).
+
+```bash
+mkdir -m 700 dorack && cd dorack
+curl -fsSLO https://github.com/sdin99/dorack/releases/latest/download/compose.yaml
+docker compose run --rm init >> .env
+docker compose up -d --wait
+```
+
+`init` generates the database password, the encryption keys, and the admin
+password, and saves them in `.env`. Without this file, stored tokens and API
+keys cannot be used again, so include it in your [backup](/docs/backup/).
+
+## 2. Sign in
+
+Open [http://localhost:18301](http://localhost:18301) on the server. The
+username is `admin`. To see the password:
+
+```bash
+grep ADMIN_PASSWORD .env
+```
+
+By default, Dorack opens only on the server where you installed it. To open it
+from another computer, [set the address](/docs/compose/#open-from-other-computers)
+first.
+
+## 3. Add a server
+
+1. Select **Add your first node**.
+2. Keep the type **Physical host** and enter the name and IP address of the
+   server.
+3. Turn off **Connect an agent after adding** and select **Add node**.
+
+<Shot name="add" width={472} alt="The Add node window with a name and an IP address" />
+
+## 4. Check its status
+
+1. Open the node and, on the **Monitoring** tab, open the **infra** check.
+2. Turn on **Enable check** and set the check method to **TCP**.
+3. Enter a port that is open on the server, such as 22 for SSH, and select
+   **Test connection**.
+4. When it shows **Healthy**, select **Save monitoring**.
+
+After the first check, the node shows a green dot on the map. Checks run every
+30 seconds.
+
+<Shot name="first" alt="The new server on the map, shown as healthy" />
+
+To see CPU, memory, and disk usage as well, install the
+[agent](/docs/agent/) on the server.
+
+## 5. Write a runbook
+
+1. Open **runbooks** in the sidebar and select **New runbook**.
+2. Enter a title and choose the **Operating procedure** template.
+3. Add the server under **Linked nodes** and select **Create and edit**.
+
+The runbook now appears on the **runbooks** tab of the server.
+
+## Next steps
+
+| To | Read |
+| --- | --- |
+| Open Dorack securely from other computers and phones | [Reverse proxy and HTTPS](/docs/reverse-proxy/) |
+| Collect usage and containers from a server | [Agent](/docs/agent/) |
+| Read status from Proxmox or Kubernetes | [Integrations](/docs/adapters/) |
+| Back up your data and install new versions | [Backup and updates](/docs/backup/) |

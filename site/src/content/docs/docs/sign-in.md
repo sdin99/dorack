@@ -1,5 +1,5 @@
 ---
-title: Sign-in
+title: Sign-in and 2FA
 description: Two-factor authentication, sign-in limits, and how to get back in.
 ---
 
@@ -46,10 +46,10 @@ sessions of the user and keep nodes, runbooks, and connections.
 | The phone and the recovery codes | `disable-2fa` |
 | The password | `reset-password` |
 
-With Docker, use the name of the Dorack container:
+With Docker Compose, run it in the folder that contains `compose.yaml`:
 
 ```bash
-docker exec <container> node dist/cli/account.js disable-2fa
+docker compose exec dorack node dist/cli/account.js disable-2fa
 ```
 
 With Kubernetes:
@@ -69,31 +69,12 @@ user, add the username at the end.
 | 10 failed sign-ins in 15 minutes | Address of the visitor |
 | 5 wrong codes in 15 minutes | User |
 
-A recovery code still works after five wrong codes. A restart clears both
+A recovery code still works after five wrong codes. Restarting Dorack clears both
 counts.
+
+If you use a reverse proxy, [set](/docs/reverse-proxy/#configure-dorack)
+`DORACK_TRUSTED_PROXIES`. Otherwise, the failures of all users are counted
+together.
 
 If someone enters the right password but not the right code, Dorack tells you
 the next time you sign in. Change your password if that was not you.
-
-## Behind a reverse proxy
-
-Dorack counts failed sign-ins by the address that connects to it. Behind a
-reverse proxy that is always the address of the proxy, so everyone shares one
-limit, and one person can lock out the others.
-
-Set `DORACK_TRUSTED_PROXIES` to the address of the proxy. Dorack then reads the
-address of the visitor from the `X-Forwarded-For` header that the proxy adds.
-Separate several entries with commas. Ranges are allowed:
-
-```bash
-DORACK_TRUSTED_PROXIES=192.0.2.10,198.51.100.0/24
-```
-
-With several proxies in a row, list all of them. For an ingress controller in
-Kubernetes, use the Pod network range, because the address of its Pod changes.
-
-:::caution
-List only proxies that you run. Dorack believes whatever address these
-connections report, so anyone who can connect from a listed address can avoid
-the limit.
-:::

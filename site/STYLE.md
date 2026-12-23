@@ -203,16 +203,26 @@ list the old and new anchors in the pull request.
 | 영어 | 한국어 | 비고 |
 |---|---|---|
 | node | 노드 | |
-| probe | 프로브 | |
-| overlay | 오버레이 | Kustomize 용어 |
-| sync | 동기화 | |
-| collector | 수집기 | |
-| adapter | 어댑터 | |
+| node type | 유형 | "타입"으로 쓰지 않습니다 |
+| check, probe | 검사 | 화면에 나오는 말입니다. "프로브"는 쿠버네티스의 readiness probe 등에만 씁니다 |
+| infra, software | 인프라, 소프트웨어 | "축"으로 묶어 부르지 않습니다 |
+| primary check | 지도 대표 검사 | "StatusLine"은 코드 이름입니다 |
+| unknown (상태) | 상태 미확인 | |
+| edge | 연결 | |
+| map | 지도 | "토폴로지"는 화면 제목을 가리킬 때만 씁니다 |
+| integration, adapter | 연동 | "어댑터"는 코드를 설명할 때만 씁니다 |
+| agent | 에이전트 | |
 | runbook | 런북 | |
+| sync | 동기화 | |
 | discovery | 자동 탐지 | "발견"은 사건을 뜻해 기능 이름으로 어색합니다. 문장에서는 "탐지된 노드"처럼 씁니다 |
-| topology | 토폴로지 | |
+| environment variable | 환경 변수 | 띄어 씁니다 |
+| secrets | 비밀번호, 암호화 키 | 무엇인지 적습니다. 쿠버네티스 리소스는 Secret으로 씁니다 |
+| reverse proxy | 리버스 프록시 | |
+| sign-in limit | 로그인 시도 제한 | "로그인 횟수 제한"은 로그인한 횟수로 읽힙니다 |
+| requirements | 요구 사항 | |
+| overlay | 오버레이 | Kustomize 용어 |
 
-이 표는 초안입니다. 용어를 확정하면 이 표를 고치고, 모든 페이지를 한 번에 맞춥니다.
+새 페이지와 고치는 페이지는 이 표에 맞춥니다.
 
 ## Checks
 

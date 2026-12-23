@@ -95,10 +95,9 @@ SHA-256 values. Legacy private preparations are never served by these tools.
 
 ## Connect AI with Compose
 
-Start with the [private installation](README.md#docker-compose-on-one-computer).
-The base file ignores MCP settings. Adding the optional file enables the
-external listener and secure cookies together. Review existing restricted
-keys first. Both features share the listener and emergency stop.
+Start with the [installation](README.md#docker-compose). The settings below
+enable the external listener and secure cookies together. Review existing
+restricted keys first. Both features share the listener and emergency stop.
 Check [proxy limitations and logging](scripts/summary-access.md#proxy-https)
 before enabling access. If you do not have a trusted proxy, see
 [direct HTTPS](scripts/summary-access.md#direct-https) for the server settings.
@@ -111,24 +110,28 @@ before enabling access. If you do not have a trusted proxy, see
    [Operator setup](#operator-setup) to the same app. Keep management routes
    and the summary API blocked there. A local client can use private HTTPS.
    Claude's web connector needs an address reachable from Anthropic.
-3. Edit the existing `~/.dorack/compose.env`. Uncomment and replace these
-   three values. Use the exact source address of the proxy connection seen
-   by the container. Only use a proxy you control that replaces both
-   forwarding headers. Do not trust a shared gateway when untrusted clients
-   can also connect through it.
+3. Add these settings to `.env` and replace the three addresses. Use the
+   exact source address of the proxy connection seen by the container. Only
+   use a proxy you control that replaces both forwarding headers. Do not trust
+   a shared gateway when untrusted clients can also connect through it.
 
 ```ini
+DORACK_SUMMARY_API_ENABLED=true
+DORACK_COOKIE_SECURE=true
 DORACK_MCP_UI_ORIGIN=https://admin.example.com
 DORACK_SUMMARY_HOST=mcp.example.com
 DORACK_SUMMARY_TRUSTED_PROXY_IP=192.0.2.10
 ```
 
-Apply the two files together from the checkout. Use the same project name
-as the original installation. No new ports are published.
+Apply them. No new ports are published.
 
 ```sh
-docker compose -p dorack --env-file "$HOME/.dorack/compose.env" -f compose.test.yaml -f compose.mcp.yaml up -d --build --wait
+docker compose up -d --wait
 ```
+
+If you run `compose.test.yaml` [from source](DEVELOPMENT.md#build-and-run-the-image),
+put the three addresses in `~/.dorack/compose.env` instead and add
+`-f compose.mcp.yaml` after `-f compose.test.yaml`.
 
 In **Settings → AI connections**, check that the address matches the MCP
 hostname. Verify discovery and access as described below before approving
@@ -137,10 +140,10 @@ the setting to change, then restart the server. Setup can be copied only
 when it is ready. A 404 on discovery can also indicate a wrong Host or
 proxy peer.
 
-To turn off access, use emergency stop, remove the proxy route and repeat
-the original Compose command with only `compose.test.yaml`. Keep the
-project name and volumes. If continuing to use management HTTPS, also set
-`DORACK_COOKIE_SECURE=true` in the settings file.
+To turn off access, use emergency stop, remove the proxy route, set
+`DORACK_SUMMARY_API_ENABLED=false` and apply the settings again. From source,
+repeat the command without `compose.mcp.yaml`. If you continue to use management
+HTTPS, keep `DORACK_COOKIE_SECURE=true`.
 
 ## Operator setup
 

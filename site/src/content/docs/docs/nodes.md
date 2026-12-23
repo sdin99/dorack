@@ -1,5 +1,5 @@
 ---
-title: Node types & meta
+title: Node types
 description: The type vocabulary a node may take, and who owns each key under meta.
 ---
 

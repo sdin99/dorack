@@ -3,12 +3,14 @@ title: Troubleshooting
 description: Common issues running Dorack and how to fix them.
 ---
 
-The commands on this page assume you installed Dorack from the image, as
-described in [Deploy on Kubernetes](/docs/kubernetes/). The image runs one
-container named `dorack`, so the commands do not need `-c`.
+The commands on this page are for an installation on
+[Kubernetes](/docs/kubernetes/). With Docker Compose, use these instead:
 
-If you run `deploy/dev` for development, see
-[Developing on Dorack](#developing-on-dorack) at the end of this page.
+| Kubernetes | Docker Compose |
+| --- | --- |
+| `kubectl logs -n dorack deploy/dorack` | `docker compose logs dorack` |
+| `kubectl exec -n dorack deploy/dorack --` | `docker compose exec dorack` |
+| Edit the `dorack-app` Secret and restart | Edit `.env`, then run `docker compose up -d --wait` |
 
 ## The pod never becomes Ready
 
@@ -37,8 +39,7 @@ does not send it over HTTP.
 
 **Fix:** use one of these options.
 
-- Serve Dorack over HTTPS. Copy `examples/ingress.yaml` and set your hostname
-  and TLS.
+- [Set up HTTPS](/docs/reverse-proxy/).
 - For local testing, set `DORACK_COOKIE_SECURE: "false"` in the `dorack-app`
   Secret and restart:
 
@@ -82,13 +83,13 @@ of the admin user.
 kubectl exec -n dorack deploy/dorack -- node dist/cli/account.js reset-password
 ```
 
-For Docker, other users, or a lost phone, see
+For other users or a lost phone, see
 [Get back in](/docs/sign-in/#get-back-in).
 
 ## Too many attempts, but the password is right
 
 Dorack is behind a reverse proxy and counts everyone as one visitor. Set
-[`DORACK_TRUSTED_PROXIES`](/docs/sign-in/#behind-a-reverse-proxy). The limit ends
+[`DORACK_TRUSTED_PROXIES`](/docs/reverse-proxy/#configure-dorack). The limit ends
 after 15 minutes or when Dorack restarts.
 
 ## Everyone got logged out after a pod restart
@@ -102,37 +103,3 @@ openssl rand -base64 48
 # add the output as DORACK_AUTH_SECRET in dorack-app, then:
 kubectl rollout restart deploy/dorack -n dorack
 ```
-
-## Developing on Dorack
-
-This section applies only to `deploy/dev`, the development setup described in
-[Developing on Dorack](/docs/kubernetes/#developing-on-dorack). It mounts a
-checkout from the node and runs `pnpm dev` in a container named `dev`, with the
-code at `/workspace`. It serves Vite on port 5173. Commands for it need
-`-c dev`:
-
-```bash
-kubectl logs -n dorack deploy/dorack -c dev
-kubectl exec -n dorack deploy/dorack -c dev -- sh -lc \
-  'export PATH=/workspace/.pnpm-home:$PATH; cd /workspace/api && pnpm db:migrate'
-```
-
-### The pod stays in `ContainerCreating` for a long time
-
-On first start, the dev pod installs dependencies and starts Vite and tsx.
-This can take a few minutes. After that, code changes reload automatically.
-The image install does not do this; if an image-based pod is slow to start, see
-[The pod never becomes Ready](#the-pod-never-becomes-ready).
-
-### `pnpm install` aborts with `ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY`
-
-You ran `pnpm install` on the host before mounting the checkout with
-`hostPath`, so the pod sees a `node_modules` built for a different libc. The
-current `deploy/dev/deployment.yaml` passes `--config.confirmModulesPurge=false`
-to skip this prompt. If you have an older copy, update it.
-
-:::caution
-If the checkout is shared with a running pod, do not confirm the prompt or pass
-that flag on the host. Either removes the `node_modules` the pod is using, and
-the pod stops working until the next install finishes.
-:::

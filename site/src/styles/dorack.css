@@ -42,3 +42,20 @@ starlight-theme-select label { --sl-select-width: 7.5em !important; }
 
 /* Inline code, like the values in the app. */
 .sl-markdown-content :not(pre) > code { border: 1px solid var(--line); border-radius: 4px; }
+
+/* Headings closer to the size of Korean and English body text. */
+.content-panel h1 { font-size: 2.125rem; }
+.sl-markdown-content h2 { font-size: 1.5rem; }
+.sl-markdown-content h3 { font-size: 1.1875rem; }
+
+/* Options such as --rm break at the hyphens. Long values still wrap on phones,
+   except in tables, which scroll. */
+.sl-markdown-content :not(pre) > code { overflow-wrap: anywhere; }
+.sl-markdown-content td code { white-space: nowrap; }
+@media (min-width: 50rem) { .sl-markdown-content :not(pre) > code { white-space: nowrap; } }
+
+/* Keep a title with code in it on one flow of text. */
+.starlight-aside__title { display: block; }
+.starlight-aside__icon { display: inline; vertical-align: -0.2em; margin-inline-end: 0.5rem; }
+
+.sl-markdown-content .shot { border: 1px solid var(--line); border-radius: 8px; }

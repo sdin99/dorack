@@ -1,5 +1,5 @@
 ---
-title: 노드 타입과 meta
+title: 노드 유형
 description: 노드가 가질 수 있는 타입 목록과 meta 키를 누가 쓰는지 설명합니다.
 ---
 

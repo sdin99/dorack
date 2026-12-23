@@ -38,78 +38,51 @@ node-linked runbooks alongside it — in one open-source dashboard.
 
 ## Quickstart
 
-### Docker Compose on one computer
+### Docker Compose
 
-Use Docker Compose v2 and Node.js 22 or newer. From a fresh checkout of this
-revision, run the following in Bash or PowerShell.
+You need an x86-64 server with Docker and Docker Compose v2.
 
-```sh
-node scripts/init-compose.mjs
-docker compose -p dorack --env-file "$HOME/.dorack/compose.env" -f compose.test.yaml up -d --build --wait
+```bash
+mkdir -m 700 dorack && cd dorack
+curl -fsSLO https://github.com/sdin99/dorack/releases/latest/download/compose.yaml
+docker compose run --rm init >> .env
+docker compose up -d --wait
 ```
 
-Open [Dorack](http://127.0.0.1:18301) and sign in as `admin`. Read
-`DORACK_ADMIN_PASSWORD` in `~/.dorack/compose.env` privately. Change
-`DORACK_BIND_PORT` before startup if that port is busy. The app binds to
-loopback and starts with health checks against inventory and external reads off.
+Open <http://localhost:18301> on the server and sign in as `admin`. The password
+is `DORACK_ADMIN_PASSWORD` in `.env`. Keep a private copy of that file with your
+backups: it holds the encryption keys.
 
-The first command generates separate database, session, Git and admin secrets.
-It refuses to overwrite an existing file. Keep a private backup alongside
-your database and runbooks. On Windows, restrict the folder to your account.
-To restart, repeat only the Compose command. Keep the same project name and
-file. Existing installations should reuse their original credentials, project
-name and volumes. Changing the initial password in the file does not reset
-an existing administrator.
-
-For an optional HTTPS setup, see [Connect AI with Compose](AI-CONNECTIONS.md#connect-ai-with-compose).
-You can also use the [manual settings template](.env.example) without Node.js.
-Keep the filled copy outside the checkout and provide all three required secrets.
+Dorack opens only on that server until you
+[set an address or a reverse proxy](https://dorack.dev/docs/compose/#open-from-other-computers).
+The guide also covers [Windows](https://dorack.dev/docs/compose/#install-on-windows)
+and [backup and updates](https://dorack.dev/docs/backup/).
 
 ### Kubernetes
 
-```bash
-git clone https://github.com/sdin99/dorack && cd dorack
-kubectl create namespace dorack
+`deploy/base` is a Kustomize base. See
+[Kubernetes](https://dorack.dev/docs/kubernetes/) for the steps and
+[`deploy/base/README.md`](deploy/base/README.md) for a full overlay.
 
-# Create dorack-db and dorack-app from examples/ with your own secrets.
-# Generate DORACK_AUTH_SECRET once per installation and keep it across restarts.
-kubectl apply -f deploy/postgres/
+### From source
 
-# deploy/base is a Kustomize base — write an overlay that supplies your
-# namespace, image digest and storage class. With the database above use
-# POSTGRES_HOST=dorack-postgres.dorack.svc.cluster.local and POSTGRES_DB=dorack.
-# Template and rationale:
-#   deploy/base/README.md
-kubectl apply -k path/to/your/overlay
-
-kubectl -n dorack port-forward svc/dorack 8080:80
-# open http://localhost:8080
-```
-
-> `deploy/dev` is **not** this. It mounts a checkout from the cluster node over
-> `hostPath` to give you live reload while working on Dorack — it needs the
-> source on the node, and `hostPath` is rejected by this project's own
-> hardening check. See [Developing on Dorack](https://dorack.dev/docs/kubernetes/).
-
-Migrations run automatically on api boot. The full self-hosting guide —
-Secrets, adapters, environment reference and troubleshooting — is at
-**[dorack.dev/docs](https://dorack.dev/docs)**.
+See [Developing Dorack](DEVELOPMENT.md).
 
 ## First login, and losing it
 
 On a database with no users, the api creates an `admin` account. The password
-comes from `DORACK_ADMIN_PASSWORD`, or is generated and printed to the log
-**once**, in whichever pod ran the bootstrap.
+comes from `DORACK_ADMIN_PASSWORD`, which `init` sets for Docker Compose. Without
+it, a password is generated and printed to the log **once**, in whichever pod ran
+the bootstrap.
 
-Set `DORACK_ADMIN_PASSWORD` if you would rather not depend on that. It is read
-only when there are no users yet — setting it later does nothing, because the
-bootstrap returns early once an account exists.
+`DORACK_ADMIN_PASSWORD` is read only when there are no users yet — setting it
+later does nothing, because the bootstrap returns early once an account exists.
 
 If the password is lost, run a command inside the container. It prints a new
 password and ends every session of the user:
 
 ```bash
-docker exec <container> node dist/cli/account.js reset-password
+docker compose exec dorack node dist/cli/account.js reset-password
 ```
 
 `disable-2fa` in place of `reset-password` turns off two-factor

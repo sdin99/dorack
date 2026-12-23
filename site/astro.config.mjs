@@ -33,34 +33,38 @@ export default defineConfig({
       ],
       // Docs live under /docs/* (content/docs/docs/**). The site root /
       // is a custom landing page (src/pages/index.astro).
+      // Entries take the title of the page, in the language of the page.
       sidebar: [
         {
-          label: 'Start here',
+          label: 'Get started',
+          translations: { ko: '시작하기' },
+          items: ['docs', 'docs/concepts'],
+        },
+        {
+          label: 'Install and operate',
+          translations: { ko: '설치와 운영' },
           items: [
-            { label: 'Quickstart', slug: 'docs' },
-            { label: 'Concepts', slug: 'docs/concepts' },
+            'docs/compose',
+            'docs/kubernetes',
+            'docs/reverse-proxy',
+            'docs/sign-in',
+            'docs/backup',
           ],
         },
         {
-          label: 'Deploy',
-          items: [{ label: 'Kubernetes', slug: 'docs/kubernetes' }],
+          label: 'Use Dorack',
+          translations: { ko: '사용하기' },
+          items: ['docs/agent', 'docs/adapters'],
         },
         {
-          label: 'Adapters',
-          items: [
-            { label: 'Agent', slug: 'docs/agent' },
-            { label: 'Probes & adapters', slug: 'docs/adapters' },
-          ],
+          label: 'AI and API',
+          translations: { ko: 'AI와 API' },
+          items: ['docs/api'],
         },
         {
           label: 'Reference',
-          items: [
-            { label: 'Node types & meta', slug: 'docs/nodes' },
-            { label: 'Configuration', slug: 'docs/configuration' },
-            { label: 'Sign-in', slug: 'docs/sign-in' },
-            { label: 'API keys', slug: 'docs/api' },
-            { label: 'Troubleshooting', slug: 'docs/troubleshooting' },
-          ],
+          translations: { ko: '참고' },
+          items: ['docs/configuration', 'docs/nodes', 'docs/troubleshooting'],
         },
       ],
     }),

@@ -27,9 +27,10 @@ const logo = [{ src: logoDark, class: "on-dark" }, { src: logoLight, class: "on-
 const marker = (kind: Kind, label: string) => ({ icon: icon(kind), style: palette(kind), label });
 const agent = marker("host", t.navAgent), runbook = marker("runbook", t.navRunbook);
 const ai = marker("external", t.navAi), install = marker("container", t.navInstall);
-const commands = `git clone ${repo} && cd dorack
-node scripts/init-compose.mjs
-docker compose -p dorack --env-file "$HOME/.dorack/compose.env" -f compose.test.yaml up -d --build --wait`;
+const commands = `mkdir -m 700 dorack && cd dorack
+curl -fsSLO ${repo}/releases/latest/download/compose.yaml
+docker compose run --rm init >> .env
+docker compose up -d --wait`;
 ---
 <!doctype html>
 <html lang={t.lang} data-theme="dark">
@@ -148,8 +149,8 @@ docker compose -p dorack --env-file "$HOME/.dorack/compose.env" -f compose.test.
           <div>Docker Compose<button type="button" data-copied={t.installCopied}>{t.installCopy}</button></div>
           <pre tabindex="0">{commands}</pre>
         </div>
-        <p class="text">{t.installAfterPre}<code>http://127.0.0.1:18301</code>{t.installAfterMid}<code>~/.dorack/compose.env</code>{t.installAfterPost}</p>
-        <p class="text">{t.installMorePre}<a href={`${t.docsHref}kubernetes/`}>{t.installMoreLink}</a>{t.installMorePost}</p>
+        <p class="text">{t.installAfterPre}<code>http://localhost:18301</code>{t.installAfterMid}<code>.env</code>{t.installAfterPost}</p>
+        <p class="text">{t.installMorePre}<a href={t.docsHref}>{t.installMoreLink}</a>{t.installMorePost}</p>
       </div>
     </section>
   </div>

@@ -1,6 +1,7 @@
 ---
-title: 개념
+title: 기본 개념
 description: 2축 노드 모델, 토폴로지 그래프, 축별 모니터링, 런북.
+sourceCommit: 3179b35adfe5f2f6f4d505cf672700e51fa935d8
 ---
 
 Dorack은 몇 가지 기본 요소로 홈랩을 모델링합니다. 이 페이지에서 각 요소를 설명합니다.

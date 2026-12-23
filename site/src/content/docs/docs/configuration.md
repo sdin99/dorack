@@ -1,10 +1,10 @@
 ---
-title: Configuration
-description: Environment variables for the Dorack api.
+title: Environment variables
+description: Environment variables that configure Dorack.
 ---
 
-Dorack reads its configuration from environment variables. You can set them
-with a Kubernetes Secret, `docker -e`, or a local `.env` file. The complete list
+Dorack reads its configuration from environment variables. With Docker Compose,
+set them in `.env`. On Kubernetes, use the `dorack-app` Secret. The complete list
 is in [`api/.env.example`](https://github.com/sdin99/dorack/blob/main/api/.env.example).
 The most common ones are below.
 
@@ -27,7 +27,7 @@ The most common ones are below.
 | `DORACK_ADMIN_PASSWORD`  | Random  | If unset, a password is generated on first start and printed to the log once. |
 | `DORACK_COOKIE_SECURE`   | `true`  | Set to `false` only when serving over plain HTTP locally.             |
 | `DORACK_ALLOWED_ORIGINS` | —       | Comma-separated CORS allowlist. Needed only if the web UI is served from a different origin than the api. |
-| `DORACK_TRUSTED_PROXIES` | —       | Addresses or ranges of your reverse proxies, separated by commas. See [Behind a reverse proxy](/docs/sign-in/#behind-a-reverse-proxy). |
+| `DORACK_TRUSTED_PROXIES` | —       | Addresses or ranges of your reverse proxies, separated by commas. See [Reverse proxy and HTTPS](/docs/reverse-proxy/#configure-dorack). |
 
 :::caution[Set `DORACK_AUTH_SECRET` before you create API keys]
 Blank values and the published Compose and Kubernetes placeholders count

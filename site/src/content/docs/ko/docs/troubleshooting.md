@@ -3,12 +3,14 @@ title: 문제 해결
 description: Dorack을 운영할 때 흔히 생기는 문제와 해결 방법.
 ---
 
-이 페이지의 명령은 [쿠버네티스에 배포하기](/ko/docs/kubernetes/)에서 설명한 대로
-이미지로 설치했다고 가정합니다. 이미지는 `dorack`이라는 컨테이너 하나로 실행되므로 명령에
-`-c` 옵션이 필요 없습니다.
+이 페이지의 명령은 [쿠버네티스](/ko/docs/kubernetes/)에 설치한 경우를 기준으로 합니다. Docker
+Compose에서는 다음과 같이 바꿔 실행합니다.
 
-개발용 `deploy/dev`를 실행 중이라면 이 페이지 끝의
-[Dorack 자체를 개발할 때](#dorack-자체를-개발할-때)를 참고하십시오.
+| 쿠버네티스 | Docker Compose |
+| --- | --- |
+| `kubectl logs -n dorack deploy/dorack` | `docker compose logs dorack` |
+| `kubectl exec -n dorack deploy/dorack --` | `docker compose exec dorack` |
+| `dorack-app` Secret 수정 후 재시작 | `.env` 수정 후 `docker compose up -d --wait` |
 
 ## 파드가 Ready가 되지 않는다
 
@@ -35,8 +37,7 @@ description: Dorack을 운영할 때 흔히 생기는 문제와 해결 방법.
 
 **해결**: 다음 중 하나를 사용합니다.
 
-- Dorack을 HTTPS로 제공합니다. `examples/ingress.yaml` 파일을 복사해 호스트명과 TLS를
-  설정합니다.
+- [HTTPS를 설정](/ko/docs/reverse-proxy/)합니다.
 - 로컬 테스트라면 `dorack-app` Secret에 `DORACK_COOKIE_SECURE: "false"`를 설정하고
   재시작합니다.
 
@@ -79,13 +80,13 @@ kubectl logs -n dorack deploy/dorack | grep -A5 "Initial admin"
 kubectl exec -n dorack deploy/dorack -- node dist/cli/account.js reset-password
 ```
 
-Docker에서 실행하거나 다른 사용자의 비밀번호를 바꿀 때, 또는 휴대폰을 잃어버렸을 때는
+다른 사용자의 비밀번호를 바꿀 때나 휴대폰을 잃어버렸을 때는
 [로그인할 수 없을 때](/ko/docs/sign-in/#로그인할-수-없을-때)를 참고하십시오.
 
 ## 비밀번호가 맞는데 시도 횟수를 넘었다고 나온다
 
 Dorack이 리버스 프록시 뒤에 있어 모든 사람을 한 사람으로 세고 있습니다.
-[`DORACK_TRUSTED_PROXIES`](/ko/docs/sign-in/#리버스-프록시를-쓸-때) 값을 설정합니다. 제한은 15분
+[`DORACK_TRUSTED_PROXIES`](/ko/docs/reverse-proxy/#dorack-설정) 값을 설정합니다. 제한은 15분
 뒤에 풀리며, Dorack을 재시작해도 풀립니다.
 
 ## 파드를 재시작했더니 전원이 로그아웃됐다
@@ -99,36 +100,3 @@ openssl rand -base64 48
 # 출력을 dorack-app의 DORACK_AUTH_SECRET 값으로 추가한 뒤:
 kubectl rollout restart deploy/dorack -n dorack
 ```
-
-## Dorack 자체를 개발할 때
-
-이 절은 [Dorack 자체를 개발할 때](/ko/docs/kubernetes/#dorack-자체를-개발할-때)에서 설명한
-개발 환경 `deploy/dev`에만 해당합니다. 노드의 체크아웃을 마운트해 `dev`라는 컨테이너에서
-`pnpm dev`를 실행하며, 코드는 `/workspace`에 있습니다. Vite를 5173 포트로 제공합니다.
-이 환경에 쓰는 명령에는 `-c dev` 옵션이 필요합니다.
-
-```bash
-kubectl logs -n dorack deploy/dorack -c dev
-kubectl exec -n dorack deploy/dorack -c dev -- sh -lc \
-  'export PATH=/workspace/.pnpm-home:$PATH; cd /workspace/api && pnpm db:migrate'
-```
-
-### 파드가 `ContainerCreating`에서 오래 머문다
-
-개발용 파드는 첫 시작 때 의존성을 설치하고 Vite와 tsx를 시작합니다. 몇 분 걸릴 수
-있으며, 그 뒤로는 코드를 바꾸면 자동으로 다시 불러옵니다. 이미지 설치는 이 과정이
-없습니다. 이미지로 설치한 파드가 늦게 뜬다면
-[파드가 Ready가 되지 않는다](#파드가-ready가-되지-않는다)를 참고하십시오.
-
-### `pnpm install`이 `ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY` 오류로 멈춘다
-
-`hostPath`로 체크아웃을 마운트하기 전에 호스트에서 `pnpm install`을 실행해서, 파드가
-다른 libc용으로 빌드된 `node_modules`를 보고 있습니다. 현재
-`deploy/dev/deployment.yaml` 파일은 `--config.confirmModulesPurge=false` 옵션을 넘겨 이
-확인 창을 건너뜁니다. 예전 사본을 쓰고 있다면 파일을 업데이트합니다.
-
-:::caution
-체크아웃을 실행 중인 파드와 공유하고 있다면, 이 확인 창에서 진행하거나 호스트에서 그 옵션을
-넘기지 않습니다. 둘 다 파드가 쓰는 `node_modules`를 지우며, 다음 설치가 끝날 때까지
-파드가 동작하지 않습니다.
-:::
