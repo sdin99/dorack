@@ -53,6 +53,11 @@ import { softwareIds } from "@/features/lab/node-detail-schema";
 const NODE_W = 200;
 // Two controls plus three 8px gaps. Keep this space stable when a fault clears.
 const BRANCH_SPACE = 156;
+// What a folded card really shows beside it: its +N, and its faults if any.
+const branchControls = (issues: number) => issues ? 9 + 44 + 8 + 88 : 9 + 44;
+// Room between columns. Dagre centres a rank, so half of BRANCH_SPACE is also
+// left of it: this keeps a group box around fault buttons clear of the next.
+const RANK_GAP = 108;
 const PATH_COLUMN = NODE_W + 56;
 const NODE_H = 64;
 const PATH_ROW = NODE_H + 28;
@@ -89,7 +94,7 @@ function dagrePositions(
   collapsed?: Set<string>,
 ): Map<string, { x: number; y: number }> {
   const g = new dagre.graphlib.Graph();
-  g.setGraph({ rankdir: "LR", nodesep: 36, ranksep: 96, marginx: 24, marginy: 24 });
+  g.setGraph({ rankdir: "LR", nodesep: 44, ranksep: RANK_GAP, marginx: 24, marginy: 24 });
   g.setDefaultEdgeLabel(() => ({}));
   for (const id of ids) g.setNode(id, { width: NODE_W + (collapsed?.has(id) ? BRANCH_SPACE : 0), height: heightOf(id) });
   for (const e of edges) g.setEdge(e.source, e.target);
@@ -411,7 +416,7 @@ function MapViewport({ pathId, pathLength, vertical, selectedId, connections, la
         const usableHeight = height - 56;
         const fit = Math.min(1, (width - 28) / bounds.width, (usableHeight - 32) / bounds.height);
         const compact = nodes.some(n => n.data.compactTree);
-        let pairWidth = 2 * NODE_W + (connections ? 88 : 96 + BRANCH_SPACE);
+        let pairWidth = 2 * NODE_W + (connections ? 88 : RANK_GAP + BRANCH_SPACE);
         if (!compact && !connections && width < 600) {
           // A folded sibling increases the distance between column centres.
           // Measure that distance and reserve only the controls actually shown.
@@ -754,10 +759,11 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
       collapsedSet: visTopo.collapsedSet,
       positions: posMap,
       nodeWidth: NODE_W,
-      branchSpace: BRANCH_SPACE,
+      controlSpace: id => visTopo.collapsedSet.has(id)
+        ? branchControls(visTopo.rollupByParent.get(id)?.issueCount ?? 0) : 0,
       nodeHeight: NODE_H,
     });
-  }, [mapNodes, visTopo.visibleIds, visTopo.collapsedSet, posNodes]);
+  }, [mapNodes, visTopo.visibleIds, visTopo.collapsedSet, visTopo.rollupByParent, posNodes]);
 
   // Project a hidden selection without changing saved folds, drag positions
   // or the full layout. Skip virtual groups in the real parent chain.

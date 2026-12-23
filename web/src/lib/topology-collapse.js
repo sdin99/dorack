@@ -471,6 +471,7 @@ export function computeVisibleTopology(nodesMap, rawEdges, overrides) {
   };
 }
 
+// `controlSpace(id)` is the width of the controls drawn to the right of a card.
 // Computes non-overlapping soft 1-layer bounding boxes around:
 //   - direct visible child namespaces of an expanded `k8s_platform_group` (`TIER · Platform`)
 //   - visible descendants of an expanded `k8s_namespace` / `ns` (`NS · <name>`)
@@ -482,7 +483,7 @@ export function computeExpandedNamespaceBoxes({
   visibleIds,
   collapsedSet,
   positions,
-  branchSpace = 0,
+  controlSpace = () => 0,
   nodeWidth = 200,
   nodeHeight = 64,
 }) {
@@ -515,7 +516,7 @@ export function computeExpandedNamespaceBoxes({
       for (const cid of direct) {
         if (visibleIds.has(cid)) {
           const pos = positions.get(cid);
-          if (pos) visCoords.push({ ...pos, extra: collapsedSet?.has(cid) ? branchSpace : 0 });
+          if (pos) visCoords.push({ ...pos, extra: controlSpace(cid) });
         }
       }
     } else {
@@ -525,7 +526,7 @@ export function computeExpandedNamespaceBoxes({
         const cid = queue.shift();
         if (visibleIds.has(cid)) {
           const pos = positions.get(cid);
-          if (pos) visCoords.push({ ...pos, extra: collapsedSet?.has(cid) ? branchSpace : 0 });
+          if (pos) visCoords.push({ ...pos, extra: controlSpace(cid) });
           const grand = childrenByParent.get(cid);
           if (grand) {
             for (const gid of grand) {
@@ -553,8 +554,9 @@ export function computeExpandedNamespaceBoxes({
     }
 
     const padLeft = 12;
-    const padRight = isTierGroup && !branchSpace ? 38 : 12;
-    const padTop = 18;
+    const padRight = 12;
+    // The label takes the top 18px. The rest keeps it off the first card.
+    const padTop = 24;
     const padBottom = 10;
 
     boxes.push({

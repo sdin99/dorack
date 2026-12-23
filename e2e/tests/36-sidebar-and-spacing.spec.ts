@@ -64,3 +64,34 @@ test("the folded sidebar keeps its places where they were", async ({ page, isMob
   await page.getByTestId("open-runbooks").click();
   await expect(page.locator(".rw-top")).toBeVisible();
 });
+
+test("group boxes stay apart and their labels off the cards", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones draw this tree as one narrow column");
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await open(page);
+  const more = (id: string) => page.locator(`.react-flow__node[data-id="${id}"] .sorack-branch-toggle`);
+  await page.locator(".react-flow__node").filter({ hasText: "Platform" }).locator(".sorack-branch-toggle").click();
+  await more("ingress").click();
+  await more("metrics").click();
+  const boxes = page.locator(".sorack-ns-group-box");
+  await expect(boxes).toHaveCount(3);
+  // One folded sibling has faults, the widest thing the platform box holds.
+  await expect(page.locator(".sorack-branch-issues")).toHaveCount(1);
+
+  await expect(async () => {
+    const zoom = await page.locator(".react-flow__viewport").evaluate(e => new DOMMatrix(getComputedStyle(e).transform).a);
+    const rects = (els: Element[]) => els.map(e => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, r: r.right, b: r.bottom }; });
+    const [groups, labels, cards, faults] = await Promise.all([boxes, page.locator(".sorack-ns-group-label"),
+      page.locator(".sorack-node-card"), page.locator(".sorack-branch-issues")].map(l => l.evaluateAll(rects)));
+    for (const [i, a] of groups.entries()) for (const b of groups.slice(i + 1)) {
+      const apart = Math.max(a.x - b.r, b.x - a.r, a.y - b.b, b.y - a.b) / zoom;
+      expect(apart, "gap between two boxes").toBeGreaterThan(8);
+    }
+    for (const label of labels) {
+      const below = cards.filter(c => c.y >= label.y && c.x < label.r && c.r > label.x).map(c => c.y - label.b);
+      expect(Math.min(...below) / zoom, "gap between a label and its first card").toBeGreaterThan(4);
+    }
+    const tier = groups.reduce((a, b) => (b.b - b.y > a.b - a.y ? b : a));
+    expect(faults[0].r, "the fault button is inside the box").toBeLessThan(tier.r);
+  }).toPass({ timeout: 5000 });
+});

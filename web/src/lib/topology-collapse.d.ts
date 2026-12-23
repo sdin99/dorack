@@ -105,7 +105,7 @@ export function computeExpandedNamespaceBoxes(args: {
   visibleIds: Set<string>;
   collapsedSet?: Set<string>;
   positions: Map<string, { x: number; y: number }>;
-  branchSpace?: number;
+  controlSpace?: (id: string) => number;
   nodeWidth?: number;
   nodeHeight?: number;
 }): ExpandedNamespaceBox[];

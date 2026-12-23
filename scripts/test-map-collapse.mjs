@@ -114,14 +114,14 @@ export function runSuite(impl, uiSources) {
     `toggled anchor node must stay stationary at (320, 340), got (${pinnedHost?.x}, ${pinnedHost?.y})`,
   );
 
-  // 6. Expanded 1-layer namespace boxes: only expanded namespaces get boxes, zero overlap at nodesep=36
+  // 6. Expanded 1-layer namespace boxes: only expanded namespaces get boxes, zero overlap at nodesep=44
   const tExpanded = impl.computeVisibleTopology(NODES, EDGES, { "ns-app": false, "ns-mon": false });
   const positions = new Map([
     ["svc-web", { x: 600, y: 0 }],
-    ["svc-api", { x: 600, y: 100 }],
-    ["cron-bk", { x: 600, y: 200 }],
-    ["svc-maint", { x: 600, y: 300 }],
-    ["svc-prom", { x: 600, y: 400 }],
+    ["svc-api", { x: 600, y: 108 }],
+    ["cron-bk", { x: 600, y: 216 }],
+    ["svc-maint", { x: 600, y: 324 }],
+    ["svc-prom", { x: 600, y: 432 }],
   ]);
   const boxes = impl.computeExpandedNamespaceBoxes({
     NODES,
@@ -136,6 +136,7 @@ export function runSuite(impl, uiSources) {
   const [bApp, bMon] = boxes.sort((a, b) => a.y - b.y);
   const gap = bMon.y - (bApp.y + bApp.height);
   assert(gap >= 4, `adjacent expanded namespace boxes overlapped or touched (gap=${gap}px)`);
+  assert(bApp.y <= -24, `the group label needs room above the first card (got ${-bApp.y}px)`);
 
   // 7. UI & CSS guards (right-edge outside card + min-width/min-height: 0 override against global 36px button rule)
   if (uiSources) {
