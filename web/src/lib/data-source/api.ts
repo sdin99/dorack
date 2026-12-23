@@ -238,6 +238,7 @@ export interface NodeAgent {
   agent: (AgentView & { observed?: Record<string, unknown> }) | null;
   enrollment: { expiresAt: string } | null;
 }
+export const fetchAgents = () => getJSON<(AgentView & { nodeId: string; nodeName: string })[]>("/api/agents");
 export const fetchNodeAgent = (uid: string) => getJSON<NodeAgent>("/api/agents/node/" + uid);
 export const createAgentCode = (uid: string) =>
   sendJSON<{ code: string; expiresAt: string }>("POST", `/api/agents/node/${uid}/enrollment`);

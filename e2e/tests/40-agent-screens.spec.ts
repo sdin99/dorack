@@ -151,3 +151,68 @@ test("a command that ran out says so instead of waiting on", async ({ page, isMo
   await panel.getByRole("button", { name: "새 명령" }).click();
   await expect(panel.locator("pre")).toBeVisible();
 });
+
+test("settings lists the agents and leads to the one that needs help", async ({ page, isMobile }) => {
+  const now = Date.now(), at = (seconds: number) => new Date(now - seconds * 1000).toISOString();
+  const probe = { type: "system", transport: "agent", checkPort: 22 };
+  const node = (id: string, meta: object = { probe }) =>
+    ({ id, uid: id, name: id, type: "vm", tags: [], status: "ok", monitored: true, parentId: null, meta });
+  const agent = (id: string, state: string, status: string, seconds: number) => ({ id: "agent-" + id, nodeUid: id, nodeId: id, nodeName: id,
+    state, status, version: "0.1.0", host: { name: id + "-host", os: "Debian GNU/Linux 12" }, connectedAt: at(9000), lastSeenAt: at(seconds) });
+  const agents = [agent("clone", "duplicate", "warn", 1), agent("gone", "lost", "err", 120),
+    agent("half", "stopped", "warn", 120), agent("idle", "ok", "ok", 2), agent("web", "ok", "ok", 2)];
+  let failing = false, removed = "";
+  await page.route("**/api/inventory", r => r.fulfill({ json: { edges: [], collector: { enabled: true, intervalMs: 30000, timeoutMs: 3000 },
+    nodes: [...["clone", "gone", "half", "web"].map(id => node(id)), node("idle", { probe: { type: "tcp", host: "192.0.2.7", port: 22 } })] } }));
+  await page.route("**/api/agents", r => r.fulfill({ json: agents }));
+  await page.route("**/api/agents/node/*", r => r.fulfill({ json: {
+    agent: agents.find(a => r.request().url().endsWith("/" + a.nodeUid)) ?? null, enrollment: null } }));
+  await page.route("**/api/agents/agent-*", r => {
+    removed = r.request().method() + " " + new URL(r.request().url()).pathname;
+    if (failing) return r.fulfill({ status: 500, json: {} });
+    agents.splice(agents.findIndex(a => removed.endsWith(a.id)), 1);
+    return r.fulfill({ json: { ok: true } });
+  });
+  await page.goto("/settings/agents");
+  const row = (id: string) => page.locator(`[data-agent="${id}"]`), panel = panelOf(page);
+  await expect(page.locator(".agents-count")).toHaveText("3대 연결 · 2대 끊김");
+  await expect(row("web")).toContainText(/0\.1\.0 · .*초 전/);
+  await expect(row("web")).not.toContainText("모니터링에 쓰지 않음");
+  await expect(row("idle")).toContainText("모니터링에 쓰지 않음");
+  await expect(row("gone")).toContainText("에 끊김");
+  await expect(row("half")).toContainText("에이전트만 멈춤");
+  await expect(row("clone")).toContainText("서버 두 대가 같은 에이전트로 보고 중");
+  expect(await page.locator(".settings-content").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+
+  for (const [id, texts] of [
+    ["clone", ["다른 서버의 에이전트는 멈춥니다"]],
+    ["half", ["서버 확인 포트는 응답함", "systemctl status dorack-agent"]],
+    ["gone", ["서버 확인 포트도 응답 없음", "서버가 꺼졌거나"]],
+  ] as const) {
+    await row(id).getByRole("button", { name: id + " 에이전트 관리" }).click();
+    for (const text of texts) await expect(panel).toContainText(text);
+    if (id === "gone") break;
+    await page.goBack();
+    await expect(row(id)).toBeVisible();
+  }
+  // A refused request leaves everything as it was.
+  failing = true;
+  await panel.getByRole("button", { name: "연결 해제" }).click();
+  await panel.locator("footer").getByRole("button", { name: "취소" }).click();
+  await panel.getByRole("button", { name: "연결 해제" }).click();
+  await panel.locator("footer").getByRole("button", { name: "연결 해제" }).click();
+  await expect(panel.getByRole("alert")).toBeVisible();
+  expect(removed).toBe("DELETE /api/agents/agent-gone");
+  await expect(panel.locator(".agent-card")).toContainText("신호 끊김");
+  failing = false;
+  await panel.getByRole("button", { name: "연결 해제" }).click();
+  await panel.locator("footer").getByRole("button", { name: "연결 해제" }).click();
+  await expect(page.locator(".agents-count")).toHaveText("3대 연결 · 1대 끊김");
+  await expect(row("gone")).toHaveCount(0);
+
+  agents.length = 0;
+  await expect(page.locator(".agents-none")).toContainText("연결된 에이전트가 없습니다");
+  if (isMobile) return;
+  await page.locator(".settings-search input").fill("agent");
+  await expect(page.locator(".settings-nav-item")).toHaveCount(1);
+});
