@@ -45,6 +45,14 @@ jobs:
       - name: validator tests
         run: node scripts/test-validate.mjs
 
+      # What a report may contain, and when silence counts as a failure.
+      - name: agent report rules
+        run: node scripts/test-agent-reports.mjs
+
+      # The install command in the app and the docs names one agent release.
+      - name: agent version is the same everywhere
+        run: node scripts/check-agent-version.mjs
+
       # Not run in CI: it needs a cluster, and the whole point is that it
       # reads objects from a real one instead of fixtures I wrote. Listed here
       # so the next person knows it exists and how to run it.
