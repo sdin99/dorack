@@ -1,17 +1,11 @@
-/* Shared target rows and the compact, read-only overview link. */
-:is(.node-monitor, .check-settings, .node-monitor-summary) { min-width: 0; color: var(--fg-1); font: 14px/1.5 var(--sans); overflow-wrap: anywhere; }
-:is(.node-monitor, .check-settings, .node-monitor-summary) [data-state], .node-monitor-summary { --tone: var(--fg-3); }
-:is(.node-monitor, .check-settings) [data-state=ok], .node-monitor-summary[data-state=ok] { --tone: var(--ok); }
-:is(.node-monitor, .check-settings) [data-state=err], .node-monitor-summary[data-state=err] { --tone: var(--err); }
-:is(.node-monitor, .check-settings) [data-state=warn], .node-monitor-summary[data-state=warn] { --tone: var(--warn); }
+/* Rows for one check, shared by the overview and the monitoring tab. */
+:is(.node-monitor, .check-settings, .node-monitor-line) { min-width: 0; color: var(--fg-1); font: 14px/1.5 var(--sans); overflow-wrap: anywhere; }
+:is(.node-monitor, .check-settings, .node-monitor-line) [data-state] { --tone: var(--fg-3); }
+:is(.node-monitor, .check-settings, .node-monitor-line) [data-state=ok] { --tone: var(--ok); }
+:is(.node-monitor, .check-settings, .node-monitor-line) [data-state=err] { --tone: var(--err); }
+:is(.node-monitor, .check-settings, .node-monitor-line) [data-state=warn] { --tone: var(--warn); }
 .node-monitor-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--tone); }
-.node-monitor-summary, .node-monitor-row, .check-settings-target { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; }
-.node-monitor-summary {
-  min-height: 48px; padding: 8px 12px; background: var(--surface-2); border: 1px solid var(--border);
-  border-radius: var(--radius-sm); color: var(--fg-2); font-size: 13px;
-}
-.node-monitor-summary .nd-health-status { min-width: 0; flex: 1; }
-.node-monitor-summary time { font-size: 12px; color: var(--fg-3); flex: none; }
+.node-monitor-row, .check-settings-target { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; }
 .node-monitor-arrow { font-size: 20px; color: var(--fg-3); }
 .node-monitor { display: flex; flex-direction: column; gap: 18px; }
 .node-monitor-counts {
@@ -27,9 +21,11 @@
 .node-monitor header span, .node-monitor-meta, .node-monitor p, .check-settings p { color: var(--fg-3); font-size: 13px; line-height: 20px; margin: 0; }
 .node-monitor header button { color: var(--accent); min-height: 44px; font-size: 13px; }
 .node-monitor h3, .check-settings h3 { font-size: 15px; font-weight: 650; margin: 0; }
-.node-monitor-row { min-height: 70px; padding: 12px 2px; border-top: 1px solid var(--border); justify-content: flex-start; }
-.node-monitor-row:last-child { border-bottom: 1px solid var(--border); }
-.node-monitor-row:hover, .node-monitor-summary:hover { background: var(--hover-bg); }
+.node-monitor-line { display: flex; align-items: center; }
+.node-monitor-row { min-width: 0; min-height: 70px; padding: 12px 2px; justify-content: flex-start; }
+.node-monitor .node-monitor-line { border-top: 1px solid var(--border); }
+.node-monitor .node-monitor-line:last-child, .node-monitor-summary .node-monitor-line { border-bottom: 1px solid var(--border); }
+.node-monitor-row:hover { background: var(--hover-bg); }
 .node-monitor-row svg, .check-settings-target svg { flex: none; }
 .node-monitor-name { display: grid; flex: 1; min-width: 0; gap: 3px; }
 .node-monitor-name strong { font-weight: 600; color: var(--fg-1); }
@@ -43,7 +39,7 @@
 .node-monitor-confirm > div { justify-content: flex-end; margin-top: 12px; }
 .node-monitor section > p { margin: 0 0 12px; }
 .node-monitor .node-monitor-error, .check-settings .node-monitor-error { color: var(--err); }
-.node-monitor :focus-visible, .check-settings button:focus-visible, .node-monitor-summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.node-monitor :focus-visible, .check-settings button:focus-visible, .node-monitor-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 /* Native dialog keeps the sheet and global keyboard shortcuts behind it. */
 .check-settings {

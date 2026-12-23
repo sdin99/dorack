@@ -55,8 +55,9 @@ test("current app name, icon, failing path and original incident label stay dist
   if (!mobile) await expect(page.locator(".tree-program")).toHaveAttribute("title", "Pulse API");
   await page.locator(".sorack-node-card").click();
   if (mobile) await page.locator(".sheet-expand").click();
-  await expect(page.locator(".sw-base")).toContainText("HTTP 200");
-  await expect(page.locator(".sw-reason")).toHaveText("HTTP 503 · /health");
+  await expect(page.locator(".node-monitor-summary")).toContainText("HTTP 200");
+  await expect(page.locator(".sw-summary-item")).toContainText("HTTP /health · HTTP 503");
+  await expect(page.locator(".sw-summary-item")).not.toContainText("hide=1");
   await expect(page.locator(".sw-summary-item")).toContainText("1.4.2");
   await expect(page.locator(".sw-summary-item")).not.toContainText(key);
   if (mobile) await page.locator(".sheet-expand").click();
@@ -85,7 +86,7 @@ test("direct registration, rename, binding and undo preserve a custom app's iden
   const panel = page.locator(".sw-overlay .ic-panel");
   const name = panel.getByLabel("이름", { exact: true });
   const save = panel.locator(".nf-btn--primary");
-  const app = page.locator(".sw-name").filter({ hasText: "Pulse" });
+  const app = page.locator(".sw-summary-item [data-check]").filter({ hasText: "Pulse" });
   try {
     await open();
     await page.locator(".sw-open").click();

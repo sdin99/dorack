@@ -26,7 +26,7 @@ test("hosted app registration is manual and duplicate probes are blocked from ei
     await expect(panel).toHaveCount(0);
     expect(await get()).toMatchObject({ software: ["grafana"], manual: { grafanaVersion: "11.4.0" } });
     expect((await get()).softwareProbes).toBeUndefined();
-    await page.locator(".sw-name").click();
+    await page.locator(".sw-summary-item [data-check]").click();
     await panel.locator("#sw-tab-connection").click();
     await panel.getByLabel("URL", { exact: true }).fill("https://dash.example.com");
     await panel.locator("#sw-tab-monitor").click();
@@ -83,10 +83,10 @@ test("namespace counts one affected service, opens it and keeps the service chec
   await expect(page.locator(".svc-row")).toContainText("SW 장애 2건");
   await page.locator(".svc-row").click();
   if (await page.locator(".sheet-expand").isVisible()) await page.locator(".sheet-expand").click();
-  await expect(page.locator(".sw-base")).toContainText("3 ready");
-  await expect(page.locator(".sw-summary-item").first()).toContainText("HTTP 503 · /api/health");
+  await expect(page.locator(".node-monitor-summary")).toContainText("3 ready");
+  await expect(page.locator(".sw-summary-item").first()).toContainText("HTTP /api/health · HTTP 503");
   await expect(page.locator(".sw-summary-item").last()).toContainText("HTTP 200");
-  await expect(page.locator(".sw-reason").filter({ hasText: "hidden" })).toHaveCount(0);
+  await expect(page.locator(".node-monitor-row").filter({ hasText: "hidden" })).toHaveCount(0);
   await page.locator(".sw-open").click();
   await expect(page.locator('[data-software="redis"]')).toHaveCount(1);
 });
@@ -113,7 +113,7 @@ test("undo on a Service restores client bindings while leaving the removed check
     expect((await page.request.patch(path, { data: { meta: { softwareSettings: { grafana } } } })).ok()).toBeTruthy();
     await page.goto("/?node=" + id);
     if (info.project.name === "mobile") await page.locator(".sheet-expand").click();
-    await page.locator(".sw-name").filter({ hasText: "Grafana" }).click();
+    await page.locator('.sw-summary-item [data-check="grafana"]').click();
     await page.locator(".sw-product").getByRole("button", { name: "등록 해제" }).click();
     await expect(page.locator(".ic-confirm")).toContainText("연결 1개");
     await page.locator(".ic-confirm .nf-btn--danger").click();

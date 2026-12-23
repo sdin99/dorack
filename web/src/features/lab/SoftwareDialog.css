@@ -1,6 +1,7 @@
 .sw-count { display: grid; gap: 3px; }
 .sheet .sw-summary-head .sw-open { width: auto; min-height: 36px; padding-inline: 12px; color: var(--accent); }
-.sheet .sw-summary-item { padding-block: 0; gap: 4px; }
+.sw-summary-item { border-top: 1px solid var(--border); }
+.sw-summary-item:last-child { border-bottom: 1px solid var(--border); }
 .tree-program { display: inline-flex; flex: none; color: var(--fg-3); }
 .sw-overlay .ic-options .sw-direct {
   display: flex; align-items: center; gap: 10px; padding: 0 10px;
@@ -12,7 +13,7 @@
   min-width: 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden;
 }
 .sw-overlay .sw-product h3 { display: block; }
-.sw-product svg, .sw-direct svg, .sw-summary-item .sw-name svg, .sw-product small { flex: none; }
+.sw-product svg, .sw-direct svg, .sw-product small { flex: none; }
 .sw-direct span { flex: 1; }
 .sw-no-match { display: grid; gap: 6px; padding: 28px 6px 18px; text-align: center; overflow-wrap: anywhere; }
 .sw-no-match strong { font-size: 15px; }
@@ -85,9 +86,7 @@
 .sw-pg .sw-link:disabled { color: var(--fg-3); }
 .sw-address code { overflow-wrap: anywhere; }
 .nd-child-name .sw-linked { display: block; color: var(--fg-3); font-size: 12px; }
-.sw-name { display: inline-flex; gap: 8px; min-height: 28px; color: var(--fg-1); }
-.sw-name:hover { color: var(--accent); }
-:root[data-theme="dark"] :is(.sw-name, .sw-overlay, .cx-editor, .cx-loss) svg[aria-label="PostgreSQL"] path {
+:root[data-theme="dark"] :is(.node-monitor-row, .check-settings, .nd-warn, .sw-overlay, .cx-editor, .cx-loss) svg[aria-label="PostgreSQL"] path {
   fill: #8ab7e2;
 }
 .sw-overlay .ic-head b { display: flex; align-items: center; gap: 8px; }
@@ -189,19 +188,15 @@
   .sw-tabs button { min-height: 36px; }
 }
 
-.sw-summary-head, .sw-summary-item .nd-section-h { display: flex; align-items: center; gap: 8px; }
+.sw-summary-head { display: flex; align-items: center; gap: 8px; }
 .sw-summary-head { justify-content: space-between; flex-wrap: wrap; }
-.sw-summary-head span, .sw-state, .sw-reason { font: 12px/18px var(--sans); color: var(--fg-3); }
+.sw-summary-head span { font: 13px/20px var(--sans); color: var(--fg-3); }
+.sw-state, .sw-reason { font: 12px/18px var(--sans); color: var(--fg-3); }
 .sw-summary-item .nd-sw-kebab-wrap { margin-left: 0; }
-.sw-summary-item .sw-name { align-items: center; min-width: 0; overflow-wrap: anywhere; text-align: left; }
 .sw-state { margin-left: auto; white-space: nowrap; }
 .sw-reason { overflow-wrap: anywhere; }
-.sw-summary-item[data-state="err"] .sw-state { color: var(--err); }
-.sw-summary-item[data-state="warn"] .sw-state { color: var(--warn); }
-.sw-summary-item[data-state="ok"] .sw-state { color: var(--ok); }
+.sw-summary-item .specs { padding: 0 0 12px 38px; }
 .sw-summary-item .specs:empty { display: none; }
-.sw-secondary-base { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: baseline; gap: 10px; font-size: 13px; }
-.sw-base .nd-health-status { overflow-wrap: anywhere; min-width: 0; }
 .svc-list .sw-link { min-height: var(--touch); font-size: 13px; }
 .sheet .svc-list .svc-row { grid-template-columns: 20px minmax(0,1fr) auto; width: 100%; min-height: 48px; }
 .svc-row .nd-child-name small { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--fg-3); font: 12px/18px var(--sans); }

@@ -46,7 +46,7 @@ test("software settings keep drafts, bind only explicit links and confirm data l
   await page.locator('.react-flow__node[data-id="worker-02"]').click();
   if (mobile) await page.locator(".sheet-expand").click();
   const panel = page.locator(".sw-overlay .ic-panel");
-  const open = () => page.locator(".sw-name").filter({ hasText: "PostgreSQL" }).click();
+  const open = () => page.locator('.sw-summary-item [data-check="postgresql"]').click();
   const tab = (k: string) => panel.locator("#sw-tab-" + k).click();
   const apply = panel.locator(".nf-btn--primary");
   const confirm = page.locator(".sw-overlay .ic-confirm");

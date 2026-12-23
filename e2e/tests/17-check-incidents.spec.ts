@@ -63,10 +63,10 @@ test("six programs, two faults, partial recovery, stale reading and reconnect", 
   if (mobile) await page.locator(".sheet-expand").click();
   const items = page.locator(".sw-summary-item");
   await expect(items).toHaveCount(6);
-  await expect(items.locator(".sw-name").first()).toHaveText("PostgreSQL");
-  await expect(items.locator(".sw-name").nth(1)).toHaveText("Redis");
-  await expect(items.locator(".sw-state").first()).toHaveText("장애");
-  await expect(items.locator(".sw-reason")).toHaveCount(2);
+  await expect(items.locator("strong").first()).toHaveText("PostgreSQL");
+  await expect(items.locator("strong").nth(1)).toHaveText("Redis");
+  await expect(items.locator(".node-monitor-state").first()).toHaveText("장애");
+  await expect(items.first()).toContainText("연결이 거부됨");
   const overview = page.locator(".nd-overview-alert");
   await expect(overview.locator("button")).toHaveCount(2);
   await expect(overview).toContainText("인프라 · 정상");

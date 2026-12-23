@@ -31,7 +31,7 @@ async function setup(page: Page, mobile: boolean) {
   };
   await page.goto("/?node=" + id);
   if (mobile) await page.locator(".sheet-expand").click();
-  const open = (name: string) => page.locator(".sw-name").filter({ hasText: name }).click();
+  const open = (name: string) => page.locator(".sw-summary-item [data-check]").filter({ hasText: name }).click();
   const undo = page.getByTestId("map-undo"), redo = page.getByTestId("map-redo");
   const remove = async () => {
     await open("Docker");

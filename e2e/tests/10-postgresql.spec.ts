@@ -33,7 +33,7 @@ for (const registered of [true, false]) {
     await login(page);
     await page.locator('.react-flow__node[data-id="worker-02"]').click();
     if (mobile) await page.locator(".sheet-expand").click();
-    await page.locator(".sw-name").filter({ hasText: "PostgreSQL" }).click();
+    await page.locator('.sw-summary-item [data-check="postgresql"]').click();
     const panel = page.locator(".sw-overlay .ic-panel");
     const toggle = panel.getByRole("switch", { name: "자동 수집" });
     await expect(toggle).not.toBeChecked();

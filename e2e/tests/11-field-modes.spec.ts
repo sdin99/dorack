@@ -38,7 +38,7 @@ test("software display modes preserve manual values and follow new readings inde
   await page.locator('.react-flow__node[data-id="worker-02"]').click();
   if (mobile) await page.locator(".sheet-expand").click();
   const panel = page.locator(".sw-overlay .ic-panel");
-  const open = () => page.locator(".sw-name").filter({ hasText: "PostgreSQL" }).click();
+  const open = () => page.locator('.sw-summary-item [data-check="postgresql"]').click();
   const row = (key: string) => panel.locator('[data-field="' + key + '"]');
   const select = async (key: string, mode: string) => {
     await row(key).getByRole("combobox").click();
@@ -66,7 +66,7 @@ test("software display modes preserve manual values and follow new readings inde
     softwareSettings: { postgresql: { memo: "primary", edgeIds: [],
       fieldModes: { pgVersion: "auto", pgDatabase: "unset", dbSize: "manual" } } },
   } }]);
-  const detail = page.locator(".nd-section").filter({ has: page.locator(".sw-name") });
+  const detail = page.locator(".sw-summary-item");
   await expect(detail).toContainText("17.11");
   await expect(detail).not.toContainText("archive");
   await expect(detail).not.toContainText("데이터베이스 이름");

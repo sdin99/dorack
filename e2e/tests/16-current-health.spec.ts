@@ -45,8 +45,8 @@ test("primary state, secondary fault, six filters and last reading stay distinct
   await expect(card(0).locator(".sorack-extra-failure")).toHaveAccessibleName(/PostgreSQL/);
   await card(3).click();
   if (mobile) await page.locator(".sheet-expand").click();
-  await expect(page.locator(".nd-health-status")).toContainText("수집 지연");
-  await expect(page.locator(".nd-last-reading")).toContainText("마지막 검사");
+  await expect(page.locator(".node-monitor-summary")).toContainText("수집 지연");
+  await expect(page.locator(".node-monitor-summary")).toContainText("마지막 검사");
   await expect(page.locator(".nd-warn")).toHaveCount(0);
 });
 
@@ -84,7 +84,7 @@ test("custom validity on infrastructure and software checks, then inherit again"
   await page.locator(".ic-panel .ic-foot .nf-btn").first().click();
   await expect(page.locator(".ic-panel")).toBeHidden();
   const open = async () => {
-    await page.locator(".sw-name").filter({ hasText: "PostgreSQL" }).click();
+    await page.locator('.sw-summary-item [data-check="postgresql"]').click();
     await page.locator("#sw-tab-monitor").click();
   };
   await open();

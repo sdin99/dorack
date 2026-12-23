@@ -23,8 +23,7 @@ import { newDuplicate, serviceType } from "../../../../api/src/lib/service-softw
 import { Dropdown } from "@/components/Dropdown";
 import { TagsEditor } from "./TagsEditor";
 import { InfraTypeDialog } from "./InfraTypeDialog";
-import { Monitoring, useCheckEditor, checkInfo } from "./Monitoring";
-import { HealthAge } from "./HealthAge";
+import { CheckRow, Monitoring, infraLabel, useCheckEditor, checkInfo } from "./Monitoring";
 import { useLiveNode } from "./agent";
 import { isAgentProbe } from "../../../../api/src/agents/policy";
 import { CardIcon } from "./CardGallery";
@@ -752,16 +751,6 @@ function SoftwareKebab({ onConfigure, onRemove }: { onConfigure: () => void; onR
   );
 }
 
-// Never include query parameters, fragments or credentials in overview rows.
-function checkDetail(probe, health, check, t) {
-  if (!probe) return "";
-  const parts = [check && check.reason !== "result" ? t("health." + check.reason) : checkMessage(t, health?.message)];
-  if (probe.type === "http") {
-    try { parts.push(new URL(probe.url).pathname); } catch { /* Legacy incomplete target. */ }
-  } else if (probe.type === "tcp" && probe.port) parts.push("TCP " + probe.port);
-  return parts.filter(Boolean).join(" · ");
-}
-
 function BranchRow({ s, onJumpNode, parent = "" }) {
   const { t } = useTranslation();
   const state = subtreeState(s) ?? inventoryTone(s);
@@ -854,39 +843,30 @@ function SoftwareSections({ node, updateNode, showAll, onConfigureSoftware }) {
       {(!!ids.length || softwareForInfra(node.type).length > 0) && <div className="sw-summary-head">
         <div className="sw-count">
           <strong>{t("health.summary", { count: ids.length })}</strong>
-          {!!ids.length && <span>{t("health.coverage", { watched, off: ids.length - watched })}</span>}
+          {!!ids.length && <span>{t("monitor.coverage", { n: watched, total: ids.length })}</span>}
         </div>
         {softwareForInfra(node.type).length > 0 && <button type="button" className="sw-open nf-btn"
           aria-label={t("sw.title")} onClick={() => onConfigureSoftware?.()}>
           <GearIcon size={16} />{t("settings.title")}
         </button>}
       </div>}
-      {ids.map((id) => {
+      {!!ids.length && <div className="sw-summary-list">{ids.map((id) => {
         const tpl = program(node, id);
         const custom = customOf(node.meta, id);
         if (!tpl) return null;
         const defs = tpl.entries.filter((e) => !isWidget(e) && !e.selectable);
         const selectable = tpl.entries.filter(e => !isWidget(e) && e.selectable);
         const pg = id === 'postgresql' && node.meta?.observed?.software?.postgresql;
-        const reading = node.meta?.observed?.software?.[id]?.health;
-        const detail = serviceType(node.type) || custom
-          ? checkDetail(node.meta?.softwareProbes?.[id], reading, checks?.[id], t)
-          : ["err", "warn"].includes(state(id)) && checkMessage(t, reading?.message);
         const visible = selectable.map(def => ({ def, ...softwareField(node, id, def.key) }))
           .filter(row => row.mode !== 'unset' && isFieldSet(row.value));
         return (
-          <section key={id} className="nd-section sw-summary-item" data-state={state(id)}>
-            <div className="nd-section-h">
-              <button type="button" className="sw-name" onClick={() => onConfigureSoftware?.(id)}>
-                <CardIcon mode="software" softwareNode={node} id={id} size={18} />{tpl.name}
-              </button>
-              <span className="sw-state">{t("status." + state(id))}</span>
+          <section key={id} className="sw-summary-item" data-state={state(id)}>
+            <CheckRow node={node} target={checkInfo(node, id)} onOpen={() => onConfigureSoftware?.(id)}>
               <SoftwareKebab
                 onConfigure={() => onConfigureSoftware?.(id)}
                 onRemove={() => onConfigureSoftware?.(id, 'remove')}
               />
-            </div>
-            {detail && <span className="sw-reason">{detail}</span>}
+            </CheckRow>
             <div className="specs">
               {custom?.version && <div className="spec"><span className="spec-k">{t("sw.version")}</span>
                 <span className="spec-v">{custom.version}</span></div>}
@@ -904,7 +884,7 @@ function SoftwareSections({ node, updateNode, showAll, onConfigureSoftware }) {
             </div>
           </section>
         );
-      })}
+      })}</div>}
     </>
   );
 }
@@ -930,32 +910,12 @@ function TypeWidgets({ node, only }) {
 // Keep the overview read-only. The dedicated tab owns maintenance and
 // the primary-check selector, so navigation cannot change the map status.
 function StatusLine({ node, onOpen }) {
-  const { t } = useTranslation();
-  const key = node.currentHealth?.primary ?? node.meta.statusPrimary ??
-    (node.meta.probe ? "infra" : Object.keys(node.meta.softwareProbes ?? {})[0] ?? "infra");
-  const target = checkInfo(node, key);
-  const { status, reason, reading } = target;
-  const base = target.infra && serviceType(node.type);
-  const label = target.infra ? t(base ? "sw.baseCheck" : "nd.aspectInfra") : target.name;
-  const live = reason === "result";
-  const off = reason === "unmonitored";
-  return <>
-    <button type="button" className={"node-monitor-summary" + (base ? " sw-base" : "")}
-      data-state={status} onClick={onOpen}>
-      <span className="node-monitor-dot" />
-      <span className="nd-health-status">
-        {!off && label + " · "}{t(live || off ? "status." + status : "health." + reason)}
-        {live && reading?.message && " · " + checkMessage(t, reading.message)}
-      </span>
-      {live && reading?.lastCheckedAt && <HealthAge iso={reading.lastCheckedAt} />}
-      <span className="node-monitor-arrow" aria-hidden="true">›</span>
-    </button>
-    {!live && !off && reading && <p className="nd-last-reading">
-      {t("health.last", { state: t("status." + reading.status) })} · <HealthAge iso={reading.lastCheckedAt} />
-    </p>}
-    {off && typeof node.meta.probeSkipped === "string" && node.meta.probeSkipped &&
-      <p className="nd-last-reading">{node.meta.probeSkipped} <SyncedBy node={node} /></p>}
-  </>;
+  const target = checkInfo(node, "infra");
+  const skipped = target.reason === "unmonitored" && node.meta.probeSkipped;
+  return <div className="node-monitor-summary">
+    <CheckRow node={node} target={target} onOpen={onOpen} />
+    {typeof skipped === "string" && skipped && <p className="nd-last-reading">{skipped} <SyncedBy node={node} /></p>}
+  </div>;
 }
 
 // ─── Probe (monitoring) control ────────────────────────────────────
@@ -1387,7 +1347,7 @@ export function NodeDetail({ guard, activeTags, onToggleFilter, branch, onBranch
             <div className="nd-warn-h">
               <strong>{failures.length ? t("nd.softwareIssues", { count: failures.length }) : t("nd.activeIssues")}</strong>
               {failures.length > 0 && infra?.reason === "result" && (
-                <span>{t(serviceType(node.type) ? "sw.baseCheck" : "nd.aspectInfra")} · {t("status." + infra.status)}</span>
+                <span>{t(infraLabel(node))} · {t("status." + infra.status)}</span>
               )}
             </div>
             {failures.map(id => (
@@ -1401,13 +1361,6 @@ export function NodeDetail({ guard, activeTags, onToggleFilter, branch, onBranch
           </section>
         )}
         <StatusLine node={node} onOpen={() => onTab("monitor")} />
-        {serviceType(node.type) && node.currentHealth?.primary && node.currentHealth.primary !== "infra" && <div className="sw-secondary-base">
-          <strong>{t("sw.baseCheck")}</strong>
-          <span className="sw-reason">{checkDetail(node.meta.probe, obsHealth, infra, t)}</span>
-          <span className="sw-state" style={{ color: toneColor(infra?.status ?? "unmonitored") }}>
-            {t("status." + (infra?.status ?? "unmonitored"))}
-          </span>
-        </div>}
         {namespace && <NamespaceTier key={"tier:" + node.id} node={node} updateNode={updateNode} />}
         {!!services.length && <NamespaceServices key={node.id} services={services} onJumpNode={onJumpNode} />}
         <SoftwareSections node={node} updateNode={updateNode} showAll={showAll}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { checkMessage } from "@/lib/check-message";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -49,27 +49,44 @@ export function useCheckEditor(node: SoftwareNode | undefined) {
 
 export type Target = ReturnType<typeof checkInfo>;
 
-function TargetRow({ node, target, onOpen }: Props & { target: Target }) {
+export const infraLabel = (node: SoftwareNode) => serviceType(node.type) ? "sw.baseCheck" : "nd.aspectInfra";
+
+// Never include query parameters, fragments or credentials in a row.
+function pathOf(url: unknown) {
+  try {
+    const { pathname } = new URL(String(url));
+    return pathname === "/" ? "" : " " + pathname;
+  } catch { return ""; } // an incomplete target from before
+}
+
+// One check, the same way in the overview and in the monitoring tab.
+export function CheckRow({ node, target, onOpen, children }: Props & { target: Target; children?: ReactNode }) {
   const { t } = useTranslation();
   const { id, infra, name, probe, reading, status, reason } = target;
   const method = isAgentProbe(probe) ? t("monitor.agent") : probe?.type === "system" ? t("monitor.system") : probe?.type === "postgresql"
     ? "PostgreSQL" : probe?.type?.toUpperCase();
-  const port = probe?.type === "tcp" && probe.port ? " " + probe.port : "";
+  const place = probe?.type === "tcp" && probe.port ? " " + probe.port : probe?.type === "http" ? pathOf(probe.url) : "";
   const live = reason === "result";
   const message = checkMessage(t, reading?.message);
-  const detail = !live ? null : status !== "ok" && message ? message :
+  const detail = !live ? reading && t("health.last", { state: t("status." + reading.status) }) : status !== "ok" && message ? message :
     reading?.latencyMs != null ? reading.latencyMs + " ms" : message;
-  return <button type="button" className="node-monitor-row" data-state={status} data-check={id}
-    aria-haspopup="dialog" onClick={() => onOpen(id)}>
-    {infra ? <NodeIcon node={node} size={25} /> :
-      <CardIcon mode="software" softwareNode={node} id={id} size={24} />}
-    <span className="node-monitor-name">
-      <strong>{name}</strong>
-      <span>{probe ? [method + port, detail].filter(Boolean).join(" · ") : t("monitor.add")}</span>
-    </span>
-    <span className="node-monitor-state">{t(live || status === "unmonitored" ? "status." + status : "health." + reason)}</span>
-    <span className="node-monitor-arrow" aria-hidden="true">›</span>
-  </button>;
+  const parts = [method && method + place, detail,
+    reading?.lastCheckedAt && <HealthAge iso={reading.lastCheckedAt} />].filter(Boolean);
+  return <div className="node-monitor-line" data-state={status}>
+    <button type="button" className="node-monitor-row" data-state={status} data-check={id}
+      aria-haspopup="dialog" onClick={() => onOpen(id)}>
+      {infra ? <NodeIcon node={node} size={25} /> :
+        <CardIcon mode="software" softwareNode={node} id={id} size={24} />}
+      <span className="node-monitor-name">
+        <strong>{infra ? t(infraLabel(node)) : name}</strong>
+        {probe ? <span>{parts.map((part, i) => <Fragment key={i}>{i > 0 && " · "}{part}</Fragment>)}</span>
+          : !children && <span>{t("monitor.add")}</span>}
+      </span>
+      <span className="node-monitor-state">{t(live || status === "unmonitored" ? "status." + status : "health." + reason)}</span>
+      {!children && <span className="node-monitor-arrow" aria-hidden="true">›</span>}
+    </button>
+    {children}
+  </div>;
 }
 
 export function Monitoring({ node, onOpen }: Props) {
@@ -86,8 +103,6 @@ export function Monitoring({ node, onOpen }: Props) {
   const all = [infra, ...software];
   const watched = all.filter(row => row.status !== "unmonitored");
   const primary = node.currentHealth?.primary ?? node.meta.statusPrimary ?? watched[0]?.id;
-  const last = Math.max(...watched.map(row => Date.parse(row.reading?.lastCheckedAt ?? ""))
-    .filter(time => Number.isFinite(time) && time <= Date.now()));
   const periods = new Set(watched.map(row => isAgentProbe(row.probe) ? AGENT_PERIOD_MS : row.check?.periodMs ?? collector?.intervalMs));
   const [period] = periods;
   async function apply(meta: Record<string, unknown>) {
@@ -123,17 +138,16 @@ export function Monitoring({ node, onOpen }: Props) {
       </div>}
       {state === "failed" && <p className="node-monitor-error" role="alert">{t("sw.failed")}</p>}
       {maintenance || collector?.enabled === false ? <p>{t(maintenance ? "sw.maintenance" : "sw.paused")}</p> : null}
-      <TargetRow node={node} target={infra} onOpen={onOpen} />
+      <CheckRow node={node} target={infra} onOpen={onOpen} />
     </section>
     {software.length > 0 && <section>
       <header><h3>{t("health.summary", { count: software.length })}</h3>
         <span>{t("monitor.coverage", { n: software.filter(s => s.status !== "unmonitored").length, total: software.length })}</span>
       </header>
       {software.sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status)).map(item =>
-        <TargetRow key={item.id} node={node} target={item} onOpen={onOpen} />)}
+        <CheckRow key={item.id} node={node} target={item} onOpen={onOpen} />)}
     </section>}
     {!!watched.length && <div className="node-monitor-meta">
-      {Number.isFinite(last) && <span>{t("monitor.last")} <HealthAge iso={new Date(last).toISOString()} /></span>}
       {periods.size > 1 ? <span>{t("monitor.varies")}</span> : !!period &&
         <span>{t("sw.interval")} {t("sw.seconds", { count: period / 1000 })}</span>}
     </div>}
@@ -141,7 +155,7 @@ export function Monitoring({ node, onOpen }: Props) {
       <span>{t("monitor.primary")}</span>
       <Dropdown ariaLabel={t("monitor.primary")} value={primary} disabled={busy}
         options={watched.map(item => ({ value: item.id, label: item.infra
-          ? t(serviceType(node.type) ? "sw.baseCheck" : "nd.aspectInfra") : item.name }))}
+          ? t(infraLabel(node)) : item.name }))}
         onChange={statusPrimary => { if (statusPrimary !== primary) void apply({ statusPrimary }); }} />
     </div>}
   </div>;
