@@ -223,6 +223,26 @@ export interface ApiRunbookTemplate {
   summary: string;
   markdown: string;
 }
+// ── agents that report from a host ──────────────────────────────────
+export interface AgentView {
+  id: string;
+  nodeUid: string;
+  state: "ok" | "late" | "duplicate" | "stopped" | "lost" | "waiting" | "disconnected";
+  status: "ok" | "warn" | "err" | "unknown";
+  version?: string;
+  host?: { name?: string; os?: string };
+  connectedAt: string;
+  lastSeenAt: string | null;
+}
+export interface NodeAgent {
+  agent: (AgentView & { observed?: Record<string, unknown> }) | null;
+  enrollment: { expiresAt: string } | null;
+}
+export const fetchNodeAgent = (uid: string) => getJSON<NodeAgent>("/api/agents/node/" + uid);
+export const createAgentCode = (uid: string) =>
+  sendJSON<{ code: string; expiresAt: string }>("POST", `/api/agents/node/${uid}/enrollment`);
+export const disconnectAgent = (id: string) => sendJSON<void>("DELETE", "/api/agents/" + id);
+
 export const fetchRunbookTemplates = () => getJSON<ApiRunbookTemplate[]>("/api/runbooks/_templates");
 export const fetchAlerts = () => getJSON<ApiAlert[]>("/api/alerts?view=bell");
 

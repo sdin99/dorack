@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Dropdown } from "@/components/Dropdown";
+import { copyText } from "@/lib/copy-text";
 import type { ApiRunbook } from "@/lib/data-source/api";
 
 export const categories = ["task", "sop", "incident", "postmortem", "design_doc"] as const;
@@ -53,18 +54,7 @@ export function CopyButton({ label, value, link }: { label: string; value: () =>
     const button = event.currentTarget;
     const text = value();
     try {
-      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
-      else {
-        // Clipboard API is unavailable on HTTP LAN installations.
-        const input = document.createElement("textarea");
-        input.style.position = "fixed";
-        input.style.opacity = "0";
-        input.value = text;
-        (button.closest("dialog") ?? document.body).append(input);
-        input.select();
-        try { if (!document.execCommand("copy")) throw new Error(); }
-        finally { input.remove(); button.focus(); }
-      }
+      await copyText(text, button);
       setResult(t("runbook.ui.copied"));
     } catch { setResult(t("runbook.ui.copyError")); }
   }}><Glyph name={link ? "link" : "copy"} />{result || label}</button>;

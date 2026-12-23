@@ -17,6 +17,13 @@ const reasons: [RegExp, string][] = [
   [/^proxmox not configured/, "proxmox"],
   [/^connected$/, "connected"],
   [/^scraped$/, "scraped"],
+  [/^agent reporting$/, "agentOk"],
+  [/^agent signal is late$/, "agentLate"],
+  [/^two hosts report as the same agent$/, "agentDuplicate"],
+  [/^agent stopped, the host still answers$/, "agentStopped"],
+  [/^agent signal lost$/, "agentLost"],
+  [/^waiting for the agent$/, "agentWaiting"],
+  [/^no agent connected$/, "agentNone"],
 ];
 
 export function checkMessage(t: TFunction, message?: string) {

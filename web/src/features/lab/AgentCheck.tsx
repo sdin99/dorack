@@ -1,0 +1,86 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useNow } from "@/lib/use-now";
+import { copyText } from "@/lib/copy-text";
+import type { AgentView } from "@/lib/data-source/api";
+import { agentAddress, CODE_LASTS_MS, installCommand, type AgentSetup } from "./agent";
+import { HealthAge } from "./HealthAge";
+
+function TimeLeft({ until }: { until: number }) {
+  const { t } = useTranslation();
+  const seconds = Math.max(0, Math.ceil((until - useNow()) / 1000));
+  return <>{t("agent.left", { minutes: Math.floor(seconds / 60), seconds: String(seconds % 60).padStart(2, "0") })}</>;
+}
+
+function Command({ setup, name }: { setup: AgentSetup; name: string }) {
+  const { t } = useTranslation();
+  const [address, setAddress] = useState(location.origin);
+  const [copied, setCopied] = useState("");
+  const { code, state, busy } = setup;
+  const renew = <button type="button" className="nf-btn" disabled={busy} onClick={() => { setCopied(""); void setup.renew(); }}>
+    {t(busy ? "agent.creating" : state === "none" ? "agent.create" : "agent.renew")}
+  </button>;
+  if (!code || state !== "waiting") return <section className="agent-command" data-code={state}>
+    <p>{t(state === "none" ? "agent.start" : "agent." + state)}</p>
+    <div className="agent-actions">{renew}</div>
+  </section>;
+  const target = agentAddress(address);
+  const command = target && installCommand(target.url, code.code);
+  return <section className="agent-command" data-code={state}>
+    <label>{t("agent.address")}<input className="nf-input" type="url" autoComplete="off" spellCheck={false}
+      value={address} aria-invalid={!target} onChange={e => { setAddress(e.target.value); setCopied(""); }} /></label>
+    {!target ? <p role="alert" className="node-monitor-error">{t("agent.addressInvalid")}</p>
+      : (target.local || target.plain) && <p className="agent-warning">{t(target.local ? "agent.addressLocal" : "agent.addressPlain")}</p>}
+    {command && <>
+      <p>{t("agent.run", { name })}</p>
+      <pre tabIndex={0} aria-label={t("agent.command")}><code>{command}</code></pre>
+      <div className="agent-actions">
+        <button type="button" className="nf-btn nf-btn--primary" onClick={async event => {
+          try { await copyText(command, event.currentTarget); setCopied("agent.copied"); }
+          catch { setCopied("agent.copyFailed"); }
+        }}>{t("agent.copy")}</button>
+        {renew}
+      </div>
+      <p role="status">{copied && t(copied)}</p>
+    </>}
+    <p className="agent-wait">{t("agent.wait")} · <TimeLeft until={code.at + CODE_LASTS_MS} /><br />{t("agent.closable")}</p>
+  </section>;
+}
+
+function Agent({ agent, checkPort }: { agent: AgentView; checkPort: boolean }) {
+  const { t, i18n } = useTranslation();
+  const { state, host, lastSeenAt } = agent;
+  const quiet = state === "lost" || state === "stopped";
+  const facts = [["agent.host", host?.name], ["agent.os", host?.os], ["agent.version", agent.version]] as const;
+  return <section className="agent-card" data-state={agent.status}>
+    <strong role="status">{t("agent.state." + state)}</strong>
+    {lastSeenAt && <p>{t("agent.lastSignal")} {quiet
+      ? <time dateTime={lastSeenAt}>{new Date(lastSeenAt).toLocaleString(i18n.language)}</time>
+      : <HealthAge iso={lastSeenAt} />}
+      {quiet && checkPort && " · " + t(state === "lost" ? "agent.portSilent" : "agent.portAnswers")}</p>}
+    {["late", "duplicate", "stopped", "lost"].includes(state) && <p>{t("agent.hint." + state)}</p>}
+    <dl>{facts.map(([label, value]) => value && <div key={label}><dt>{t(label)}</dt><dd>{value}</dd></div>)}</dl>
+  </section>;
+}
+
+export function AgentCheck({ setup, name, checkPort, replaces, onDisconnect }: {
+  setup: AgentSetup; name: string; checkPort: boolean; replaces?: string; onDisconnect: () => void;
+}) {
+  const { t } = useTranslation();
+  const { agent, code, busy } = setup;
+  if (setup.loading) return <p role="status">{t(setup.unreachable ? "agent.unknown" : "agent.loading")}</p>;
+  return <>
+    {setup.unreachable && <p role="alert" className="node-monitor-error">{t("agent.unknown")}</p>}
+    {agent && <Agent agent={agent} checkPort={checkPort} />}
+    {agent && <div className="agent-actions">
+      <button type="button" className="nf-btn" disabled={busy}
+        onClick={() => { if (code) setup.stopReplacing(); else void setup.renew(); }}>
+        {t(code ? "agent.keep" : "agent.reconnect")}</button>
+      <button type="button" className="nf-btn agent-off" onClick={onDisconnect}>{t("agent.disconnect")}</button>
+    </div>}
+    {(!agent || code) && <Command setup={setup} name={name} />}
+    {agent && code && <p>{t("agent.reconnectHint")}</p>}
+    {!agent && replaces && <p>{t("agent.replaces", { method: replaces })}</p>}
+    {setup.failed && <p role="alert" className="node-monitor-error">{t("agent.failed")}</p>}
+  </>;
+}

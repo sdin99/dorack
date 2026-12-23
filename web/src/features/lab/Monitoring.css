@@ -81,6 +81,29 @@
 .check-settings .sd-dropdown, .check-settings .nf-input { width: 100%; height: 42px; font-size: 14px; min-width: 0; }
 .check-settings-pair { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(105px, 1fr); gap: 12px; }
 .check-settings-options { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
+.agent-check, .agent-check > section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.check-settings-fields > .agent-check:not(.check-settings-pair) { gap: 14px; }
+.agent-check > div:not([class]) { display: grid; gap: 6px; }
+.agent-card, .agent-command { padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
+.agent-check > .agent-card { gap: 6px; }
+.agent-card[data-state=err], .agent-card[data-state=warn] {
+  background: color-mix(in oklab, var(--tone) 7%, var(--surface-1)); border-color: color-mix(in oklab, var(--tone) 38%, var(--border));
+}
+.agent-card > strong { color: var(--tone); font-size: 14px; }
+.agent-card dl { display: grid; gap: 4px; margin: 6px 0 0; }
+.agent-card dl div { display: grid; grid-template-columns: minmax(84px, 30%) minmax(0, 1fr); gap: 8px; }
+.agent-card dt { color: var(--fg-3); }
+.agent-card dd { margin: 0; color: var(--fg-1); overflow-wrap: anywhere; }
+.agent-command pre {
+  margin: 0; padding: 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg);
+  color: var(--fg-1); font: 12px/1.65 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all;
+}
+.agent-command [role=status]:empty { display: none; }
+.agent-command .agent-wait { font-variant-numeric: tabular-nums; }
+.check-settings .agent-warning { color: var(--warn); }
+.agent-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.agent-actions .agent-off { color: var(--err); }
+.check-settings-warning code { overflow-wrap: anywhere; font: 12px/1.5 var(--mono); color: var(--fg-1); }
 .check-settings-test { border-top: 1px solid var(--border); padding-top: 14px; justify-content: flex-start; flex-wrap: wrap; }
 .check-settings-test button { color: var(--accent); flex: none; }
 .check-settings .check-settings-result { color: var(--tone); }

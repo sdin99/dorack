@@ -3,6 +3,7 @@
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { isAgentProbe } from "../agents/policy.js";
+import { observedFrom } from "../agents/report.js";
 import { agentOf, agentView, codeHash, forget, newCode } from "../agents/store.js";
 import { db } from "../db/index.js";
 import { agentEnrollments, agents, nodes } from "../db/schema.js";
@@ -36,7 +37,10 @@ agentsRoutes.get(`/node/:uid${id}`, async c => {
   const [waiting] = await db.select({ expiresAt: agentEnrollments.expiresAt }).from(agentEnrollments).where(and(
     eq(agentEnrollments.nodeUid, uid), isNull(agentEnrollments.usedAt), gt(agentEnrollments.expiresAt, sql`now()`)));
   const agent = agentOf(uid);
-  return c.json({ agent: agent ? agentView(agent, node.meta.probe) : null, enrollment: waiting ?? null });
+  return c.json({
+    agent: agent ? { ...agentView(agent, node.meta.probe), observed: observedFrom(agent.report.host, agent.report.metrics ?? {}) } : null,
+    enrollment: waiting ?? null,
+  });
 });
 
 // A new code replaces the one before it, used or not.

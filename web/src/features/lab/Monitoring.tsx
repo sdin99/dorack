@@ -1,5 +1,4 @@
-import { useMemo, useState } from "react";
-import { useNow } from "@/lib/use-now";
+import { useState } from "react";
 import { checkMessage } from "@/lib/check-message";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -11,21 +10,14 @@ import { CardIcon } from "./CardGallery";
 import { canonicalType, program, softwareIds } from "./node-detail-schema";
 import type { SoftwareNode } from "./software-settings";
 import { CheckSettings } from "./CheckSettings";
+import { HealthAge } from "./HealthAge";
+import { isAgentProbe } from "../../../../api/src/agents/policy";
 import { serviceType } from "../../../../api/src/lib/service-software";
 import "./Monitoring.css";
 
 type Props = { node: SoftwareNode; onOpen: (id: string) => void };
-// Live-ticking age label. Isolated so only this span re-renders each second,
-// not the whole detail panel.
-export function HealthAge({ iso }: { iso: string }) {
-  const { i18n } = useTranslation();
-  const fmt = useMemo(() => new Intl.RelativeTimeFormat(i18n.language, { style: "narrow", numeric: "auto" }), [i18n.language]);
-  const seconds = Math.floor((useNow() - Date.parse(iso)) / 1000);
-  if (!Number.isFinite(seconds) || seconds < 0) return null;
-  const [size, unit]: [number, Intl.RelativeTimeFormatUnit] = seconds >= 86400 ? [86400, "day"] : seconds >= 3600 ? [3600, "hour"]
-    : seconds >= 60 ? [60, "minute"] : [1, "second"];
-  return <time dateTime={iso} title={new Date(iso).toLocaleString(i18n.language)}>{fmt.format(-Math.floor(seconds / size), unit)}</time>;
-}
+// How often an agent reports. Its stored reading is refreshed less often.
+const AGENT_PERIOD_MS = 5000;
 
 const order: CurrentState[] = ["err", "warn", "unknown", "maintenance", "ok", "unmonitored"];
 
@@ -60,7 +52,7 @@ export type Target = ReturnType<typeof checkInfo>;
 function TargetRow({ node, target, onOpen }: Props & { target: Target }) {
   const { t } = useTranslation();
   const { id, infra, name, probe, reading, status, reason } = target;
-  const method = probe?.type === "system" ? t("monitor.system") : probe?.type === "postgresql"
+  const method = isAgentProbe(probe) ? t("monitor.agent") : probe?.type === "system" ? t("monitor.system") : probe?.type === "postgresql"
     ? "PostgreSQL" : probe?.type?.toUpperCase();
   const port = probe?.type === "tcp" && probe.port ? " " + probe.port : "";
   const live = reason === "result";
@@ -96,7 +88,7 @@ export function Monitoring({ node, onOpen }: Props) {
   const primary = node.currentHealth?.primary ?? node.meta.statusPrimary ?? watched[0]?.id;
   const last = Math.max(...watched.map(row => Date.parse(row.reading?.lastCheckedAt ?? ""))
     .filter(time => Number.isFinite(time) && time <= Date.now()));
-  const periods = new Set(watched.map(row => row.check?.periodMs ?? collector?.intervalMs));
+  const periods = new Set(watched.map(row => isAgentProbe(row.probe) ? AGENT_PERIOD_MS : row.check?.periodMs ?? collector?.intervalMs));
   const [period] = periods;
   async function apply(meta: Record<string, unknown>) {
     if (busy) return;

@@ -1,5 +1,6 @@
 import type { ApiNode, PostgresInfo, ProbeTestResult } from "@/lib/data-source/api";
 import { customId, customOf, type CustomSoftware } from "../../../../api/src/lib/custom-software";
+import { DEFAULT_LOST_AFTER_MS, isAgentProbe } from "../../../../api/src/agents/policy";
 import { SOFTWARE, defaultProbeType, isWidget, softwareIds, softwareProbeType, type FieldDef, type FieldMode } from "./node-detail-schema";
 
 export type Probe = Record<string, unknown> & {
@@ -15,6 +16,9 @@ export type Probe = Record<string, unknown> & {
   timeoutMs?: number;
   freshnessMultiplier?: number;
   failureThreshold?: number;
+  transport?: string;
+  lostAfterMs?: number;
+  checkPort?: number;
 };
 interface Profile {
   custom?: CustomSoftware;
@@ -45,12 +49,15 @@ export function fieldsFor(id: string) {
   return (SOFTWARE[id]?.entries ?? []).filter((e): e is FieldDef => !isWidget(e) && (e.source === "manual" || !!e.selectable));
 }
 
+// An agent's check is stored as a system check, but people choose between them.
+const methodOf = (p?: Probe) => isAgentProbe(p) ? "agent" : p?.type;
+
 export function makeDraft(node: SoftwareNode, id: string) {
   const infra = id === "infra";
   const profile = infra ? undefined : node.meta.softwareSettings?.[id];
   const active = infra ? node.meta.probe : node.meta.softwareProbes?.[id];
   const p = active ?? profile?.endpoint;
-  const type = p?.type ?? (infra ? defaultProbeType(node) : softwareProbeType(id));
+  const type = methodOf(p) ?? (infra ? defaultProbeType(node) : softwareProbeType(id));
   const ports: Record<string, number> = { postgresql: 5432, redis: 6379 };
   const manual = node.meta.manual ?? {};
   const fields: Record<string, string> = {};
@@ -65,6 +72,7 @@ export function makeDraft(node: SoftwareNode, id: string) {
     pve: String(p?.node ?? manual.hostname ?? ""), monitor: !!active,
     timeout: p?.timeoutMs ?? 0, freshness: p?.freshnessMultiplier ?? 0,
     interval: p?.intervalMs ?? 0, threshold: p?.failureThreshold ?? 1,
+    lostAfter: p?.lostAfterMs ?? DEFAULT_LOST_AFTER_MS, checkPort: String(p?.checkPort ?? ""),
   };
 }
 export type Draft = ReturnType<typeof makeDraft>;
@@ -72,6 +80,10 @@ export type Draft = ReturnType<typeof makeDraft>;
 export function endpoint(d: Draft): Probe {
   const host = d.host.trim();
   if (d.type === "postgresql") return { type: d.type, host, port: Number(d.port), database: d.database };
+  if (d.type === "agent") return {
+    type: "system", transport: "agent", ...(d.checkPort && { checkPort: Number(d.checkPort), ...(host && { host }) }),
+    ...(d.lostAfter !== DEFAULT_LOST_AFTER_MS && { lostAfterMs: d.lostAfter }),
+  };
   const target: Probe = { type: d.type };
   if (["tcp", "system", "proxmox"].includes(d.type) && host) target.host = host;
   if (["tcp", "system"].includes(d.type) && d.port) target.port = Number(d.port);
@@ -97,15 +109,20 @@ export function validTarget(d: Draft, ip: string) {
   }
   if (d.type === "k8s") return !!d.namespace.trim();
   if (d.type === "proxmox") return !!d.pve.trim();
+  // The port is optional, but trying one needs an address.
+  if (d.type === "agent") return !d.checkPort ||
+    (validPort(d.checkPort) && !!(d.host.trim() || ip) && !/[\s/@]/.test(d.host.trim()));
   if (d.type !== "tcp" && d.type !== "system") return false;
   return !!(d.host.trim() || ip) && ((d.type === "system" && !d.port) ||
-    (/^\d+$/.test(d.port) && Number(d.port) > 0 && Number(d.port) <= 65535));
+    validPort(d.port));
 }
+const validPort = (value: string) => /^\d+$/.test(value) && Number(value) > 0 && Number(value) <= 65535;
 
 // Both settings surfaces must preserve unedited protocol options and policy.
 export function checkProbe(d: Draft, initial: Draft, previous?: Probe) {
+  if (d.type === "agent") return { ...endpoint(d), ...(d.freshness && { freshnessMultiplier: d.freshness }) };
   const changed = JSON.stringify(endpoint(d)) !== JSON.stringify(endpoint(initial));
-  const probe: Probe = previous?.type === d.type ? { ...previous } : { type: d.type };
+  const probe: Probe = previous && methodOf(previous) === d.type ? { ...previous } : { type: d.type };
   if (changed || !previous) {
     for (const k of ["host", "port", "node", "namespace", "url", "expect", "database"]) delete probe[k];
     Object.assign(probe, endpoint(d));

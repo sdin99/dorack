@@ -8,21 +8,24 @@ import { testProbe, type ProbeTestResult } from "@/lib/data-source/api";
 import { Dropdown } from "@/components/Dropdown";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { CardIcon } from "./CardGallery";
+import { AgentCheck } from "./AgentCheck";
+import { useAgentSetup } from "./agent";
 import { FreshnessField } from "./FreshnessField";
 import { allowedProbeTypesFor, program, softwareIds } from "./node-detail-schema";
 import { makeDraft, endpoint, checkProbe, validTarget, type Draft, type SoftwareNode } from "./software-settings";
 import type { Target } from "./Monitoring";
 import { newDuplicate, serviceType } from "../../../../api/src/lib/service-software";
 import { customId } from "../../../../api/src/lib/custom-software";
+import { isAgentProbe, LOST_AFTER_MS } from "../../../../api/src/agents/policy";
 
-type Confirmation = "discard" | "stop" | "reset";
+type Confirmation = "discard" | "stop" | "reset" | "disconnect";
 
 export function CheckSettings({ node, target }: { node: SoftwareNode; target: Target }) {
   const { t, i18n } = useTranslation();
-  const { collector, updateNode } = useSorack();
+  const { collector, updateNode, refreshNodes } = useSorack();
   const navigate = useNavigate();
   const { id, name, infra, status, check, reading, reason } = target;
-  const [initial] = useState(() => makeDraft(node, id));
+  const [initial, setInitial] = useState(() => makeDraft(node, id));
   const [draft, setDraft] = useState(initial);
   const [confirm, setConfirm] = useState<Confirmation | null>(null);
   const [saving, setSaving] = useState(false);
@@ -34,6 +37,17 @@ export function CheckSettings({ node, target }: { node: SoftwareNode; target: Ta
   const request = useRef(0);
   const title = useId();
   const { type, monitor } = draft;
+  const byAgent = type === "agent";
+  const setup = useAgentSetup(node.uid, byAgent);
+  // Until a host connects there is nothing to save, and nothing to lose.
+  const waiting = byAgent && monitor && !setup.agent;
+  // Connecting switches the node over while this window waits for it.
+  const usesAgent = infra && isAgentProbe(node.meta.probe);
+  if (byAgent && usesAgent && initial.type !== "agent") {
+    const connected = makeDraft(node, id);
+    setInitial(connected);
+    setDraft(connected);
+  }
   const profile = !infra ? node.meta.softwareSettings?.[id] : undefined;
   const saved = target.probe ?? profile?.endpoint;
   const ip = String(node.meta.manual?.ip ?? "");
@@ -44,25 +58,26 @@ export function CheckSettings({ node, target }: { node: SoftwareNode; target: Ta
   const installed = softwareIds(node);
   const stale = !saving && ((!infra && !installed.includes(id)) ||
     JSON.stringify(makeDraft(node, id)) !== JSON.stringify(initial));
-  const changed = initial.monitor !== monitor || (monitor && JSON.stringify(initial) !== JSON.stringify(draft));
+  const changed = !waiting && (initial.monitor !== monitor || (monitor && JSON.stringify(initial) !== JSON.stringify(draft)));
   // The API drops the old reading on a target or timeout change, but retains
-  // it across cadence, freshness and threshold changes.
-  const reset = initial.monitor && monitor && (initial.timeout !== draft.timeout ||
+  // it across cadence, freshness and threshold changes, and for one agent.
+  const reset = initial.monitor && monitor && !(byAgent && initial.type === "agent") && (initial.timeout !== draft.timeout ||
     JSON.stringify(endpoint(draft)) !== JSON.stringify(endpoint(initial)));
   const probe = checkProbe(draft, initial, saved);
   const active = monitor ? probe : null;
   const duplicate = monitor && (serviceType(node.type) || installed.some(customId)) &&
     newDuplicate(node.meta, infra ? { ...node.meta, probe } :
       { ...node.meta, softwareProbes: { ...node.meta.softwareProbes, [id]: probe } })?.find(key => key !== id);
-  const blocked = !!duplicate || (monitor && !valid) || stale || saving;
+  const blocked = !!duplicate || (monitor && !valid) || waiting || stale || saving;
   const sweep = collector?.intervalMs || 30000;
   const duration = (ms: number) => t("sw.seconds", { count: ms / 1000 });
-  const protocol = (value: string) => value === "system" ? t("monitor.system") :
+  const protocol = (value: string) => value === "agent" ? t("monitor.agent") : value === "system" ? t("monitor.system") :
     value === "postgresql" ? "PostgreSQL" : value.toUpperCase();
   const live = reason === "result";
   const activeLabel = t(live || status === "unmonitored" ? "status." + status : "health." + reason);
   const detail = infra ? t("nd.aspectInfra") : node.name;
-  const protocols = [...new Set([...allowedProbeTypesFor(node, id), initial.type])];
+  const allowed = allowedProbeTypesFor(node, id);
+  const protocols = [...new Set([...allowed.flatMap(value => infra && value === "system" ? [value, "agent"] : value), initial.type])];
 
   useLayoutEffect(() => {
     const el = dialog.current!;
@@ -89,6 +104,9 @@ export function CheckSettings({ node, target }: { node: SoftwareNode; target: Ta
   function protocolChange(value: string) {
     if (value === "postgresql") {
       edit({ type: value, host: binding?.host ?? "", port: String(binding?.port ?? ""), database: binding?.database ?? "" });
+    } else if (value === "agent") {
+      edit({ type: value });
+      if (!byAgent) void setup.begin();
     } else if (pg) edit({ type: value, host: initial.host, port: initial.port, database: "" });
     else edit({ type: value });
   }
@@ -127,16 +145,32 @@ export function CheckSettings({ node, target }: { node: SoftwareNode; target: Ta
       setFailed(true);
     }
   }
-  const field = (key: "host" | "port" | "url" | "expect" | "namespace" | "pve", label: string) =>
+  async function disconnect() {
+    setSaving(true);
+    setFailed(false);
+    try {
+      await setup.disconnect();
+      await refreshNodes();
+      setLeaving(true);
+    } catch {
+      setSaving(false);
+      setConfirm(null);
+      setFailed(true);
+    }
+  }
+  const field = (key: "host" | "port" | "url" | "expect" | "namespace" | "pve" | "checkPort", label: string) =>
     <label>{label}<input className="nf-input" autoComplete="off" spellCheck={false}
-      value={draft[key]} inputMode={key === "port" ? "numeric" : undefined}
+      value={draft[key]} inputMode={key === "port" || key === "checkPort" ? "numeric" : undefined}
       placeholder={key === "host" ? ip : key === "expect" ? "2xx" : key === "port" && type === "system" ? "9100" : ""}
       onChange={e => edit({ [key]: e.target.value })} /></label>;
-  const choice = (label: string, key: "timeout" | "threshold" | "interval", values: number[], render: (n: number) => string) =>
+  const choice = (label: string, key: "timeout" | "threshold" | "interval" | "lostAfter", values: number[], render: (n: number) => string) =>
     <div>{label}<Dropdown ariaLabel={label} value={String(draft[key])} onChange={n => edit({ [key]: Number(n) })}
       options={[...new Set([...values, draft[key]])].map(n => ({ value: String(n), label: render(n) }))} /></div>;
   const threshold = choice(t("sw.threshold"), "threshold", [1, 2, 3, 5], count => t("sw.attempts", { count }));
-  const warning = !monitor ? (infra ? "monitor.stopInfra" : "sw.stopHint") : "monitor.resetHint";
+  const warning = !monitor ? (usesAgent ? "agent.stopHint" : infra ? "monitor.stopInfra" : "sw.stopHint") : "monitor.resetHint";
+  const question = { discard: "sw.discard", stop: "sw.stop", reset: "monitor.reset", disconnect: "agent.disconnectTitle" };
+  const consequence = { discard: "sw.discardHint", stop: warning, reset: warning,
+    disconnect: usesAgent ? "agent.disconnectHint" : "agent.disconnectIdle" };
   return <dialog className="check-settings" ref={dialog} aria-labelledby={title} aria-modal="true" role="dialog"
     onCancel={event => { event.preventDefault(); close(); }}
     onPointerDown={event => { pointerOutside.current = event.target === event.currentTarget; }}
@@ -160,10 +194,11 @@ export function CheckSettings({ node, target }: { node: SoftwareNode; target: Ta
         </div>
         {stale && <p role="alert" className="node-monitor-error">{t("sw.stale")}</p>}
         {confirm ? <section className="check-settings-warning">
-          <h3>{t(confirm === "discard" ? "sw.discard" : confirm === "stop" ? "sw.stop" : "monitor.reset")}</h3>
-          <p>{t(confirm === "discard" ? "sw.discardHint" : warning, { name })}</p>
+          <h3>{t(question[confirm])}</h3>
+          <p>{t(consequence[confirm], { name })}</p>
+          {confirm === "disconnect" && <p>{t("agent.uninstall")} <code>sudo dorack-agent uninstall</code></p>}
         </section> : <>
-          {reading && <section className="check-settings-reading" data-state={status}>
+          {reading && !byAgent && <section className="check-settings-reading" data-state={status}>
             <strong>{live && (reading.consecutiveFailures ?? 0) > 0 ?
               t("monitor.failures", { count: reading.consecutiveFailures }) : t("health.last", { state: t("status." + reading.status) })}</strong>
             {reading.message && <p>{checkMessage(t, reading.message)}</p>}
@@ -179,13 +214,25 @@ export function CheckSettings({ node, target }: { node: SoftwareNode; target: Ta
           </div>
           {monitor ? <>
             <div className="check-settings-fields">
-              <div className="check-settings-pair check-settings-options">
+              <div className={byAgent ? "" : "check-settings-pair check-settings-options"}>
                 <div>{t("monitor.method")}<Dropdown value={type} ariaLabel={t("monitor.method")}
                   options={protocols.map(value => ({ value, label: protocol(value) }))} onChange={protocolChange} /></div>
-                {choice(t("monitor.timeout"), "timeout", [0, 1000, 3000, 5000, 10000, 15000], ms =>
+                {!byAgent && choice(t("monitor.timeout"), "timeout", [0, 1000, 3000, 5000, 10000, 15000], ms =>
                   ms ? duration(ms) : t("monitor.inherit", { value: duration(collector?.timeoutMs ?? 5000) }))}
               </div>
-              {pg ? <div className="check-settings-binding">
+              {byAgent ? <div className="agent-check">
+                <AgentCheck setup={setup} name={node.name} checkPort={!!node.meta.probe?.checkPort}
+                  replaces={initial.monitor && initial.type !== "agent" ? protocol(initial.type) : undefined}
+                  onDisconnect={() => setConfirm("disconnect")} />
+                {setup.agent && <>
+                  {choice(t("agent.lostAfter"), "lostAfter", LOST_AFTER_MS, ms => ms < 60000 ? duration(ms) : t("agent.minutes", { count: ms / 60000 }))}
+                  {draft.lostAfter === LOST_AFTER_MS[0] && <p>{t("agent.lostSoon")}</p>}
+                  <div className="check-settings-pair check-settings-options">
+                    {field("checkPort", t("agent.checkPort"))}{draft.checkPort && field("host", t("sw.host"))}
+                  </div>
+                  <p>{t("agent.checkPortHint")}</p>
+                </>}
+              </div> : pg ? <div className="check-settings-binding">
                 {valid ? <code>{draft.host}:{draft.port} / {draft.database}</code> : <>
                   <p>{t(binding ? "pg.changed" : "pg.missing")}</p>
                   {binding && <button className="nf-btn" onClick={() => protocolChange(type)}>{t("pg.rebind")}</button>}
@@ -195,24 +242,24 @@ export function CheckSettings({ node, target }: { node: SoftwareNode; target: Ta
                 type === "proxmox" ? <>{field("pve", t("sw.pve"))}{field("host", t("sw.host"))}</> :
                 <div className="check-settings-pair">{field("host", t("sw.host"))}{field("port", t("sw.port"))}</div>}
               {type === "system" && <p>{t("monitor.systemHint")}</p>}
-              {infra ? threshold : <div className="check-settings-pair check-settings-options">
+              {byAgent ? null : infra ? threshold : <div className="check-settings-pair check-settings-options">
                 {choice(t("sw.interval"), "interval", [0, sweep * 2, sweep * 5, sweep * 10], ms => duration(ms || sweep))}
                 {threshold}
               </div>}
-              <FreshnessField value={draft.freshness} interval={infra ? 0 : draft.interval} onChange={freshness => edit({ freshness })} />
+              {!byAgent && <FreshnessField value={draft.freshness} interval={infra ? 0 : draft.interval} onChange={freshness => edit({ freshness })} />}
             </div>
-            {check && <p>{t("monitor.savedPolicy", { period: duration(check.periodMs), validity: duration(check.validForMs) })}</p>}
-            {!pg && !valid && <p className="node-monitor-error">{t("sw.invalid")}</p>}
+            {check && !byAgent && <p>{t("monitor.savedPolicy", { period: duration(check.periodMs), validity: duration(check.validForMs) })}</p>}
+            {!pg && !valid && <p className="node-monitor-error">{t(byAgent ? "agent.portInvalid" : "sw.invalid")}</p>}
             {duplicate && <p role="alert" className="node-monitor-error">{t("monitor.duplicate", {
               name: duplicate === "infra" ? t("sw.baseCheck") : program(node, duplicate)?.name ?? duplicate,
             })}</p>}
             {node.meta.maintenance || collector?.enabled === false ?
               <p>{t(node.meta.maintenance ? "sw.maintenance" : "sw.paused")}</p> : null}
-            <div className="check-settings-test">
+            {!byAgent && <div className="check-settings-test">
               <button className="nf-btn" disabled={blocked || test === "running"} onClick={run}>
                 {test === "running" ? t("sw.running") : t("monitor.test")}
               </button><p>{t("monitor.testHint")}</p>
-            </div>
+            </div>}
             {test && test !== "running" && <p role="status" data-state={test.status} className="check-settings-result">
               {t("status." + test.status)}{test.latencyMs != null && " · " + test.latencyMs + " ms"}
               {test.message && " · " + checkMessage(t, test.message)}
@@ -225,10 +272,13 @@ export function CheckSettings({ node, target }: { node: SoftwareNode; target: Ta
       {failed && <p role="alert" className="node-monitor-error">{t("sw.failed")}</p>}
       <footer>
         <button className="nf-btn check-settings-keep" disabled={saving} onClick={close}>
-          {t(confirm ? "nd.keepEditing" : "action.cancel")}
+          {t(confirm === "disconnect" ? "action.cancel" : confirm ? "nd.keepEditing" : waiting ? "action.close" : "action.cancel")}
         </button>
         {confirm === "discard" ?
           <button className="nf-btn nf-btn--danger" onClick={() => setLeaving(true)}>{t("nd.discardTags")}</button> :
+          confirm === "disconnect" ?
+          <button className="nf-btn nf-btn--danger" disabled={saving} onClick={disconnect}>{t(saving ? "agent.disconnecting" : "agent.disconnect")}</button> :
+          waiting ? null :
           <button className={"nf-btn " + (confirm ? "nf-btn--danger" : "nf-btn--primary")}
             disabled={blocked || !changed || test === "running"} onClick={save}>
             {t(saving ? "action.saving" : confirm === "stop" ? "sw.stop" : confirm === "reset" ? "monitor.resetSave" : "monitor.save")}

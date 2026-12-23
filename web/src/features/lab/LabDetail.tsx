@@ -23,7 +23,10 @@ import { newDuplicate, serviceType } from "../../../../api/src/lib/service-softw
 import { Dropdown } from "@/components/Dropdown";
 import { TagsEditor } from "./TagsEditor";
 import { InfraTypeDialog } from "./InfraTypeDialog";
-import { Monitoring, useCheckEditor, checkInfo, HealthAge } from "./Monitoring";
+import { Monitoring, useCheckEditor, checkInfo } from "./Monitoring";
+import { HealthAge } from "./HealthAge";
+import { useLiveNode } from "./agent";
+import { isAgentProbe } from "../../../../api/src/agents/policy";
 import { CardIcon } from "./CardGallery";
 import { SoftwareDialog } from "./SoftwareDialog";
 
@@ -603,9 +606,17 @@ function FieldRows({ node, fieldDefs, setManual, showAll, swId }: { node: any; f
         // manual-source value) — you can't "delete" an adapter reading.
         const overridden = isFieldSet(node?.meta?.manual?.[def.key]);
         const canDelete = def.source === 'manual' ? has : overridden;
-        const display = has
+        const text = has
           ? `${fmtVal(val)}${def.unit ? ` ${def.unit}` : ''}`
           : t('nd.autoField', { defaultValue: '(auto)' });
+        // A typed value stays until someone chooses the collected one.
+        const collected = def.source === 'manual' || swId ? undefined : node?.meta?.observed?.[def.key];
+        const display = !has || !isFieldSet(collected) ? text
+          : !overridden ? <>{text} <small className="spec-auto">{t('sw.mode.auto')}</small></>
+          : String(collected) === String(val) ? text
+          : <>{text}<small className="sw-reading">{t('sw.mode.collected', { value: fmtVal(collected) })} <button type="button"
+              className="sw-link" aria-label={t('sw.revertField', { field: def.label })}
+              onClick={() => setManual(def.key, null)}>{t('sw.revert')}</button></small></>;
         return (
           <EditableSpecRow
             key={def.key}
@@ -1269,7 +1280,9 @@ export function MonitoringSlot({ node, updateNode, aspect = 'infra' }: { node: a
   return (
     <div className="gallery-detail-monitoring">
       <div className="gallery-detail-fields-h">{t('nd.galleryMonitoring', { defaultValue: 'Monitoring' })}</div>
-      <ProbeControl node={node} updateNode={updateNode} aspect={aspect} />
+      {aspect === 'infra' && isAgentProbe(node.meta?.probe)
+        ? <p className="probe-hint">{t('agent.elsewhereHint')}</p>
+        : <ProbeControl node={node} updateNode={updateNode} aspect={aspect} />}
     </div>
   );
 }
@@ -1277,7 +1290,7 @@ export function MonitoringSlot({ node, updateNode, aspect = 'infra' }: { node: a
 export function NodeDetail({ guard, activeTags, onToggleFilter, branch, onBranchChange, onBranchPick, tab, onTab, editor, closeEditor, onLink, onRemoveEdge, nodeId, onJumpNode, onOpenRunbook, onIdChange, onOpenInfraGallery, onOpenSoftwareGallery }) {
   const { t } = useTranslation();
   const { NODES, RUNBOOKS, runbookLoading, runbookError, retryRunbooks, EDGES, archivedNodes, updateNode, renameNode } = useSorack();
-  const node = NODES[nodeId];
+  const node = useLiveNode(NODES[nodeId]);
   const checkEditor = useCheckEditor(node);
 
   // ★ All hooks must run unconditionally before any early return — otherwise
