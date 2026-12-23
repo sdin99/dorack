@@ -38,7 +38,6 @@ import { SettingsView } from "@/features/settings/SettingsView";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { tagHue } from "@/lib/tag-color";
 import { TagChip } from "@/components/TagChip";
-import { Dropdown } from "@/components/Dropdown";
 import { BackScope } from "@/lib/DismissOnBack";
 import { useKeyboardShortcuts, isTypingEl } from "@/lib/use-keyboard-shortcuts";
 import { slugify, uniqueSlug } from "@/lib/slug";
@@ -197,7 +196,7 @@ function GitBadge({ status, onClick }: { status: any; onClick: () => void }) {
 }
 
 // ─── TopBar ────────────────────────────────────────────────────────
-function TopBar({ onMenu, onSearch, search, onAlerts, alertsCount, alertsOpen, breadcrumb, onCrumb, onRunbooks, onGitSettings, mode, collapsed, theme, setTheme }) {
+function TopBar({ onMenu, onSearch, search, tags, onClearTags, onAlerts, alertsCount, alertsOpen, breadcrumb, onCrumb, onRunbooks, onGitSettings, mode, collapsed, theme, setTheme }) {
   const { t } = useTranslation();
   const { gitStatus } = useSorack();
   const crumbsRef = useRefA(null);
@@ -265,15 +264,20 @@ function TopBar({ onMenu, onSearch, search, onAlerts, alertsCount, alertsOpen, b
         ))}
       </nav>
       <div className="topbar-actions">
+        {/* The closed field shows the tag filter, so a faded map explains itself. */}
         <div className="topbar-search-slot">
           <button
             className="topbar-icon-btn topbar-search"
             onClick={onSearch}
             tabIndex={search ? -1 : undefined}
             aria-expanded={!!search}
-            aria-label={t('search.title')}
-            title={`${t('search.title')} (⌘K)`}
-          >{Ic.search}<span>{t('topology.search')}</span><kbd>Ctrl K</kbd></button>
+            aria-label={[t('search.title'), ...tags].join(' · ')}
+            title={tags.length ? tags.join(' · ') : `${t('search.title')} (⌘K)`}
+          >{Ic.search}{tags.length
+            ? <span className="topbar-tags"><TagChip value={tags[0]} />{tags.length > 1 && <b>+{tags.length - 1}</b>}</span>
+            : <><span>{t('topology.search')}</span><kbd>Ctrl K</kbd></>}</button>
+          {tags.length > 0 && !search && <button type="button" className="topbar-tags-clear" aria-label={t('filter.clear')} title={t('filter.clear')}
+            onClick={e => { (e.currentTarget.previousElementSibling as HTMLElement).focus(); onClearTags(); }}>×</button>}
           {search}
         </div>
         <button className="topbar-icon-btn" data-testid="topbar-runbooks" onClick={onRunbooks} aria-label={t('runbook.title')}>{Ic.book}</button>
@@ -290,23 +294,6 @@ function TopBar({ onMenu, onSearch, search, onAlerts, alertsCount, alertsOpen, b
         <GitBadge status={gitStatus} onClick={onGitSettings} />
       </div>
     </header>
-  );
-}
-
-// ─── Tag filters ───────────────────────────────────────────────────
-// Active tags plus a picker, above the map. The search edits the same filter.
-function TagFilters({ activeTags, availableTags, onAddTag, onRemoveTag, onClearAll }) {
-  const { t } = useTranslation();
-  const pickable = availableTags.filter(tag => !activeTags.includes(tag));
-  return (
-    <div className="filter-bar filter-bar-chips">
-      <span className="filter-bar-lbl">{t('filter.tagsLabel')}</span>
-      {activeTags.map(tag => <TagChip key={tag} value={tag} onRemove={() => onRemoveTag(tag)} />)}
-      {pickable.length > 0 && <Dropdown value="" placeholder={t('filter.addTag')} className="filter-picker"
-        options={pickable.map(tag => ({ value: tag, label: tag }))}
-        onChange={tag => tag && onAddTag(tag)} ariaLabel={t('filter.addTag')} />}
-      <button type="button" className="filter-row-clear" onClick={onClearAll}>{t('filter.clear')}</button>
-    </div>
   );
 }
 
@@ -1929,6 +1916,8 @@ export function App() {
         theme={theme}
         setTheme={setTheme}
         onSearch={() => setSearchOpen(open => !open)}
+        tags={onMap && isDesktop ? filters.activeTags : noTags}
+        onClearTags={filters.onClearAll}
         search={onMap && isDesktop && searchOpen && <TopSearch onOpenChange={setSearchOpen}
           filters={filters} onPickNode={onJumpNode} onPickRunbook={onOpenRunbook} />}
         alertsOpen={alertsOpen}
@@ -1942,9 +1931,6 @@ export function App() {
         onCrumb={id => leave(() => openView(id))}
         mode={isRunbook ? 'runbook' : 'map'}
       />
-
-      {/* Only active tags take space above the map. */}
-      {onMap && isDesktop && filters.activeTags.length > 0 && <TagFilters {...filters} />}
 
       {onMap && !isDesktop && !!activeFilters.tags?.length && (
         <div className="nt-active">

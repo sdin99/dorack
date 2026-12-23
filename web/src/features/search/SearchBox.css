@@ -60,7 +60,6 @@
 .search-empty { padding: 24px; color: var(--fg-3); font-size: 13px; text-align: center; overflow-wrap: anywhere; }
 .search-keys { display: none; }
 
-.filter-bar { flex: none; background: var(--surface-1); border-bottom: 1px solid var(--border); }
 /* Desktop: the field covers the top bar button, grows to the left and drops
    the panel below. The top bar rises above the pane splitters meanwhile. */
 .topbar:has(.search-pop) { z-index: 55; }

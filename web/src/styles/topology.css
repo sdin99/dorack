@@ -1,6 +1,6 @@
 /* Dorack topology. Panel dividers occupy a pixel, with an overlapping drag target. */
 .app { --sheet-peek: 86px; --sheet-handle: 20px; }
-.topbar .sidebar-toggle, .topbar-search span, .topbar-search kbd { display:none; }
+.topbar .sidebar-toggle, .topbar-search > span, .topbar-search kbd { display:none; }
 .topbar-brand .dorack-logo { width: 108px; }
 .topbar-actions { gap: var(--space-1); }
 .topbar .topbar-icon-btn svg { width: 18px; height: 18px; }
@@ -292,7 +292,16 @@
     background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); height: 34px;
     color: var(--fg-3); font-size: 13px;
   }
-  .topbar-search span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .topbar-search > span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .topbar-search > .topbar-tags { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; padding-right: 22px; }
+  .topbar-tags .tag-chip { min-width: 0; }
+  .topbar-tags .tag-chip-lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .topbar-tags b { flex: none; color: var(--fg-2); font: 500 12px/18px var(--sans); }
+  .topbar-tags-clear {
+    position: absolute; top: 3px; right: 4px; width: 28px; height: 28px; min-width: 0; min-height: 0; padding: 0;
+    border-radius: var(--radius-sm); color: var(--fg-3); font-size: 16px; line-height: 1;
+  }
+  .topbar-tags-clear:hover { color: var(--fg-1); background: var(--hover-bg); }
   .topbar-search kbd { display: inline; margin-left: auto; white-space: nowrap; background: none; padding: 0; border: none; }
   .topbar .crumb-name { font-size: 14px; }
   .topbar .crumb--cur .crumb-name { font-weight: 620; }

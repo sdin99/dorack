@@ -103,7 +103,7 @@ test("tag selection batches removals and new labels, preserves the draft on Back
   const input = page.locator(".nd-tags-input");
   const box = page.locator(".nt-editor");
   const selection = page.locator(".nt-selection");
-  const active = page.locator(isMobile ? ".nt-active" : ".filter-bar .tag-chip");
+  const active = page.locator(isMobile ? ".nt-active" : ".topbar-search .tag-chip");
   await expect(page.locator(".nd-tag-more")).toHaveText("+1");
   await page.locator(".nd-tag-strip button").first().click();
   await expect(active).toContainText("env:prod");

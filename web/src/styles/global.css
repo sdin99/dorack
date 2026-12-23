@@ -2056,12 +2056,8 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
    Desktop (>= 1024px) — enhancement
    ───────────────────────────────────────────────────────────── */
 @media (min-width: 1024px) {
-  /* 3 rows so a conditionally-rendered FilterRow has its own auto row instead
-     of consuming the shell's 1fr (which was stretching it to ~390px when
-     present). Row 2 is `auto` (collapses to 0 when FilterRow isn't rendered);
-     `.shell` is pinned to row 3 below so it always lands in the 1fr slot. */
-  .app { display: grid; grid-template-rows: var(--topbar-h) auto 1fr; }
-  .shell { grid-row: 3; }
+  .app { display: grid; grid-template-rows: var(--topbar-h) 1fr; }
+  .shell { grid-row: 2; }
 
   /* TopBar: brand column matches the resizable left sidebar so the
      vertical border lines up. Crumbs sit in their own column. The brand
@@ -2440,30 +2436,6 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 }
 .tag-chip-x:hover { opacity: 1; }
 
-/* Tag filters. The strip stays above the map while any tag is active. */
-.filter-bar-chips {
-  display: flex; align-items: center; gap: 8px;
-  padding: 4px 12px;
-  flex-wrap: wrap; max-height: 30dvh; overflow-y: auto;
-}
-.filter-bar-chips .tag-chip { min-width: 0; max-width: 100%; }
-.filter-bar-chips .tag-chip-lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.filter-bar-chips .tag-chip-x { flex: none; }
-.filter-bar-lbl {
-  font-family: var(--mono); font-size: 10px;
-  color: var(--fg-3);
-  letter-spacing: 0.08em; text-transform: uppercase;
-}
-.filter-row-clear {
-  font-family: var(--mono); font-size: 10px;
-  color: var(--fg-3);
-  background: transparent; border: none;
-  padding: 0 4px;
-  cursor: pointer;
-  min-width: 0; min-height: 0;
-}
-.filter-row-clear:hover { color: var(--fg-1); }
-
 /* Flat tree row — when a status or namespace filter narrows the sidebar.
    No indent guides, no expand toggle: just icon + name + dots. */
 .tree-row--flat { padding-left: 4px; }
@@ -2486,20 +2458,6 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 }
 .node-write-notice button { color: var(--accent); flex: none; min-height: 36px; padding: 4px; font-weight: 600; }
 .node-write-notice button:last-child { color: var(--fg-2); font-size: 18px; width: 32px; }
-/* Picker trigger in the filter row — dotted border + smaller font to read
-   as a "+ add" rather than a value-bearing dropdown. */
-.filter-picker.sd-dropdown {
-  font-size: 10px;
-  font-family: var(--mono);
-  padding: 2px 8px;
-  min-height: 0;
-  border-style: dashed;
-  border-color: var(--border);
-  color: var(--fg-3);
-}
-.filter-picker.sd-dropdown:hover { color: var(--fg-1); border-color: var(--border-strong); }
-.filter-picker.sd-dropdown--open { border-style: solid; }
-
 /* ─── Dropdown (sd-) — reusable single-select. Trigger styled to fit
    inline like an input; portal-rendered menu sits in body so it escapes
    overflow:hidden ancestors. */

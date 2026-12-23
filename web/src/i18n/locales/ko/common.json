@@ -1188,8 +1188,6 @@
     "adoptErr": "올리지 못했습니다: {{reason}}"
   },
   "filter": {
-    "tagsLabel": "태그 필터",
-    "addTag": "+ 필터 추가",
     "clear": "필터 해제"
   },
   "monitor": {

@@ -117,9 +117,12 @@ test("# picks tags inside the search field", async ({ page, isMobile }) => {
   await login(page);
   const input = page.locator(".search-input");
   const chips = page.locator(".search-field .tag-chip");
-  const strip = page.locator(".filter-bar .tag-chip");
+  // On a desktop the closed field in the top bar keeps showing the filter.
+  const opener = page.locator(".topbar-search");
+  const kept = opener.locator(".tag-chip");
+  const canvas = await page.locator(".map-canvas").boundingBox();
   const labels = (group: string) => page.getByTestId("search-" + group).locator(".search-row-label");
-  await page.locator(".topbar-search").click();
+  await opener.click();
 
   // The button does what typing # does, for those who do not know the sign.
   await page.getByTestId("search-tag-add").click();
@@ -135,7 +138,10 @@ test("# picks tags inside the search field", async ({ page, isMobile }) => {
   await expect(input).toHaveValue("");
   await expect(labels("node")).toHaveText(["nas-a", "nas-b", "web-a"]);
   await expect(labels("runbook")).toHaveCount(0);
-  if (!isMobile) await expect(strip).toHaveCount(1);
+  if (!isMobile) {
+    await expect(kept).toHaveText("env:prod");
+    expect(await page.locator(".map-canvas").boundingBox()).toEqual(canvas);
+  }
 
   // Text narrows further. A space after a whole tag picks it like Enter.
   await input.pressSequentially("nas ");
@@ -154,7 +160,7 @@ test("# picks tags inside the search field", async ({ page, isMobile }) => {
   await chips.getByRole("button").click();
   await expect(chips).toHaveCount(0);
   await expect(input).toBeFocused();
-  await expect(strip).toHaveCount(0);
+  await expect(kept).toHaveCount(0);
 
   // Without a matching tag, # is ordinary text.
   await input.fill("#1");
@@ -177,7 +183,15 @@ test("# picks tags inside the search field", async ({ page, isMobile }) => {
   // Tags stay on the map after the search closes.
   await input.press("Escape");
   await expect(input).toHaveCount(0);
-  await expect(isMobile ? page.locator(".nt-active") : strip.first()).toContainText("env:preprod");
+  await expect(isMobile ? page.locator(".nt-active") : opener).toContainText("env:preprod");
+  if (isMobile) return;
+  await expect(kept).toHaveCount(1);
+  await expect(opener).toContainText("+1");
+  await expect(opener).toHaveAccessibleName(/env:preprod · team:infra/);
+  await page.locator(".topbar-tags-clear").click();
+  await expect(kept).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await expect(input).toHaveCount(0);
 });
 
 test("bulk actions show their targets and drop nodes that are gone", async ({ page }, info) => {

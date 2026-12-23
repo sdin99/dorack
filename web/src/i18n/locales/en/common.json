@@ -1149,8 +1149,6 @@
     "adoptErr": "Could not adopt: {{reason}}"
   },
   "filter": {
-    "tagsLabel": "Tag filters",
-    "addTag": "+ Add filter",
     "clear": "Clear filters"
   },
   "monitor": {
