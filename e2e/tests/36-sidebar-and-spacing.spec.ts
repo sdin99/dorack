@@ -65,6 +65,62 @@ test("the folded sidebar keeps its places where they were", async ({ page, isMob
   await expect(page.locator(".rw-top")).toBeVisible();
 });
 
+test("the map stays where it is while the sidebar folds", async ({ page, isMobile }) => {
+  test.skip(isMobile, "the sidebar lies over the map on a phone");
+  await open(page);
+  const card = page.locator('.react-flow__node[data-id="atlas"]');
+  const settled = async () => {
+    let last = "";
+    await expect.poll(async () => {
+      const now = JSON.stringify(await card.boundingBox()), same = now === last;
+      last = now;
+      return same;
+    }, { intervals: [200] }).toBe(true);
+  };
+  // Every position the card is painted at, from before the click until the
+  // map has been measured again and any late correction would have run.
+  const toggle = async () => {
+    await settled();
+    const seen = card.evaluate(el => new Promise<number[]>(resolve => {
+      const xs = new Set<number>(), start = performance.now();
+      const look = () => {
+        xs.add(Math.round(el.getBoundingClientRect().left));
+        if (performance.now() - start < 1000) requestAnimationFrame(look); else resolve([...xs]);
+      };
+      look();
+    }));
+    await page.locator(".sidebar-toggle").click();
+    return seen;
+  };
+  const both = async (what: string) => {
+    for (const way of ["fold", "unfold"]) expect(await toggle(), `${way}, ${what}`).toHaveLength(1);
+  };
+  await both("nothing picked");
+  await card.click();
+  await both("picked on the map");
+  await page.locator(".drawer .tree-name").filter({ hasText: "gitops" }).first().click();
+  await both("picked in the tree");
+
+  // Opened folded, the first card sits where the sidebar comes back.
+  await page.goto("/");
+  await expect(card).toBeVisible();
+  await toggle();
+  await page.reload();
+  await expect(card).toBeVisible();
+  await settled();
+  const pane = await place(page.locator(".react-flow__pane"));
+  const from = { x: pane.x + pane.width - 40, y: pane.y + 40 };
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + pane.x + 30 - (await place(card)).x, from.y, { steps: 5 });
+  await page.mouse.up();
+  await settled();
+  expect((await place(card)).x).toBeLessThan(120);
+  expect(await toggle()).toHaveLength(2);
+  const drawer = await place(page.locator(".drawer"));
+  expect((await place(card)).x).toBeGreaterThanOrEqual(drawer.x + drawer.width);
+});
+
 test("the logo does not move between the map and the runbooks", async ({ page, isMobile }) => {
   test.skip(isMobile, "the mobile top bar starts with the menu button");
   await open(page);

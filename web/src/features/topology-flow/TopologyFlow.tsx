@@ -8,7 +8,7 @@
 // a reparent gesture and the node snaps back into the dagre layout.
 // @ts-nocheck — Phase 3 POC.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import {
@@ -167,6 +167,7 @@ function collectDescendants(rootId: string, NODES: Record<string, any>): string[
 
 interface Props {
   connections?: boolean;
+  left?: number; // where the sidebar ends and the map begins, in pixels
   linkedIds?: Set<string>;
   selectedId?: string | null;
   fromMap?: boolean;
@@ -346,7 +347,7 @@ function NamespaceGroupBackdrop({
 
 // The inspector resizes the canvas. Keep the camera still for map picks,
 // but reveal targets reached via the tree, search, alerts or direct links.
-function MapViewport({ pathId, pathLength, vertical, selectedId, connections, layoutKey, fromMap, focus, fitToggle }) {
+function MapViewport({ left, pathId, pathLength, vertical, selectedId, connections, layoutKey, fromMap, focus, fitToggle }) {
   const rf = useReactFlow();
   const ready = useNodesInitialized();
   const width = useStore(state => state.width);
@@ -361,10 +362,37 @@ function MapViewport({ pathId, pathLength, vertical, selectedId, connections, la
     return () => canvas.removeAttribute("data-overview");
   }, [canvas, overview]);
   const previous = useRef('');
-  const lastPanelSize = useRef('');
+  const lastPanel = useRef({ width: 0, height: 0 });
+  const lastRequest = useRef('');
   const handledFocus = useRef(null);
   const prior = useRef<ReturnType<typeof rf.getViewport> | null>(null);
   const activePath = useRef<string | null>(null);
+  // Folding the sidebar moves the map's left edge. Move the camera the other
+  // way before the browser paints, so the cards stay put on the screen.
+  const edge = useRef(left);
+  const kept = useRef('');
+  useLayoutEffect(() => {
+    const by = edge.current - left;
+    edge.current = left;
+    if (!by) return;
+    const view = rf.getViewport();
+    let x = by;
+    // Coming back, the sidebar may cover cards. Make just enough room for
+    // them, unless this is the very view it was folded from.
+    if (by < 0 && kept.current !== JSON.stringify(view)) {
+      const first = Math.min(...rf.getNodes().flatMap(n => {
+        const start = view.x + n.position.x * view.zoom, top = view.y + n.position.y * view.zoom;
+        const seen = start + (n.width ?? NODE_W) * view.zoom > 0 && start < width && top + NODE_H * view.zoom > 0 && top < height;
+        return seen ? [start] : [];
+      }));
+      x = Math.min(0, Math.max(by, 14 - first));
+    }
+    const next = { ...view, x: view.x + x };
+    kept.current = JSON.stringify(next);
+    void rf.setViewport(next);
+    if (prior.current) prior.current = { ...prior.current, x: prior.current.x + x };
+    lastPanel.current.width += by;
+  }, [left, rf]);
   useEffect(() => {
     if ((!ready && !pathId) || !width || !height) return;
     const id = requestAnimationFrame(() => {
@@ -373,13 +401,15 @@ function MapViewport({ pathId, pathLength, vertical, selectedId, connections, la
       if (canvas && (width !== canvas.offsetWidth || height !== canvas.offsetHeight)) return;
       const signature = JSON.stringify([window.innerWidth, window.innerHeight, connections && layoutKey, pathLength, vertical]);
       const previousView = previous.current;
-      const panelSize = width + "x" + height;
       // Tree jumps and issue shortcuts must keep their scope visible beside
       // the inspector. A card pick or closing the sheet preserves the camera.
       const resize = previousView !== signature || (!!activePath.current && !pathId) ||
-        (selectedId && !fromMap && lastPanelSize.current !== panelSize);
-      lastPanelSize.current = panelSize;
+        (selectedId && !fromMap && (lastPanel.current.width !== width || lastPanel.current.height !== height));
+      lastPanel.current = { width, height };
       previous.current = signature;
+      const request = JSON.stringify([selectedId, !!fromMap]);
+      const asked = lastRequest.current !== request;
+      lastRequest.current = request;
       const node = selectedId && rf.getNode(selectedId);
       if (pathId) {
         if (!activePath.current && previousView) prior.current = rf.getViewport();
@@ -447,7 +477,8 @@ function MapViewport({ pathId, pathLength, vertical, selectedId, connections, la
       }
       if (!node) return;
       const explicit = focus?.id === selectedId && focus !== handledFocus.current;
-      if (!explicit && fromMap) return;
+      // Only the sidebar moved, or the data was read again.
+      if (!explicit && (fromMap || !asked)) return;
       const v = rf.getViewport();
       const x = node.position.x + (node.width ?? NODE_W) / 2;
       const y = node.position.y + (node.height ?? NODE_H) / 2;
@@ -492,7 +523,7 @@ function MapViewport({ pathId, pathLength, vertical, selectedId, connections, la
   </>;
 }
 
-export function TopologyFlow({ connections = false, linkedIds, selectedId = null, fromMap, onOpenBranch, onSelect, onNodeContextMenu, onPaneContextMenu, onConnect, onEditEdge, editingEdge, onEdgeContextMenu, isDimmed, selectedIds, onSelectedIdsChange, onUndo, onRedo, canUndo, canRedo, undoIcon, redoIcon, onCreateFirstNode }: Props = {}) {
+export function TopologyFlow({ connections = false, left = 0, linkedIds, selectedId = null, fromMap, onOpenBranch, onSelect, onNodeContextMenu, onPaneContextMenu, onConnect, onEditEdge, editingEdge, onEdgeContextMenu, isDimmed, selectedIds, onSelectedIdsChange, onUndo, onRedo, canUndo, canRedo, undoIcon, redoIcon, onCreateFirstNode }: Props = {}) {
   const { t } = useTranslation();
   const { NODES, EDGES, inventoryRead, updateNode, bulkUpdate } = useSorack();
   const isDesktop = useIsDesktop();
@@ -1098,7 +1129,7 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
         )}
         {!isDesktop && !path && <OffscreenNodes />}
         <Controls position="bottom-right" orientation="horizontal" showInteractive={false} showFitView={isDesktop} fitViewOptions={{ padding: 0.14, maxZoom: 1 }}>
-          <MapViewport focus={focus} fromMap={fromMap || !!focusedVirtualId} pathId={path ? selectedId : null} pathLength={path?.items.length ?? 0} vertical={!isDesktop} selectedId={activeFocusId} connections={connections} layoutKey={layoutKey} fitToggle={!isDesktop} />
+          <MapViewport left={left} focus={focus} fromMap={fromMap || !!focusedVirtualId} pathId={path ? selectedId : null} pathLength={path?.items.length ?? 0} vertical={!isDesktop} selectedId={activeFocusId} connections={connections} layoutKey={layoutKey} fitToggle={!isDesktop} />
           <button className="react-flow__controls-button sorack-ctrl-stroke map-mini-toggle"
             aria-label={t("topology.mini")} title={t("topology.mini")} aria-pressed={showMini}
             onClick={() => setShowMini(v => !v)}>

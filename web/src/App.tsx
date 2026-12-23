@@ -1428,7 +1428,8 @@ export function App() {
   const [rightWidth, setRightWidth] = useStateA(() => savedWidth('r', 400));
   const colL = clamp(leftWidth || (viewportWidth >= 1640 ? 272 : viewportWidth >= 1440 ? 240 : 224), COL_L_MIN, COL_L_MAX);
   const defaultRight = viewportWidth >= 1640 ? 400 : viewportWidth >= 1440 ? 368 : 344;
-  const colR = clamp(rightWidth || defaultRight, COL_R_MIN, Math.min(COL_R_MAX, viewportWidth - (hideDrawer ? RAIL_W : colL) - 400));
+  const sidebarW = hideDrawer ? RAIL_W : colL;
+  const colR = clamp(rightWidth || defaultRight, COL_R_MIN, Math.min(COL_R_MAX, viewportWidth - sidebarW - 400));
   const setColL = (v) => { setLeftWidth(v); localStorage.setItem('dorack-col-l', String(v)); };
   const setColR = (v) => { setRightWidth(v); localStorage.setItem('dorack-col-r', String(v)); };
 
@@ -1822,7 +1823,7 @@ export function App() {
   const nodeCount = connections && linkedIds.size
     ? linkedIds.size + (selectedId && NODES[selectedId] && !linkedIds.has(selectedId) ? 1 : 0)
     : Object.keys(NODES).length;
-  const appStyle = isDesktop ? ({ '--brand-width': hideDrawer ? '140px' : `${colL}px`, '--col-l': `${hideDrawer ? RAIL_W : colL}px`, '--col-r': `${colR}px` } as React.CSSProperties) : undefined;
+  const appStyle = isDesktop ? ({ '--brand-width': hideDrawer ? '140px' : `${colL}px`, '--col-l': `${sidebarW}px`, '--col-r': `${colR}px` } as React.CSSProperties) : undefined;
 
   // Map pane element — defined here (not split into a separate file)
   // so it can close over the contextual handlers (openActions,
@@ -1849,6 +1850,7 @@ export function App() {
           <TopologyFlow
             key={connections ? 'connections' : 'structure'}
             connections={connections}
+            left={isDesktop ? sidebarW : 0}
             linkedIds={linkedIds}
             selectedId={selectedId}
             onOpenBranch={(id, filter) => leave(() => openBranch(id, filter))}
