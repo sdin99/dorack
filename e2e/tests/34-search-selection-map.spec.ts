@@ -39,8 +39,17 @@ test("search lists nodes and runbooks without moving the map or the tree", async
   const before = { camera: await settled(page), canvas: await page.locator(".map-canvas").boundingBox(), rows: await treeRows.count() };
   expect(before.rows).toBeGreaterThan(0);
 
+  const beside = page.getByTestId("topbar-runbooks"), place = await beside.boundingBox();
   await opener.click();
   await expect(input).toBeFocused();
+  if (!isMobile) {
+    // The button turns into the field: same line, same right end, wider to the left.
+    const [button, field] = [(await opener.boundingBox())!, (await page.locator(".search-pop").boundingBox())!];
+    expect(Math.abs(field.y - button.y)).toBeLessThan(1);
+    expect(Math.abs(field.x + field.width - button.x - button.width)).toBeLessThan(1);
+    expect(field.x).toBeLessThan(button.x);
+    expect(await beside.boundingBox()).toEqual(place);
+  }
   await input.fill("nas");
   // Forty-five nodes match. Both runbooks still have to be listed.
   await expect(nodeRows).toHaveCount(isMobile ? 4 : 6);
@@ -77,14 +86,24 @@ test("search lists nodes and runbooks without moving the map or the tree", async
   await page.keyboard.press("Control+k");
   await input.press("Control+k");
   await expect(input).toHaveCount(0);
-  // The search button toggles. A press anywhere else closes the search.
+  // The close button returns to the opener. So does Escape from the tag filter.
   await opener.click();
-  await opener.click();
+  await page.locator(".search-close").click();
   await expect(input).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await opener.click();
+  await page.locator(".search-pop .filter-picker").focus();
+  await page.keyboard.press("Escape");
+  await expect(input).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  // A press or the focus anywhere else closes the search.
   await opener.click();
   await page.locator(".drawer-head").click();
   await expect(input).toHaveCount(0);
-  // Picking the first tag moves the filter row and must not close the search.
+  await opener.click();
+  await beside.focus();
+  await expect(input).toHaveCount(0);
+  // Picking a tag keeps the search open and returns to the field.
   await opener.click();
   await page.locator(".search-pop .filter-picker").click();
   await page.getByRole("option", { name: "team:infra" }).click();
@@ -93,6 +112,10 @@ test("search lists nodes and runbooks without moving the map or the tree", async
   await expect(nodeRows).toHaveCount(5);
   await expect(bookRows).toHaveCount(2);
   await expect(page.locator(".filter-bar .tag-chip")).toHaveCount(1);
+  await page.locator(".search-pop .tag-chip-x").click();
+  await expect(input).toBeFocused();
+  await expect(page.locator(".filter-bar")).toHaveCount(0);
+  await expect(bookRows).toHaveCount(2);
 });
 
 test("bulk actions show their targets and drop nodes that are gone", async ({ page }, info) => {

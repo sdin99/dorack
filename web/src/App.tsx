@@ -197,7 +197,7 @@ function GitBadge({ status, onClick }: { status: any; onClick: () => void }) {
 }
 
 // ─── TopBar ────────────────────────────────────────────────────────
-function TopBar({ onMenu, onSearch, onAlerts, alertsCount, alertsOpen, breadcrumb, onCrumb, onRunbooks, onGitSettings, mode, collapsed, theme, setTheme }) {
+function TopBar({ onMenu, onSearch, search, onAlerts, alertsCount, alertsOpen, breadcrumb, onCrumb, onRunbooks, onGitSettings, mode, collapsed, theme, setTheme }) {
   const { t } = useTranslation();
   const { gitStatus } = useSorack();
   const crumbsRef = useRefA(null);
@@ -265,12 +265,17 @@ function TopBar({ onMenu, onSearch, onAlerts, alertsCount, alertsOpen, breadcrum
         ))}
       </nav>
       <div className="topbar-actions">
-        <button
-          className="topbar-icon-btn topbar-search"
-          onClick={onSearch}
-          aria-label={t('search.title')}
-          title={`${t('search.title')} (⌘K)`}
-        >{Ic.search}<span>{t('topology.search')}</span><kbd>Ctrl K</kbd></button>
+        <div className="topbar-search-slot">
+          <button
+            className="topbar-icon-btn topbar-search"
+            onClick={onSearch}
+            tabIndex={search ? -1 : undefined}
+            aria-expanded={!!search}
+            aria-label={t('search.title')}
+            title={`${t('search.title')} (⌘K)`}
+          >{Ic.search}<span>{t('topology.search')}</span><kbd>Ctrl K</kbd></button>
+          {search}
+        </div>
         <button className="topbar-icon-btn" data-testid="topbar-runbooks" onClick={onRunbooks} aria-label={t('runbook.title')}>{Ic.book}</button>
         <button className="topbar-icon-btn" id="alert-bell" aria-expanded={alertsOpen} aria-haspopup="dialog"
           onClick={onAlerts} aria-label={t('alerts.title') + (alertsCount.failed ? ' · ' + t('readState.incomplete') : alertsCount.total ? ' · ' + alertsCount.total : '')}>
@@ -289,8 +294,8 @@ function TopBar({ onMenu, onSearch, onAlerts, alertsCount, alertsOpen, breadcrum
 }
 
 // ─── Tag filters ───────────────────────────────────────────────────
-// Active tags plus a picker. The map strip, the desktop search and the phone
-// search all edit the same filter.
+// Active tags plus a picker. The strip above the map, the desktop search and
+// the phone search all edit the same filter.
 function TagFilters({ className = '', activeTags, availableTags, onAddTag, onRemoveTag, onClearAll }) {
   const { t } = useTranslation();
   const pickable = availableTags.filter(tag => !activeTags.includes(tag));
@@ -308,41 +313,41 @@ function TagFilters({ className = '', activeTags, availableTags, onAddTag, onRem
 }
 
 // ─── Search (desktop) ──────────────────────────────────────────────
-// Only active tags take space above the map. The search itself floats over
-// the canvas, so opening it neither moves the map nor changes the tree.
-function FilterBar({ open, onOpenChange, left, filters, onPickNode, onPickRunbook }) {
+// Lies over the top bar button and widens to the left, so typing happens
+// where the button was pressed. Results drop over the map without moving it.
+function TopSearch({ onOpenChange, filters, onPickNode, onPickRunbook }) {
   const { t } = useTranslation();
   const root = useRefA<HTMLDivElement>(null);
+  // The tag menu is portalled to body and still belongs to the search.
+  const outside = (el: Element) => !root.current?.contains(el) && !el.closest('.sd-dropdown-menu');
   useEffectA(() => {
-    if (!open) return;
-    const outside = (e: PointerEvent) => {
-      const el = e.target as Element;
-      // The tag menu is portalled to body. The top bar button toggles by itself.
-      if (!root.current?.contains(el) && !el.closest('.topbar-search, .sd-dropdown-menu')) onOpenChange(false);
-    };
-    document.addEventListener('pointerdown', outside, true);
-    return () => document.removeEventListener('pointerdown', outside, true);
-  }, [open]);
-  const active = filters.activeTags.length > 0;
-  if (!open && !active) return null;
+    const press = (e: PointerEvent) => { if (outside(e.target as Element)) onOpenChange(false); };
+    document.addEventListener('pointerdown', press, true);
+    return () => document.removeEventListener('pointerdown', press, true);
+  }, []);
   const close = () => {
     onOpenChange(false);
     document.querySelector<HTMLElement>('.topbar-search')?.focus({ preventScroll: true });
   };
-  const tags = <TagFilters {...filters} onAddTag={tag => {
-    filters.onAddTag(tag);
-    // The first tag moves this row out of the panel, along with its focus.
-    if (open) requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('.search-input')?.focus());
-  }} />;
+  // Changing a tag can remove the control that had the focus.
+  const refocus = (change: (tag?: string) => void) => (tag?: string) => {
+    change(tag);
+    requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('.search-input')?.focus());
+  };
   return (
-    <div className="filter-bar" ref={root} style={{ '--search-left': left + 'px' } as React.CSSProperties}>
-      {active && tags}
-      {open && <div className="search-pop" role="search">
-        <SearchBox activeTags={filters.activeTags} onPickNode={onPickNode} onPickRunbook={onPickRunbook} onClose={close}
-          action={<button type="button" className="search-close" onClick={close} aria-label={t('action.close')}>{Ic.close}</button>}>
-          {!active && tags}
-        </SearchBox>
-      </div>}
+    <div className="search-pop" role="search" ref={root}
+      onBlur={e => { if (e.relatedTarget && outside(e.relatedTarget as Element)) onOpenChange(false); }}
+      onKeyDown={e => {
+        if (e.key !== 'Escape' && !((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+      }}>
+      <SearchBox activeTags={filters.activeTags} onPickNode={onPickNode} onPickRunbook={onPickRunbook} onClose={close}
+        action={<button type="button" className="search-close" onClick={close} aria-label={t('action.close')}>{Ic.close}</button>}>
+        <TagFilters {...filters} onAddTag={refocus(filters.onAddTag)} onRemoveTag={refocus(filters.onRemoveTag)}
+          onClearAll={refocus(filters.onClearAll)} />
+      </SearchBox>
     </div>
   );
 }
@@ -1937,6 +1942,8 @@ export function App() {
         theme={theme}
         setTheme={setTheme}
         onSearch={() => setSearchOpen(open => !open)}
+        search={onMap && isDesktop && searchOpen && <TopSearch onOpenChange={setSearchOpen}
+          filters={filters} onPickNode={onJumpNode} onPickRunbook={onOpenRunbook} />}
         alertsOpen={alertsOpen}
         onAlerts={() => {
           if (!alertsOpen) void tlsQuery.refetch();
@@ -1949,10 +1956,8 @@ export function App() {
         mode={isRunbook ? 'runbook' : 'map'}
       />
 
-      {onMap && isDesktop && (
-        <FilterBar open={searchOpen} onOpenChange={setSearchOpen} left={hideDrawer ? 0 : colL}
-          filters={filters} onPickNode={onJumpNode} onPickRunbook={onOpenRunbook} />
-      )}
+      {/* Only active tags take space above the map. */}
+      {onMap && isDesktop && filters.activeTags.length > 0 && <div className="filter-bar"><TagFilters {...filters} /></div>}
 
       {onMap && !isDesktop && !!activeFilters.tags?.length && (
         <div className="nt-active">

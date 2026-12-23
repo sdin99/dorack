@@ -1,5 +1,6 @@
-/* The field and list are shared. The map floats them over the canvas and the
+/* The field and list are shared. The top bar opens them in place and the
    phone overlay gives them the whole screen. */
+.search-panel { display: contents; }
 .search-input-wrap {
   margin: 12px; padding: 10px 14px; flex: none;
   display: flex; gap: 8px; align-items: center;
@@ -7,7 +8,6 @@
   border-radius: var(--radius); transition: border-color 0.1s;
 }
 .search-input-wrap:has(.search-input:focus) { border-color: var(--accent); }
-.search-input-wrap + .filter-bar-chips { flex: none; }
 .search-input {
   flex: 1; min-width: 0; padding: 0; background: transparent; border: none;
   color: var(--fg-1); font-size: 16px; outline: none; -webkit-appearance: none;
@@ -38,19 +38,25 @@
 .search-empty { padding: 24px; color: var(--fg-3); font-size: 13px; text-align: center; overflow-wrap: anywhere; }
 .search-keys { display: none; }
 
-.filter-bar { position: relative; flex: none; }
-.filter-bar > .filter-bar-chips { background: var(--surface-1); border-bottom: 1px solid var(--border); }
-.search-pop {
-  position: absolute; z-index: 55; top: 8px; left: calc(var(--search-left) + 12px);
-  width: min(560px, calc(100% - var(--search-left) - 24px)); max-height: min(78dvh, 640px);
+.filter-bar { flex: none; background: var(--surface-1); border-bottom: 1px solid var(--border); }
+/* Desktop: the field covers the top bar button, grows to the left and drops
+   the panel below. The top bar rises above the pane splitters meanwhile. */
+.topbar:has(.search-pop) { z-index: 55; }
+.search-pop { position: absolute; top: 0; right: 0; width: min(560px, calc(100vw - var(--brand-width) - 200px)); }
+.search-pop .search-panel {
+  position: absolute; top: calc(100% + 6px); left: 0; right: 0; max-height: min(calc(100dvh - 72px), 600px);
   display: flex; flex-direction: column; overflow: hidden;
   background: var(--surface-1); border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg); box-shadow: var(--shadow-md);
 }
-.filter-bar > .filter-bar-chips + .search-pop { top: calc(100% + 8px); }
-.search-pop .search-input-wrap { margin: 8px; padding: 8px 10px; }
-.search-pop .search-input { font-size: 14px; }
-.search-pop .search-icon svg { width: 16px; height: 16px; }
+.search-pop .search-panel:empty { display: none; }
+.search-pop .filter-bar-chips { flex: none; }
+.search-pop .search-input-wrap {
+  height: 34px; margin: 0; padding: 0 10px; box-sizing: border-box; background: var(--bg);
+  /* Keeps a gap to the breadcrumb it covers. */
+  box-shadow: -8px 0 0 var(--surface-1);
+}
+.search-pop .search-input { height: 100%; font-size: 14px; }
 .search-pop .search-group { padding: 10px 14px 4px; }
 .search-pop .search-row {
   grid-template-columns: 20px minmax(0,1fr) minmax(0,auto) auto 8px; align-items: center;
@@ -60,7 +66,8 @@
 .search-pop .search-row-sub { grid-area: 1 / 3; font-size: 12px; text-align: right; }
 .search-pop .search-row-tags { grid-area: 1 / 4; }
 .search-pop .search-row-dot { grid-area: 1 / 5; }
-.search-pop .search-results { border-top: 1px solid var(--border); padding-bottom: 6px; }
+.search-pop .search-results { padding-bottom: 6px; }
+.search-pop .filter-bar-chips + * { border-top: 1px solid var(--border); }
 .search-pop .search-keys {
   display: flex; gap: 16px; flex: none; padding: 8px 14px; border-top: 1px solid var(--border);
   color: var(--fg-3); font: 12px/18px var(--sans);

@@ -286,8 +286,9 @@
   .app .topbar-actions { padding-right: 16px; }
   .topbar .sidebar-toggle { display: inline-flex; }
   .topbar .topbar-icon-btn { width: 32px; height: 32px; min-width: 32px; min-height: 32px; }
+  .topbar-search-slot { position: relative; margin-right: 8px; }
   .topbar .topbar-search {
-    display: flex; width: clamp(224px, 19vw, 280px); gap: 8px; padding: 0 10px; margin-right: 8px;
+    display: flex; width: clamp(224px, 19vw, 280px); gap: 8px; padding: 0 10px;
     background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); height: 34px;
     color: var(--fg-3); font-size: 13px;
   }

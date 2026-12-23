@@ -128,6 +128,7 @@ export function SearchBox({ activeTags, onPickNode, onPickRunbook, onClose, chil
         onChange={e => { setQ(e.target.value); setCursor(0); setMore({ node: 0, runbook: 0 }); }} />
       {action}
     </div>
+    <div className="search-panel">
     {children}
     {!!q.trim() && !items.length && <div className="search-empty" role="status">{t("search.empty", { q })}</div>}
     {!!items.length && <div className="search-results" id={listId} role="listbox" aria-label={t("search.title")}>
@@ -146,5 +147,6 @@ export function SearchBox({ activeTags, onPickNode, onPickRunbook, onClose, chil
     {!!items.length && <div className="search-keys" aria-hidden="true">
       <span><kbd>↑↓</kbd> {t("search.hintNav")}</span><span><kbd>↵</kbd> {t("search.hintOpen")}</span><span><kbd>Esc</kbd> {t("action.close")}</span>
     </div>}
+    </div>
   </>;
 }
