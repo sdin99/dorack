@@ -25,6 +25,7 @@ export interface DropdownProps {
   className?: string; // extra class on the trigger button
   ariaLabel?: string;
   testId?: string;
+  icon?: React.ReactNode; // shows only this on the trigger; needs ariaLabel
   // Fires whenever the menu closes (click outside, Esc, or selection).
   // Lets callers wired into an edit-mode (e.g. EditableSpecRow) exit
   // editing when the user dismisses the dropdown without picking.
@@ -35,7 +36,7 @@ type Placement = "below" | "above";
 interface MenuPos { top: number; left: number; width: number; maxHeight: number; placement: Placement; }
 
 export function Dropdown({
-  value, onChange, options, placeholder, disabled, className, ariaLabel, testId, onClose,
+  value, onChange, options, placeholder, disabled, className, ariaLabel, testId, icon, onClose,
 }: DropdownProps) {
   const listId = React.useId();
   const [open, setOpen] = useState(false);
@@ -245,17 +246,19 @@ export function Dropdown({
         }}
         onKeyDown={onKey}
       >
-        {selected?.icon && <span className="sd-dropdown-trigger-icon" aria-hidden="true">{selected.icon}</span>}
-        <span className="sd-dropdown-label" lang={selected?.lang}>{triggerLabel}</span>
-        <svg
-          className="sd-dropdown-caret"
-          width="14" height="14" viewBox="0 0 22 22"
-          fill="none" stroke="currentColor" strokeWidth="1.8"
-          strokeLinecap="round" strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M5 8l6 6 6-6" />
-        </svg>
+        {icon ?? <>
+          {selected?.icon && <span className="sd-dropdown-trigger-icon" aria-hidden="true">{selected.icon}</span>}
+          <span className="sd-dropdown-label" lang={selected?.lang}>{triggerLabel}</span>
+          <svg
+            className="sd-dropdown-caret"
+            width="14" height="14" viewBox="0 0 22 22"
+            fill="none" stroke="currentColor" strokeWidth="1.8"
+            strokeLinecap="round" strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M5 8l6 6 6-6" />
+          </svg>
+        </>}
       </button>
       {menu}
     </>

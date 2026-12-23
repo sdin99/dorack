@@ -19,10 +19,11 @@
 .rw :is(button, strong, label) > svg { flex: none; }
 .rw button:disabled { cursor: default; opacity: .6; }
 .rw-top {
-  min-height: var(--topbar-h); padding: 0 24px; gap: 16px;
+  min-height: var(--topbar-h); padding: 0 24px 0 var(--panel-inset); gap: 16px;
   background: var(--surface-1); border-bottom: 1px solid var(--border);
 }
-.rw .dorack-logo { width: 106px; height: 24px; }
+/* Same size and place as on the map, so the mark stays put on the way in. */
+.rw .dorack-logo { width: 108px; }
 .rw-top > button:nth-child(2) { padding-left: 18px; font-weight: 650; position: relative; }
 .rw-top > button:nth-child(2)::before { position: absolute; left: 0; height: 18px; width: 1px; background: var(--border-strong); content: ""; }
 .rw-top .fs-back { gap: 7px; width: auto; padding: 0 10px; font-size: 13px; }
@@ -212,8 +213,7 @@
 .rw-refs { color: var(--fg-3); font-size: 13px; }
 .rw-chip { display: inline-flex; gap: 6px; align-items: center; padding: 0 8px; min-height: 28px; border-radius: var(--radius); background: var(--accent-soft); color: var(--accent); overflow-wrap: anywhere; }
 .rw-chip button { min-width: 16px; min-height: 28px; }
-.rw .rb-ref-add.sd-dropdown { min-height: 30px; width: 32px; padding: 0 10px; }
-.rw .rb-ref-add .sd-dropdown-caret { display: none; }
+.rw .rb-ref-add.sd-dropdown { justify-content: center; width: 32px; min-height: 32px; padding: 0; }
 .rw-add-node { color: var(--accent); margin-left: auto; font-size: 13px; }
 .rw .rb-editor-statusbar, .rw .rb-editor-conflict, .rw-notice { padding: 8px 20px; gap: 8px; flex-wrap: wrap; font: 13px var(--sans); }
 .rw-notice { justify-content: center; background: var(--surface-1); }

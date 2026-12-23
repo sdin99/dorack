@@ -65,6 +65,15 @@ test("the folded sidebar keeps its places where they were", async ({ page, isMob
   await expect(page.locator(".rw-top")).toBeVisible();
 });
 
+test("the logo does not move between the map and the runbooks", async ({ page, isMobile }) => {
+  test.skip(isMobile, "the mobile top bar starts with the menu button");
+  await open(page);
+  const map = await place(page.locator(".topbar .dorack-logo"));
+  await page.getByTestId("open-runbooks").click();
+  const runbook = await place(page.locator(".rw-top .dorack-logo"));
+  for (const k of ["x", "y", "width", "height"] as const) expect(Math.abs(runbook[k] - map[k]), k).toBeLessThan(1);
+});
+
 test("group boxes stay apart and their labels off the cards", async ({ page, isMobile }) => {
   test.skip(isMobile, "phones draw this tree as one narrow column");
   await page.setViewportSize({ width: 1600, height: 1000 });
@@ -94,4 +103,22 @@ test("group boxes stay apart and their labels off the cards", async ({ page, isM
     const tier = groups.reduce((a, b) => (b.b - b.y > a.b - a.y ? b : a));
     expect(faults[0].r, "the fault button is inside the box").toBeLessThan(tier.r);
   }).toPass({ timeout: 5000 });
+});
+
+test("the add button centres its plus and the storage page is as wide as the others", async ({ page, isMobile }) => {
+  await open(page);
+  await page.goto("/runbooks");
+  await page.getByRole("button", { name: /새 런북/ }).first().click();
+  const add = page.locator(".rb-ref-add").first();
+  const [button, plus] = [await place(add), await place(add.locator("svg"))];
+  expect(Math.abs(button.x + button.width / 2 - plus.x - plus.width / 2)).toBeLessThan(0.6);
+  expect(Math.abs(button.y + button.height / 2 - plus.y - plus.height / 2)).toBeLessThan(0.6);
+  if (isMobile) return;
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const width = async (tab: string) => {
+    await page.goto(`/settings/${tab}`);
+    return (await place(page.locator(".settings-panel"))).width;
+  };
+  expect(await width("runbook")).toBe(await width("appearance"));
 });

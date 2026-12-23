@@ -118,7 +118,7 @@ export function RefsRow({ label, ids, options, onChange, onJump }: {
           aria-label={t("runbook.ui.remove", { label: name })}>×</button>
       </span>;
     })}
-    {available.length > 0 && <Dropdown className="rb-ref-add" value="" placeholder="+"
+    {available.length > 0 && <Dropdown className="rb-ref-add" value="" icon={<Glyph name="plus" />}
       ariaLabel={t("runbook.ui.add", { label })}
       options={available.map(o => ({ value: o.id, label: o.label, description: o.id }))}
       onChange={id => onChange([...ids, id])} />}
