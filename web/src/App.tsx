@@ -587,7 +587,7 @@ function TreeItem({ id, depth, lastChain = [], NODES, getChildren, currentId, is
             className="tree-iconbtn"
             onClick={(e) => { e.stopPropagation(); onToggle(id); }}
             aria-expanded={expanded}
-            aria-label={t(expanded ? "topology.collapse.fold" : "topology.collapse.expand", { count: hidden.length })}
+            aria-label={t(expanded ? "map.collapse.fold" : "map.collapse.expand", { count: hidden.length })}
           >
             <span className="tree-iconbtn-icon"><NodeIcon node={node} /></span>
             <span className={`tree-iconbtn-caret ${expanded ? 'tree-iconbtn-caret--open' : ''}`}>▸</span>
