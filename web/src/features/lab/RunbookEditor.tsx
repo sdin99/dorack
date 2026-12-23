@@ -22,6 +22,7 @@ import { useIsDesktop } from "@/lib/use-is-desktop";
 
 import { Dropdown } from "@/components/Dropdown";
 import type { ApiRunbook } from "@/lib/data-source/api";
+import { LineInput } from "@/components/LineInput";
 import { categories, statuses, hasStatus, RefsRow } from "./RunbookControls";
 import { useRunbookDraft } from "./RunbookDraft";
 
@@ -379,8 +380,9 @@ export function RunbookEditor({ row, previewRender, onJumpNode, onJumpRunbook, m
     <div className="rb-editor">
       <div className="rw-edit-head">
         <div className="rw-edit-title">
-          {expanded ? <input aria-label={ui("title")} value={draft.title} onChange={e => change({ title: e.target.value })} /> : <strong>{draft.title}</strong>}
-          <button className="rw-btn" aria-expanded={expanded} aria-label={ui("details")} onClick={() => setExpanded(!expanded)}>
+          {expanded ? <LineInput aria-label={ui("title")} value={draft.title} onValue={title => change({ title })} />
+            : <strong title={draft.title}>{draft.title}</strong>}
+          <button className="rw-btn" data-testid="runbook-info" aria-expanded={expanded} aria-label={ui("details")} onClick={() => setExpanded(!expanded)}>
             {ui("info")} {expanded ? "⌃" : "⌄"}
           </button>
         </div>

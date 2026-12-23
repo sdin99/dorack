@@ -63,12 +63,12 @@
 .rw-tabs > [aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
 .rw-tabs > :last-child, .rw-sort { margin-left: auto; }
 .rw-tools { margin: 18px 0; flex-wrap: wrap; }
-.rw-search, .rw input:not([type=file]) {
+.rw-search, .rw input:not([type=file]), .rw .rw-edit-title textarea {
   height: 38px; border-radius: var(--radius-lg); border: 1px solid var(--border-strong);
   background: var(--surface-1); color: var(--fg-1); padding: 0 12px; min-width: 0; font-size: 14px;
 }
 .rw-search { flex: 1; max-width: 360px; color: var(--fg-3); }
-.rw-search:focus-within, .rw input:focus { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.rw-search:focus-within, .rw input:focus, .rw .rw-edit-title textarea:focus { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 .rw .rw-search input[type=search] { border: 0; outline: 0; padding: 0; background: transparent; flex: 1; font-size: 13px; }
 .rw input::placeholder { color: var(--fg-3); }
 .rw-search kbd { font-size: 12px; padding: 0 7px; border: 1px solid var(--border-strong); border-radius: var(--radius); }
@@ -84,7 +84,7 @@
 .rw .rb-list-body { flex: 0 1 auto; overflow-y: auto; overscroll-behavior: contain; }
 .rw-table .rw-columns + .rb-list-body { border: 1px solid var(--border); border-top: 0; border-radius: 0 0 8px 8px; }
 .rw-table .rw-row:last-child { border-bottom: none; }
-.rw-row > *, .rw-name > span, .rw-node > span, .rw-edit-title strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
+.rw-row > *, .rw-name > span, .rw-node > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
 .rw-name { color: var(--fg-1); gap: 12px; font-size: 14px; font-weight: 600; }
 .rw-name svg { width: 16px; height: 16px; color: var(--cat); }
 .rw-table footer { display: flex; justify-content: space-between; font-size: 12px; margin-top: 14px; color: var(--fg-3); }
@@ -198,10 +198,16 @@
 /* Editing and creation */
 .rw-edit { max-width: 1880px; margin-inline: auto; }
 .rw-edit .rw-toolbar { max-width: none; padding: 0 24px; min-height: 54px; }
-.rw-edit-head { padding: 0 24px 14px; display: grid; gap: 10px; overflow-y: auto; max-height: 36vh; border-bottom: 1px solid var(--border); }
-.rw-edit-title strong, .rw-edit-title input, .rw-edit-fields input { flex: 1; }
+/* minmax(0, …) keeps a long title from widening the column past the screen. */
+.rw-edit-head { padding: 0 24px 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; overflow-y: auto; max-height: 36vh; border-bottom: 1px solid var(--border); }
+.rw-edit-title > :first-child, .rw-edit-fields input { flex: 1; min-width: 0; }
+.rw-edit-title .rw-btn { flex: none; }
+.rw-edit-title strong {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  overflow: hidden; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere;
+}
 .rw-edit-fields, .rw-refs, .rw-relations { flex-wrap: wrap; }
-.rw .rw-edit-title input { font-size: 17px; font-weight: 600; }
+.rw .rw-edit-title textarea { font-size: 17px; font-weight: 600; line-height: 1.4; padding-block: 6px; min-height: 38px; resize: none; overflow: hidden; }
 .rw-relations { gap: 8px 32px; }
 .rw-refs { color: var(--fg-3); font-size: 13px; }
 .rw-chip { display: inline-flex; gap: 6px; align-items: center; padding: 0 8px; min-height: 28px; border-radius: var(--radius); background: var(--accent-soft); color: var(--accent); overflow-wrap: anywhere; }
