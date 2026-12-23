@@ -42,6 +42,7 @@ test("new runbook protects a draft on backdrop, Escape and Back", async ({ page 
   await page.getByTestId("runbook-new").first().click();
   const title = page.getByTestId("runbook-title");
   const discard = page.getByTestId("runbook-discard");
+  await expect(title).toBeFocused();
   await title.fill("Keep this title");
   await page.goBack();
   await expect(discard).toBeVisible();

@@ -47,7 +47,7 @@ export function RunbookCreate({ node, options, onClose, onCreated }: {
     <Modal wide title={ui("new")} onCancel={cancel}>
       <div className="rw-create">
         <div>
-          <label>{ui("title")}<input autoFocus required disabled={busy} value={title}
+          <label>{ui("title")}<input data-first required disabled={busy} value={title}
             data-testid="runbook-title" placeholder={ui("required")} onChange={e => setTitle(e.target.value)} /></label>
           <RefsRow label={ui("nodes")} ids={ids} options={options} onChange={setIds} />
           <div className="rw-templates" role="group" aria-label={ui("template")}>

@@ -69,6 +69,8 @@ export function Modal({ title, children, onCancel, wide, sheet }: {
   useLayoutEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
+    // autoFocus ran while the dialog was still closed, where it does nothing.
+    dialog.querySelector<HTMLElement>("[data-first]")?.focus();
     // Close while still connected so the browser restores the opener's focus.
     return () => dialog.close();
   }, []);
