@@ -938,6 +938,20 @@
     "moreNodes": "노드 더 보기",
     "moreRunbooks": "런북 더 보기"
   },
+  "bulk": {
+    "title": "선택한 노드 작업",
+    "selected": "{{count}}개 선택",
+    "show": "대상 보기",
+    "hide": "대상 닫기",
+    "targets": "선택한 노드",
+    "remove": "{{name}} 선택 해제",
+    "dimmed": "태그 필터로 흐려짐",
+    "gone": "없어진 노드 {{count}}개를 선택에서 뺐습니다.",
+    "addTag": "태그 추가",
+    "reparent": "상위 변경",
+    "toRoot": "최상위로 이동",
+    "clear": "모두 해제"
+  },
   "alerts": {
     "event": "{{aspect}} {{event}}",
     "title": "알림",

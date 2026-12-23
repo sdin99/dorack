@@ -905,6 +905,20 @@
     "moreNodes": "Show more nodes",
     "moreRunbooks": "Show more runbooks"
   },
+  "bulk": {
+    "title": "Selected node actions",
+    "selected": "{{count}} selected",
+    "show": "View nodes",
+    "hide": "Hide nodes",
+    "targets": "Selected nodes",
+    "remove": "Deselect {{name}}",
+    "dimmed": "Faded by tag filter",
+    "gone": "Removed from the selection because they no longer exist ({{count}}).",
+    "addTag": "Add tag",
+    "reparent": "Change parent",
+    "toRoot": "Move to root",
+    "clear": "Clear"
+  },
   "alerts": {
     "event": "{{aspect}} · {{event}}",
     "title": "alerts",

@@ -2481,9 +2481,6 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
   z-index: 50;
 }
 
-/* Bulk action bar — floats at the bottom of the map area when ≥2 nodes are
-   selected. position: fixed so it stays put as the map pans/zooms; centered
-   horizontally with a max width so it doesn't sprawl on wide screens. */
 .node-write-notice {
   position: fixed; z-index: 1100; top: 68px; left: 50%; transform: translateX(-50%);
   display: flex; gap: 12px; align-items: center; width: max-content; max-width: calc(100vw - 32px);
@@ -2493,62 +2490,6 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 }
 .node-write-notice button { color: var(--accent); flex: none; min-height: 36px; padding: 4px; font-weight: 600; }
 .node-write-notice button:last-child { color: var(--fg-2); font-size: 18px; width: 32px; }
-.bulk-bar {
-  position: fixed; left: 50%; bottom: 16px;
-  transform: translateX(-50%);
-  display: flex; align-items: center; gap: 10px;
-  padding: 6px 10px;
-  background: var(--surface-1);
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  box-shadow: var(--shadow-md);
-  z-index: 200;
-  font-family: var(--sans);
-  font-size: 12px;
-}
-.bulk-bar-count {
-  font-family: var(--mono); font-size: 11px;
-  color: var(--fg-2);
-  padding: 0 4px;
-}
-.bulk-bar-clear {
-  width: 20px; height: 20px;
-  min-width: 0; min-height: 0;
-  padding: 0;
-  display: inline-flex; align-items: center; justify-content: center;
-  background: transparent; border: 1px solid transparent;
-  color: var(--fg-3);
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 14px; line-height: 1;
-}
-.bulk-bar-clear:hover { color: var(--fg-1); border-color: var(--border); }
-.bulk-bar-sep {
-  width: 1px; height: 20px; background: var(--border); margin: 0 2px;
-}
-.bulk-bar-picker.sd-dropdown {
-  font-size: 11px;
-  font-family: var(--mono);
-  padding: 2px 8px;
-  min-height: 22px;
-  border-style: dashed;
-  color: var(--fg-2);
-}
-.bulk-bar-picker.sd-dropdown:hover { color: var(--fg-1); border-color: var(--border-strong); }
-.bulk-bar-btn {
-  font-family: var(--mono); font-size: 11px;
-  padding: 4px 10px;
-  min-width: 0; min-height: 22px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--surface-2);
-  color: var(--fg-2);
-  cursor: pointer;
-}
-.bulk-bar-btn:hover { color: var(--fg-1); border-color: var(--border-strong); }
-.bulk-bar-btn--danger { border-color: color-mix(in oklab, var(--err) 40%, var(--border)); color: var(--err); }
-.bulk-bar-btn--danger:hover { background: color-mix(in oklab, var(--err) 12%, var(--surface-2)); border-color: var(--err); }
-
 /* SearchOverlay filter strip — borrows the FilterBar chip styles but lives
    inside the modal between the input and the results. Border underneath
    separates it visually. */

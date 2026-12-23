@@ -26,6 +26,7 @@ import { NodeArchive } from "@/features/node-form/NodeArchive";
 import { ActionMenu, ConfirmDialog, type ActionMenuItem } from "@/features/node-form/NodeActions";
 import { history } from "@/lib/history";
 import { TopologyFlow } from "@/features/topology-flow/TopologyFlow";
+import { BulkBar } from "@/features/topology-flow/BulkBar";
 import { descendantRows, subtreeState, clusterIdFromVirtualPlatformGroupId, effectiveNamespaceTier, isNamespaceNode, nextManualTierForToggle } from "@/lib/topology-collapse";
 import { NodeDetail, EditableHeaderName, EditableHeaderType, HeaderIcon, MonitoringSlot } from "@/features/lab/LabDetail";
 import { softwareForInfra, program, newProgramId, softwareIds } from "@/features/lab/node-detail-schema";
@@ -342,71 +343,6 @@ function FilterBar({ open, onOpenChange, left, filters, onPickNode, onPickRunboo
           {!active && tags}
         </SearchBox>
       </div>}
-    </div>
-  );
-}
-
-// ─── Bulk action bar ──────────────────────────────────────────────
-// Floating toast at the bottom of the map. Visible when ≥2 nodes are
-// selected via Cmd/Shift+click or Cmd+drag (rubber band) on the graph.
-// Each selection is submitted as one atomic batch.
-function BulkBar({
-  count,
-  availableTags,
-  reparentTargets,
-  onClear,
-  onAddTag,
-  onReparent,
-  onDelete,
-}: {
-  count: number;
-  availableTags: string[];
-  reparentTargets: Array<{ id: string; name: string }>;
-  onClear: () => void;
-  onAddTag: (tag: string) => void;
-  onReparent: (parentId: string | null) => void;
-  onDelete: () => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div className="bulk-bar" role="region" aria-label={t('bulk.title', { defaultValue: 'bulk actions' })}>
-      <span className="bulk-bar-count">
-        {t('bulk.selected', { count, defaultValue: `${count} selected` })}
-      </span>
-      <button
-        type="button"
-        className="bulk-bar-clear"
-        onClick={onClear}
-        title={t('bulk.clear', { defaultValue: 'clear selection' })}
-        aria-label={t('bulk.clear', { defaultValue: 'clear selection' })}
-      >✕</button>
-      <span className="bulk-bar-sep" />
-      <Dropdown
-        value=""
-        placeholder={t('bulk.addTag', { defaultValue: '+ tag' })}
-        options={availableTags.map((tg) => ({ value: tg, label: tg }))}
-        onChange={(v) => v && onAddTag(v)}
-        className="bulk-bar-picker"
-        ariaLabel={t('bulk.addTag', { defaultValue: '+ tag' })}
-      />
-      <Dropdown
-        value=""
-        placeholder={t('bulk.reparent', { defaultValue: 'reparent' })}
-        options={[
-          { value: '__root__', label: t('bulk.reparentToRoot', { defaultValue: '(make root)' }) },
-          ...reparentTargets.map((n) => ({ value: n.id, label: n.name })),
-        ]}
-        onChange={(v) => v && onReparent(v === '__root__' ? null : v)}
-        className="bulk-bar-picker"
-        ariaLabel={t('bulk.reparent', { defaultValue: 'reparent' })}
-      />
-      <button
-        type="button"
-        className="bulk-bar-btn"
-        onClick={onDelete}
-      >
-        {t('archive.action')}
-      </button>
     </div>
   );
 }
@@ -1294,7 +1230,20 @@ export function App() {
   // navigating: single click sets selectedId, cmd/shift+click toggles
   // membership in selectedIds, cmd+drag = selection box. BulkBar appears
   // when selectedIds.size >= 2.
-  const [selectedIds, setSelectedIds] = useStateA<Set<string>>(() => new Set());
+  const [selectedIds, keepSelectedIds] = useStateA<Set<string>>(() => new Set());
+  const [goneCount, setGoneCount] = useStateA(0);
+  const setSelectedIds = useCallbackA((next: Set<string>) => { setGoneCount(0); keepSelectedIds(next); }, []);
+  // A node archived elsewhere must not stay selected. One missing node would
+  // make the archive reject all of them while adding a tag skipped it. A node
+  // that was just created may not be listed yet, so only drop known ones.
+  const lastNodes = useRefA(NODES);
+  useEffectA(() => {
+    const gone = Array.from(selectedIds).filter(id => lastNodes.current[id] && !NODES[id]);
+    lastNodes.current = NODES;
+    if (!gone.length) return;
+    setGoneCount(count => count + gone.length);
+    keepSelectedIds(new Set(Array.from(selectedIds).filter(id => !gone.includes(id))));
+  }, [NODES]);
   const [alertsOpen, setAlertsOpen] = useStateA(false);
   const tlsQuery = useQuery({ queryKey: tlsNoticeKey, queryFn: fetchTlsNotice,
     refetchInterval: 60_000, retry: false, gcTime: 0 });
@@ -1612,12 +1561,14 @@ export function App() {
   };
 
   const requestDelete = (id: string) => leave(() => setArchiveIds([id]));
+  const bulkTargets = Array.from(selectedIds).filter(id => NODES[id]).map(id => ({
+    id, name: NODES[id].name, node: NODES[id], dimmed: isDimmed(id),
+    path: getPath(id).slice(0, -1).map(n => n.name).join(' › '),
+  }));
   const bulkClear = () => setSelectedIds(new Set());
   const bulkAddTag = async (tag: string) => {
     const items: Array<{ id: string; patch: any }> = [];
-    for (const id of Array.from(selectedIds)) {
-      const n = NODES[id];
-      if (!n) continue;
+    for (const { id, node: n } of bulkTargets) {
       const have = (n.tags ?? []) as string[];
       if (have.includes(tag)) continue;
       items.push({ id, patch: { tags: [...have, tag] } });
@@ -1625,7 +1576,7 @@ export function App() {
     if (items.length > 0) await bulkUpdate(items).catch(() => { /* history notice */ });
   };
   const bulkReparent = async (parentId: string | null) => {
-    const items = Array.from(selectedIds).map((id) => ({ id, patch: { parentId } }));
+    const items = bulkTargets.map(({ id }) => ({ id, patch: { parentId } }));
     if (items.length > 0) await bulkUpdate(items).catch(() => { /* history notice */ });
   };
   // Reparent picker targets — every node minus the selected set and any
@@ -1633,7 +1584,7 @@ export function App() {
   // option is appended by BulkBar. Short-circuit when BulkBar isn't visible
   // (size < 2) so single-click flows don't trigger the BFS each time.
   const reparentTargets = useMemoA(() => {
-    if (selectedIds.size < 2) return [];
+    if (selectedIds.size < 2 && !goneCount) return [];
     const forbidden = new Set<string>(selectedIds);
     // BFS descendants of each selected node — mark all reachable as forbidden.
     const queue = Array.from(selectedIds);
@@ -1650,7 +1601,7 @@ export function App() {
       .filter((n) => !forbidden.has(n.id))
       .map((n) => ({ id: n.id, name: n.name }))
       .sort((a, b) => a.name.localeCompare(b.name));
-  }, [selectedIds, NODES]);
+  }, [selectedIds, goneCount, NODES]);
 
   // App-level keyboard shortcuts. Component-local handlers (NodeDetail's Esc,
   // search overlay's own Cmd+K close) stay where they are — they own the
@@ -1941,16 +1892,12 @@ export function App() {
         <button type="button" onClick={() => { void refreshNodes(); history.dismiss(); }}>{t("nodeWrite.refresh")}</button>
         <button type="button" aria-label={t("action.close")} onClick={history.dismiss}>×</button>
       </div>}
-      {selectedIds.size >= 2 && (
-        <BulkBar
-          count={selectedIds.size}
-          availableTags={availableTags}
-          reparentTargets={reparentTargets}
-          onClear={bulkClear}
-          onAddTag={bulkAddTag}
-          onReparent={bulkReparent}
-          onDelete={() => leave(() => setArchiveIds(Array.from(selectedIds)))}
-        />
+      {/* Keep the notice when only one of the selected nodes is left. */}
+      {(bulkTargets.length >= 2 || (goneCount > 0 && bulkTargets.length > 0)) && (
+        <BulkBar targets={bulkTargets} gone={goneCount} availableTags={availableTags} parents={reparentTargets}
+          onClear={bulkClear} onAddTag={bulkAddTag} onReparent={bulkReparent}
+          onRemove={id => setSelectedIds(new Set(Array.from(selectedIds).filter(key => key !== id)))}
+          onArchive={() => leave(() => setArchiveIds(bulkTargets.map(n => n.id)))} />
       )}
       {showDetail && isDesktop && <Splitter side="right" value={colR} onChange={setColR} />}
       {showDetail && (
