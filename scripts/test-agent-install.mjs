@@ -3,7 +3,7 @@
 // so it only starts on a throwaway one: a CI runner or a systemd container.
 //
 //   docker build --build-arg VERSION=0.0.1 --output dist agent
-//   sudo CI=true SORACK_ADMIN_PASSWORD=... node scripts/test-agent-install.mjs dist http://127.0.0.1:18301
+//   sudo CI=true DORACK_ADMIN_PASSWORD=... node scripts/test-agent-install.mjs dist http://127.0.0.1:18301
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -55,7 +55,7 @@ async function api(method, path, body) {
   return response.status === 204 ? null : response.json();
 }
 await api("POST", "/api/auth/login",
-  { username: process.env.SORACK_ADMIN_USERNAME ?? "admin", password: process.env.SORACK_ADMIN_PASSWORD });
+  { username: process.env.DORACK_ADMIN_USERNAME ?? "admin", password: process.env.DORACK_ADMIN_PASSWORD });
 const id = "install-test-" + randomUUID().slice(0, 8);
 const { uid } = await api("POST", "/api/nodes", { id, name: id, type: "vm", meta: {} });
 const agent = async () => (await api("GET", `/api/agents/node/${uid}`)).agent;

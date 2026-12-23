@@ -29,7 +29,7 @@ import {
 } from "@xyflow/react";
 import dagre from "@dagrejs/dagre";
 import "@xyflow/react/dist/style.css";
-import { useSorack } from "@/lib/data-source/SorackData";
+import { useDorack } from "@/lib/data-source/DorackData";
 import { siblingSort, appendToSiblings } from "@/lib/sort";
 import { useIsDesktop } from "@/lib/use-is-desktop";
 import { iconForNode, kindLabelForType } from "@/lib/icon-map";
@@ -43,8 +43,8 @@ import {
   type CollapseOverrides,
   type ExpandedNamespaceBox,
 } from "@/lib/topology-collapse";
-import { SorackNode } from "./SorackNode";
-import { SorackEdge } from "./SorackEdge";
+import { DorackNode } from "./DorackNode";
+import { DorackEdge } from "./DorackEdge";
 import { history } from "@/lib/history";
 import { HistoryButton } from "./HistoryButton";
 import { OffscreenNodes } from "./OffscreenNodes";
@@ -61,14 +61,14 @@ const RANK_GAP = 108;
 const PATH_COLUMN = NODE_W + 56;
 const NODE_H = 64;
 const PATH_ROW = NODE_H + 28;
-// Software badges share the kind row inside SorackNode (logos sit next to the
+// Software badges share the kind row inside DorackNode (logos sit next to the
 // KIND label), so every node has the same layout height. Uniform height = same
 // rank center y in dagre = straight parent→child edges, regardless of whether
 // either end runs software.
 const nodeHeight = (_node: any): number => NODE_H;
 
-const nodeTypes = { sorack: SorackNode };
-const edgeTypes = { sorack: SorackEdge };
+const nodeTypes = { dorack: DorackNode };
+const edgeTypes = { dorack: DorackEdge };
 
 // Phase 3D + H2 edge typing. `contains` stays implicit (derived from
 // node.parentId) — DB rows of any other type are explicit relationships.
@@ -280,7 +280,7 @@ function RubberBand({
   );
 }
 
-const MAP_COLLAPSE_LS_KEY = "sorack-map-collapse-v1";
+const MAP_COLLAPSE_LS_KEY = "dorack-map-collapse-v1";
 
 function loadCollapseOverrides(): CollapseOverrides {
   try {
@@ -298,7 +298,7 @@ function loadCollapseOverrides(): CollapseOverrides {
 function PathLines({ items }: { items: RFNode[] }) {
   const { x, y, zoom } = useViewport();
   const end = items[items.length - 1].position;
-  return <svg className="sorack-ns-backdrop-layer path-lines" aria-hidden="true"
+  return <svg className="dorack-ns-backdrop-layer path-lines" aria-hidden="true"
     width={end.x + NODE_W} height={end.y + NODE_H}
     style={{ transform: `translate(${x}px, ${y}px) scale(${zoom})` }}>
     {items.slice(1).map((item, i) => {
@@ -322,7 +322,7 @@ function NamespaceGroupBackdrop({
   if (!boxes || boxes.length === 0) return null;
   return (
     <div
-      className="sorack-ns-backdrop-layer"
+      className="dorack-ns-backdrop-layer"
       style={{ transform: `translate(${x}px, ${y}px) scale(${zoom})` }}
       aria-hidden="true"
     >
@@ -330,13 +330,13 @@ function NamespaceGroupBackdrop({
         <div
           key={b.parentId}
           className={
-            `sorack-ns-group-box` +
+            `dorack-ns-group-box` +
             `${b.isTierGroup ? " is-tier-group" : ""}` +
             `${selectedId === b.parentId ? " is-focused" : ""}`
           }
           style={{ left: b.x, top: b.y, width: b.width, height: b.height }}
         >
-          <span className="sorack-ns-group-label">
+          <span className="dorack-ns-group-label">
             {b.kindLabel ?? kindLabelForType("k8s_namespace")} · {b.label}
           </span>
         </div>
@@ -525,7 +525,7 @@ function MapViewport({ left, pathId, pathLength, vertical, selectedId, connectio
 
 export function TopologyFlow({ connections = false, left = 0, linkedIds, selectedId = null, fromMap, onOpenBranch, onSelect, onNodeContextMenu, onPaneContextMenu, onConnect, onEditEdge, editingEdge, onEdgeContextMenu, isDimmed, selectedIds, onSelectedIdsChange, onUndo, onRedo, canUndo, canRedo, undoIcon, redoIcon, onCreateFirstNode }: Props = {}) {
   const { t } = useTranslation();
-  const { NODES, EDGES, inventoryRead, updateNode, bulkUpdate } = useSorack();
+  const { NODES, EDGES, inventoryRead, updateNode, bulkUpdate } = useDorack();
   const isDesktop = useIsDesktop();
   const [showMini, setShowMini] = useState(false);
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
@@ -630,7 +630,7 @@ export function TopologyFlow({ connections = false, left = 0, linkedIds, selecte
         source: n.parentId,
         target: n.id,
         type: "smoothstep",
-        data: { sorackType: "contains", source: n.parentId, target: n.id, dbId: null },
+        data: { dorackType: "contains", source: n.parentId, target: n.id, dbId: null },
         style: styleForEdgeType("contains"),
       }));
 
@@ -669,7 +669,7 @@ export function TopologyFlow({ connections = false, left = 0, linkedIds, selecte
       const isVirtual = Boolean(n.isVirtual);
       return {
         id: n.id,
-        type: "sorack",
+        type: "dorack",
         width: cardWidth,
         height: nodeHeight(n),
         draggable: !connections && !isVirtual,
@@ -714,7 +714,7 @@ export function TopologyFlow({ connections = false, left = 0, linkedIds, selecte
         id: pe.id,
         source: pe.sourceId,
         target: pe.targetId,
-        type: "sorack",
+        type: "dorack",
         animated: !connections && focused && pe.type === "depends",
         zIndex: focused ? 1000 : 0,
         markerEnd: {
@@ -724,7 +724,7 @@ export function TopologyFlow({ connections = false, left = 0, linkedIds, selecte
           color: connections || focused ? base.stroke : "var(--fg-4)",
         },
         data: {
-          sorackType: pe.type,
+          dorackType: pe.type,
           dbId: pe.dbId,
           edit: pe.dbId && onEditEdge ? () => onEditEdge(pe.dbId) : undefined,
           sourceId: pe.sourceId,
@@ -756,7 +756,7 @@ export function TopologyFlow({ connections = false, left = 0, linkedIds, selecte
 
   const visibleEdges = useMemo(() => {
     const base = hiddenParentTargets
-      ? edges.filter((e) => !((e.data as any)?.sorackType === "contains" && hiddenParentTargets.has(e.target as string)))
+      ? edges.filter((e) => !((e.data as any)?.dorackType === "contains" && hiddenParentTargets.has(e.target as string)))
       : edges;
     if (!isDimmed) return base;
     return base.map((e) => {
@@ -810,7 +810,7 @@ export function TopologyFlow({ connections = false, left = 0, linkedIds, selecte
     }
     ids.reverse();
     const items: RFNode[] = ids.map((id, index) => ({
-      id, type: "sorack", width: NODE_W, height: NODE_H,
+      id, type: "dorack", width: NODE_W, height: NODE_H,
       position: isDesktop ? { x: index * PATH_COLUMN, y: 0 } : { x: 0, y: index * PATH_ROW },
       data: { isRoot: index === 0, isLeaf: index === ids.length - 1, vertical: !isDesktop },
     }));
@@ -951,7 +951,7 @@ export function TopologyFlow({ connections = false, left = 0, linkedIds, selecte
       id: d.dbId,
       sourceId: edge.source,
       targetId: edge.target,
-      type: d.sorackType ?? "depends",
+      type: d.dorackType ?? "depends",
     });
   }, [onEdgeContextMenu]);
 
@@ -1130,7 +1130,7 @@ export function TopologyFlow({ connections = false, left = 0, linkedIds, selecte
         {!isDesktop && !path && <OffscreenNodes />}
         <Controls position="bottom-right" orientation="horizontal" showInteractive={false} showFitView={isDesktop} fitViewOptions={{ padding: 0.14, maxZoom: 1 }}>
           <MapViewport left={left} focus={focus} fromMap={fromMap || !!focusedVirtualId} pathId={path ? selectedId : null} pathLength={path?.items.length ?? 0} vertical={!isDesktop} selectedId={activeFocusId} connections={connections} layoutKey={layoutKey} fitToggle={!isDesktop} />
-          <button className="react-flow__controls-button sorack-ctrl-stroke map-mini-toggle"
+          <button className="react-flow__controls-button dorack-ctrl-stroke map-mini-toggle"
             aria-label={t("topology.mini")} title={t("topology.mini")} aria-pressed={showMini}
             onClick={() => setShowMini(v => !v)}>
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"><rect x="1" y="2" width="14" height="12" rx="1"/><path d="M3 5h4v2H3zM9 9h4v2H9z"/></svg>

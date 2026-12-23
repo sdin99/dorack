@@ -143,17 +143,17 @@ export function runSuite(impl, uiSources) {
     JSON.parse(uiSources.enJson);
     JSON.parse(uiSources.koJson);
     assert(
-      uiSources.sorackNodeTsx.includes("sorack-branch-toggle") &&
-        uiSources.sorackNodeTsx.includes("nodrag") &&
-        !uiSources.sorackNodeTsx.includes("▾"),
-      "SorackNode.tsx: must use right-edge sorack-branch-toggle (+N / −) with nodrag and zero vertical accordion arrows",
+      uiSources.dorackNodeTsx.includes("dorack-branch-toggle") &&
+        uiSources.dorackNodeTsx.includes("nodrag") &&
+        !uiSources.dorackNodeTsx.includes("▾"),
+      "DorackNode.tsx: must use right-edge dorack-branch-toggle (+N / −) with nodrag and zero vertical accordion arrows",
     );
-    const toggleCssBlock = uiSources.globalCss.slice(uiSources.globalCss.indexOf(".sorack-branch-toggle"));
+    const toggleCssBlock = uiSources.globalCss.slice(uiSources.globalCss.indexOf(".dorack-branch-toggle"));
     assert(
       toggleCssBlock.includes("min-width: 0;") &&
         toggleCssBlock.includes("min-height: 0;") &&
         toggleCssBlock.includes("left: calc(100%"),
-      "global.css: .sorack-branch-toggle must reset min-width/min-height: 0 and sit outside card right edge",
+      "global.css: .dorack-branch-toggle must reset min-width/min-height: 0 and sit outside card right edge",
     );
     assert(
       uiSources.topologyFlowTsx.includes("NamespaceGroupBackdrop") &&
@@ -177,7 +177,7 @@ const uiSources = {
   enJson: readFileSync(resolve(root, "web/src/i18n/locales/en/common.json"), "utf8"),
   koJson: readFileSync(resolve(root, "web/src/i18n/locales/ko/common.json"), "utf8"),
   globalCss: readFileSync(resolve(root, "web/src/styles/global.css"), "utf8"),
-  sorackNodeTsx: readFileSync(resolve(root, "web/src/features/topology-flow/SorackNode.tsx"), "utf8"),
+  dorackNodeTsx: readFileSync(resolve(root, "web/src/features/topology-flow/DorackNode.tsx"), "utf8"),
   topologyFlowTsx: readFileSync(resolve(root, "web/src/features/topology-flow/TopologyFlow.tsx"), "utf8"),
 };
 

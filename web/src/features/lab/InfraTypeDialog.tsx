@@ -1,12 +1,12 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { useSorack } from "@/lib/data-source/SorackData";
+import { useDorack } from "@/lib/data-source/DorackData";
 import { removalHint } from "@/lib/history";
 import type { ApiNode } from "@/lib/data-source/api";
 import { iconForNode, kindLabelForType } from "@/lib/icon-map";
 import { NodeIcon } from "@/components/icons/NodeIcon";
-import { SorackNode } from "@/features/topology-flow/SorackNode";
+import { DorackNode } from "@/features/topology-flow/DorackNode";
 import { CardIcon } from "./CardGallery";
 import {
   INFRA_META, program, TYPE_DETAIL, TYPE_ALIAS, canonicalType, isWidget,
@@ -50,7 +50,7 @@ type Props = {
 
 export function InfraTypeDialog({ node, onClose, showMonitoring = false, children }: Props) {
   const { t, i18n } = useTranslation();
-  const { NODES, EDGES, updateNode } = useSorack();
+  const { NODES, EDGES, updateNode } = useDorack();
   const current = canonicalType(node.type) ?? node.type;
   const [pick, setPick] = useState(current);
   const [query, setQuery] = useState("");
@@ -243,7 +243,7 @@ export function InfraTypeDialog({ node, onClose, showMonitoring = false, childre
               <summary>{t("nd.galleryMonitoring")}</summary>{children}
             </details>}
             <div className="ic-preview">
-              <SorackNode preview selected={false} data={{
+              <DorackNode preview selected={false} data={{
                 kind: pick, name: node.name, software: kept, meta: node.meta, iconKind: same ? iconForNode(node) : undefined,
                 currentHealth: same ? node.currentHealth : undefined,
                 tags: node.tags, status: node.status, monitored: node.monitored, maintenance: !!node.meta.maintenance,

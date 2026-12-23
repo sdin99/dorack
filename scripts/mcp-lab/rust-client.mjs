@@ -102,7 +102,7 @@ export async function exerciseDevice(child,legacy,fn,inspect) {
     check(readFileSync(proc + "/cmdline", "utf8") === command, "unexpected process arguments");
     const env=readFileSync(proc + "/environ", "utf8");
     if(inspect) assert.equal(env.length,0);
-    check(!/PRIVATE KEY|dorack_mcp_|POSTGRES|SORACK_AUTH_SECRET/.test(env),
+    check(!/PRIVATE KEY|dorack_mcp_|POSTGRES|DORACK_AUTH_SECRET/.test(env),
       "credential in environment");
     await fn({ write, request, receive, close, call: () => request("tools/call", args) });
     if (!ended) await close();

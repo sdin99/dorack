@@ -149,7 +149,7 @@ test("preparations are session-only and recheck linked nodes", async ({ page, pl
   expect((await preview("Internal Service")).status()).toBe(422);
   expect((await preview("Status")).status()).toBe(200);
   const legacy = await playwright.request.newContext({
-    baseURL: new URL(page.url()).origin, extraHTTPHeaders: { ...headers, authorization: "Bearer sorack_key_retired" },
+    baseURL: new URL(page.url()).origin, extraHTTPHeaders: { ...headers, authorization: "Bearer dorack_key_retired" },
   });
   try {
     expect((await legacy.get(path)).status()).toBe(401);

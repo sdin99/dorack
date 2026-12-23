@@ -34,7 +34,7 @@ function sample() {
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
-    if (!localStorage.getItem("sorack-lang")) localStorage.setItem("sorack-lang", "ko");
+    if (!localStorage.getItem("dorack-lang")) localStorage.setItem("dorack-lang", "ko");
   });
 });
 
@@ -51,7 +51,7 @@ test("73 real nodes fold into 7 cards and classification can return to the label
     return r.fulfill({ json: sandbox });
   });
   await login(page);
-  const cards = page.locator(".sorack-node-card");
+  const cards = page.locator(".dorack-node-card");
   await expect(cards).toHaveCount(7);
   await expect(cards.locator(".node-tier").filter({ hasText: "미분류" })).toHaveCount(2);
   const mobile = info.project.name === "mobile";
@@ -80,9 +80,9 @@ test("issue shortcut filters actual nodes, including apps and the platform group
   await page.route("**/api/inventory", r => r.fulfill({ json: { nodes, edges: [] } }));
   await login(page);
   const mobile = info.project.name === "mobile";
-  const orders = page.locator(".sorack-node-card").filter({ hasText: "orders" });
-  const expand = orders.locator(".sorack-branch-toggle");
-  const issues = orders.locator(".sorack-branch-issues");
+  const orders = page.locator(".dorack-node-card").filter({ hasText: "orders" });
+  const expand = orders.locator(".dorack-branch-toggle");
+  const issues = orders.locator(".dorack-branch-issues");
   await expect(expand).toHaveText("+18");
   await expect(issues).toContainText("장애 2");
   await expect(issues).toBeInViewport({ ratio: 0.95 });
@@ -101,7 +101,7 @@ test("issue shortcut filters actual nodes, including apps and the platform group
   await list.locator("input").fill("checkout");
   await expect(list.locator(".svc-row")).toHaveCount(1);
   await page.locator(".sheet-close").click();
-  await page.locator(".is-virtual .sorack-branch-issues").click();
+  await page.locator(".is-virtual .dorack-branch-issues").click();
   await expect(list.locator(".svc-row")).toHaveCount(1);
   await expect(list.locator(".svc-row")).toContainText("monitoring-0");
   await list.getByRole("button", { name: "전체 보기" }).click();
@@ -110,14 +110,14 @@ test("issue shortcut filters actual nodes, including apps and the platform group
 
 test("temporary path restores list, manual folds and the previous canvas", async ({ page }, info) => {
   const nodes = sample();
-  const key = "sorack-map-collapse-v1";
+  const key = "dorack-map-collapse-v1";
   const mobile = info.project.name === "mobile";
   await page.addInitScript(key => localStorage.setItem(key, JSON.stringify({ orders: true })), key);
   await page.route("**/api/inventory", r => r.fulfill({ json: { nodes, edges: [] } }));
   await login(page);
-  const cards = page.locator(".sorack-node-card");
+  const cards = page.locator(".dorack-node-card");
   const orders = cards.filter({ hasText: "orders" });
-  await orders.locator(".sorack-branch-issues").click();
+  await orders.locator(".dorack-branch-issues").click();
   const list = page.locator(".branch-list");
   await list.locator("input").fill("billing");
   await expect(list.locator(".svc-row")).toHaveCount(1);
@@ -127,7 +127,7 @@ test("temporary path restores list, manual folds and the previous canvas", async
   await expect(page.locator(".map-path")).toBeVisible();
   await expect(cards).toHaveCount(3);
   await expect(page.locator(".path-lines line")).toHaveCount(2);
-  await expect(cards.locator(".sorack-node-name")).toHaveText(["atlas", "orders", "billing-api"]);
+  await expect(cards.locator(".dorack-node-name")).toHaveText(["atlas", "orders", "billing-api"]);
   await expect(page.locator(".branch-back")).toBeVisible();
   if (!mobile) {
     await expect.poll(async () => {
@@ -146,15 +146,15 @@ test("temporary path restores list, manual folds and the previous canvas", async
   await expect(list.locator("[aria-pressed=true]")).toContainText("장애 2");
   await expect(cards).toHaveCount(7);
   await page.locator(".sheet-close").click();
-  await expect(orders.locator(".sorack-branch-toggle")).toHaveText("+18");
+  await expect(orders.locator(".dorack-branch-toggle")).toHaveText("+18");
   await expect(page.locator(".map-path")).toHaveCount(0);
   await page.goto("/?node=monitoring-0");
-  await expect(cards.locator(".sorack-node-name")).toHaveText(["atlas", "monitoring", "monitoring-0"]);
+  await expect(cards.locator(".dorack-node-name")).toHaveText(["atlas", "monitoring", "monitoring-0"]);
   await page.locator(".map-path button").click();
   await expect(cards).toHaveCount(7);
   expect(await page.evaluate(key => localStorage.getItem(key), key)).toBe('{"orders":true}');
   if (!mobile) {
-    await orders.locator(".sorack-branch-toggle").click();
+    await orders.locator(".dorack-branch-toggle").click();
     await expect(cards).toHaveCount(25);
     await expect(page.locator(".map-path")).toHaveCount(0);
     expect(await page.evaluate(key => localStorage.getItem(key), key)).toContain('"orders":false');
@@ -195,8 +195,8 @@ test("long English names keep severity counts visible at 320px and 1080p", async
   const mobile = info.project.name === "mobile";
   await page.setViewportSize(mobile ? { width: 320, height: 640 } : { width: 1920, height: 1080 });
   await page.addInitScript(() => {
-    localStorage.setItem("sorack-lang", "en");
-    localStorage.setItem("sorack-theme", "light");
+    localStorage.setItem("dorack-lang", "en");
+    localStorage.setItem("dorack-theme", "light");
   });
   const nodes = sample();
   const target = nodes.find(node => node.id === "orders-3");
@@ -204,7 +204,7 @@ test("long English names keep severity counts visible at 320px and 1080p", async
   target.status = "warn";
   await page.route("**/api/inventory", r => r.fulfill({ json: { nodes, edges: [] } }));
   await login(page);
-  const issues = page.locator(".sorack-branch-issues");
+  const issues = page.locator(".dorack-branch-issues");
   await expect(issues).toHaveCount(2);
   for (const item of await issues.all()) {
     await expect(item).toBeInViewport({ ratio: 0.98 });

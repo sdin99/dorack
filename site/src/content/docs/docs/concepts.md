@@ -3,7 +3,7 @@ title: Concepts
 description: The two-axis node model, the topology graph, per-axis monitoring and runbooks.
 ---
 
-sorack models a homelab with a few building blocks. This page describes each
+Dorack models a homelab with a few building blocks. This page describes each
 one.
 
 ## Two-axis node model
@@ -13,7 +13,7 @@ Every node has two independent axes:
 - An **infra type**, such as `host`, `vm`, `container`, `k8s_cluster`,
   `k8s_namespace`, or `router`. It describes what the node is. You choose it
   from a [fixed list](/docs/nodes/). The type decides which fields the detail
-  panel shows; a type sorack does not recognize shows an empty panel instead of
+  panel shows; a type Dorack does not recognize shows an empty panel instead of
   an error.
 - Zero or more **software attachments**, such as Proxmox VE, PostgreSQL, or
   Jellyfin. They describe what runs on the node.
@@ -52,7 +52,7 @@ The UI shows these two states differently:
 A node that shows **not monitored** is a gap in your monitoring. A node that
 shows `unknown` has a probe that needs attention.
 
-sorack derives `monitored` from the node's probe configuration and does not
+Dorack derives `monitored` from the node's probe configuration and does not
 store it, so the value is always current. If a sync leaves a node unmonitored
 on purpose, it can record the reason in
 [`meta.probeSkipped`](/docs/nodes/#keys-a-sync-writes).

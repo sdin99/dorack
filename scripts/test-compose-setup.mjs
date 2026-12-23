@@ -10,13 +10,13 @@ const home = mkdtempSync(join(tmpdir(), "dorack-setup-"));
 const file = join(home, ".dorack", "compose.env");
 const env = { ...process.env, HOME: home, USERPROFILE: home };
 for (const key of Object.keys(env)) {
-  if (/^(SORACK_|POSTGRES_|COMPOSE_)/i.test(key)) delete env[key];
+  if (/^(DORACK_|POSTGRES_|COMPOSE_)/i.test(key)) delete env[key];
 }
 const init = () => spawnSync(process.execPath, ["scripts/init-compose.mjs"], { env, encoding: "utf8" });
 const proxy = {
-  SORACK_SUMMARY_HOST: "mcp.example.com",
-  SORACK_MCP_UI_ORIGIN: "https://admin.example.com",
-  SORACK_SUMMARY_TRUSTED_PROXY_IP: "192.0.2.10",
+  DORACK_SUMMARY_HOST: "mcp.example.com",
+  DORACK_MCP_UI_ORIGIN: "https://admin.example.com",
+  DORACK_SUMMARY_TRUSTED_PROXY_IP: "192.0.2.10",
 };
 function config(enabled, values) {
   const files = ["-f", "compose.test.yaml"];
@@ -28,7 +28,7 @@ function config(enabled, values) {
 }
 try {
   const template = parseEnv(readFileSync(".env.example", "utf8"));
-  for (const key of ["POSTGRES_PASSWORD", "SORACK_ADMIN_PASSWORD", "SORACK_AUTH_SECRET"]) {
+  for (const key of ["POSTGRES_PASSWORD", "DORACK_ADMIN_PASSWORD", "DORACK_AUTH_SECRET"]) {
     assert.equal(template[key], "", "never ship a working password or signing secret");
   }
   // Never run this test against the operator's real home directory.
@@ -38,10 +38,10 @@ try {
   assert.equal(first.status, 0);
   const raw = readFileSync(file, "utf8");
   const values = parseEnv(raw);
-  const secrets = ["POSTGRES_PASSWORD","SORACK_ADMIN_PASSWORD","SORACK_AUTH_SECRET","SORACK_GIT_TOKEN_KEY"]
+  const secrets = ["POSTGRES_PASSWORD","DORACK_ADMIN_PASSWORD","DORACK_AUTH_SECRET","DORACK_GIT_TOKEN_KEY"]
     .map(key => values[key]);
   assert.equal(new Set(secrets).size, 4);
-  assert.equal(Buffer.from(values.SORACK_GIT_TOKEN_KEY, "base64").length, 32);
+  assert.equal(Buffer.from(values.DORACK_GIT_TOKEN_KEY, "base64").length, 32);
   if (process.platform !== "win32") assert.equal(statSync(file).mode & 0o077, 0);
   const second = init();
   assert.notEqual(second.status, 0);
@@ -58,12 +58,12 @@ try {
   };
   const initial = services(false);
   const opted = services(true);
-  const base = initial.sorack, mcp = opted.sorack;
-  assert(!Object.keys(base.environment).some(k => /^SORACK_(SUMMARY|MCP)_/.test(k)));
-  assert.equal(base.environment.SORACK_COOKIE_SECURE, "false");
-  assert.equal(mcp.environment.SORACK_COOKIE_SECURE, "true");
-  assert.equal(mcp.environment.SORACK_SUMMARY_API_ENABLED, "true");
-  assert.equal(mcp.environment.SORACK_SUMMARY_TRANSPORT, "proxy");
+  const base = initial.dorack, mcp = opted.dorack;
+  assert(!Object.keys(base.environment).some(k => /^DORACK_(SUMMARY|MCP)_/.test(k)));
+  assert.equal(base.environment.DORACK_COOKIE_SECURE, "false");
+  assert.equal(mcp.environment.DORACK_COOKIE_SECURE, "true");
+  assert.equal(mcp.environment.DORACK_SUMMARY_API_ENABLED, "true");
+  assert.equal(mcp.environment.DORACK_SUMMARY_TRANSPORT, "proxy");
   assert.equal(mcp.ports.length, 1);
   assert.equal(mcp.ports[0].host_ip, "127.0.0.1");
   assert.deepEqual(mcp.ports, base.ports);

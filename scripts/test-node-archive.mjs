@@ -14,7 +14,7 @@ async function call(method, route, body, status = 200, headers = {}) {
   if (status !== 204) return res.json();
 }
 await call("POST", "auth/login", {
-  username: process.env.SORACK_ADMIN_USERNAME, password: process.env.SORACK_ADMIN_PASSWORD,
+  username: process.env.DORACK_ADMIN_USERNAME, password: process.env.DORACK_ADMIN_PASSWORD,
 });
 const root = "archive-" + randomUUID();
 const [a, b, c, d, renamed] = ["a", "b", "c", "d", "renamed"].map(s => root + "-" + s);
@@ -100,7 +100,7 @@ await act("purge", again, 409);
 await reference(false, true);
 await call("PATCH", "runbooks/" + book.id, { markdown: "[[" + renamed + "]]" });
 await act("purge", again, 409);
-await call("PATCH", "runbooks/" + book.id, { markdown: "[node](sorack-node:" + renamed + ")" });
+await call("PATCH", "runbooks/" + book.id, { markdown: "[node](dorack-node:" + renamed + ")" });
 await act("purge", again, 409);
 await reference(false, true);
 await call("PATCH", "runbooks/" + book.id, { markdown: "", nodeRefs: [renamed] });

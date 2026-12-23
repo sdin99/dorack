@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { NodeIcon } from "@/components/icons/NodeIcon";
-import { useSorack } from "@/lib/data-source/SorackData";
+import { useDorack } from "@/lib/data-source/DorackData";
 import type { ApiNode } from "@/lib/data-source/api";
 import { kindLabelForType } from "@/lib/icon-map";
 import { siblingSort } from "@/lib/sort";
@@ -29,7 +29,7 @@ function treeRows(nodes: Record<string, ApiNode>) {
 
 export function PlacePicker({ current, onPick }: { current: string | null; onPick: (id: string | null) => void }) {
   const { t } = useTranslation();
-  const { NODES } = useSorack();
+  const { NODES } = useDorack();
   const [query, setQuery] = useState("");
   const list = useRef<HTMLDivElement>(null);
   const all = useMemo(() => treeRows(NODES), [NODES]);

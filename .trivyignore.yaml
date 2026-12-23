@@ -16,7 +16,7 @@
 # finding has to stay visible as CRITICAL. Deferring is allowed; hiding the
 # rating is not.
 #
-# Ticket: SEC-126 (P2, due 2026-10-08) — ~/projects/security/assignments/sorack.md
+# Ticket: SEC-126 (P2, due 2026-10-08)
 # Fixed in this PR and deliberately absent below: hono CVE-2026-54290,
 # drizzle-orm CVE-2026-39356.
 
@@ -48,7 +48,7 @@ vulnerabilities:
     statement: >-
       js-yaml DoS via crafted YAML. Transitive (gray-matter in api, astro in
       site), so it cannot be bumped directly — it needs either a parent
-      upgrade or a pnpm override. Sorack parses YAML from runbook frontmatter,
+      upgrade or a pnpm override. Dorack parses YAML from runbook frontmatter,
       which is operator-authored content on a volume only the operator writes
       to, so the untrusted-input path is narrow today. That changes the day
       runbooks arrive over git sync from a remote someone else can push to.

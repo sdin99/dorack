@@ -3,7 +3,7 @@ import { Agent, setup } from "./agent.js";
 import { test, expect, login } from "./fixtures.js";
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("sorack-lang", "ko"));
+  await page.addInitScript(() => localStorage.setItem("dorack-lang", "ko"));
   await login(page);
 });
 

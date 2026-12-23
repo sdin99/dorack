@@ -14,11 +14,11 @@ import { test, expect, login, ADMIN_USER, ADMIN_PASS } from "./fixtures.js";
 // asks for a password and can refuse pushes, which the bare server cannot.
 //
 // ‼ Serial: each test continues from the repository the one before it left.
-// Needs SORACK_E2E_RUNBOOKS_DIR, because it starts from an empty directory.
-const DIR = process.env.SORACK_E2E_RUNBOOKS_DIR;
+// Needs DORACK_E2E_RUNBOOKS_DIR, because it starts from an empty directory.
+const DIR = process.env.DORACK_E2E_RUNBOOKS_DIR;
 
 test.describe.serial("git remote", () => {
-  test.skip(!DIR, "needs SORACK_E2E_RUNBOOKS_DIR to empty the runbook directory");
+  test.skip(!DIR, "needs DORACK_E2E_RUNBOOKS_DIR to empty the runbook directory");
 
   let root: string;
   let server: ChildProcess;
@@ -78,7 +78,7 @@ test.describe.serial("git remote", () => {
   });
 
   test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem("sorack-lang", "ko"));
+    await page.addInitScript(() => localStorage.setItem("dorack-lang", "ko"));
     await login(page);
   });
 

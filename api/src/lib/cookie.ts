@@ -5,7 +5,7 @@ import type { Context } from "hono";
 import { setCookie, deleteCookie } from "hono/cookie";
 import { env } from "./env.js";
 
-export const SESSION_COOKIE = "sorack_session";
+export const SESSION_COOKIE = "dorack_session";
 const MAX_AGE = 60 * 60 * 24 * 7; // 7 days, matches session TTL
 
 export function setSessionCookie(c: Context, token: string): void {

@@ -3,7 +3,7 @@
     "source": "Source code",
     "adapter": "The PC adapter includes its Apache 2.0 license.",
     "title": "License",
-    "copyright": "© 2026 the Sorack authors",
+    "copyright": "© 2026 the Dorack authors",
     "terms": "You may modify and redistribute this software under this license. It comes without warranty to the extent permitted by law.",
     "download": "Download the full license"
   },
@@ -470,7 +470,7 @@
     "runtime": "Running version",
     "now": "Check now",
     "changed": "The server target changed. Apply the new target to continue.",
-    "missing": "Register a read-only connection for this node in SORACK_PG_TARGETS on the Dorack server.",
+    "missing": "Register a read-only connection for this node in DORACK_PG_TARGETS on the Dorack server.",
     "failed": "The latest check failed.",
     "preview": "One-time result. Enable monitoring and save for recurring checks.",
     "hint": "Check the registered database version and status using a read-only connection.",

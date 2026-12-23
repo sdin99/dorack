@@ -1,4 +1,4 @@
-// Run via "docker compose run --rm --no-deps -T --entrypoint node sorack
+// Run via "docker compose run --rm --no-deps -T --entrypoint node dorack
 // --input-type=module" with this file on stdin in a disposable project.
 // No published ports. The loopback peer simulates a TLS terminator.
 // Never run this fault-injection suite on a shared database.
@@ -12,7 +12,7 @@ import postgres from "postgres";
 assert.equal(process.env.POSTGRES_DB, "summary_c1_test");
 assert.equal(process.env.SUMMARY_TEST, "disposable");
 assert.equal(process.env.POSTGRES_HOST, "postgres");
-assert.equal(process.env.SORACK_HEALTH_ENABLED, "false");
+assert.equal(process.env.DORACK_HEALTH_ENABLED, "false");
 const sql = postgres({ host: "postgres", database: process.env.POSTGRES_DB,
   username: process.env.POSTGRES_USERNAME, password: process.env.POSTGRES_PASSWORD, onnotice() {} });
 const children = [];
@@ -20,10 +20,10 @@ const endpoint = "/api/v1/status-summary";
 const host = "summary.example.com";
 const proxy = { host, "x-forwarded-proto": "https", "x-forwarded-for": "192.0.2.20" };
 let logs = "";
-async function start(port, enabled, peer = "127.0.0.1", secret = process.env.SORACK_AUTH_SECRET, authority = host, overrides = {}) {
+async function start(port, enabled, peer = "127.0.0.1", secret = process.env.DORACK_AUTH_SECRET, authority = host, overrides = {}) {
   const child = spawn(process.execPath, ["dist/server.js"], { env: { ...process.env,
-    PORT: String(port), SORACK_SUMMARY_API_ENABLED: String(enabled), SORACK_SUMMARY_TRUSTED_PROXY_IP: peer,
-    SORACK_AUTH_SECRET: secret, SORACK_SUMMARY_HOST: authority, ...overrides,
+    PORT: String(port), DORACK_SUMMARY_API_ENABLED: String(enabled), DORACK_SUMMARY_TRUSTED_PROXY_IP: peer,
+    DORACK_AUTH_SECRET: secret, DORACK_SUMMARY_HOST: authority, ...overrides,
   } });
   children.push(child);
   for (const stream of [child.stdout, child.stderr]) stream.on("data", b => { logs += b; });
@@ -72,14 +72,14 @@ try {
   await start(3002, true);
   await start(3003, false);
   await start(3004, true, "192.0.2.42");
-  const mcp = { SORACK_MCP_UI_ORIGIN: "https://admin.example.com", SORACK_COOKIE_SECURE: "true" };
+  const mcp = { DORACK_MCP_UI_ORIGIN: "https://admin.example.com", DORACK_COOKIE_SECURE: "true" };
   await start(3005, true, "127.0.0.1", "", host, mcp);
   await start(3006, true, "127.0.0.1", "replace-with-random-base64-secret", host, mcp);
   await start(3009, true, "127.0.0.1", " change-me-random-secret\n", host, mcp);
   await start(3007, true, "127.0.0.1", undefined, "");
   const { createSession } = await import("./dist/lib/session.js");
   const [{ id: user }] = await sql`SELECT id FROM auth.users LIMIT 1`;
-  const cookie = "sorack_session=" + await createSession(user);
+  const cookie = "dorack_session=" + await createSession(user);
   async function admin(path, data, status, method = "POST") {
     const r = await call({ path: "/api/" + path, method, body: JSON.stringify(data), forward: false,
       headers: { cookie, origin: "http://127.0.0.1:3001", "x-dorack-ui": "summary-keys",
@@ -97,8 +97,8 @@ try {
   const headers = { authorization };
   const requestKey = { headers };
   // Simulate an upgrade with a previously valid write key still in storage.
-  const retired = "sorack_key_" + randomUUID();
-  const digest = createHash("sha256").update(retired + process.env.SORACK_AUTH_SECRET).digest("hex");
+  const retired = "dorack_key_" + randomUUID();
+  const digest = createHash("sha256").update(retired + process.env.DORACK_AUTH_SECRET).digest("hex");
   await sql`INSERT INTO auth.api_tokens (name, scope, token_hash) VALUES ('retired', 'write', ${digest})`;
   for (const extra of [{}, { cookie }]) {
     const r = await call({ path: "/api/inventory", forward: false,
@@ -147,7 +147,7 @@ try {
     } });
   const consent = { proof: preview.proof, until: preview.until, confirm: true };
   assert.equal((await post(3003, cookie, consent)).status, 403);
-  assert.equal((await post(3001, "sorack_session=" + await createSession(user), consent)).status, 409);
+  assert.equal((await post(3001, "dorack_session=" + await createSession(user), consent)).status, 409);
   assert.equal((await post(3001, cookie, { ...consent, confirm: false })).status, 400);
   assert.equal((await post(3001, cookie, { ...consent, until: Date.now() - 1 })).status, 409);
   assert.equal((await post(3001, cookie, { ...consent, nodeUids: [] })).status, 400);
@@ -189,7 +189,7 @@ try {
       ...session, origin: "http://127.0.0.1:" + port, "x-dorack-ui": "summary-keys",
       "content-type": "application/json",
     } });
-  const otherSession = { cookie: "sorack_session=" + await createSession(user) };
+  const otherSession = { cookie: "dorack_session=" + await createSession(user) };
   await admin("summary-keys/pause", { confirm: false }, 400);
   assert.equal((await manage("pause", { confirm: true }, { authorization: "Bearer " + retired })).status, 401);
   assert.equal((await manage("pause", { confirm: true }, { cookie, authorization })).status, 401);

@@ -7,7 +7,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
-import { useSorack } from "@/lib/data-source/SorackData";
+import { useDorack } from "@/lib/data-source/DorackData";
 import { gitCommitPush } from "@/lib/data-source/api";
 import { gitErrorText } from "./git-error";
 import { OverlapDialog } from "./OverlapDialog";
@@ -16,7 +16,7 @@ import { useGitActions } from "./use-git-actions";
 export function CommitPushModal({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const { gitStatus } = useSorack();
+  const { gitStatus } = useDorack();
   const [message, setMessage] = useState<string>(
     `update ${gitStatus?.dirty ?? 0} runbook${(gitStatus?.dirty ?? 0) === 1 ? "" : "s"}`,
   );

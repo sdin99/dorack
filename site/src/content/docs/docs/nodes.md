@@ -28,7 +28,7 @@ This reference describes what the web UI reads and writes through the
 | `hosted_app` | An app you deploy and maintain that runs on another provider's platform. | `http` |
 | `share` | A network file share (NFS, SMB). | `tcp` |
 
-sorack also accepts four short forms: `ct` (`container`), `ns`
+Dorack also accepts four short forms: `ct` (`container`), `ns`
 (`k8s_namespace`), `pvc` (`k8s_pvc`), and `svc` (`k8s_service`). They are not
 separate types. The detail panel and the type picker treat them as the full
 type.
@@ -44,7 +44,7 @@ though another provider runs it. The provider's platform itself is an
 **`k8s_service` or `k8s_cronjob`.** A CronJob has no cluster IP, ports,
 selector, or endpoints, so the Service fields do not apply. The CronJob type
 shows `schedule`, `lastScheduleTime`, `lastSuccessfulTime`, `lastStatus`, and
-`suspend`. sorack [reports these values but does not grade
+`suspend`. Dorack [reports these values but does not grade
 them](/docs/adapters/#kubernetes).
 
 ## `meta`
@@ -56,11 +56,11 @@ writes them. Each group should have only one writer.
 | --- | --- | --- |
 | Your fields | You, in the UI or through the API | `role`, `ip`, `provider`, `software` |
 | Observations | The collector, on every check | Everything under `observed.*` |
-| Sync annotations | A tool that syncs an inventory into sorack | `syncedBy`, `probeSkipped`, `adr` |
+| Sync annotations | A tool that syncs an inventory into Dorack | `syncedBy`, `probeSkipped`, `adr` |
 
 Two rules apply to both `POST` and `PATCH`:
 
-- A `null` value deletes the key. sorack does not store `null`.
+- A `null` value deletes the key. Dorack does not store `null`.
 - `observed` is ignored. Only the collector writes observations.
 
 `PATCH` merges `meta` instead of replacing it, so send only the keys you want
@@ -76,7 +76,7 @@ For example, `{"meta":{"manual":{"ip":"10.0.0.2"}}}` changes `ip` and keeps the
 other manual fields. `{"meta":{"adr":[…]}}` replaces the whole array.
 
 `POST` and `PATCH` both return the node with the stored fields and a
-`monitored` boolean that sorack computes.
+`monitored` boolean that Dorack computes.
 
 ### Keys a sync writes
 
@@ -120,14 +120,14 @@ answer. `probeSkipped` records the second case. It appears next to the
 `id` is required. If `title` is missing, the `id` is shown instead. `url` is
 shown as a link only if it starts with `http://` or `https://`.
 
-sorack stores links only, not the reasoning itself. Keep the decision record in
+Dorack stores links only, not the reasoning itself. Keep the decision record in
 the repository where it is written and reviewed.
 
 If the array is empty, the detail panel does not show the "Related decisions"
 section.
 
 :::note
-sorack stores keys it does not recognize and returns them unchanged, so you can
+Dorack stores keys it does not recognize and returns them unchanged, so you can
 keep your own data in `meta`. A misspelled key is not an error, so check the
 detail panel after your first write.
 :::

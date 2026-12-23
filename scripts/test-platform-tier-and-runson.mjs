@@ -4,14 +4,14 @@
 //      `observed.k8s.tier`), keeping < 2 flat and leaving raw sidebar NODES
 //      untouched.
 //   2. Bidirectional manual tier toggle (`nextManualTierForToggle`), including
-//      overriding an in-cluster `sorack.dev/tier=platform` label.
+//      overriding an in-cluster `dorack.dev/tier=platform` label.
 //   3. Deep fault rollup + badgeCount (+N platform namespaces) + cross-tier
 //      proxy edges + 2-hop auto-reveal (`revealAncestorsWithAnchor`).
 //   4. Non-overlapping, non-nested 1-layer bounding boxes when BOTH
 //      `TIER · Platform` and one of its child platform namespaces are expanded.
 //   5. `runs_on` relationship edge wiring across App.tsx, TopologyFlow.tsx,
 //      theme.css, global.css, en/common.json, ko/common.json.
-//   6. `k8s.ts` tolerant `sorack.dev/tier` extraction & `seed.ts` RFC 5737
+//   6. `k8s.ts` tolerant `dorack.dev/tier` extraction & `seed.ts` RFC 5737
 //      public-repo hygiene (zero private LAN IPs).
 //
 // Run:
@@ -290,7 +290,7 @@ export function runSuite(impl, sources) {
         sources.topologyFlowTsx.includes("isVirtualPlatformGroupId"),
       "TopologyFlow.tsx: must wire synthesizePlatformTierMap, runs_on style, and virtual group click/drag guards",
     );
-    // H2b invariant: toggleNodeCollapse must ONLY be invoked via SorackNode's
+    // H2b invariant: toggleNodeCollapse must ONLY be invoked via DorackNode's
     // right-edge +N / − button (`onToggleCollapse: () => toggleNodeCollapse(...)`),
     // NEVER inside onNodeClick or onNodeContextMenu!
     const toggleCalls = [...sources.topologyFlowTsx.matchAll(/\btoggleNodeCollapse\s*\(/g)];
@@ -300,15 +300,15 @@ export function runSuite(impl, sources) {
     );
     assert(
       sources.themeCss.includes("--runs-on:") &&
-        sources.globalCss.includes(".sorack-edge-label--runs_on") &&
+        sources.globalCss.includes(".dorack-edge-label--runs_on") &&
         sources.globalCss.includes(".nd-rel-verb--runs_on"),
       "theme.css and global.css: must define --runs-on token and edge/detail verb classes",
     );
     assert(
       sources.k8sTs.includes("export function extractNamespaceTier") &&
-        sources.k8sTs.includes("sorack.dev/tier") &&
+        sources.k8sTs.includes("dorack.dev/tier") &&
         sources.k8sTs.includes("/api/v1/namespaces/${ns}"),
-      "k8s.ts: must tolerantly read sorack.dev/tier from /api/v1/namespaces/${ns}",
+      "k8s.ts: must tolerantly read dorack.dev/tier from /api/v1/namespaces/${ns}",
     );
     const privateIpRe =
       /\b(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3})\b/;

@@ -1,7 +1,7 @@
 import { test, expect, login } from "./fixtures.js";
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("sorack-lang", "ko"));
+  await page.addInitScript(() => localStorage.setItem("dorack-lang", "ko"));
 });
 
 test("hosted app registration is manual and duplicate probes are blocked from either direction", async ({ page }, info) => {

@@ -5,7 +5,7 @@ import { test, expect, login } from "./fixtures.js";
 
 // Two people, or a person and an AI, in the same runbook. A save must not
 // undo an edit its author has not seen, whether or not the screen was told.
-const DIR = process.env.SORACK_E2E_RUNBOOKS_DIR;
+const DIR = process.env.DORACK_E2E_RUNBOOKS_DIR;
 const TEXT = "first paragraph\n\nsecond paragraph\n";
 
 async function create(page: Page, title: string) {
@@ -28,7 +28,7 @@ const banner = (page: Page) => page.locator(".rb-editor-conflict");
 const status = (page: Page) => page.getByTestId("runbook-save-status");
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("sorack-lang", "ko"));
+  await page.addInitScript(() => localStorage.setItem("dorack-lang", "ko"));
   await login(page);
 });
 
@@ -51,7 +51,7 @@ test("a save names the revision it was based on", async ({ page }) => {
 });
 
 test("a save sees a file that changed a moment ago", async ({ page }) => {
-  test.skip(!DIR, "needs SORACK_E2E_RUNBOOKS_DIR to write a runbook file");
+  test.skip(!DIR, "needs DORACK_E2E_RUNBOOKS_DIR to write a runbook file");
   const { id, revision } = await create(page, "Together file");
   const file = join(DIR!, id + ".md");
   // A git pull or an outside editor, before the watcher has looked.
@@ -68,7 +68,7 @@ test("of two saves at the same moment the later one is asked", async ({ page, br
   const context = await browser.newContext({ storageState: await page.context().storageState() });
   try {
     const other = await context.newPage();
-    await other.addInitScript(() => localStorage.setItem("sorack-lang", "ko"));
+    await other.addInitScript(() => localStorage.setItem("dorack-lang", "ko"));
     const people = [page, other];
     for (const p of people) await edit(p, id);
     await write(page, "written by one");

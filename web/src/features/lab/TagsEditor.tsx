@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { TagChip } from "@/components/TagChip";
 import { DismissOnBack } from "@/lib/DismissOnBack";
-import { useSorack } from "@/lib/data-source/SorackData";
+import { useDorack } from "@/lib/data-source/DorackData";
 import type { ApiNode } from "@/lib/data-source/api";
 import "./TagsEditor.css";
 
@@ -53,7 +53,7 @@ export function TagsEditor(props: Props) {
 
 function TagDialog({ node, activeTags, onToggleFilter }: Props) {
   const { t } = useTranslation();
-  const { NODES, updateNode } = useSorack();
+  const { NODES, updateNode } = useDorack();
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);

@@ -67,7 +67,7 @@ impl App {
         let cookie = header(h, "cookie")
             .and_then(|v| {
                 v.split(';')
-                    .find_map(|s| s.trim().strip_prefix("sorack_session="))
+                    .find_map(|s| s.trim().strip_prefix("dorack_session="))
             })
             .ok_or_else(denied)?;
         let (id, user, expires): (Uuid, Uuid, NaiveDateTime) =
@@ -110,10 +110,10 @@ async fn start() -> std::result::Result<(), Box<dyn std::error::Error>> {
         ("POSTGRES_HOST", "db"),
         ("POSTGRES_DB", "api_lab_test"),
         ("POSTGRES_USERNAME", "api_lab"),
-        ("SORACK_SUMMARY_API_ENABLED", "false"),
-        ("SORACK_COOKIE_SECURE", "false"),
-        ("SORACK_HEALTH_ENABLED", "true"),
-        ("SORACK_HEALTH_INTERVAL_MS", "300000"),
+        ("DORACK_SUMMARY_API_ENABLED", "false"),
+        ("DORACK_COOKIE_SECURE", "false"),
+        ("DORACK_HEALTH_ENABLED", "true"),
+        ("DORACK_HEALTH_INTERVAL_MS", "300000"),
     ] {
         if env::var(key)? != expected {
             return Err("invalid lab configuration".into());
@@ -134,7 +134,7 @@ async fn start() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let events = Arc::new(AtomicU64::new(0));
     let state = App {
         db,
-        secret: env::var("SORACK_AUTH_SECRET")?,
+        secret: env::var("DORACK_AUTH_SECRET")?,
         events: events.clone(),
     };
     let router = Router::new()

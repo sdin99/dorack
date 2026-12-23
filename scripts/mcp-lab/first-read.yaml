@@ -4,7 +4,7 @@ services:
   tests:
     environment:
       MCP_FIRST_READ_TEST: "1"
-      SORACK_HEALTH_ENABLED: "true"
+      DORACK_HEALTH_ENABLED: "true"
     volumes:
       - ../test-mcp-first-read.mjs:/app/test-mcp-first-read.mjs:ro
       - ./first-read.mjs:/app/first-read.mjs:ro

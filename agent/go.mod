@@ -1,4 +1,4 @@
-module github.com/sdin99/sorack/agent
+module github.com/sdin99/dorack/agent
 
 go 1.27.0
 

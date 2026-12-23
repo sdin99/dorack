@@ -1,7 +1,6 @@
 ---
 title: API 키
 description: 선택한 노드의 상태 요약을 외부 서비스에서 조회하고 기존 자동화 키의 지원 종료에 대비하는 방법.
-sourceCommit: 5664360389c0c6f32a4cd9d992842913af84f78f
 ---
 
 **설정 → API 키**에서 키 이름과 만료일을 정하고 대상 노드를 선택합니다.
@@ -17,8 +16,8 @@ sourceCommit: 5664360389c0c6f32a4cd9d992842913af84f78f
 
 ## 이전 버전에서 업그레이드할 때
 
-기존 자동화 키의 발급과 인증을 종료했습니다. 이전의 `sorack_key_` 및
-`sorack_pat_` 키로 관리 API를 호출하면 `401`을 반환합니다. 기존 키의
+기존 자동화 키의 발급과 인증을 종료했습니다. 이 키로 관리 API를
+호출하면 `401`을 반환합니다. 기존 키의
 저장 기록은 유지되며 이전 버전으로 되돌리면 키가 다시 작동할 수 있습니다.
 
 업그레이드 전에 기존 키를 쓰는 작업을 확인합니다. 상태 개수만 필요한 작업은 새
@@ -50,7 +49,7 @@ sourceCommit: 5664360389c0c6f32a4cd9d992842913af84f78f
 `{"software":["containerd"],…}`를 보낸 뒤 `{"software":["kubelet"],…}`를 보내면 오류 없이
 `kubelet`만 남습니다. 한 노드의 소프트웨어 전체 목록을 `PATCH` 한 번에 보냅니다.
 
-`meta.observed.*` 값은 보낼 필요가 없습니다. 수집기가 관리하며, sorack은 쓰기 요청마다
+`meta.observed.*` 값은 보낼 필요가 없습니다. 수집기가 관리하며, Dorack은 쓰기 요청마다
 저장된 값을 유지합니다.
 
 ## 현재 상태와 결과 유효 기간
@@ -67,7 +66,7 @@ sourceCommit: 5664360389c0c6f32a4cd9d992842913af84f78f
 유효한 검사 결과(`result`)는 `ok`, `warn`, `err`, `unknown` 중 하나입니다.
 
 모니터링 설정의 **결과 유효 기간**에서 실제 주기의 2~10배를 고릅니다.
-기본값은 서버의 `SORACK_HEALTH_FRESHNESS_MULTIPLIER`를 따릅니다.
+기본값은 서버의 `DORACK_HEALTH_FRESHNESS_MULTIPLIER`를 따릅니다.
 기본 2배에 검사 주기가 30초라면 마지막 검사 완료 후 60초까지 유효합니다.
 소프트웨어 주기가 수집 주기의 정수 배가 아니면 다음 수집 회차를 기준으로 계산합니다.
 
@@ -97,7 +96,7 @@ API로 설정하려면 기존 `meta.probe` 또는 `meta.softwareProbes`의 해�
 ## PostgreSQL 실행 버전 확인
 
 기본 TCP 검사는 포트 응답만 확인합니다. 실행 중인 PostgreSQL에 직접 접속하려면
-서버의 `SORACK_PG_TARGETS` 환경 변수에 아래 형식의 JSON 배열을 설정하고 API 서버를 다시 시작하세요.
+서버의 `DORACK_PG_TARGETS` 환경 변수에 아래 형식의 JSON 배열을 설정하고 API 서버를 다시 시작하세요.
 이 기능은 등록된 DB만 조회하며 호스트에 설치된 패키지를 검색하지 않습니다.
 
 ```json
@@ -111,7 +110,7 @@ API로 설정하려면 기존 `meta.probe` 또는 `meta.softwareProbes`의 해�
   기본값은 인증서를 검증하는 TLS 연결입니다. 격리된 로컬 테스트에서만 `"tls":false`를 사용하세요.
 - **소프트웨어 설정 → PostgreSQL → 연결**에서 프로토콜을 **PostgreSQL**로 바꾸고
   **지금 확인**을 누릅니다. 이 결과는 미리보기입니다. 직접 입력한 버전은 적용 후 저장해야 바뀝니다.
-- 정기 수집에는 서버의 `SORACK_HEALTH_ENABLED=true`와 해당 소프트웨어의 모니터링 설정이 모두 필요합니다.
+- 정기 수집에는 서버의 `DORACK_HEALTH_ENABLED=true`와 해당 소프트웨어의 모니터링 설정이 모두 필요합니다.
   서버 설정은 다른 노드의 검사에도 영향을 줍니다. 테스트 환경에서는 기본적으로 꺼져 있습니다.
 
 API에서 한 번 확인하려면 `POST /api/nodes/worker-02/probe/test`에 다음 본문을 보냅니다.

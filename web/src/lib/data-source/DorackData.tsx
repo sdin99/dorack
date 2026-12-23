@@ -1,4 +1,4 @@
-// Single hook (useSorack) that returns inventory + helpers + mutations.
+// Single hook (useDorack) that returns inventory + helpers + mutations.
 // React Query handles fetching / caching / refetching; description overrides
 // are kept client-side (localStorage) via data.tsx.
 // @ts-nocheck — same scope as the design components it serves.
@@ -40,7 +40,7 @@ import { getOverride, setOverride } from "@/lib/data";
 
 // FAVORITES persist as a quick-jump list in localStorage. Will move to
 // DB once user accounts land (Phase 4+).
-const FAV_LS_KEY = "sorack-favorites-v1";
+const FAV_LS_KEY = "dorack-favorites-v1";
 function loadFavorites(): string[] {
   try {
     return JSON.parse(localStorage.getItem(FAV_LS_KEY) || "[]");
@@ -57,7 +57,7 @@ export type SearchHit =
   | { type: "node"; id: string; label: string; kind: string; status?: string; tags: string[]; matchedTag?: string }
   | { type: "runbook"; id: string; label: string; category: ApiRunbook["category"]; status: ApiRunbook["status"] };
 
-interface SorackData {
+interface DorackData {
   NODES: Record<string, any>;
   // Explicit (DB-stored) edges, type ∈ {depends, mounts, routes, ...}.
   // Parent→child 'contains' edges are NOT here — they're derived from
@@ -149,7 +149,7 @@ function applyNodePatch(node: any, patch: any): any {
   return next;
 }
 
-const SorackCtx = createContext<SorackData | null>(null);
+const DorackCtx = createContext<DorackData | null>(null);
 
 // ──────────────────────────────────────────────────────────────────────
 
@@ -294,7 +294,7 @@ function DataInner({ children }: { children: ReactNode }) {
 
   useEffect(() => () => history.clear(), []);
 
-  const value = useMemo<SorackData>(() => {
+  const value = useMemo<DorackData>(() => {
     const current = (id: string) => {
       const row = inv.data?.nodes.find(n => n.id === id);
       if (!row) throw new Error("Node no longer active");
@@ -511,18 +511,18 @@ function DataInner({ children }: { children: ReactNode }) {
       topologyM, updateNodeM, batchM,
       createRunbookM, updateRunbookM, deleteRunbookM]);
 
-  return <SorackCtx.Provider value={value}>{children}</SorackCtx.Provider>;
+  return <DorackCtx.Provider value={value}>{children}</DorackCtx.Provider>;
 }
 
 // QueryClientProvider now lives in main.tsx (shared with AuthProvider),
 // so this just wires the data context. Must be mounted under that
 // provider — AuthGate does so only after authentication.
-export function SorackDataProvider({ children }: { children: ReactNode }) {
+export function DorackDataProvider({ children }: { children: ReactNode }) {
   return <DataInner>{children}</DataInner>;
 }
 
-export function useSorack(): SorackData {
-  const ctx = useContext(SorackCtx);
-  if (!ctx) throw new Error("useSorack must be inside <SorackDataProvider>");
+export function useDorack(): DorackData {
+  const ctx = useContext(DorackCtx);
+  if (!ctx) throw new Error("useDorack must be inside <DorackDataProvider>");
   return ctx;
 }

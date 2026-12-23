@@ -44,7 +44,7 @@ async function compareLive(ts, rust, size, report) {
   await same(pair, preview(true).replace(uid(9001),uid(9998)), 409);
   await same(pair, path, 400, {}, { tags: ["invalid", 3] });
   await same(pair, path, 400, { "idempotency-key": "invalid" }, { tags: [] });
-  const auth = { authorization: "Bearer sorack_key_" + randomUUID() };
+  const auth = { authorization: "Bearer dorack_key_" + randomUUID() };
   await same(pair, path, 401, auth, { tags: [] });
   await same(pair, preview(true), 401, auth);
   await same(pair, inventory, 401, auth);

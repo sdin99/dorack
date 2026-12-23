@@ -21,7 +21,7 @@ const open = async (page: Page, list = nodes) => {
 };
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("sorack-lang", "ko"));
+  await page.addInitScript(() => localStorage.setItem("dorack-lang", "ko"));
 });
 
 test("the folded sidebar keeps its places where they were", async ({ page, isMobile }) => {
@@ -144,20 +144,20 @@ test("group boxes stay apart and their labels off the cards", async ({ page, isM
   test.skip(isMobile, "phones draw this tree as one narrow column");
   await page.setViewportSize({ width: 1600, height: 1000 });
   await open(page);
-  const more = (id: string) => page.locator(`.react-flow__node[data-id="${id}"] .sorack-branch-toggle`);
-  await page.locator(".react-flow__node").filter({ hasText: "Platform" }).locator(".sorack-branch-toggle").click();
+  const more = (id: string) => page.locator(`.react-flow__node[data-id="${id}"] .dorack-branch-toggle`);
+  await page.locator(".react-flow__node").filter({ hasText: "Platform" }).locator(".dorack-branch-toggle").click();
   await more("ingress").click();
   await more("metrics").click();
-  const boxes = page.locator(".sorack-ns-group-box");
+  const boxes = page.locator(".dorack-ns-group-box");
   await expect(boxes).toHaveCount(3);
   // One folded sibling has faults, the widest thing the platform box holds.
-  await expect(page.locator(".sorack-branch-issues")).toHaveCount(1);
+  await expect(page.locator(".dorack-branch-issues")).toHaveCount(1);
 
   await expect(async () => {
     const zoom = await page.locator(".react-flow__viewport").evaluate(e => new DOMMatrix(getComputedStyle(e).transform).a);
     const rects = (els: Element[]) => els.map(e => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, r: r.right, b: r.bottom }; });
-    const [groups, labels, cards, faults] = await Promise.all([boxes, page.locator(".sorack-ns-group-label"),
-      page.locator(".sorack-node-card"), page.locator(".sorack-branch-issues")].map(l => l.evaluateAll(rects)));
+    const [groups, labels, cards, faults] = await Promise.all([boxes, page.locator(".dorack-ns-group-label"),
+      page.locator(".dorack-node-card"), page.locator(".dorack-branch-issues")].map(l => l.evaluateAll(rects)));
     for (const [i, a] of groups.entries()) for (const b of groups.slice(i + 1)) {
       const apart = Math.max(a.x - b.r, b.x - a.r, a.y - b.b, b.y - a.b) / zoom;
       expect(apart, "gap between two boxes").toBeGreaterThan(8);

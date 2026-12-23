@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { TagChip } from "@/components/TagChip";
 import { hasStatus } from "@/features/lab/RunbookControls";
-import { useSorack, type SearchHit } from "@/lib/data-source/SorackData";
+import { useDorack, type SearchHit } from "@/lib/data-source/DorackData";
 import { parseTag, tagHue } from "@/lib/tag-color";
 import { useIsDesktop } from "@/lib/use-is-desktop";
 import "./SearchBox.css";
@@ -53,7 +53,7 @@ interface Props {
 export function SearchBox({ filters, onPickNode, onPickRunbook, onClose, action }: Props) {
   const { activeTags, availableTags, onAddTag, onRemoveTag } = filters;
   const { t } = useTranslation();
-  const { NODES, searchAll } = useSorack();
+  const { NODES, searchAll } = useDorack();
   const isDesktop = useIsDesktop();
   const [q, setQ] = useState("");
   const [caret, setCaret] = useState(0);

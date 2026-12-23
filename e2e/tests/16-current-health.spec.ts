@@ -1,7 +1,7 @@
 import { test, expect, login } from "./fixtures.js";
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("sorack-lang", "ko"));
+  await page.addInitScript(() => localStorage.setItem("dorack-lang", "ko"));
 });
 
 test("primary state, secondary fault, six filters and last reading stay distinct", async ({ page }, info) => {
@@ -26,7 +26,7 @@ test("primary state, secondary fault, six filters and last reading stay distinct
   });
   await page.route("**/api/inventory", route => route.fulfill({ json: { nodes, edges: [] } }));
   await login(page);
-  const card = (i: number) => page.locator('.react-flow__node[data-id="worker-' + i + '"] .sorack-node-card');
+  const card = (i: number) => page.locator('.react-flow__node[data-id="worker-' + i + '"] .dorack-node-card');
   for (const [i, state] of states.entries()) {
     await expect(card(i)).toHaveAttribute("data-tone", state);
     if (!mobile) {
@@ -42,7 +42,7 @@ test("primary state, secondary fault, six filters and last reading stay distinct
       await chip.click();
     }
   }
-  await expect(card(0).locator(".sorack-extra-failure")).toHaveAccessibleName(/PostgreSQL/);
+  await expect(card(0).locator(".dorack-extra-failure")).toHaveAccessibleName(/PostgreSQL/);
   await card(3).click();
   if (mobile) await page.locator(".sheet-expand").click();
   await expect(page.locator(".node-monitor-summary")).toContainText("수집 지연");

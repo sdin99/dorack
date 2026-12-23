@@ -116,29 +116,29 @@
 .map-canvas > .read-notice button { font-size: 14px; min-height: 44px; background: var(--surface-1); }
 .map-canvas > .read-notice button:hover { background: var(--hover-bg); }
 .map-canvas { position: relative; flex: 1; min-height: 0; }
-.map-canvas .sorack-node-card { border-radius: var(--radius-lg); }
-.map-canvas .sorack-node-card[data-compact-tree] { width: 100%; padding-inline: 8px; gap: 8px; }
-.sorack-node-card[data-compact-tree] .sorack-branch-issues { width: 72px; gap: 2px; }
-.sorack-node-card[data-compact-tree] .sorack-branch-issues svg { flex: none; }
-.sorack-branch-issues b { flex: none; font-weight: inherit; }
+.map-canvas .dorack-node-card { border-radius: var(--radius-lg); }
+.map-canvas .dorack-node-card[data-compact-tree] { width: 100%; padding-inline: 8px; gap: 8px; }
+.dorack-node-card[data-compact-tree] .dorack-branch-issues { width: 72px; gap: 2px; }
+.dorack-node-card[data-compact-tree] .dorack-branch-issues svg { flex: none; }
+.dorack-branch-issues b { flex: none; font-weight: inherit; }
 @media (max-width: 359px) {
-  .map-canvas .sorack-node-card[data-compact-tree] { gap: 4px; padding-inline: 6px; }
-  [data-compact-tree] .sorack-node-icon { width: 28px; height: 28px; }
-  [data-compact-tree] .sorack-node-meta .node-tier { margin-left: 1px; font-size: 10px; }
+  .map-canvas .dorack-node-card[data-compact-tree] { gap: 4px; padding-inline: 6px; }
+  [data-compact-tree] .dorack-node-icon { width: 28px; height: 28px; }
+  [data-compact-tree] .dorack-node-meta .node-tier { margin-left: 1px; font-size: 10px; }
   .sheet .sheet-tabs:has(> :nth-child(4)) { gap: 10px; }
   .sheet .sheet-tabs:has(> :nth-child(4)) button { font-size: 13px; gap: 4px; }
 }
 .map-canvas { --tree-line: #77899f; }
 :root[data-theme="light"] .map-canvas { --tree-line: #7b8ea9; }
-.map-canvas .sorack-node-name { font-size: 15px; line-height: 20px; }
+.map-canvas .dorack-node-name { font-size: 15px; line-height: 20px; }
 .map-canvas [data-overview] .react-flow__edge-path { vector-effect: non-scaling-stroke; }
-.map-canvas [data-overview] .sorack-node-kind { font-size: 12px; }
-.map-canvas [data-overview] .sorack-node-copy { container-type: inline-size; }
+.map-canvas [data-overview] .dorack-node-kind { font-size: 12px; }
+.map-canvas [data-overview] .dorack-node-copy { container-type: inline-size; }
 @container (min-width: 128px) {
-  .map-canvas [data-overview] .sorack-node-name[data-short] { font-size: 17px; }
+  .map-canvas [data-overview] .dorack-node-name[data-short] { font-size: 17px; }
 }
-.map-canvas .sorack-node-kind { font: 11px/14px var(--mono); letter-spacing: .04em; }
-.map-canvas .sorack-edge-label { padding: 2px 7px; border-radius: var(--radius); font: 500 12px/18px var(--sans); letter-spacing: 0; }
+.map-canvas .dorack-node-kind { font: 11px/14px var(--mono); letter-spacing: .04em; }
+.map-canvas .dorack-edge-label { padding: 2px 7px; border-radius: var(--radius); font: 500 12px/18px var(--sans); letter-spacing: 0; }
 @media (max-width: 767px) and (max-height: 750px) {
   .map-canvas:has([data-compact-tree]) .react-flow__controls.horizontal {
     margin: 0; bottom: 0; left: 0; right: 0; justify-content: center;
@@ -175,7 +175,7 @@
 .map-canvas .react-flow__controls-zoomout { order: -1; }
 .map-canvas .react-flow__controls-fitview { order: 2; }
 .map-canvas .map-mini-toggle { order: 3; }
-.map-canvas .sorack-ctrl-stroke:not(.map-mini-toggle) { order: -2; }
+.map-canvas .dorack-ctrl-stroke:not(.map-mini-toggle) { order: -2; }
 .map-canvas .history-button { position: static; touch-action: manipulation; -webkit-touch-callout: none; }
 .history-tip {
   position: absolute; right: 0; bottom: calc(100% + 8px); pointer-events: none;

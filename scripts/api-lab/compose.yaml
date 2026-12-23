@@ -28,9 +28,9 @@ services:
       POSTGRES_DB: api_lab_test
       POSTGRES_USERNAME: api_lab
       POSTGRES_PASSWORD: ${LAB_PASSWORD:?run via run.ps1}
-      SORACK_COOKIE_SECURE: "false"
-      SORACK_SUMMARY_API_ENABLED: "false"
-      SORACK_HEALTH_ENABLED: "true"
+      DORACK_COOKIE_SECURE: "false"
+      DORACK_SUMMARY_API_ENABLED: "false"
+      DORACK_HEALTH_ENABLED: "true"
       LAB_DISPOSABLE: local-only
     volumes:
       - ./:/app/lab:ro

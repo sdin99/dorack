@@ -27,7 +27,7 @@ func (s service) file() string { return "/etc/systemd/system/" + s.name + ".serv
 // The account can read its own key and what everybody can read.
 var reporter = service{account, `[Unit]
 Description=Dorack agent, reports the state of this host
-Documentation=https://github.com/sdin99/sorack
+Documentation=https://github.com/sdin99/dorack
 Wants=network-online.target
 After=network-online.target
 
@@ -42,7 +42,7 @@ UMask=0077
 // needs to own the socket. See docker.go.
 var lister = service{account + "-docker", `[Unit]
 Description=Dorack agent, lists the Docker containers of this host
-Documentation=https://github.com/sdin99/sorack
+Documentation=https://github.com/sdin99/dorack
 After=docker.service
 
 [Service]

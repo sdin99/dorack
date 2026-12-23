@@ -1,7 +1,7 @@
 import { test, expect, login } from "./fixtures.js";
 
 test("archive reviews links, protects referenced nodes and restores identity", async ({ page }, info) => {
-  await page.addInitScript(() => localStorage.setItem("sorack-lang", "ko"));
+  await page.addInitScript(() => localStorage.setItem("dorack-lang", "ko"));
   await login(page);
   const id = "archive-" + info.project.name + "-" + Date.now();
   const child = id + "-child";

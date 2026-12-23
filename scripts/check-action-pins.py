@@ -52,7 +52,7 @@ EXACT_VERSION = re.compile(r"^v?\d+\.\d+\.\d+")
 def api(path: str) -> dict | None:
     req = urllib.request.Request(f"{API}{path}", headers={
         "Accept": "application/vnd.github+json",
-        "User-Agent": "sorack-action-pin-check",
+        "User-Agent": "dorack-action-pin-check",
         **({"Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}"}
            if os.environ.get("GITHUB_TOKEN") else {}),
     })

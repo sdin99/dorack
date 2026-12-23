@@ -22,7 +22,7 @@ export const remotePaths = new Set([booksPath, protectedPath + booksPath, protec
 const issuer = "https://" + env.SUMMARY_HOST;
 const booksResource = issuer + booksPath;
 const resource = issuer + "/mcp";
-const ui = process.env.SORACK_MCP_UI_ORIGIN;
+const ui = process.env.DORACK_MCP_UI_ORIGIN;
 const claude = "https://claude.ai/api/mcp/auth_callback";
 const scope = SUMMARY_SCOPE;
 export const opaque = () => randomBytes(32).toString("base64url");

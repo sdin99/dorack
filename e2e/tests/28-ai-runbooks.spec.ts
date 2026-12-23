@@ -1,7 +1,7 @@
 import { test, expect, login } from "./fixtures.js";
 
 test("preview a live saved draft from settings without authorizing any AI client", async ({page}) => {
-  await page.addInitScript(()=>localStorage.setItem("sorack-lang","ko"));
+  await page.addInitScript(()=>localStorage.setItem("dorack-lang","ko"));
   await login(page);
   const mark = "books-"+Date.now();
   const node = await page.request.post("/api/nodes",{data:{id:mark,name:mark,type:"vm"}});
@@ -49,7 +49,7 @@ test("preview a live saved draft from settings without authorizing any AI client
 });
 
 test("configure a connected client, invalidate a preview, reauthenticate and disable books",async({page,isMobile})=>{
-  await page.addInitScript(()=>localStorage.setItem("sorack-lang","en"));
+  await page.addInitScript(()=>localStorage.setItem("dorack-lang","en"));
   await login(page);
   const link = {id:"test-link",books:true,app:"Claude",uids:["node"],expires:new Date(Date.now()+60000).toISOString()};
   let policy: any = null;

@@ -35,7 +35,7 @@ let running = false; // re-entrancy guard: skip a tick if the previous sweep is 
 
 export function startCollector(): void {
   if (!env.HEALTH_ENABLED) {
-    console.log("[health] collector disabled (SORACK_HEALTH_ENABLED=false)");
+    console.log("[health] collector disabled (DORACK_HEALTH_ENABLED=false)");
     return;
   }
   if (timer) return; // idempotent — never double-start

@@ -1,5 +1,5 @@
-# Sorack dev pod.
-# - Mounts the cluster node's checked-out Sorack repo via hostPath so edits
+# Dorack dev pod.
+# - Mounts the cluster node's checked-out Dorack repo via hostPath so edits
 #   on the host hit Vite/tsx watchers inside the pod immediately. CHANGE THE
 #   hostPath PATH AT THE BOTTOM to wherever you cloned the repo on the node.
 # - Image: node:22-alpine directly (no custom dev image), pnpm via corepack.
@@ -14,10 +14,10 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: sorack
-  namespace: sorack
+  name: dorack
+  namespace: dorack
   labels:
-    app: sorack
+    app: dorack
 spec:
   replicas: 1
   # Code changes hot-reload inside the pod; restarts are clean swap-outs.
@@ -25,14 +25,14 @@ spec:
     type: Recreate
   selector:
     matchLabels:
-      app: sorack
+      app: dorack
   template:
     metadata:
       labels:
-        app: sorack
+        app: dorack
     spec:
       # Read-only cluster access for the k8s health adapter (see rbac.yaml).
-      serviceAccountName: sorack
+      serviceAccountName: dorack
       # Match the host UID owning the hostPath so files stay writable.
       securityContext:
         runAsUser: 1000
@@ -68,27 +68,27 @@ spec:
               value: /workspace/.pnpm-home:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
             # Health probe cadence — matches the frontend inventory poll (5s)
             # so "checked Ns ago" stays small instead of climbing to ~30s.
-            - name: SORACK_HEALTH_INTERVAL_MS
+            - name: DORACK_HEALTH_INTERVAL_MS
               value: "5000"
             # Runbook .md files live under the hostPath so they show up in the
             # operator's IDE and any AI agent can drop new ones in. Switch to
             # a PV mount path for production.
-            - name: SORACK_RUNBOOKS_DIR
+            - name: DORACK_RUNBOOKS_DIR
               value: "/workspace/runbooks"
           envFrom:
             # Two Secrets, two concerns:
-            #   - sorack-db  : POSTGRES_USERNAME / POSTGRES_PASSWORD
-            #   - sorack-app : SORACK_AUTH_SECRET + optional adapter env
+            #   - dorack-db  : POSTGRES_USERNAME / POSTGRES_PASSWORD
+            #   - dorack-app : DORACK_AUTH_SECRET + optional adapter env
             # See examples/secret-db.yaml and examples/secret-app.yaml for
             # the expected keys. Both are optional here so the pod can boot
             # before credentials land — that is a development convenience and
             # deliberately not what deploy/base does, where a missing
-            # sorack-db fails at admission and names itself.
+            # dorack-db fails at admission and names itself.
             - secretRef:
-                name: sorack-db
+                name: dorack-db
                 optional: true
             - secretRef:
-                name: sorack-app
+                name: dorack-app
                 optional: true
           resources:
             requests:
@@ -114,5 +114,5 @@ spec:
         - name: src
           hostPath:
             # CHANGE THIS to where you cloned the repo on the cluster node.
-            path: /home/youruser/projects/sorack
+            path: /home/youruser/projects/dorack
             type: Directory

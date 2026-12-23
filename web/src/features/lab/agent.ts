@@ -5,7 +5,7 @@ import { isAgentProbe } from "../../../../api/src/agents/policy";
 import type { SoftwareNode } from "./software-settings";
 
 export const CODE_LASTS_MS = 15 * 60_000;
-const INSTALLER = "https://github.com/sdin99/sorack/releases/download/agent-v0.1.0/install.sh";
+const INSTALLER = "https://github.com/sdin99/dorack/releases/download/agent-v0.1.0/install.sh";
 
 export const agentKey = (uid: string) => ["agent", uid];
 export const heard = (agent: AgentView) => ["ok", "late", "duplicate"].includes(agent.state);

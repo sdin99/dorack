@@ -8,9 +8,9 @@ if (!process.send || process.env.MCP_FIRST_READ_TEST!=="1") throw Error("First-r
 const [{identity,password,secret}]=await once(process,"message");
 Object.assign(process.env,{
   POSTGRES_HOST:"postgres",POSTGRES_DB:"summary_c1_test",POSTGRES_USERNAME:"mcp_reader",
-  POSTGRES_PASSWORD:password,SORACK_AUTH_SECRET:secret,
-  SORACK_GIT_TOKEN_KEY:randomBytes(32).toString("base64"),SORACK_HEALTH_ENABLED:"true",
-  SORACK_SUMMARY_API_ENABLED:"false"
+  POSTGRES_PASSWORD:password,DORACK_AUTH_SECRET:secret,
+  DORACK_GIT_TOKEN_KEY:randomBytes(32).toString("base64"),DORACK_HEALTH_ENABLED:"true",
+  DORACK_SUMMARY_API_ENABLED:"false"
 });
 const {db}=await import("./dist/db/index.js");
 const {sql}=await import("drizzle-orm");

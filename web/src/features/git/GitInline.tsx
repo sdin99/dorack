@@ -20,7 +20,7 @@
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useSorack } from "@/lib/data-source/SorackData";
+import { useDorack } from "@/lib/data-source/DorackData";
 import { CommitPushModal } from "./CommitPushModal";
 import { gitErrorText } from "./git-error";
 import { OverlapDialog } from "./OverlapDialog";
@@ -28,7 +28,7 @@ import { useGitActions } from "./use-git-actions";
 
 export function GitInline() {
   const { t } = useTranslation();
-  const { gitStatus } = useSorack();
+  const { gitStatus } = useDorack();
   const { busy, message, pull, push, overlap, keep, dismissOverlap } = useGitActions();
   const [commitOpen, setCommitOpen] = useState(false);
 

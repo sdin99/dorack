@@ -4,7 +4,7 @@ import { useDetailGuard, type DetailGuard } from "./useDetailGuard";
 import { Dropdown } from "@/components/Dropdown";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { assigned, connectionPlan, relationTypes, type Connection, type EditSession } from "@/lib/connection";
-import { useSorack } from "@/lib/data-source/SorackData";
+import { useDorack } from "@/lib/data-source/DorackData";
 import type { ApiEdge, ApiNode } from "@/lib/data-source/api";
 import { kindLabelForType } from "@/lib/icon-map";
 import { CardIcon } from "./CardGallery";
@@ -44,7 +44,7 @@ type Actions = {
 export function ConnectionList({ outgoing, incoming, onEdit, onDelete, onJump }: Actions & {
   outgoing: ApiEdge[]; incoming: ApiEdge[]; onJump: (id: string) => void;
 }) {
-  const { NODES } = useSorack();
+  const { NODES } = useDorack();
   const { t } = useTranslation();
   const group = (edges: ApiEdge[], out: boolean) => edges.length > 0 && <div className="cx-group">
     <h4>{t(out ? "topology.outgoing" : "topology.incoming")} <span>{edges.length}</span></h4>
@@ -81,7 +81,7 @@ export function ConnectionEditor({ guard, session, onEdit, onDelete, onClose }: 
   session: EditSession; onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const { EDGES, saveConnection } = useSorack();
+  const { EDGES, saveConnection } = useDorack();
   const { edge, nodeId, nodes } = session;
   const original = edge ? assigned(nodes[edge.targetId], edge.id) : [];
   const [draft, setDraft] = useState<Connection>(() => ({

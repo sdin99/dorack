@@ -111,13 +111,13 @@ function jobOutcome(j: any): "succeeded" | "failed" | "active" {
 
 // The namespace tally, separated from the fetching so it can be checked
 // against objects pulled from a real cluster.
-// Reads an optional `sorack.dev/tier` label off a Namespace document so
+// Reads an optional `dorack.dev/tier` label off a Namespace document so
 // platform namespaces (ingress, cert-manager, argocd, monitoring, ...) can
 // group themselves on the topology map without hard-coding names. Returned
 // only when explicitly set on the Namespace; absence stays undefined rather
 // than guessing from the namespace's name.
 export function extractNamespaceTier(nsDoc: any): string | undefined {
-  const raw = nsDoc?.metadata?.labels?.["sorack.dev/tier"];
+  const raw = nsDoc?.metadata?.labels?.["dorack.dev/tier"];
   if (typeof raw !== "string") return undefined;
   const trimmed = raw.trim().toLowerCase();
   return trimmed ? trimmed : undefined;
@@ -521,7 +521,7 @@ export const k8sAdapter: ProbeAdapter = {
       };
 
       // Discovery is opt-in per probe. Pointing a probe at a namespace and
-      // having sorack start creating nodes would be a surprise, and one that
+      // having Dorack start creating nodes would be a surprise, and one that
       // writes to the map. Off unless asked.
       //
       // Only kinds a probe can judge on their own become nodes: a Service

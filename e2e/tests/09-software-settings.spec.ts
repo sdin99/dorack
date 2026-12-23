@@ -6,8 +6,8 @@ test("software settings keep drafts, bind only explicit links and confirm data l
   page.on("pageerror", error => errors.push(error.message));
   await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1366, height: 768 });
   await page.addInitScript(dark => {
-    localStorage.setItem("sorack-lang", "ko");
-    localStorage.setItem("sorack-theme", dark ? "dark" : "light");
+    localStorage.setItem("dorack-lang", "ko");
+    localStorage.setItem("dorack-theme", dark ? "dark" : "light");
   }, mobile);
   const createdAt = "2026-01-01T00:00:00Z";
   const nodes = ["worker-02", "core-api", "postgres-mcp"].map((name, i) => ({

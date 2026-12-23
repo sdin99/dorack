@@ -16,7 +16,7 @@ async function call(method, path, body, status = 200, key) {
   if (path === "auth/login") cookie = res.headers.get("set-cookie").split(";")[0];
   return status === 500 ? res.text() : res.json();
 }
-await call("POST", "auth/login", { username: process.env.SORACK_ADMIN_USERNAME, password: process.env.SORACK_ADMIN_PASSWORD });
+await call("POST", "auth/login", { username: process.env.DORACK_ADMIN_USERNAME, password: process.env.DORACK_ADMIN_PASSWORD });
 const prefix = "history-" + randomUUID();
 const create = (id, parentId = null, meta = {}) => call("POST","nodes",{ id, name:id, type:"host", parentId, meta },201);
 const get = id => call("GET","nodes/"+id);

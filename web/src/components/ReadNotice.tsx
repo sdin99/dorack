@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import type { ReadState } from "@/lib/data-source/SorackData";
+import type { ReadState } from "@/lib/data-source/DorackData";
 
 export function ReadNotice({ state, source }: {
   state: ReadState; source: "inventory" | "alerts";

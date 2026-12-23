@@ -4,14 +4,14 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Modal } from "@/features/lab/RunbookControls";
 import type { GitKeep, GitOverlap } from "@/lib/data-source/api";
-import { useSorack } from "@/lib/data-source/SorackData";
+import { useDorack } from "@/lib/data-source/DorackData";
 import { DiffLines } from "./DiffLines";
 
 export function OverlapDialog({ files, busy, onKeep, onClose }: {
   files: GitOverlap[]; busy: boolean; onKeep: (sides: GitKeep["files"]) => void; onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const { RUNBOOKS } = useSorack();
+  const { RUNBOOKS } = useDorack();
   const [sides, setSides] = useState<GitKeep["files"]>({});
   return <Modal title={t("git.overlap.title")} onCancel={onClose} wide>
     <p className="git-overlap-hint">{t("git.overlap.hint")}</p>

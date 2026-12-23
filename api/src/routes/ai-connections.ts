@@ -21,7 +21,7 @@ import { manageBooks } from "./runbook-access.js";
 export const aiConnections = new Hono();
 const ticketPattern = /^[\w-]{43}$/;
 const maxAge = 30 * 86400000;
-const origin = process.env.SORACK_MCP_UI_ORIGIN;
+const origin = process.env.DORACK_MCP_UI_ORIGIN;
 
 aiConnections.onError((_e,c) => c.json({ error: "unavailable" }, 503));
 aiConnections.use("*", async (c,next) => {

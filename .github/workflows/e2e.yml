@@ -21,12 +21,12 @@ jobs:
       postgres:
         image: postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
         env:
-          POSTGRES_USER: sorack
-          POSTGRES_PASSWORD: sorack-ci-not-a-secret
-          POSTGRES_DB: sorack_e2e
+          POSTGRES_USER: dorack
+          POSTGRES_PASSWORD: dorack-ci-not-a-secret
+          POSTGRES_DB: dorack_e2e
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U sorack"
+          --health-cmd "pg_isready -U dorack"
           --health-interval 5s --health-timeout 5s --health-retries 10
 
     steps:
@@ -52,53 +52,53 @@ jobs:
           pnpm install --ignore-workspace --frozen-lockfile
           pnpm exec playwright install --with-deps chromium
 
-      - name: Start sorack
+      - name: Start dorack
         env:
           POSTGRES_HOST: localhost
           POSTGRES_PORT: "5432"
-          POSTGRES_DB: sorack_e2e
-          POSTGRES_USERNAME: sorack
-          POSTGRES_PASSWORD: sorack-ci-not-a-secret
-          SORACK_AUTH_SECRET: ci-auth-secret-not-a-secret
-          SORACK_ADMIN_PASSWORD: e2e-password-not-a-secret
+          POSTGRES_DB: dorack_e2e
+          POSTGRES_USERNAME: dorack
+          POSTGRES_PASSWORD: dorack-ci-not-a-secret
+          DORACK_AUTH_SECRET: ci-auth-secret-not-a-secret
+          DORACK_ADMIN_PASSWORD: e2e-password-not-a-secret
           # ‼ Required. The default is true, and over plain http a secure
           # cookie is dropped by the browser: login returns 200 and every
           # request after it is 401, with no error on screen. 01-login.spec
           # asserts the session is accepted, so this is checked rather than
           # assumed — but if you remove it, that is the test that fails and
           # this comment is the explanation.
-          SORACK_COOKIE_SECURE: "false"
+          DORACK_COOKIE_SECURE: "false"
           # The collector would otherwise probe whatever the fixtures create.
-          SORACK_HEALTH_ENABLED: "false"
-          SORACK_RUNBOOKS_DIR: ${{ runner.temp }}/runbooks
-          SORACK_STATIC_DIR: ${{ github.workspace }}/web/dist
+          DORACK_HEALTH_ENABLED: "false"
+          DORACK_RUNBOOKS_DIR: ${{ runner.temp }}/runbooks
+          DORACK_STATIC_DIR: ${{ github.workspace }}/web/dist
           PORT: "3099"
         run: |
-          mkdir -p "$SORACK_RUNBOOKS_DIR"
-          node api/dist/server.js > "$RUNNER_TEMP/sorack.log" 2>&1 &
-          echo $! > "$RUNNER_TEMP/sorack.pid"
+          mkdir -p "$DORACK_RUNBOOKS_DIR"
+          node api/dist/server.js > "$RUNNER_TEMP/dorack.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/dorack.pid"
           for _ in $(seq 1 60); do
             curl -sf --max-time 2 http://127.0.0.1:3099/api/health >/dev/null && exit 0
             sleep 1
           done
-          echo "::error::sorack did not become healthy"
-          cat "$RUNNER_TEMP/sorack.log"
+          echo "::error::dorack did not become healthy"
+          cat "$RUNNER_TEMP/dorack.log"
           exit 1
 
       - name: Run the suite
         working-directory: e2e
         env:
-          SORACK_E2E_URL: http://127.0.0.1:3099
+          DORACK_E2E_URL: http://127.0.0.1:3099
           # 05-git-adopt resets this directory to its pre-adoption state; see
           # the comment in that spec. Same path the server was given above.
-          SORACK_E2E_RUNBOOKS_DIR: ${{ runner.temp }}/runbooks
+          DORACK_E2E_RUNBOOKS_DIR: ${{ runner.temp }}/runbooks
         run: pnpm exec playwright test
 
       # The app log is where a failure that is not the browser's fault shows
       # up — a migration that did not run, a 500 behind a timeout.
-      - name: sorack log
+      - name: dorack log
         if: failure()
-        run: cat "$RUNNER_TEMP/sorack.log"
+        run: cat "$RUNNER_TEMP/dorack.log"
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: failure()

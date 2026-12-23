@@ -54,10 +54,10 @@ app.use("*", (c, next) => c.req.url.includes("?") || c.req.path === "/api/agent/
 // surface if the deployment ever ends up reachable from arbitrary origins,
 // so we only accept:
 //   1. requests without an Origin header (same-origin / curl / server-to-server)
-//   2. origins explicitly listed in SORACK_ALLOWED_ORIGINS (comma-separated)
+//   2. origins explicitly listed in DORACK_ALLOWED_ORIGINS (comma-separated)
 // Default = (1) only, which is what a same-origin reverse-proxy setup
 // produces. Self-hosters serving on multiple origins set the env.
-const allowedOrigins = (process.env.SORACK_ALLOWED_ORIGINS ?? "")
+const allowedOrigins = (process.env.DORACK_ALLOWED_ORIGINS ?? "")
   .split(",").map((s) => s.trim()).filter(Boolean);
 app.use("/api/*", cors({
   credentials: true,
@@ -93,7 +93,7 @@ app.route("/api/ai", aiConnections);
 
 // ── static web bundle ── ORDER MATTERS: mounted AFTER every /api route so an
 // unmatched /api/* path still 404s as JSON instead of being answered with
-// index.html. Only active when SORACK_STATIC_DIR is set (the packaged image);
+// index.html. Only active when DORACK_STATIC_DIR is set (the packaged image);
 // in dev Vite owns the frontend and this whole block is skipped.
 //
 // Two layers: hashed build assets are served straight from disk, and every
@@ -152,7 +152,7 @@ await startSummaryTls(getRequestListener(summaryOnly.fetch));
 
 serve({ fetch: app.fetch, port }, (info) => {
   console.log(`[api] listening on :${info.port}`);
-  startCollector(); // begin health polling; no-op if SORACK_HEALTH_ENABLED=false
+  startCollector(); // begin health polling; no-op if DORACK_HEALTH_ENABLED=false
   startAgentMonitor(); // hosts that report by themselves
   startWatcher(); // chokidar — external edits to RUNBOOKS_DIR flow into DB
   startGitBackground(); // 5-min `git fetch` + SSE emit on snapshot change

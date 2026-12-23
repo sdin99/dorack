@@ -1,6 +1,6 @@
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import { useAuth } from "@/lib/auth/AuthProvider";
-import { SorackDataProvider } from "@/lib/data-source/SorackData";
+import { DorackDataProvider } from "@/lib/data-source/DorackData";
 import { App } from "@/App";
 import { LoginOverlay } from "./LoginOverlay";
 
@@ -19,8 +19,8 @@ export function AuthGate() {
   );
   if (status === "anon") return <LoginOverlay />;
   return (
-    <SorackDataProvider>
+    <DorackDataProvider>
       <RouterProvider router={router} />
-    </SorackDataProvider>
+    </DorackDataProvider>
   );
 }

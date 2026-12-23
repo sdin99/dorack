@@ -3,7 +3,7 @@ import { test, expect, login } from "./fixtures.js";
 test("six programs, two faults, partial recovery, stale reading and reconnect", async ({ page }, info) => {
   const mobile = info.project.name === "mobile";
   await page.addInitScript(() => {
-    localStorage.setItem("sorack-lang", "ko");
+    localStorage.setItem("dorack-lang", "ko");
     Object.assign(window, { EventSource: class extends EventTarget {
       constructor() { super(); Object.assign(window, { testStream: this }); }
       close() {}
@@ -45,9 +45,9 @@ test("six programs, two faults, partial recovery, stale reading and reconnect", 
     { ...recovery("nginx"), nodeUid: "previous" },
   ] }));
   await login(page);
-  const card = page.locator(".sorack-node-card");
+  const card = page.locator(".dorack-node-card");
   const badge = page.locator(".alert-badge");
-  const fault = card.locator(".sorack-extra-failure");
+  const fault = card.locator(".dorack-extra-failure");
   await expect(fault).toHaveText("SW 장애 2건");
   await expect(badge).toHaveText("2");
   if (!mobile) {

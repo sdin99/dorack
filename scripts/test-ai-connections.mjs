@@ -14,9 +14,9 @@ const sql=postgres({ host:"postgres",user:"lab",database:"summary_c1_test",passw
 const random=()=>randomBytes(32).toString("base64url");
 const password=random(), ui="https://admin.example.com", host="mcp.example.com", resource="https://"+host+"/mcp";
 const child=spawn(process.execPath,["dist/server.js"],{stdio:"ignore",env:{...process.env,
-  SORACK_ADMIN_PASSWORD:password,SORACK_AUTH_SECRET:random(),SORACK_COOKIE_SECURE:"true",
-  SORACK_SUMMARY_API_ENABLED:"true",SORACK_SUMMARY_HOST:host,SORACK_SUMMARY_TRUSTED_PROXY_IP:"127.0.0.1",
-  SORACK_MCP_UI_ORIGIN:ui}});
+  DORACK_ADMIN_PASSWORD:password,DORACK_AUTH_SECRET:random(),DORACK_COOKIE_SECURE:"true",
+  DORACK_SUMMARY_API_ENABLED:"true",DORACK_SUMMARY_HOST:host,DORACK_SUMMARY_TRUSTED_PROXY_IP:"127.0.0.1",
+  DORACK_MCP_UI_ORIGIN:ui}});
 let cookie="";
 async function call(path,status=200,data,extra={},external=true){
   const encoded=data instanceof URLSearchParams;

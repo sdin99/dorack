@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { DismissOnBack } from "@/lib/DismissOnBack";
 import { fetchNodeAgent } from "@/lib/data-source/api";
-import { useSorack } from "@/lib/data-source/SorackData";
+import { useDorack } from "@/lib/data-source/DorackData";
 import { slugify, uniqueSlug } from "@/lib/slug";
 import { isAgentProbe } from "../../../../api/src/agents/policy";
 import { agentKey } from "../lab/agent";
@@ -27,7 +27,7 @@ export function CreateNode({ initial, onCancel, onCreated }: {
   initial: NewNode; onCancel: () => void; onCreated: (id: string, connect: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const { NODES, archivedNodes, createNode, getPath, inventoryRead } = useSorack();
+  const { NODES, archivedNodes, createNode, getPath, inventoryRead } = useDorack();
   const [name, setName] = useState("");
   const [ip, setIp] = useState("");
   const [manualId, setManualId] = useState<string | null>(null);

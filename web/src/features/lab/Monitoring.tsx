@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Dropdown } from "@/components/Dropdown";
 import { NodeIcon } from "@/components/icons/NodeIcon";
-import { useSorack } from "@/lib/data-source/SorackData";
+import { useDorack } from "@/lib/data-source/DorackData";
 import type { CurrentState } from "@/lib/data-source/api";
 import { CardIcon } from "./CardGallery";
 import { canonicalType, program, softwareIds } from "./node-detail-schema";
@@ -91,7 +91,7 @@ export function CheckRow({ node, target, onOpen, children }: Props & { target: T
 
 export function Monitoring({ node, onOpen }: Props) {
   const { t } = useTranslation();
-  const { collector, updateNode } = useSorack();
+  const { collector, updateNode } = useDorack();
   const [confirm, setConfirm] = useState(false);
   const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
   const busy = state === "busy";

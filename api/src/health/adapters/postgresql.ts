@@ -15,7 +15,7 @@ interface Target {
 // Never include the input or a JSON parser error in diagnostics.
 function readTargets(): Target[] {
   try {
-    const list = JSON.parse(process.env.SORACK_PG_TARGETS || "[]");
+    const list = JSON.parse(process.env.DORACK_PG_TARGETS || "[]");
     const seen = new Set<string>();
     if (!Array.isArray(list)) return [];
     for (const p of list) {

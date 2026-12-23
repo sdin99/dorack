@@ -1,7 +1,6 @@
 ---
 title: 노드 타입과 meta
 description: 노드가 가질 수 있는 타입 목록과 meta 키를 누가 쓰는지 설명합니다.
-sourceCommit: 47754a54cff0884c2e64be4e06dcbb393fff574b
 ---
 
 노드에는 `type` 값과 `meta` 객체가 있습니다. 상세 패널에 어떤 필드를 보여 줄지는
@@ -42,7 +41,7 @@ sourceCommit: 47754a54cff0884c2e64be4e06dcbb393fff574b
 **`k8s_service`와 `k8s_cronjob`**: CronJob에는 클러스터 IP, 포트, selector,
 엔드포인트가 없으므로 Service 필드가 맞지 않습니다. CronJob 타입은 `schedule`,
 `lastScheduleTime`, `lastSuccessfulTime`, `lastStatus`, `suspend` 값을 보여 줍니다.
-sorack은 이 값을 [보고만 하고 판정하지 않습니다](/ko/docs/adapters/#쿠버네티스).
+Dorack은 이 값을 [보고만 하고 판정하지 않습니다](/ko/docs/adapters/#쿠버네티스).
 
 ## `meta`
 
@@ -53,11 +52,11 @@ sorack은 이 값을 [보고만 하고 판정하지 않습니다](/ko/docs/adapt
 | --- | --- | --- |
 | 사용자 필드 | 사용자(UI 또는 API) | `role`, `ip`, `provider`, `software` |
 | 관측값 | 수집기(확인할 때마다) | `observed.*` 아래 전부 |
-| 동기화 주석 | 인벤토리를 sorack으로 동기화하는 도구 | `syncedBy`, `probeSkipped`, `adr` |
+| 동기화 주석 | 인벤토리를 Dorack으로 동기화하는 도구 | `syncedBy`, `probeSkipped`, `adr` |
 
 `POST`와 `PATCH`에 모두 다음 두 규칙이 적용됩니다.
 
-- `null` 값을 보내면 그 키를 지웁니다. sorack은 `null`을 저장하지 않습니다.
+- `null` 값을 보내면 그 키를 지웁니다. Dorack은 `null`을 저장하지 않습니다.
 - `observed` 값은 무시합니다. 관측값은 수집기만 씁니다.
 
 `PATCH`는 `meta`를 교체하지 않고 병합하므로 바꿀 키만 보내면 됩니다. 병합 깊이는
@@ -72,7 +71,7 @@ sorack은 이 값을 [보고만 하고 판정하지 않습니다](/ko/docs/adapt
 예를 들어 `{"meta":{"manual":{"ip":"10.0.0.2"}}}`는 `ip` 값만 바꾸고 다른 manual
 필드는 그대로 둡니다. `{"meta":{"adr":[…]}}`는 배열 전체를 교체합니다.
 
-`POST`와 `PATCH`는 모두 저장된 필드와 함께 sorack이 계산한 `monitored` 불리언을
+`POST`와 `PATCH`는 모두 저장된 필드와 함께 Dorack이 계산한 `monitored` 불리언을
 돌려줍니다.
 
 ### 동기화가 쓰는 키
@@ -115,13 +114,13 @@ sorack은 이 값을 [보고만 하고 판정하지 않습니다](/ko/docs/adapt
 `id` 값은 필수입니다. `title` 값이 없으면 `id` 값을 대신 보여 줍니다. `url` 값은
 `http://` 또는 `https://`로 시작할 때만 링크로 표시됩니다.
 
-sorack은 링크만 저장하고 결정 내용 자체는 저장하지 않습니다. 결정 기록은 그것을 작성하고
+Dorack은 링크만 저장하고 결정 내용 자체는 저장하지 않습니다. 결정 기록은 그것을 작성하고
 검토하는 저장소에 둡니다.
 
 배열이 비어 있으면 상세 패널에 "관련 결정" 구역이 표시되지 않습니다.
 
 :::note
-sorack은 모르는 키도 저장하고 그대로 돌려주므로 `meta`에 자신의 데이터를 넣어 둘 수
+Dorack은 모르는 키도 저장하고 그대로 돌려주므로 `meta`에 자신의 데이터를 넣어 둘 수
 있습니다. 키 이름을 잘못 써도 오류가 나지 않으니, 처음 쓴 뒤에는 상세 패널을
 확인하십시오.
 :::

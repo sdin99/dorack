@@ -13,7 +13,7 @@ VERSION=@VERSION@
 SHA256_amd64=@SHA256_amd64@
 SHA256_arm64=@SHA256_arm64@
 SHA256_arm=@SHA256_arm@
-FROM=${DORACK_AGENT_FROM:-https://github.com/sdin99/sorack/releases/download/agent-v$VERSION}
+FROM=${DORACK_AGENT_FROM:-https://github.com/sdin99/dorack/releases/download/agent-v$VERSION}
 
 fail() {
   echo "dorack-agent: $1" >&2

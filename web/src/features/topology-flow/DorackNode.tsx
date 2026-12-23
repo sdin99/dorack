@@ -11,7 +11,7 @@ import { tagHue } from "@/lib/tag-color";
 import { failureKeys, nodeTone } from "@/lib/node-status";
 import { iconForType, kindLabelForType, type IconKind } from "@/lib/icon-map";
 import { NodeIcon } from "@/components/icons/NodeIcon";
-import "./SorackNode.css";
+import "./DorackNode.css";
 
 const HANDLE_STYLE = {
   width: 8,
@@ -20,7 +20,7 @@ const HANDLE_STYLE = {
   border: "none",
 };
 
-export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" | "selected"> & { preview?: boolean }) {
+export function DorackNode({ data, selected, preview }: Pick<NodeProps, "data" | "selected"> & { preview?: boolean }) {
   const { t } = useTranslation();
   const {
     name,
@@ -108,7 +108,7 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
 
   return (
     <div
-      className={`sorack-node-card${selected ? " is-selected" : ""}${isVirtual ? " is-virtual" : ""}${isDropTarget ? " is-drop-target" : ""}`}
+      className={`dorack-node-card${selected ? " is-selected" : ""}${isVirtual ? " is-virtual" : ""}${isDropTarget ? " is-drop-target" : ""}`}
       data-kind={kind}
       data-compact-tree={compactTree || undefined}
       data-palette={palette}
@@ -122,17 +122,17 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
       </>}
 
       <NodeIcon kind={iconKind} size={36} />
-      <div className="sorack-node-copy">
-        <div className="sorack-node-meta">
-          <span className="sorack-node-kind">{kindLabel}</span>
-          {tier && tier !== "workload" && <span className="node-tier sorack-node-truncate"
+      <div className="dorack-node-copy">
+        <div className="dorack-node-meta">
+          <span className="dorack-node-kind">{kindLabel}</span>
+          {tier && tier !== "workload" && <span className="node-tier dorack-node-truncate"
             title={t("nsTier." + tier)}>{t("nsTier." + tier)}</span>}
-          {failures.length > 0 && <span className="sorack-extra-failure" role="img"
+          {failures.length > 0 && <span className="dorack-extra-failure" role="img"
             aria-label={failureText + " · " + failures.join(", ")}
             onPointerEnter={e => {
               if (e.pointerType !== "mouse" || preview) return;
               const label = e.currentTarget;
-              const rect = (label.closest(".sorack-node-card") ?? label).getBoundingClientRect();
+              const rect = (label.closest(".dorack-node-card") ?? label).getBoundingClientRect();
               const left = Math.max(8, Math.min(label.getBoundingClientRect().left, window.innerWidth - 224));
               setTip(rect.bottom + 212 <= window.innerHeight || rect.top < 212
                 ? { left, top: rect.bottom + 8 }
@@ -146,21 +146,21 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
             </div>, document.body)}
           </span>}
           {!failures.length && software.length > 0 && (
-            <span className="sorack-node-software" title={softwareNames.join(", ")}>
+            <span className="dorack-node-software" title={softwareNames.join(", ")}>
               {single && <ProgramIcon icon={single.icon} size={13} />}
-              <span className="sorack-node-truncate">{software.length === 1 ? softwareNames[0]
+              <span className="dorack-node-truncate">{software.length === 1 ? softwareNames[0]
                 : t("health.installed", { count: software.length })}</span>
             </span>
           )}
           {!failures.length && tags.length > 0 && (
-            <span className="sorack-node-tags">
+            <span className="dorack-node-tags">
               {tags.slice(0, 3).map((tag) => (
                 <span key={tag} className="tag-dot" style={{ "--tg-h": tagHue(tag) } as CSSProperties} title={tag} />
               ))}
             </span>
           )}
           {!isVirtual && (
-            <span className="sorack-node-status" role="img" aria-label={statusText} title={statusText}>
+            <span className="dorack-node-status" role="img" aria-label={statusText} title={statusText}>
               {issue && (
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
                   {tone === "warn" ? (
@@ -174,7 +174,7 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
             </span>
           )}
         </div>
-        <div className="sorack-node-name sorack-node-truncate" title={name}
+        <div className="dorack-node-name dorack-node-truncate" title={name}
           data-short={(name ?? "").replace(/[^\x00-\x7f]|[MW]/g, "xx").length <= 12 || undefined}>{name}</div>
       </div>
 
@@ -185,7 +185,7 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
         <button
           type="button"
           className={
-            `sorack-branch-toggle nodrag nopan` +
+            `dorack-branch-toggle nodrag nopan` +
             ` ${isCollapsed ? "is-collapsed" : "is-expanded"}`
           }
           onClick={(e) => {
@@ -200,7 +200,7 @@ export function SorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
         </button>
       )}
       {isCollapsed && rollupIssueCount > 0 && onOpenIssues && (
-        <button type="button" className={"sorack-branch-issues nodrag nopan has-" + rollupWorstStatus}
+        <button type="button" className={"dorack-branch-issues nodrag nopan has-" + rollupWorstStatus}
           onClick={e => { e.stopPropagation(); onOpenIssues(filter); }}
           title={issueTitle} aria-label={issueTitle}>
           <span>{t("branch." + filter + "Short", { defaultValue: t("branch." + filter) })}</span>

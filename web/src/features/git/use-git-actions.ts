@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { gitAdopt, gitClone, gitPull, gitPush, type GitKeep, type GitOverlap } from "@/lib/data-source/api";
-import { useSorack } from "@/lib/data-source/SorackData";
+import { useDorack } from "@/lib/data-source/DorackData";
 import { gitErrorText } from "./git-error";
 
 // `stay`: good news that still asks for something, so it does not fade.
@@ -31,7 +31,7 @@ export function useGitActions(): GitActions {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<GitMessage | null>(null);
   const [overlap, setOverlap] = useState<GitActions["overlap"]>(null);
-  const { RUNBOOKS } = useSorack();
+  const { RUNBOOKS } = useDorack();
   const fade = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(fade.current), []);
 

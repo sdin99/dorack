@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { DismissOnBack } from "@/lib/DismissOnBack";
-import { useSorack } from "@/lib/data-source/SorackData";
+import { useDorack } from "@/lib/data-source/DorackData";
 import { checkMessage } from "@/lib/check-message";
 import { fetchNodeAgent, testProbe, type ProbeTestResult } from "@/lib/data-source/api";
 import { Dropdown } from "@/components/Dropdown";
@@ -24,7 +24,7 @@ type Confirmation = "discard" | "stop" | "reset" | "disconnect";
 // `connect` opens it with the install command, as right after adding a server.
 export function CheckSettings({ node, target, connect }: { node: SoftwareNode; target: Target; connect?: boolean }) {
   const { t, i18n } = useTranslation();
-  const { NODES, collector, updateNode, refreshNodes } = useSorack();
+  const { NODES, collector, updateNode, refreshNodes } = useDorack();
   const navigate = useNavigate();
   const { id, name, infra, status, check, reading, reason } = target;
   const [dockerHost] = useState(() => infra ? dockerHostOf(node, NODES) : undefined);

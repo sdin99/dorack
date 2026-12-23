@@ -5,8 +5,8 @@ test("topology modes keep selection and aligned controls across panels", async (
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.addInitScript(() => {
-    localStorage.setItem("sorack-lang", "ko");
-    localStorage.setItem("sorack-theme", "light");
+    localStorage.setItem("dorack-lang", "ko");
+    localStorage.setItem("dorack-theme", "light");
   });
   const createdAt = "2026-01-01T00:00:00Z";
   const nodes = ["production", "gateway", "core-api", "postgres", "redis", "app-uploads"].map((name, i) => ({
@@ -89,7 +89,7 @@ test("topology modes keep selection and aligned controls across panels", async (
 
 for (const mode of ["structure","connections"]) {
   test(mode + " separates map selection and explicit focus", async ({ page, isMobile }) => {
-    await page.addInitScript(() => localStorage.setItem("sorack-map-collapse-v1", JSON.stringify({ folded:true, open:false })));
+    await page.addInitScript(() => localStorage.setItem("dorack-map-collapse-v1", JSON.stringify({ folded:true, open:false })));
     const nodes = ["root","folded","open","hidden","visible"].map((id,i) => ({
       name:id, id, uid:id, parentId:[null,"root","root","folded","open"][i], type:"host",
       status:"ok", tags:[], meta:{}, position:{x:0,y:0},
@@ -106,10 +106,10 @@ for (const mode of ["structure","connections"]) {
       await expect(card("hidden")).toHaveCount(0);
       await expect(card("visible")).toBeVisible();
       if (isMobile) {
-        await expect(card("open").locator(".sorack-node-name")).toHaveCSS("font-size", "17px");
+        await expect(card("open").locator(".dorack-node-name")).toHaveCSS("font-size", "17px");
         // IntersectionObserver can round a fully visible scaled control down
         // to 0.999999. Check the actual inset on both sides instead.
-        await expect.poll(() => card("open").locator(".sorack-branch-toggle").evaluate(button => {
+        await expect.poll(() => card("open").locator(".dorack-branch-toggle").evaluate(button => {
           const rect = button.getBoundingClientRect();
           return Math.min(rect.left, innerWidth - rect.right, rect.top, innerHeight - rect.bottom);
         })).toBeGreaterThanOrEqual(12);

@@ -1,13 +1,13 @@
 import { useTranslation } from "react-i18next";
 import { Dropdown } from "@/components/Dropdown";
-import { useSorack } from "@/lib/data-source/SorackData";
+import { useDorack } from "@/lib/data-source/DorackData";
 
 // Zero inherits the installation default and is omitted from the saved probe.
 export function FreshnessField({ value, interval = 0, onChange }: {
   value: number; interval?: number; onChange: (value: number) => void;
 }) {
   const { t } = useTranslation();
-  const { collector } = useSorack();
+  const { collector } = useDorack();
   const sweep = collector?.intervalMs || 30000;
   const inherited = collector?.freshnessMultiplier ?? 2;
   const period = Math.max(1, Math.ceil((interval - Math.min(500, sweep / 10)) / sweep)) * sweep;

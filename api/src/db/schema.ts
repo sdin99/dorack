@@ -311,9 +311,9 @@ export const summaryReads = auth.table("summary_reads", {
 // Single-row table holding the operator's Git settings (remote URL,
 // branch, PAT, commit author). "Single row" is enforced by a CHECK on
 // id=1 in the migration; an upsert on id=1 always writes the existing
-// row. Env vars (SORACK_GIT_*) take precedence — see git/config.ts.
+// row. Env vars (DORACK_GIT_*) take precedence — see git/config.ts.
 //
-// Token is stored plaintext here: v1 assumes a single-tenant Sorack
+// Token is stored plaintext here: v1 assumes a single-tenant Dorack
 // instance and a self-hosted Postgres the operator already trusts. A
 // later round can swap to an env-injected encryption key.
 

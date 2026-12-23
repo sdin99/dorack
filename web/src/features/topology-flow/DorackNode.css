@@ -1,5 +1,5 @@
 /* Keep handles and the external branch button aligned with the Dagre footprint. */
-.sorack-node-card {
+.dorack-node-card {
   --card-bg: #20242a;
   --card-border: #373c44;
   --card-ok: #7dbea5;
@@ -21,14 +21,14 @@
   transition: background 0.1s, box-shadow 0.1s, opacity 0.15s;
 }
 
-.sorack-node-card.is-virtual {
+.dorack-node-card.is-virtual {
   --card-bg: #222438;
   --card-light: #eff0fb;
   --card-border: #65707d;
   border-style: dashed;
 }
 
-:root[data-theme="light"] .sorack-node-card {
+:root[data-theme="light"] .dorack-node-card {
   --card-bg: var(--card-light, var(--surface-2));
   --card-border: var(--border-strong);
   --card-ok: var(--ok);
@@ -37,26 +37,26 @@
   --card-selection: var(--accent);
 }
 
-.sorack-node-copy { flex: 1; min-width: 0; }
-.sorack-node-meta,
-.sorack-node-software,
-.sorack-node-tags {
+.dorack-node-copy { flex: 1; min-width: 0; }
+.dorack-node-meta,
+.dorack-node-software,
+.dorack-node-tags {
   display: flex;
   align-items: center;
   gap: 3px;
   height: 14px;
 }
-.sorack-node-meta { color: var(--fg-2); }
-.sorack-node-meta .node-tier {
+.dorack-node-meta { color: var(--fg-2); }
+.dorack-node-meta .node-tier {
   margin-left: 5px; font: 11px/14px var(--sans); color: var(--fg-2);
 }
-.sorack-node-kind {
+.dorack-node-kind {
   font-size: 11px;
   font-weight: 650;
   line-height: 14px;
   letter-spacing: 0.08em;
 }
-.sorack-node-software {
+.dorack-node-software {
   min-width: 0;
   overflow: hidden;
   padding-left: 4px;
@@ -65,15 +65,15 @@
   line-height: 13px;
   gap: 2px;
 }
-.sorack-node-software svg { display: block; }
-.sorack-node-tags { flex: none; gap: 2px; margin-left: auto; }
-.sorack-node-tags .tag-dot { width: 6px; height: 6px; }
-.sorack-node-truncate {
+.dorack-node-software svg { display: block; }
+.dorack-node-tags { flex: none; gap: 2px; margin-left: auto; }
+.dorack-node-tags .tag-dot { width: 6px; height: 6px; }
+.dorack-node-truncate {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.sorack-node-name {
+.dorack-node-name {
   margin-top: 4px;
   font-size: 14px;
   line-height: 18px;
@@ -81,7 +81,7 @@
   font-weight: 600;
 }
 
-.sorack-node-status {
+.dorack-node-status {
   flex: none;
   margin-left: auto;
   width: 7px;
@@ -89,50 +89,50 @@
   background: var(--card-ok);
   border-radius: 50%;
 }
-.sorack-node-tags + .sorack-node-status { margin-left: 3px; }
-.sorack-node-card[data-tone="unknown"] .sorack-node-status { background: var(--fg-3); }
-.sorack-node-card[data-tone="unmonitored"] .sorack-node-status {
+.dorack-node-tags + .dorack-node-status { margin-left: 3px; }
+.dorack-node-card[data-tone="unknown"] .dorack-node-status { background: var(--fg-3); }
+.dorack-node-card[data-tone="unmonitored"] .dorack-node-status {
   background: transparent;
   border: 1px solid var(--fg-3);
 }
-.sorack-node-card[data-tone="maintenance"] .sorack-node-status {
+.dorack-node-card[data-tone="maintenance"] .dorack-node-status {
   background: none;
   border-radius: 0;
   height: 10px;
   border-inline: 2px solid var(--fg-2);
 }
-.sorack-node-card[data-tone="maintenance"] {
+.dorack-node-card[data-tone="maintenance"] {
   background: repeating-linear-gradient(135deg, var(--fg-3) 0 3px, transparent 3px 6px)
     left / 3px 100% no-repeat var(--card-bg);
 }
-.sorack-node-card[data-tone="warn"] { --issue: var(--card-warn); }
-.sorack-node-card[data-tone="err"] { --issue: var(--card-error); }
+.dorack-node-card[data-tone="warn"] { --issue: var(--card-warn); }
+.dorack-node-card[data-tone="err"] { --issue: var(--card-error); }
 /* One border pixel plus one inset pixel keeps handles, labels and toggles stationary. */
-.sorack-node-card:is([data-tone="warn"], [data-tone="err"]) {
+.dorack-node-card:is([data-tone="warn"], [data-tone="err"]) {
   border: 1px solid var(--issue);
   box-shadow: inset 0 0 0 1px var(--issue);
 }
-.sorack-node-card:is([data-tone="warn"], [data-tone="err"]) .sorack-node-status {
+.dorack-node-card:is([data-tone="warn"], [data-tone="err"]) .dorack-node-status {
   color: var(--issue);
   background: none;
   width: 16px;
   height: 16px;
 }
-.sorack-node-card[data-extra-failure] {
+.dorack-node-card[data-extra-failure] {
   border-color: var(--card-error);
   box-shadow: inset 0 0 0 1px var(--card-error);
 }
-.sorack-extra-failure {
+.dorack-extra-failure {
   border-left: 1px solid var(--card-border); padding-left: 5px; margin-left: 2px;
   display: inline-flex; gap: 3px; min-width: 0; align-items: baseline;
   color: var(--card-error); font: 600 10.5px/14px var(--sans); white-space: nowrap;
 }
-.sorack-node-card.is-selected,
-.sorack-node-card.is-drop-target {
+.dorack-node-card.is-selected,
+.dorack-node-card.is-drop-target {
   outline: 2px solid var(--card-selection);
   outline-offset: 3px;
 }
-.sorack-node-card.is-drop-target {
+.dorack-node-card.is-drop-target {
   outline-style: dashed;
   background-color: color-mix(in oklab, var(--card-selection) 10%, var(--card-bg));
 }

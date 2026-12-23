@@ -46,7 +46,7 @@ export function checkNodeIcons({
   iconMapTs,
   nodeIconTsx,
   nodeIconCss,
-  sorackNodeTsx,
+  dorackNodeTsx,
   appTsx,
   searchBoxTsx,
   labDetailTsx,
@@ -123,9 +123,9 @@ export function checkNodeIcons({
     errors.push('icon-map.ts: hosted_app must map to dedicated "app" icon');
   }
 
-  // Ensure SorackNode.tsx no longer carries duplicate ICON_KIND / KIND_LABEL tables
-  if (/\bconst\s+ICON_KIND\b/.test(sorackNodeTsx) || /\bconst\s+KIND_LABEL\b/.test(sorackNodeTsx)) {
-    errors.push("SorackNode.tsx: must import from icon-map.ts rather than defining duplicate ICON_KIND / KIND_LABEL");
+  // Ensure DorackNode.tsx no longer carries duplicate ICON_KIND / KIND_LABEL tables
+  if (/\bconst\s+ICON_KIND\b/.test(dorackNodeTsx) || /\bconst\s+KIND_LABEL\b/.test(dorackNodeTsx)) {
+    errors.push("DorackNode.tsx: must import from icon-map.ts rather than defining duplicate ICON_KIND / KIND_LABEL");
   }
 
   // Icons keep their preview colour. Only the card surface follows the node type.
@@ -133,10 +133,10 @@ export function checkNodeIcons({
       !nodeIconTsx.includes("data-palette={kind}")) {
     errors.push("NodeIcon.tsx: use the resolved icon colour in all views");
   }
-  if (!sorackNodeTsx.includes("const palette = iconForType(kind)") ||
-      !sorackNodeTsx.includes("data-palette={palette}") ||
-      !/<NodeIcon\b[^>]*kind=\{iconKind\}/.test(sorackNodeTsx)) {
-    errors.push("SorackNode.tsx: keep the card's type palette independent of the icon");
+  if (!dorackNodeTsx.includes("const palette = iconForType(kind)") ||
+      !dorackNodeTsx.includes("data-palette={palette}") ||
+      !/<NodeIcon\b[^>]*kind=\{iconKind\}/.test(dorackNodeTsx)) {
+    errors.push("DorackNode.tsx: keep the card's type palette independent of the icon");
   }
   if ((appTsx.match(/<NodeIcon\s+node=\{node\}/g) ?? []).length < 3) {
     errors.push("App.tsx: pass the node in tree branches, leaves and flat rows");
@@ -165,7 +165,7 @@ const files = {
   iconMapTs: readFileSync(resolve(root, "web/src/lib/icon-map.ts"), "utf8"),
   nodeIconTsx: readFileSync(resolve(root, "web/src/components/icons/NodeIcon.tsx"), "utf8"),
   nodeIconCss: readFileSync(resolve(root, "web/src/components/icons/NodeIcon.css"), "utf8"),
-  sorackNodeTsx: readFileSync(resolve(root, "web/src/features/topology-flow/SorackNode.tsx"), "utf8"),
+  dorackNodeTsx: readFileSync(resolve(root, "web/src/features/topology-flow/DorackNode.tsx"), "utf8"),
   appTsx: readFileSync(resolve(root, "web/src/App.tsx"), "utf8"),
   searchBoxTsx: readFileSync(resolve(root, "web/src/features/search/SearchBox.tsx"), "utf8"),
   cardGalleryTsx: readFileSync(resolve(root, "web/src/features/lab/CardGallery.tsx"), "utf8"),
@@ -207,8 +207,8 @@ if (process.argv.includes("--self-test")) {
       input: { ...files, nodeIconTsx: files.nodeIconTsx.replace("  cron: (", "  cron_missing: (") },
     },
     {
-      name: "reintroduced duplicate KIND_LABEL in SorackNode.tsx",
-      input: { ...files, sorackNodeTsx: files.sorackNodeTsx + "\nconst KIND_LABEL = {};\n" },
+      name: "reintroduced duplicate KIND_LABEL in DorackNode.tsx",
+      input: { ...files, dorackNodeTsx: files.dorackNodeTsx + "\nconst KIND_LABEL = {};\n" },
     },
     {
       name: "raw node.kind passed to NodeIcon in App.tsx",
@@ -220,7 +220,7 @@ if (process.argv.includes("--self-test")) {
     },
     {
       name: "card inherits custom glyph colour",
-      input: { ...files, sorackNodeTsx: files.sorackNodeTsx.replace("data-palette={palette}", "data-palette={iconKind}") },
+      input: { ...files, dorackNodeTsx: files.dorackNodeTsx.replace("data-palette={palette}", "data-palette={iconKind}") },
     },
     {
       name: "custom icon loses its preview colour",

@@ -14,7 +14,7 @@ test.describe("login", () => {
 
   // This is also the check that the session cookie is actually accepted, which
   // is not the same as the login request succeeding. Over plain http with
-  // SORACK_COOKIE_SECURE at its default (true) the browser drops the
+  // DORACK_COOKIE_SECURE at its default (true) the browser drops the
   // Set-Cookie: POST /api/auth/login returns 200 and every request after it
   // is 401. Nothing else in CI would notice, and the screen shows no error.
   test("accepts the right password and keeps the session across a reload", async ({ page }) => {

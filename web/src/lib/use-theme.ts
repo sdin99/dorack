@@ -13,7 +13,7 @@ export function useTheme() {
     document.documentElement.dataset.theme = next;
     setTheme(next);
     try {
-      localStorage.setItem("sorack-theme", next);
+      localStorage.setItem("dorack-theme", next);
     } catch {
       // The current document can still switch themes when storage is blocked.
     }

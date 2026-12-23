@@ -6,8 +6,8 @@ test("preview infrastructure changes before saving or unregistering software", a
   page.on("pageerror", error => errors.push(error.message));
   await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1366, height: 768 });
   await page.addInitScript(dark => {
-    localStorage.setItem("sorack-lang", "ko");
-    localStorage.setItem("sorack-theme", dark ? "dark" : "light");
+    localStorage.setItem("dorack-lang", "ko");
+    localStorage.setItem("dorack-theme", dark ? "dark" : "light");
   }, mobile);
   const createdAt = "2026-01-01T00:00:00Z";
   const nodes = ["Hypervisor 01", "worker-02", "gateway"].map((name, i) => ({
@@ -44,7 +44,7 @@ test("preview infrastructure changes before saving or unregistering software", a
   await expect(option("vm")).toHaveAttribute("aria-pressed", "true");
   await expect(apply).toBeDisabled();
   await option("vm").click();
-  await expect(panel.locator(".ic-preview .sorack-node-card")).toHaveAttribute("data-palette", "vm");
+  await expect(panel.locator(".ic-preview .dorack-node-card")).toHaveAttribute("data-palette", "vm");
   await panel.locator(".ic-monitor summary").click();
   // An agent is connected from the monitoring tab, so an unchecked server leads there.
   await expect(panel.locator(".ic-monitor .probe-hint")).toContainText("모니터링 탭에서 에이전트를 연결");
@@ -55,7 +55,7 @@ test("preview infrastructure changes before saving or unregistering software", a
   await expect(option("container")).toBeVisible();
   await panel.getByRole("searchbox").fill("");
   await option("container").click();
-  await expect(panel.locator(".ic-preview .sorack-node-card")).toHaveAttribute("data-palette", "ct");
+  await expect(panel.locator(".ic-preview .dorack-node-card")).toHaveAttribute("data-palette", "ct");
   await expect(panel.locator(".ic-impact")).toContainText("Grafana HTTP");
   await expect(panel.locator(".ic-impact")).toContainText("1개 유지");
   await expect(panel.locator(".ic-warning")).toContainText("Docker TCP");

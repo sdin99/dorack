@@ -5,7 +5,7 @@ import { DismissOnBack } from "@/lib/DismissOnBack";
 import { DorackLogo } from "@/components/DorackLogo";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { GitInline } from "@/features/git/GitInline";
-import { useSorack } from "@/lib/data-source/SorackData";
+import { useDorack } from "@/lib/data-source/DorackData";
 import type { ApiRunbook } from "@/lib/data-source/api";
 import { CopyButton, Glyph, Modal, hasStatus } from "./RunbookControls";
 import { renderMarkdown } from "./RunbookMarkdown";
@@ -23,7 +23,7 @@ type ScreenProps = {
 export function RunbookScreen({ runbookId, onClose, onJumpNode, settingsAction }: ScreenProps) {
   const { t } = useTranslation();
   const ui = (key: string) => t("runbook.ui." + key);
-  const { RUNBOOKS, NODES, archivedNodes, runbookError, runbookLoading, retryRunbooks } = useSorack();
+  const { RUNBOOKS, NODES, archivedNodes, runbookError, runbookLoading, retryRunbooks } = useDorack();
   const navigate = useNavigate();
   const { state } = useLocation();
   const [recent, setRecent] = useState<string[]>([]);
@@ -130,7 +130,7 @@ export function RunbookScreen({ runbookId, onClose, onJumpNode, settingsAction }
 
 function DeleteRunbook({ row, onDone }: { row: ApiRunbook; onDone: () => void }) {
   const { t } = useTranslation();
-  const { deleteRunbook } = useSorack();
+  const { deleteRunbook } = useDorack();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -158,7 +158,7 @@ function Reader({ rb, children, onNode, onOpen, nodeLabel }: {
   rb: ApiRunbook; children: ReactNode; onNode: Jump; onOpen: Jump; nodeLabel: (id: string) => string;
 }) {
   const { t, i18n } = useTranslation();
-  const { NODES, RUNBOOKS } = useSorack();
+  const { NODES, RUNBOOKS } = useDorack();
   const ui = (key: string) => t("runbook.ui." + key);
   const body = useRef<HTMLDivElement>(null);
   const [titles, setTitles] = useState<string[]>([]);

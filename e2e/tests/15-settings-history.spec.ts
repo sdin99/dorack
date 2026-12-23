@@ -2,7 +2,7 @@ import { test, expect, login } from "./fixtures.js";
 import type { Page } from "@playwright/test";
 
 async function setup(page: Page, mobile: boolean) {
-  await page.addInitScript(() => localStorage.setItem("sorack-lang", "ko"));
+  await page.addInitScript(() => localStorage.setItem("dorack-lang", "ko"));
   await login(page);
   const id = "worker-" + Date.now(), client = id + "-client";
   const post = async (path: string, data: object) => {

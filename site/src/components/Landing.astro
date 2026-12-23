@@ -13,9 +13,9 @@ const t = strings(Astro.props.lang);
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>{t.title}</title>
 <meta name="description" content={t.description} />
-<link rel="alternate" hreflang="en" href="https://sorack.com/" />
-<link rel="alternate" hreflang="ko" href="https://sorack.com/ko/" />
-<link rel="alternate" hreflang="x-default" href="https://sorack.com/" />
+<link rel="alternate" hreflang="en" href="https://dorack.dev/" />
+<link rel="alternate" hreflang="ko" href="https://dorack.dev/ko/" />
+<link rel="alternate" hreflang="x-default" href="https://dorack.dev/" />
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 
 <!-- FOUC-free theme: set before paint -->
@@ -34,7 +34,7 @@ const t = strings(Astro.props.lang);
 
 <style>
 /* ============================================================
-   sorack.com — design tokens (single source of truth)
+   dorack.dev — design tokens (single source of truth)
    To theme Starlight, override these same CSS variables.
    ============================================================ */
 :root {
@@ -372,14 +372,14 @@ footer.foot { padding:46px 0 56px; }
     <a class="brand" href="#top" aria-label={t.homeAria}>
       <span class="mark" aria-hidden="true"><i class="a"></i><i class="b"></i></span>
       <span class="wordmark">
-        <span class="w">sorack</span>
+        <span class="w">Dorack</span>
         <span class="sub">{t.brandSub}</span>
       </span>
     </a>
     <nav class="nav-links" id="navlinks">
       <a href="#features">{t.navFeatures}</a>
       <a href={t.docsHref}>{t.navDocs}</a>
-      <a href="https://github.com/sdin99/sorack" target="_blank" rel="noopener">GitHub <span class="ext">↗</span></a>
+      <a href="https://github.com/sdin99/dorack" target="_blank" rel="noopener">GitHub <span class="ext">↗</span></a>
       <a href={t.langSwitchHref} hreflang={t.lang === "en" ? "ko" : "en"} lang={t.lang === "en" ? "ko" : "en"}>{t.langSwitchLabel}</a>
       <button class="toggle" id="themeBtn" aria-label={t.themeLabel} title={t.themeLabel}>
         <span class="moon">☾</span><span class="sun">☀</span>
@@ -397,7 +397,7 @@ footer.foot { padding:46px 0 56px; }
       <h1>{t.heroTitlePre}<em>{t.heroTitleEm}</em>{t.heroTitlePost}</h1>
       <p class="lede">{t.heroLede}</p>
       <div class="hero-cta">
-        <a class="btn btn-primary" href="https://github.com/sdin99/sorack" target="_blank" rel="noopener">{t.ctaGithub} <span class="arrow">↗</span></a>
+        <a class="btn btn-primary" href="https://github.com/sdin99/dorack" target="_blank" rel="noopener">{t.ctaGithub} <span class="arrow">↗</span></a>
         <a class="btn btn-ghost" href={t.docsHref}>{t.ctaDocs} <span class="arrow">→</span></a>
       </div>
     </div>
@@ -543,14 +543,14 @@ footer.foot { padding:46px 0 56px; }
       <div class="browser">
         <div class="bar">
           <div class="lights"><i class="r"></i><i class="y"></i><i class="g"></i></div>
-          <div class="url">sorack / topology</div>
+          <div class="url">Dorack / topology</div>
         </div>
         <div class="shot"><img src="/shots/topology.png" alt={t.shotTopoAlt} loading="lazy" /></div>
       </div>
       <div class="browser">
         <div class="bar">
           <div class="lights"><i class="r"></i><i class="y"></i><i class="g"></i></div>
-          <div class="url">sorack / node/k8s-cluster</div>
+          <div class="url">Dorack / node/k8s-cluster</div>
         </div>
         <div class="shot detail"><img src="/shots/detail.png" alt={t.shotDetailAlt} loading="lazy" /></div>
       </div>
@@ -570,10 +570,10 @@ footer.foot { padding:46px 0 56px; }
     <div class="term">
       <div class="bar">
         <div class="lights"><i class="r"></i><i class="y"></i><i class="g"></i></div>
-        <span class="t">bash — sorack</span>
+        <span class="t">bash — dorack</span>
       </div>
 <pre><span class="cm">{t.qsComment1}</span>
-<span class="p">$</span> git clone https://github.com/sdin99/sorack && cd sorack
+<span class="p">$</span> git clone https://github.com/sdin99/dorack && cd dorack
 <span class="p">$</span> pnpm install
 
 <span class="cm">{t.qsComment2}</span>
@@ -593,7 +593,7 @@ footer.foot { padding:46px 0 56px; }
       <span class="fmono">{t.footTagline} · <a href="https://spdx.org/licenses/AGPL-3.0-only.html" target="_blank" rel="noopener">AGPL-3.0-only</a></span>
     </div>
     <div class="links">
-      <a href="https://github.com/sdin99/sorack" target="_blank" rel="noopener">GitHub ↗</a>
+      <a href="https://github.com/sdin99/dorack" target="_blank" rel="noopener">GitHub ↗</a>
       <a href={t.docsHref}>{t.navDocs}</a>
       <a href="#features">{t.navFeatures}</a>
     </div>

@@ -17,7 +17,7 @@ async function call(method, path, body, expected = 200, key, tag) {
   if (expected === 500) return res.text();
   return res.json();
 }
-await call("POST", "auth/login", { username: process.env.SORACK_ADMIN_USERNAME, password: process.env.SORACK_ADMIN_PASSWORD });
+await call("POST", "auth/login", { username: process.env.DORACK_ADMIN_USERNAME, password: process.env.DORACK_ADMIN_PASSWORD });
 const prefix = "retry-" + randomUUID();
 const get = id => call("GET", "nodes/" + id);
 const post = (path, body, key = randomUUID(), status = 200) => call("POST", "nodes/" + path, body, status, key);

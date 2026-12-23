@@ -1,8 +1,8 @@
-# Local single-host test deployment for sorack.
+# Local single-host test deployment for Dorack.
 #
 # Properties enforced by scripts/check-compose-hardening.py:
 #   - Production-parity single-container build (repo root Dockerfile, non-root 1000:1000)
-#   - Loopback-only host port binding (127.0.0.1:<SORACK_BIND_PORT> -> :3001); 0 LAN/WAN ports
+#   - Loopback-only host port binding (127.0.0.1:<DORACK_BIND_PORT> -> :3001); 0 LAN/WAN ports
 #   - Isolated internal-only Postgres 17 (0 host ports, non-root 70:70, pinned digest)
 #   - Read-only root filesystems, all Linux capabilities dropped, no-new-privileges
 #   - Health collector disabled by default so synthetic seed records never probe real hosts
@@ -11,7 +11,7 @@
 #   node scripts/init-compose.mjs
 #   docker compose -p dorack --env-file "$HOME/.dorack/compose.env" -f compose.test.yaml up -d --build --wait
 
-name: sorack-test
+name: dorack-test
 
 services:
   postgres:
@@ -24,12 +24,12 @@ services:
     security_opt:
       - no-new-privileges:true
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-sorack_test}
-      POSTGRES_USER: ${POSTGRES_USERNAME:-sorack}
+      POSTGRES_DB: ${POSTGRES_DB:-dorack_test}
+      POSTGRES_USER: ${POSTGRES_USERNAME:-dorack}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       PGDATA: /var/lib/postgresql/data/pgdata
     volumes:
-      - sorack_test_pgdata:/var/lib/postgresql/data
+      - dorack_test_pgdata:/var/lib/postgresql/data
     tmpfs:
       - /tmp:rw,noexec,nosuid,mode=1777,size=64m
       - /var/run/postgresql:rw,noexec,nosuid,uid=70,gid=70,mode=0775,size=16m
@@ -42,7 +42,7 @@ services:
       retries: 10
       start_period: 10s
 
-  sorack:
+  dorack:
     build:
       context: .
       dockerfile: Dockerfile
@@ -57,27 +57,27 @@ services:
       postgres:
         condition: service_healthy
     ports:
-      # Hard-locked to 127.0.0.1 so overriding SORACK_BIND_PORT in .env
+      # Hard-locked to 127.0.0.1 so overriding DORACK_BIND_PORT in .env
       # cannot widen exposure to 0.0.0.0. Use a private mesh proxy (e.g.
       # Tailscale Serve) if access from another private device is needed.
-      - "127.0.0.1:${SORACK_BIND_PORT:-18301}:3001"
+      - "127.0.0.1:${DORACK_BIND_PORT:-18301}:3001"
     environment:
       POSTGRES_HOST: postgres
       POSTGRES_PORT: "5432"
-      POSTGRES_DB: ${POSTGRES_DB:-sorack_test}
-      POSTGRES_USERNAME: ${POSTGRES_USERNAME:-sorack}
+      POSTGRES_DB: ${POSTGRES_DB:-dorack_test}
+      POSTGRES_USERNAME: ${POSTGRES_USERNAME:-dorack}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
-      SORACK_AUTH_SECRET: ${SORACK_AUTH_SECRET:?set SORACK_AUTH_SECRET in .env}
-      SORACK_GIT_TOKEN_KEY: ${SORACK_GIT_TOKEN_KEY:-}
-      SORACK_ADMIN_USERNAME: ${SORACK_ADMIN_USERNAME:-admin}
-      SORACK_ADMIN_PASSWORD: ${SORACK_ADMIN_PASSWORD:?set SORACK_ADMIN_PASSWORD in .env}
-      SORACK_COOKIE_SECURE: ${SORACK_COOKIE_SECURE:-false}
-      SORACK_HEALTH_FRESHNESS_MULTIPLIER: ${SORACK_HEALTH_FRESHNESS_MULTIPLIER:-2}
-      SORACK_HEALTH_ENABLED: ${SORACK_HEALTH_ENABLED:-false}
-      SORACK_PG_TARGETS: ${SORACK_PG_TARGETS:-}
-      SORACK_RUNBOOKS_DIR: /runbooks
+      DORACK_AUTH_SECRET: ${DORACK_AUTH_SECRET:?set DORACK_AUTH_SECRET in .env}
+      DORACK_GIT_TOKEN_KEY: ${DORACK_GIT_TOKEN_KEY:-}
+      DORACK_ADMIN_USERNAME: ${DORACK_ADMIN_USERNAME:-admin}
+      DORACK_ADMIN_PASSWORD: ${DORACK_ADMIN_PASSWORD:?set DORACK_ADMIN_PASSWORD in .env}
+      DORACK_COOKIE_SECURE: ${DORACK_COOKIE_SECURE:-false}
+      DORACK_HEALTH_FRESHNESS_MULTIPLIER: ${DORACK_HEALTH_FRESHNESS_MULTIPLIER:-2}
+      DORACK_HEALTH_ENABLED: ${DORACK_HEALTH_ENABLED:-false}
+      DORACK_PG_TARGETS: ${DORACK_PG_TARGETS:-}
+      DORACK_RUNBOOKS_DIR: /runbooks
     volumes:
-      - sorack_test_runbooks:/runbooks
+      - dorack_test_runbooks:/runbooks
     tmpfs:
       - /tmp:rw,noexec,nosuid,mode=1777,size=64m
     networks:
@@ -102,5 +102,5 @@ networks:
     internal: true
 
 volumes:
-  sorack_test_pgdata:
-  sorack_test_runbooks:
+  dorack_test_pgdata:
+  dorack_test_runbooks:

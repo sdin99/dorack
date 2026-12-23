@@ -46,14 +46,14 @@ services:
       POSTGRES_DB: summary_proxy_test
       POSTGRES_USERNAME: fixture
       POSTGRES_PASSWORD: ${DB_PASS:?}
-      SORACK_AUTH_SECRET: ${AUTH_SECRET:?}
-      SORACK_ADMIN_PASSWORD: ${ADMIN_PASS:?}
-      SORACK_HEALTH_ENABLED: "false"
-      SORACK_RUNBOOKS_DIR: /tmp/runbooks
-      SORACK_SUMMARY_API_ENABLED: ${READS_ENABLED:?}
-      SORACK_SUMMARY_TRANSPORT: proxy
-      SORACK_SUMMARY_TRUSTED_PROXY_IP: 198.51.100.2
-      SORACK_SUMMARY_HOST: summary.example.com:8443
+      DORACK_AUTH_SECRET: ${AUTH_SECRET:?}
+      DORACK_ADMIN_PASSWORD: ${ADMIN_PASS:?}
+      DORACK_HEALTH_ENABLED: "false"
+      DORACK_RUNBOOKS_DIR: /tmp/runbooks
+      DORACK_SUMMARY_API_ENABLED: ${READS_ENABLED:?}
+      DORACK_SUMMARY_TRANSPORT: proxy
+      DORACK_SUMMARY_TRUSTED_PROXY_IP: 198.51.100.2
+      DORACK_SUMMARY_HOST: summary.example.com:8443
     networks:
       storage: {}
       upstream: {ipv4_address: 198.51.100.3}

@@ -17,11 +17,11 @@
 export const landing = {
   en: {
     lang: "en",
-    title: "sorack — homelab control plane",
+    title: "Dorack — homelab control plane",
     description:
       "The control plane for the homelab you actually run. Inventory, topology and per-axis monitoring in one self-hosted, open-source dashboard.",
     docsHref: "/docs/",
-    homeAria: "sorack home",
+    homeAria: "Dorack home",
     brandSub: "homelab control plane",
     navFeatures: "Features",
     navDocs: "Docs",
@@ -65,9 +65,9 @@ export const landing = {
     showKicker: "in the app",
     showTitle: "The site is just the app, standing still.",
     showLede:
-      "Real screens from sorack — your homelab as a live topology graph, and a node's two-axis detail.",
-    shotTopoAlt: "sorack topology view — nodes and typed edges with live status",
-    shotDetailAlt: "sorack node detail — spec, status and related runbooks",
+      "Real screens from Dorack — your homelab as a live topology graph, and a node's two-axis detail.",
+    shotTopoAlt: "Dorack topology view — nodes and typed edges with live status",
+    shotDetailAlt: "Dorack node detail — spec, status and related runbooks",
     qsKicker: "quickstart",
     qsTitle: "Up and running in minutes.",
     qsBody:
@@ -75,15 +75,15 @@ export const landing = {
     qsCta: "Full guide",
     qsComment1: "# need Node 22 + any Postgres instance",
     qsComment2: "# point at your Postgres, then start web + api",
-    footTagline: "sorack — homelab control plane",
+    footTagline: "Dorack — homelab control plane",
   },
   ko: {
     lang: "ko",
-    title: "sorack — 홈랩 컨트롤 플레인",
+    title: "Dorack — 홈랩 컨트롤 플레인",
     description:
       "실제로 운영하는 홈랩을 위한 컨트롤 플레인입니다. 인벤토리, 토폴로지, 축별 모니터링을 셀프 호스팅 오픈소스 대시보드 하나에서 다룹니다.",
     docsHref: "/ko/docs/",
-    homeAria: "sorack 홈",
+    homeAria: "Dorack 홈",
     brandSub: "홈랩 컨트롤 플레인",
     navFeatures: "기능",
     navDocs: "문서",
@@ -126,9 +126,9 @@ export const landing = {
     showKicker: "앱 화면",
     showTitle: "사이트에 보이는 화면이 곧 앱입니다.",
     showLede:
-      "sorack의 실제 화면입니다. 홈랩을 토폴로지 그래프로 보는 화면과 노드의 2축 상세 화면입니다.",
-    shotTopoAlt: "sorack 토폴로지 화면: 노드와 타입이 있는 엣지, 실시간 상태",
-    shotDetailAlt: "sorack 노드 상세 화면: 사양, 상태, 관련 런북",
+      "Dorack의 실제 화면입니다. 홈랩을 토폴로지 그래프로 보는 화면과 노드의 2축 상세 화면입니다.",
+    shotTopoAlt: "Dorack 토폴로지 화면: 노드와 타입이 있는 엣지, 실시간 상태",
+    shotDetailAlt: "Dorack 노드 상세 화면: 사양, 상태, 관련 런북",
     qsKicker: "빠른 시작",
     qsTitle: "몇 분이면 실행할 수 있습니다.",
     qsBody:
@@ -136,7 +136,7 @@ export const landing = {
     qsCta: "전체 안내",
     qsComment1: "# Node 22와 PostgreSQL 인스턴스가 필요합니다",
     qsComment2: "# Postgres 접속 정보를 설정하고 web과 api를 시작합니다",
-    footTagline: "sorack — 홈랩 컨트롤 플레인",
+    footTagline: "Dorack — 홈랩 컨트롤 플레인",
   },
 } as const;
 

@@ -1,7 +1,7 @@
 import { test, expect, login } from "./fixtures.js";
 
 test("certificate alert merges once, opens settings and keeps paused recovery distinct", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("sorack-lang", "ko"));
+  await page.addInitScript(() => localStorage.setItem("dorack-lang", "ko"));
   let stage = "replacement";
   const now = Date.now();
   const notice = () => ({ kind: stage, at: now, remaining: stage === "replacement" ? 6 * 86_400_000 : null });

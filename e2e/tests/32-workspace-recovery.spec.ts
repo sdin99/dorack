@@ -9,7 +9,7 @@ const invPath = "**/api/inventory";
 const notices = "**/api/alerts?view=bell";
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("sorack-lang", "ko"));
+  await page.addInitScript(() => localStorage.setItem("dorack-lang", "ko"));
   await login(page);
 });
 
@@ -101,12 +101,12 @@ test("browser notes preserve a failed draft and retry without losing legacy note
   await page.addInitScript(() => {
     const original = Storage.prototype.setItem;
     Storage.prototype.setItem = function(key, value) {
-      if (key === "sorack-overrides-v1" && sessionStorage.getItem("quota")) throw new DOMException("Full", "QuotaExceededError");
+      if (key === "dorack-overrides-v1" && sessionStorage.getItem("quota")) throw new DOMException("Full", "QuotaExceededError");
       original.call(this, key, value);
     };
   });
   await page.evaluate(() => {
-    localStorage.setItem("sorack-overrides-v1", JSON.stringify({ primary: { description: "legacy" } }));
+    localStorage.setItem("dorack-overrides-v1", JSON.stringify({ primary: { description: "legacy" } }));
     sessionStorage.setItem("quota", "1");
   });
   await openDetail(page, isMobile);

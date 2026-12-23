@@ -9,7 +9,7 @@ import { collectorPolicy } from "./dist/lib/node-write.js";
 import { readStatusSummary, SUMMARY_POLICY_VERSION, SUMMARY_SCOPE, uidPattern } from "./dist/lib/status-summary.js";
 
 if (process.env.SUMMARY_TEST !== "disposable" || process.env.POSTGRES_HOST !== "postgres" ||
-    process.env.POSTGRES_DB !== "summary_c1_test" || process.env.SORACK_SUMMARY_API_ENABLED !== "false") {
+    process.env.POSTGRES_DB !== "summary_c1_test" || process.env.DORACK_SUMMARY_API_ENABLED !== "false") {
   throw Error("Disposable permissions project required");
 }
 
@@ -30,7 +30,7 @@ async function transaction(fn) {
 // The device must never carry the browser cookie. Store the same irreversible
 // session reference as auth.sessions for server-side checks during completion.
 function sessionRef(cookie) {
-  return createHash("sha256").update(cookie + process.env.SORACK_AUTH_SECRET).digest("hex");
+  return createHash("sha256").update(cookie + process.env.DORACK_AUTH_SECRET).digest("hex");
 }
 async function admin(tx, cookie) {
   const actor = await lockSessionOwner(tx, cookie);

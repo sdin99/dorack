@@ -140,7 +140,7 @@ export function NodeIcon(props: NodeIconProps) {
 
   return (
     <svg
-      className="sorack-node-icon"
+      className="dorack-node-icon"
       data-palette={kind}
       data-icon-kind={kind}
       data-compact={size <= 20 || undefined}

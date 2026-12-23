@@ -24,10 +24,10 @@ services:
       POSTGRES_USERNAME: lab
       POSTGRES_PASSWORD: ${LAB_PASSWORD:?use permissions.ps1}
       POSTGRES_DB: summary_c1_test
-      SORACK_ADMIN_USERNAME: lab
-      SORACK_COOKIE_SECURE: "false"
-      SORACK_HEALTH_ENABLED: "false"
-      SORACK_SUMMARY_API_ENABLED: "false"
+      DORACK_ADMIN_USERNAME: lab
+      DORACK_COOKIE_SECURE: "false"
+      DORACK_HEALTH_ENABLED: "false"
+      DORACK_SUMMARY_API_ENABLED: "false"
       SUMMARY_TEST: disposable
       SUMMARY_KEYS_TEST: disposable
     volumes:

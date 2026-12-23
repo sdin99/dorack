@@ -8,7 +8,7 @@
 // decryptToken() returns it unchanged so the user can keep using the
 // token; the next PATCH that touches it will re-store it encrypted.
 //
-// Master key: 32 bytes, base64 in env (`SORACK_GIT_TOKEN_KEY`). See
+// Master key: 32 bytes, base64 in env (`DORACK_GIT_TOKEN_KEY`). See
 // lib/env.ts — missing → random + warn (same model as AUTH_SECRET).
 
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
@@ -51,7 +51,7 @@ export function decryptToken(stored: string | null | undefined): string | undefi
   } catch (e) {
     // Tampered or key-rotation mismatch — surface the failure rather than
     // returning garbage that would later produce a confusing auth error.
-    console.warn("[git] failed to decrypt PAT — wrong SORACK_GIT_TOKEN_KEY?");
+    console.warn("[git] failed to decrypt PAT — wrong DORACK_GIT_TOKEN_KEY?");
     return undefined;
   }
 }

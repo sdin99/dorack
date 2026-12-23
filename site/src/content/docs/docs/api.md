@@ -18,7 +18,7 @@ in **AI connections**.
 ## Upgrading from general automation keys
 
 General key issuance and authentication have been retired. Management
-requests with `sorack_key_` or `sorack_pat_` credentials return `401`.
+requests with those keys return `401`.
 Stored key records remain in the database. Rolling back to an earlier
 release can reactivate them.
 
@@ -45,7 +45,7 @@ node:
 `PATCH` merges `meta`, so keys you do not send are kept. Two exceptions apply.
 
 - `meta.software` is an array and is replaced as a whole.
-- When you send `meta.software`, sorack deletes the probes of any software not
+- When you send `meta.software`, Dorack deletes the probes of any software not
   in the new list. This matches the UI, where unchecking software also removes
   its probe and collected metrics.
 
@@ -54,7 +54,7 @@ sending `{"software":["containerd"],…}` and then `{"software":["kubelet"],…}
 leaves only `kubelet`, with no error. Send the complete list for a node in a
 single `PATCH`.
 
-You do not need to send `meta.observed.*`. The collector owns it, and sorack
+You do not need to send `meta.observed.*`. The collector owns it, and Dorack
 keeps the stored value on every write.
 
 ## Current health and result validity
@@ -73,7 +73,7 @@ an expired reading give `unknown`. The respective `reason` values are `disabled`
 `ok`, `warn`, `err` or `unknown`.
 
 Set **Result validity** under monitoring to 2 through 10 effective intervals.
-The default follows `SORACK_HEALTH_FRESHNESS_MULTIPLIER` on the server.
+The default follows `DORACK_HEALTH_FRESHNESS_MULTIPLIER` on the server.
 At the default of 2, a 30-second check stays current through 60 seconds after
 completion. Software intervals between collector sweeps round up to the next
 eligible sweep.
@@ -109,7 +109,7 @@ periodically to catch expired results.
 ## PostgreSQL runtime checks
 
 TCP checks only test port availability. To query a running database, supply the
-following JSON array in the API server's `SORACK_PG_TARGETS` environment variable
+following JSON array in the API server's `DORACK_PG_TARGETS` environment variable
 and restart the API server. This checks registered databases only. It does not scan installed packages.
 
 ```json
@@ -124,7 +124,7 @@ and restart the API server. This checks registered databases only. It does not s
   Certificate verification is on by default. Reserve `"tls":false` for isolated local tests.
 - Under **Software settings → PostgreSQL → Connection**, select **PostgreSQL** and
   run **Check now**. The preview leaves your manual version unchanged until you apply and save it.
-- Scheduled collection requires both `SORACK_HEALTH_ENABLED=true` and monitoring
+- Scheduled collection requires both `DORACK_HEALTH_ENABLED=true` and monitoring
   for the software. The server setting affects other monitored nodes too and defaults
   to off in the test stack.
 

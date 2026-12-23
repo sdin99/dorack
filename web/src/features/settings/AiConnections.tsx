@@ -45,11 +45,11 @@ function Copy({ text, title }: { text: string; title: string }) {
 // The one place that says whether a new connection can work right now.
 // The settings behind each missing part, with documentation values only.
 const settings: Record<string, string> = {
-  receiver: "SORACK_SUMMARY_API_ENABLED=true",
-  receiver_config: "SORACK_SUMMARY_HOST=mcp.example.com\nSORACK_SUMMARY_TRUSTED_PROXY_IP=192.0.2.10\nSORACK_AUTH_SECRET",
-  cookie: "SORACK_COOKIE_SECURE=true",
-  origin: "SORACK_MCP_UI_ORIGIN=https://admin.example.com",
-  origin_invalid: "SORACK_MCP_UI_ORIGIN=https://admin.example.com",
+  receiver: "DORACK_SUMMARY_API_ENABLED=true",
+  receiver_config: "DORACK_SUMMARY_HOST=mcp.example.com\nDORACK_SUMMARY_TRUSTED_PROXY_IP=192.0.2.10\nDORACK_AUTH_SECRET",
+  cookie: "DORACK_COOKIE_SECURE=true",
+  origin: "DORACK_MCP_UI_ORIGIN=https://admin.example.com",
+  origin_invalid: "DORACK_MCP_UI_ORIGIN=https://admin.example.com",
 };
 
 function Status({ info, unlock }: { info: State; unlock?: () => void }) {

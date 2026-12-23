@@ -118,9 +118,9 @@ before enabling access. If you do not have a trusted proxy, see
    can also connect through it.
 
 ```ini
-SORACK_MCP_UI_ORIGIN=https://admin.example.com
-SORACK_SUMMARY_HOST=mcp.example.com
-SORACK_SUMMARY_TRUSTED_PROXY_IP=192.0.2.10
+DORACK_MCP_UI_ORIGIN=https://admin.example.com
+DORACK_SUMMARY_HOST=mcp.example.com
+DORACK_SUMMARY_TRUSTED_PROXY_IP=192.0.2.10
 ```
 
 Apply the two files together from the checkout. Use the same project name
@@ -140,7 +140,7 @@ proxy peer.
 To turn off access, use emergency stop, remove the proxy route and repeat
 the original Compose command with only `compose.test.yaml`. Keep the
 project name and volumes. If continuing to use management HTTPS, also set
-`SORACK_COOKIE_SECURE=true` in the settings file.
+`DORACK_COOKIE_SECURE=true` in the settings file.
 
 ## Operator setup
 
@@ -152,15 +152,15 @@ network. For private networks, prefer a client running on that network.
 Example for a trusted reverse proxy, using documentation values only
 
 ```ini
-SORACK_SUMMARY_API_ENABLED=true
-SORACK_SUMMARY_HOST=mcp.example.com
-SORACK_SUMMARY_TRANSPORT=proxy
-SORACK_SUMMARY_TRUSTED_PROXY_IP=192.0.2.10
-SORACK_COOKIE_SECURE=true
-SORACK_MCP_UI_ORIGIN=https://admin.example.com
+DORACK_SUMMARY_API_ENABLED=true
+DORACK_SUMMARY_HOST=mcp.example.com
+DORACK_SUMMARY_TRANSPORT=proxy
+DORACK_SUMMARY_TRUSTED_PROXY_IP=192.0.2.10
+DORACK_COOKIE_SECURE=true
+DORACK_MCP_UI_ORIGIN=https://admin.example.com
 ```
 
-Set a strong, persistent `SORACK_AUTH_SECRET` through the deployment's secret
+Set a strong, persistent `DORACK_AUTH_SECRET` through the deployment's secret
 store. Empty values and published example secrets disable the external
 listener. Keep the same secret on every replica and across restarts.
 Use the exact UI origin without a path or trailing slash. Keep the

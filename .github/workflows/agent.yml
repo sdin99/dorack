@@ -64,20 +64,20 @@ jobs:
           set -euo pipefail
           cat > "$RUNNER_TEMP/dorack.env" <<'ENV'
           POSTGRES_PASSWORD=ci-not-a-secret
-          SORACK_AUTH_SECRET=ci-auth-secret-not-a-secret
-          SORACK_ADMIN_PASSWORD=ci-password-not-a-secret
-          SORACK_HEALTH_ENABLED=true
+          DORACK_AUTH_SECRET=ci-auth-secret-not-a-secret
+          DORACK_ADMIN_PASSWORD=ci-password-not-a-secret
+          DORACK_HEALTH_ENABLED=true
           ENV
           docker compose -p dorack-ci --env-file "$RUNNER_TEMP/dorack.env" -f compose.test.yaml up -d --build --wait
 
       - name: Install, connect, update and remove the agent
         run: |
-          sudo CI=true SORACK_ADMIN_PASSWORD=ci-password-not-a-secret \
+          sudo CI=true DORACK_ADMIN_PASSWORD=ci-password-not-a-secret \
             "$(command -v node)" scripts/test-agent-install.mjs dist http://127.0.0.1:18301
 
       - name: Dorack log
         if: failure()
-        run: docker compose -p dorack-ci --env-file "$RUNNER_TEMP/dorack.env" -f compose.test.yaml logs sorack
+        run: docker compose -p dorack-ci --env-file "$RUNNER_TEMP/dorack.env" -f compose.test.yaml logs dorack
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: github.ref_type == 'tag'
@@ -107,4 +107,4 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --latest=false \
             --title "dorack-agent ${GITHUB_REF_NAME#agent-v}" \
-            --notes "Install it from the monitoring settings of a node in Dorack. Documentation: https://sorack.com/docs/agent/"
+            --notes "Install it from the monitoring settings of a node in Dorack. Documentation: https://dorack.dev/docs/agent/"

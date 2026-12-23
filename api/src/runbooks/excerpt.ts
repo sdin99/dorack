@@ -71,9 +71,9 @@ export function excerpt(markdown: string) {
 
 const forbidden = [
   /[\u0000-\u0009\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/u,
-  /[<>\x60]|~~|\[\[|\]\s*[\[(]|!\[|sorack-(?:node|runbook):/iu,
+  /[<>\x60]|~~|\[\[|\]\s*[\[(]|!\[|dorack-(?:node|runbook):/iu,
   /(?:\b[a-z][\w+.-]*:\/\/|(?:^|\s)\/{1,2}\S|www\.|[\w.+-]+@[\w.-]+\.\w+|\b(?:\d{1,3}\.){3}\d{1,3}\b|(?:[\da-f]{0,4}:){2,}[\da-f:]+)/iu,
-  /(?:-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:password|passwd|secret|api[_-]?key|token|비밀번호)\s*[:=]|\bbearer\s+\S+|\b(?:sorack_|dorack_|gh[pousr]_|sk-)[\w-]{8,})/iu,
+  /(?:-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:password|passwd|secret|api[_-]?key|token|비밀번호)\s*[:=]|\bbearer\s+\S+|\b(?:dorack_|gh[pousr]_|sk-)[\w-]{8,})/iu,
 ];
 
 export function unsafe(value: string, privateNames: string[]) {

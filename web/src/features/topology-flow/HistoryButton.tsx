@@ -40,7 +40,7 @@ export function HistoryButton({ direction, enabled, perform, children, nodes }: 
   useEffect(() => () => window.clearTimeout(timer.current), []);
   useEffect(() => { if (!enabled) hide(); }, [enabled]);
 
-  return <button type="button" className="react-flow__controls-button sorack-ctrl-stroke history-button"
+  return <button type="button" className="react-flow__controls-button dorack-ctrl-stroke history-button"
     disabled={!enabled} data-testid={"map-" + direction} aria-label={label}
     aria-description={preview ? details + " (" + shortcut + ")" : undefined}
     onPointerEnter={e => { if (e.pointerType === "mouse") setVisible(true); }}

@@ -5,8 +5,8 @@ for (const registered of [true, false]) {
     const mobile = info.project.name === "mobile";
     await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1366, height: 768 });
     await page.addInitScript(dark => {
-      localStorage.setItem("sorack-lang", "ko");
-      localStorage.setItem("sorack-theme", dark ? "dark" : "light");
+      localStorage.setItem("dorack-lang", "ko");
+      localStorage.setItem("dorack-theme", dark ? "dark" : "light");
     }, mobile);
     const target = { host: "db.example.com", port: 5432, database: "app" };
     const createdAt = "2026-01-01T00:00:00Z";
@@ -40,7 +40,7 @@ for (const registered of [true, false]) {
     await toggle.click();
     if (!registered) {
       await expect(toggle).not.toBeChecked();
-      await expect(panel.getByRole("status")).toContainText("SORACK_PG_TARGETS");
+      await expect(panel.getByRole("status")).toContainText("DORACK_PG_TARGETS");
       await panel.getByText("연결 설정", { exact: true }).click();
       await expect(panel.getByRole("combobox", { name: "프로토콜" })).toContainText("TCP");
       await panel.getByRole("combobox", { name: "프로토콜" }).click();
@@ -52,7 +52,7 @@ for (const registered of [true, false]) {
     const check = panel.getByRole("button", { name: "지금 확인" });
     const save = panel.locator(".nf-btn--primary");
     if (!registered) {
-      await expect(panel.getByRole("status")).toContainText("SORACK_PG_TARGETS");
+      await expect(panel.getByRole("status")).toContainText("DORACK_PG_TARGETS");
       await expect(check).toBeDisabled();
       await expect(save).toBeDisabled();
       expect(tests).toEqual([]);

@@ -2,7 +2,7 @@ import { test, expect, login } from "./fixtures.js";
 
 test("lost replies, failed undo, repeated keys and stale edits preserve the correct stack", async ({ page }, info) => {
   const mobile = info.project.name === "mobile";
-  await page.addInitScript(() => localStorage.setItem("sorack-lang", "ko"));
+  await page.addInitScript(() => localStorage.setItem("dorack-lang", "ko"));
   const errors: string[] = [];
   page.on("pageerror", e => errors.push(e.message));
   await login(page);

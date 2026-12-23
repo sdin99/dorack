@@ -1,11 +1,11 @@
 ---
 title: Configuration
-description: Environment variables for the sorack api.
+description: Environment variables for the Dorack api.
 ---
 
-sorack reads its configuration from environment variables. You can set them
+Dorack reads its configuration from environment variables. You can set them
 with a Kubernetes Secret, `docker -e`, or a local `.env` file. The complete list
-is in [`api/.env.example`](https://github.com/sdin99/sorack/blob/main/api/.env.example).
+is in [`api/.env.example`](https://github.com/sdin99/dorack/blob/main/api/.env.example).
 The most common ones are below.
 
 ## Postgres (required)
@@ -14,31 +14,31 @@ The most common ones are below.
 | ------------------- | ----------- | --------------------------- |
 | `POSTGRES_HOST`     | `localhost` |                             |
 | `POSTGRES_PORT`     | `5432`      |                             |
-| `POSTGRES_DB`       | `sorack`    |                             |
-| `POSTGRES_USERNAME` | `sorack`    |                             |
+| `POSTGRES_DB`       | `dorack`    |                             |
+| `POSTGRES_USERNAME` | `dorack`    |                             |
 | `POSTGRES_PASSWORD` | —           | Required.                   |
 
 ## Auth
 
 | Variable                 | Default | Notes                                                                 |
 | ------------------------ | ------- | --------------------------------------------------------------------- |
-| `SORACK_AUTH_SECRET`     | Random  | Secret used when hashing session tokens and API keys. Set it; see the caution below. Generate one with `openssl rand -base64 48`. |
-| `SORACK_ADMIN_USERNAME`  | `admin` | Initial admin user.                                                   |
-| `SORACK_ADMIN_PASSWORD`  | Random  | If unset, a password is generated on first start and printed to the log once. |
-| `SORACK_COOKIE_SECURE`   | `true`  | Set to `false` only when serving over plain HTTP locally.             |
-| `SORACK_ALLOWED_ORIGINS` | —       | Comma-separated CORS allowlist. Needed only if the web UI is served from a different origin than the api. |
+| `DORACK_AUTH_SECRET`     | Random  | Secret used when hashing session tokens and API keys. Set it; see the caution below. Generate one with `openssl rand -base64 48`. |
+| `DORACK_ADMIN_USERNAME`  | `admin` | Initial admin user.                                                   |
+| `DORACK_ADMIN_PASSWORD`  | Random  | If unset, a password is generated on first start and printed to the log once. |
+| `DORACK_COOKIE_SECURE`   | `true`  | Set to `false` only when serving over plain HTTP locally.             |
+| `DORACK_ALLOWED_ORIGINS` | —       | Comma-separated CORS allowlist. Needed only if the web UI is served from a different origin than the api. |
 
-:::caution[Set `SORACK_AUTH_SECRET` before you create API keys]
+:::caution[Set `DORACK_AUTH_SECRET` before you create API keys]
 Blank values and the published Compose and Kubernetes placeholders count
 as unset. External summary and MCP access stay off in that case. Use one
 secret per installation and share it across replicas.
 
-If `SORACK_AUTH_SECRET` is not set, the api generates a new value each time it
+If `DORACK_AUTH_SECRET` is not set, the api generates a new value each time it
 starts. After a restart, every session ends and every API key stops working
 (requests return `401`). You then have to create new keys and update every tool
 that uses them.
 
-If you set `SORACK_AUTH_SECRET` after keys already exist, those keys stop
+If you set `DORACK_AUTH_SECRET` after keys already exist, those keys stop
 working in the same way. Set it first.
 :::
 
@@ -46,40 +46,40 @@ working in the same way. Set it first.
 
 | Variable                     | Default | Notes                                       |
 | ---------------------------- | ------- | ------------------------------------------- |
-| `SORACK_HEALTH_ENABLED`      | `true`  | Set to `false` to turn off the collector.   |
-| `SORACK_HEALTH_INTERVAL_MS`  | `30000` | How often to check (the dev manifest uses 5000). |
-| `SORACK_HEALTH_FRESHNESS_MULTIPLIER` | `2` | Results remain current for 2 to 10 effective check intervals. Individual checks can override this default. |
-| `SORACK_HEALTH_TIMEOUT_MS`   | `5000`  | Timeout for each probe. A probe can override it. |
+| `DORACK_HEALTH_ENABLED`      | `true`  | Set to `false` to turn off the collector.   |
+| `DORACK_HEALTH_INTERVAL_MS`  | `30000` | How often to check (the dev manifest uses 5000). |
+| `DORACK_HEALTH_FRESHNESS_MULTIPLIER` | `2` | Results remain current for 2 to 10 effective check intervals. Individual checks can override this default. |
+| `DORACK_HEALTH_TIMEOUT_MS`   | `5000`  | Timeout for each probe. A probe can override it. |
 
 ## Runbooks & misc
 
 | Variable               | Default | Notes                                            |
 | ---------------------- | ------- | ------------------------------------------------ |
-| `SORACK_RUNBOOKS_DIR`  | —       | Directory for runbook `.md` files.               |
+| `DORACK_RUNBOOKS_DIR`  | —       | Directory for runbook `.md` files.               |
 | `PORT`                 | `3001`  | API port.                                        |
 
 ## Git sync for runbooks
 
-Git sync is optional. Without it, the files in `SORACK_RUNBOOKS_DIR` are the
+Git sync is optional. Without it, the files in `DORACK_RUNBOOKS_DIR` are the
 source of truth and the database caches them. A git remote is an optional
 layer on top of that directory.
 
 | Variable                   | Default  | Notes                                              |
 | -------------------------- | -------- | -------------------------------------------------- |
-| `SORACK_GIT_ENABLED`       | —        | Required when you configure git with environment variables. See below. |
-| `SORACK_GIT_REMOTE`        | —        | Clone and push URL.                                 |
-| `SORACK_GIT_BRANCH`        | `main`   |                                                     |
-| `SORACK_GIT_USERNAME`      | —        | For GitHub, any non-empty value. The token authenticates. |
-| `SORACK_GIT_TOKEN`         | —        | Personal access token with write access to the repository. |
-| `SORACK_GIT_AUTHOR_NAME`   | `sorack` | Commit author.                                      |
-| `SORACK_GIT_AUTHOR_EMAIL`  | —        |                                                     |
+| `DORACK_GIT_ENABLED`       | —        | Required when you configure git with environment variables. See below. |
+| `DORACK_GIT_REMOTE`        | —        | Clone and push URL.                                 |
+| `DORACK_GIT_BRANCH`        | `main`   |                                                     |
+| `DORACK_GIT_USERNAME`      | —        | For GitHub, any non-empty value. The token authenticates. |
+| `DORACK_GIT_TOKEN`         | —        | Personal access token with write access to the repository. |
+| `DORACK_GIT_AUTHOR_NAME`   | `dorack` | Commit author.                                      |
+| `DORACK_GIT_AUTHOR_EMAIL`  | —        |                                                     |
 
-:::caution[Set `SORACK_GIT_ENABLED=true` when you configure git with environment variables]
+:::caution[Set `DORACK_GIT_ENABLED=true` when you configure git with environment variables]
 Git sync is turned on by a setting stored in the database, which the Settings
-screen writes. If you configure sorack only with environment variables, that
+screen writes. If you configure Dorack only with environment variables, that
 setting does not exist and git sync stays off.
 
-If you set only `SORACK_GIT_REMOTE` and `SORACK_GIT_TOKEN`, sorack does not
+If you set only `DORACK_GIT_REMOTE` and `DORACK_GIT_TOKEN`, Dorack does not
 sync, and `/api/git/pull` returns `412 not configured`.
 :::
 
@@ -89,7 +89,7 @@ by an environment variable and shows where each value comes from. If you set a
 field in the UI and later set it with an environment variable, the environment
 variable is used.
 
-`SORACK_GIT_TOKEN_KEY` encrypts a token that is saved through the Settings
+`DORACK_GIT_TOKEN_KEY` encrypts a token that is saved through the Settings
 screen and stored in the database. If you configure git only with environment
 variables, you do not need it. If you set it, it must be exactly 32 bytes,
 base64-encoded (`openssl rand -base64 32`); otherwise the api does not start.
@@ -97,7 +97,7 @@ base64-encoded (`openssl rand -base64 32`); otherwise the api does not start.
 ### Connect a remote from the settings page
 
 Open **Settings → Runbook storage**, choose **Git sync**, and enter the remote.
-When you save, sorack asks the remote whether the address and the token work,
+When you save, Dorack asks the remote whether the address and the token work,
 and shows the reason if they do not. The next step depends on where your
 runbooks are.
 
@@ -107,8 +107,8 @@ configured branch.
 
 **The runbooks are on this server.** If the runbooks directory has files and is
 not yet a git repository, the page shows an **Adopt into remote** button. It commits the existing files and pushes them. If the remote
-already has commits, sorack merges the two histories. If both sides have a file
-with the same name, sorack stops without changing anything and lists the
+already has commits, Dorack merges the two histories. If both sides have a file
+with the same name, Dorack stops without changing anything and lists the
 conflicting files.
 
 ### When a push fails
@@ -122,18 +122,18 @@ Select **pull**, then **push**. Pull merges the commits on the remote with the
 ones on the server:
 
 - Edits to different runbooks, or to different parts of one runbook, are merged
-  automatically. sorack names the runbooks that both sides edited so that you can
+  automatically. Dorack names the runbooks that both sides edited so that you can
   check the result.
-- If both sides changed the same part, sorack shows the two versions and asks
+- If both sides changed the same part, Dorack shows the two versions and asks
   which one to keep. The other version stays in the Git history.
 
 Commit your changes before you pull. If someone replaced the history on the
-remote, sorack cannot merge it. Create a branch on the settings page and push it,
+remote, Dorack cannot merge it. Create a branch on the settings page and push it,
 merge it on the remote, then switch back to the original branch and pull.
 
 ### Move to another repository
 
-Save the new address while the old repository still exists. sorack keeps only
+Save the new address while the old repository still exists. Dorack keeps only
 recent history on the server, so it reads the rest from the old repository when
 you save. Later pushes go to the new address only.
 

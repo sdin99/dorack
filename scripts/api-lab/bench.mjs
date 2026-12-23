@@ -4,9 +4,9 @@ import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 
-process.env.SORACK_AUTH_SECRET = randomBytes(32).toString("hex");
-process.env.SORACK_GIT_TOKEN_KEY = randomBytes(32).toString("base64");
-process.env.SORACK_HEALTH_INTERVAL_MS = "300000";
+process.env.DORACK_AUTH_SECRET = randomBytes(32).toString("hex");
+process.env.DORACK_GIT_TOKEN_KEY = randomBytes(32).toString("base64");
+process.env.DORACK_HEALTH_INTERVAL_MS = "300000";
 const { sql, init, reset } = await import("./fixture.mjs");
 const { withServer, workload, load } = await import("./client.mjs");
 const [mode, sizeArg, capArg, selected = "matrix", rateArg = "0"] = process.argv.slice(2);

@@ -13,7 +13,7 @@ async function request(path, method, data, headers = ui) {
 }
 async function login() {
   const response = await request("auth/login", "POST", {
-    username: process.env.SORACK_ADMIN_USERNAME, password: process.env.SORACK_ADMIN_PASSWORD,
+    username: process.env.DORACK_ADMIN_USERNAME, password: process.env.DORACK_ADMIN_PASSWORD,
   });
   assert.equal(response.status, 200);
   return response.headers.get("set-cookie").split(";")[0];

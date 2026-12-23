@@ -4,7 +4,7 @@ description: Linux 서버에 dorack-agent를 설치해 서버 상태, 설치된 
 ---
 
 `dorack-agent`는 Linux 서버에 설치하는 작은 서비스입니다. 서버 상태를 수집해 5초마다
-sorack으로 전송합니다. 수신 포트를 열지 않으며 원격 명령을 받지 않습니다.
+Dorack으로 전송합니다. 수신 포트를 열지 않으며 원격 명령을 받지 않습니다.
 
 systemd를 사용하는 호스트, VM, 컨테이너(예: LXC)에 사용합니다. 그 밖의 대상에는 TCP 또는
 HTTP 검사를 사용합니다.
@@ -14,7 +14,7 @@ HTTP 검사를 사용합니다.
 | 정보 | 시점 |
 | --- | --- |
 | CPU·메모리·디스크 사용량, 가동 시간 | 5초마다 |
-| 서버 이름, 운영체제, 커널, IP 주소, sorack이 아는 설치 패키지의 버전 | 시작할 때, 이후 10분마다 |
+| 서버 이름, 운영체제, 커널, IP 주소, Dorack이 아는 설치 패키지의 버전 | 시작할 때, 이후 10분마다 |
 | Docker 컨테이너의 이름, 이미지, 상태, 버전 라벨 | 수집을 켠 경우에만 |
 
 서버에서 `sudo dorack-agent show` 명령을 실행하면 전송하는 내용을 그대로 볼 수 있습니다.
@@ -23,14 +23,14 @@ HTTP 검사를 사용합니다.
 
 - systemd를 사용하는 Linux(x86-64, ARM64, 32비트 ARM)
 - 설치할 때 필요한 root 권한
-- 서버에서 sorack으로 나가는 연결. 설치할 때는 GitHub 연결도 필요합니다.
+- 서버에서 Dorack으로 나가는 연결. 설치할 때는 GitHub 연결도 필요합니다.
 
 ## 에이전트 설치
 
 새 서버라면 노드를 추가할 때 **추가 후 에이전트 연결**을 켜 둡니다. 설치 명령이 바로 표시되므로
 3번부터 진행합니다.
 
-1. sorack에서 노드를 열고 **모니터링** 탭의 첫 번째 검사를 엽니다.
+1. Dorack에서 노드를 열고 **모니터링** 탭의 첫 번째 검사를 엽니다.
 2. **상태 검사 사용**을 켜고 검사 방식을 **에이전트**로 둡니다.
 3. **도락 서버 URL**을 확인합니다. 대상 서버에서 접속할 수 있는 주소여야 하므로
    `localhost` 같은 로컬 주소는 사용할 수 없습니다.
@@ -42,7 +42,7 @@ SHA-256을 확인한 뒤에 설치합니다.
 에이전트는 root 권한 없이 전용 계정 `dorack-agent`로 실행됩니다. 모든 데이터에 서명하며,
 서명 키는 서버에서 만들어지고 서버 밖으로 나가지 않습니다.
 
-가능하면 sorack을 HTTPS로 제공합니다. HTTP에서도 서명으로 위변조를 막지만, 같은 네트워크에서
+가능하면 Dorack을 HTTPS로 제공합니다. HTTP에서도 서명으로 위변조를 막지만, 같은 네트워크에서
 전송 내용을 읽을 수 있습니다.
 
 ## Docker 컨테이너 수집
@@ -84,7 +84,7 @@ systemctl status dorack-agent
 journalctl -u dorack-agent -n 50
 ```
 
-데이터는 도착하는데 노드 상태가 바뀌지 않으면 `SORACK_HEALTH_ENABLED` 값이 `false`인지
+데이터는 도착하는데 노드 상태가 바뀌지 않으면 `DORACK_HEALTH_ENABLED` 값이 `false`인지
 확인합니다.
 
 ## 로그인 프록시 뒤에서 사용하기
@@ -92,7 +92,7 @@ journalctl -u dorack-agent -n 50
 리버스 프록시가 요청을 넘기기 전에 로그인을 요구한다면(SSO, forward auth, basic auth)
 `/api/agent/` 경로는 로그인 없이 통과시킵니다. 에이전트는 브라우저 로그인을 할 수 없습니다.
 
-이 경로의 요청은 sorack이 일회용 코드나 에이전트의 서명으로 직접 인증합니다. 끝의 슬래시를
+이 경로의 요청은 Dorack이 일회용 코드나 에이전트의 서명으로 직접 인증합니다. 끝의 슬래시를
 포함해 이 경로만 예외로 둡니다. `/api/agents`는 관리 API이므로 계속 보호해야 합니다.
 
 ## 에이전트 업데이트와 제거
@@ -100,7 +100,7 @@ journalctl -u dorack-agent -n 50
 업데이트할 때는 설치 스크립트를 옵션 없이 실행합니다. 연결과 Docker 수집 설정은 유지됩니다.
 
 ```bash
-curl -fsSL https://github.com/sdin99/sorack/releases/download/agent-v0.1.0/install.sh | sudo sh
+curl -fsSL https://github.com/sdin99/dorack/releases/download/agent-v0.1.0/install.sh | sudo sh
 ```
 
 에이전트와 서명 키, 전용 계정을 제거합니다.

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 the Sorack authors (Dorack)
+// Copyright 2026 the Dorack authors
 // Updated 2026-12-21 to accept per-request MCP metadata on stdio.
 // Local stdio adapter for Dorack. Node 22+. No persistent token files.
 // The account running this process is the trust boundary. This does NOT

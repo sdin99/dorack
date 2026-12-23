@@ -46,7 +46,7 @@ export async function checkRotation({ launch, stop, manage, check, call, cookie,
     return { socket, reused: socket.isSessionReused(), session: received };
   }
 
-  const child = await launch({ SORACK_SUMMARY_TLS_DIR: dir });
+  const child = await launch({ DORACK_SUMMARY_TLS_DIR: dir });
   try {
     assert.equal((await status())["x-dorack-summary-error"], "files");
     assert.equal((await bell()).kind, "blocked");

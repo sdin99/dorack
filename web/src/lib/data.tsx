@@ -1,6 +1,6 @@
 // Shared status enum + a tiny localStorage-backed override layer for
 // per-node description edits. The rest of the legacy mock fixtures that
-// used to live here have been removed — live data flows through SorackData
+// used to live here have been removed — live data flows through DorackData
 // (api-backed) instead.
 //
 // Overrides are kept client-side for now: simple, no migration, and edits
@@ -9,7 +9,7 @@
 
 export const STATUS = { OK: "ok", WARN: "warn", ERR: "err" } as const;
 
-const OVERRIDE_LS_KEY = "sorack-overrides-v1";
+const OVERRIDE_LS_KEY = "dorack-overrides-v1";
 type OverrideBag = Record<string, Record<string, string | null>>;
 
 function loadAll(): OverrideBag | null {

@@ -1,6 +1,6 @@
 // Turn what a probe found into nodes.
 //
-// The rules are argued in https://github.com/sdin99/sorack/issues/3; the ones
+// The rules are argued in https://github.com/sdin99/dorack/issues/3; the ones
 // that shape this file:
 //
 //   identity      A discovered node's id is the cluster coordinate,

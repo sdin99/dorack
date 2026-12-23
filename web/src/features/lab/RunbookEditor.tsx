@@ -3,13 +3,13 @@
 // handling is shared with the reader).
 //
 // Save model: debounced auto-save (1.5s after typing pauses) plus a Cmd+S
-// flush for impatient hands. The mutation runs via the SorackData hook so
+// flush for impatient hands. The mutation runs via the DorackData hook so
 // react-query cache stays in sync.
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { useSorack } from "@/lib/data-source/SorackData";
+import { useDorack } from "@/lib/data-source/DorackData";
 import { DiffLines } from "@/features/git/DiffLines";
 import { RunbookGitDiffModal } from "@/features/git/RunbookGitDiffModal";
 import { uploadRunbookAttachment } from "@/lib/data-source/api";
@@ -26,8 +26,8 @@ import { LineInput } from "@/components/LineInput";
 import { categories, statuses, hasStatus, RefsRow } from "./RunbookControls";
 import { useRunbookDraft } from "./RunbookDraft";
 
-const PCT_LS_KEY = "sorack-rb-editor-pct";
-const VIEW_LS_KEY = "sorack-rb-editor-view";
+const PCT_LS_KEY = "dorack-rb-editor-pct";
+const VIEW_LS_KEY = "dorack-rb-editor-view";
 type ViewMode = "split" | "edit" | "preview";
 
 export interface MentionItem { id: string; label: string; }
@@ -168,7 +168,7 @@ function DiffModal({ draft, external, title, closeLabel, emptyLabel, onClose }: 
 export function RunbookEditor({ row, previewRender, onJumpNode, onJumpRunbook, mentions }: RunbookEditorProps) {
   const runbookId = row.id;
   const { t } = useTranslation("common");
-  const { gitStatus } = useSorack();
+  const { gitStatus } = useDorack();
   const gitDirty = Boolean(
     gitStatus?.configured && gitStatus?.repo && gitStatus.dirtyFiles?.includes(`${runbookId}.md`),
   );
@@ -201,7 +201,7 @@ export function RunbookEditor({ row, previewRender, onJumpNode, onJumpRunbook, m
 
   // Cache the rendered preview against `content` (+ runbookId) so
   // external rerenders — the 5s inventory poll, 10s git-status poll,
-  // SSE pings, any unrelated SorackData context churn — don't drop into
+  // SSE pings, any unrelated DorackData context churn — don't drop into
   // the markdown layer and rebuild every `<img>`, which is what caused
   // the visible flicker. Typing still invalidates because content
   // changes; everything else gets the same memoized element back.

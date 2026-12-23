@@ -1,15 +1,15 @@
-# Generic Sorack base. Not meant to be applied directly — it has no
+# Generic Dorack base. Not meant to be applied directly — it has no
 # namespace, no image pin and no storage class. Reference it from an
 # overlay; see README.md for the minimum an overlay must supply.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-# includeSelectors defaults to false — the Deployment's own `app: sorack`
+# includeSelectors defaults to false — the Deployment's own `app: dorack`
 # selector stays untouched, which keeps this label safe to add to an
 # already-running release.
 labels:
   - pairs:
-      app.kubernetes.io/name: sorack
+      app.kubernetes.io/name: dorack
 
 resources:
   - rbac.yaml

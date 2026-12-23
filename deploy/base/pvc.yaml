@@ -8,9 +8,9 @@
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: sorack-runbooks
+  name: dorack-runbooks
   labels:
-    app: sorack
+    app: dorack
 spec:
   accessModes: ["ReadWriteOnce"]
   resources:

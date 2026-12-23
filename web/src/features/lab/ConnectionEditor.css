@@ -62,8 +62,8 @@
 .cx-jump, .sheet .cx-row .nd-rel-del { flex: none; width: 30px; min-height: 36px; justify-content: center; color: var(--fg-3); }
 .cx-jump:hover, .cx-edit:hover, .cx-head button:hover { color: var(--accent); }
 .sheet .cx-row .nd-rel-del:hover { color: var(--err); }
-button.sorack-edge-label:enabled { pointer-events: auto; cursor: pointer; min-height: 22px; }
-button.sorack-edge-label:enabled:hover { border-color: var(--accent); }
+button.dorack-edge-label:enabled { pointer-events: auto; cursor: pointer; min-height: 22px; }
+button.dorack-edge-label:enabled:hover { border-color: var(--accent); }
 @media (max-width: 899px) {
   .cx-footer { padding-bottom: max(14px,var(--safe-b)); }
   .cx-footer button, .cx-footer .cx-delete, .cx-head button, .cx-select, .cx-scroll .sd-dropdown,

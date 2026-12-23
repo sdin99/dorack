@@ -1,6 +1,6 @@
 # Dorack licensing and source distribution
 
-Copyright © 2026 the Sorack authors (Dorack).
+Copyright © 2026 the Dorack authors.
 
 ## Scope
 

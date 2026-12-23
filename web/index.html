@@ -9,11 +9,11 @@
     <!-- Apply the user's saved theme before the first paint. Without this,
          React mounts on a default-dark <html>, then a light-theme user sees
          the page repaint from dark → light. Mirrors the App.tsx storage key
-         ('sorack-theme'). -->
+         ('dorack-theme'). -->
     <script>
       (function () {
         try {
-          var t = localStorage.getItem('sorack-theme');
+          var t = localStorage.getItem('dorack-theme');
           if (t === 'light' || t === 'dark') {
             document.documentElement.setAttribute('data-theme', t);
           }

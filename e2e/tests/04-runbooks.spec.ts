@@ -179,7 +179,7 @@ test.describe("runbooks", () => {
   // source of truth and the database is a cache of it; a remote is an
   // optional layer over that directory, not a prerequisite for having one.
   //
-  // This run has no SORACK_GIT_* set, so the test is the claim: if a remote
+  // This run has no DORACK_GIT_* set, so the test is the claim: if a remote
   // ever became required to create or keep a runbook, this fails.
   test("a runbook survives without git configured", async ({ page }) => {
     // `configured`, not `ok` — /api/git/status answers with a snapshot, not a

@@ -4,14 +4,14 @@ import starlight from '@astrojs/starlight';
 
 // https://astro.build/config
 export default defineConfig({
-  site: 'https://sorack.com',
+  site: 'https://dorack.dev',
   integrations: [
     starlight({
-      title: 'sorack',
+      title: 'Dorack',
       description:
         'Self-hosted homelab control plane — topology, per-axis monitoring and node-linked runbooks.',
-      logo: { src: './src/assets/sorack-mark.svg', alt: 'sorack' },
-      customCss: ['./src/styles/sorack.css'],
+      logo: { src: './src/assets/dorack-mark.svg', alt: 'Dorack' },
+      customCss: ['./src/styles/dorack.css'],
       favicon: '/favicon.svg',
       // English stays at the root (`/docs/...`), Korean sits under `/ko/`.
       // ‼ `root` is load-bearing. The other way to write this is
@@ -25,7 +25,7 @@ export default defineConfig({
         ko: { label: '한국어', lang: 'ko' },
       },
       social: [
-        { icon: 'github', label: 'GitHub', href: 'https://github.com/sdin99/sorack' },
+        { icon: 'github', label: 'GitHub', href: 'https://github.com/sdin99/dorack' },
       ],
       // Inter + JetBrains Mono, matching the app UI.
       head: [

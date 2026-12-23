@@ -335,11 +335,11 @@ const seedEdges = [
 const seedRunbooks = [
   {
     id: "welcome",
-    title: "Welcome to Sorack",
+    title: "Welcome to Dorack",
     category: "sop" as const,
     status: "completed" as const,
     markdown:
-      "# Welcome\n\nSorack is a homelab control-plane dashboard. This runbook is a placeholder — replace with your own operational notes.\n\nSee [[node:k8s-cluster]] and [[node:ns-app]] for sample topology links.",
+      "# Welcome\n\nDorack is a homelab control-plane dashboard. This runbook is a placeholder — replace with your own operational notes.\n\nSee [[node:k8s-cluster]] and [[node:ns-app]] for sample topology links.",
     nodeRefs: ["k8s-cluster", "ns-app"],
   },
 ];

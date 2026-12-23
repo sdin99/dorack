@@ -67,7 +67,7 @@ export async function synchronized(draft: Draft) {
 
 export function targets(row: RunbookRow) {
   const ids = new Set(row.nodeRefs);
-  for (const m of row.markdown.matchAll(/\[\[(node:)?([\w/-]+)\]\]|sorack-node:([\w/-]+)/g)) {
+  for (const m of row.markdown.matchAll(/\[\[(node:)?([\w/-]+)\]\]|dorack-node:([\w/-]+)/g)) {
     if (m[3] || m[1] || !m[2].startsWith("rb-")) ids.add(m[3] ?? m[2]);
   }
   return [...ids].sort();

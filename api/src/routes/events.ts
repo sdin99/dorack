@@ -8,13 +8,13 @@
 
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
-import { eventBus, type SorackEvent } from "../events.js";
+import { eventBus, type DorackEvent } from "../events.js";
 
 export const eventsRoutes = new Hono();
 
 eventsRoutes.get("/", (c) =>
   streamSSE(c, async (stream) => {
-    const onEvent = (ev: SorackEvent) => {
+    const onEvent = (ev: DorackEvent) => {
       // Fire-and-forget — Hono buffers writes; awaiting here would block
       // the emitter's other listeners.
       stream.writeSSE({ event: ev.type, data: JSON.stringify(ev) }).catch(() => {});

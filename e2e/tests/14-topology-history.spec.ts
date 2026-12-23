@@ -13,7 +13,7 @@ async function cleanup(page: Page, ids: string[]) {
 }
 
 test.beforeEach(async ({page}) => {
-  await page.addInitScript(() => localStorage.setItem("sorack-lang", "ko"));
+  await page.addInitScript(() => localStorage.setItem("dorack-lang", "ko"));
   await login(page);
 });
 

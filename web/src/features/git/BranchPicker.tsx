@@ -19,7 +19,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSorack } from "@/lib/data-source/SorackData";
+import { useDorack } from "@/lib/data-source/DorackData";
 import {
   fetchGitBranches,
   gitCheckoutBranch,
@@ -30,7 +30,7 @@ import { gitErrorText } from "./git-error";
 export function BranchPicker() {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const { gitStatus } = useSorack();
+  const { gitStatus } = useDorack();
   const dirty = gitStatus?.dirty ?? 0;
   const locked = dirty > 0;
   const q = useQuery({

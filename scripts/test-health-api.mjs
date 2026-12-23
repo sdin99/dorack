@@ -4,10 +4,10 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 assert.equal(process.env.POSTGRES_DB, "node_retry_test");
-assert.equal(process.env.SORACK_HEALTH_ENABLED, "false");
-process.env.SORACK_HEALTH_ENABLED = "true";
-process.env.SORACK_HEALTH_FRESHNESS_MULTIPLIER = "3";
-process.env.SORACK_HEALTH_INTERVAL_MS = "30000";
+assert.equal(process.env.DORACK_HEALTH_ENABLED, "false");
+process.env.DORACK_HEALTH_ENABLED = "true";
+process.env.DORACK_HEALTH_FRESHNESS_MULTIPLIER = "3";
+process.env.DORACK_HEALTH_INTERVAL_MS = "30000";
 const { db } = await import("./dist/db/index.js");
 const { Hono } = await import("hono");
 const { nodesRoutes: nodeHandlers } = await import("./dist/routes/nodes.js");

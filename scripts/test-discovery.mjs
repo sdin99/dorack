@@ -17,8 +17,8 @@
 // an inventory node, which the reconciler never touches, so "did not mark it
 // gone" was true for the wrong reason and the branch was never entered.
 import assert from "node:assert/strict";
-process.env.SORACK_AUTH_SECRET ??= "test-only";
-process.env.SORACK_HEALTH_ENABLED = "false";
+process.env.DORACK_AUTH_SECRET ??= "test-only";
+process.env.DORACK_HEALTH_ENABLED = "false";
 const { db } = await import("../api/dist/db/index.js");
 const { nodes } = await import("../api/dist/db/schema.js");
 const { runMigrations } = await import("../api/dist/db/migrate.js");

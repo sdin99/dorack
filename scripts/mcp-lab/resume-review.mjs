@@ -13,8 +13,8 @@ process.on("uncaughtException",err=>{
 const [{password,secret,cookie,id}]=await once(process,"message");
 Object.assign(process.env,{
   POSTGRES_HOST:"postgres",POSTGRES_DB:"summary_c1_test",POSTGRES_USERNAME:"mcp_reviewer",
-  POSTGRES_PASSWORD:password,SORACK_AUTH_SECRET:secret,SORACK_SUMMARY_API_ENABLED:"false",
-  SORACK_GIT_TOKEN_KEY:randomBytes(32).toString("base64")
+  POSTGRES_PASSWORD:password,DORACK_AUTH_SECRET:secret,DORACK_SUMMARY_API_ENABLED:"false",
+  DORACK_GIT_TOKEN_KEY:randomBytes(32).toString("base64")
 });
 const {previewMcpResume,resumeMcpConnection}=await import("./dist/lib/mcp-control.js");
 stage=11;

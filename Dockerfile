@@ -1,12 +1,12 @@
-# Sorack production image — one container, one port.
+# Dorack production image — one container, one port.
 #
 # The api serves both /api/* and the built web bundle (see server.ts, the
-# SORACK_STATIC_DIR block). Self-hosters get a single image and a single
+# DORACK_STATIC_DIR block). Self-hosters get a single image and a single
 # port instead of a static-server sidecar plus reverse-proxy wiring; the
 # only thing in front of it needs to be an ingress that terminates TLS.
 #
-#   docker build -t sorack .
-#   docker run -p 3001:3001 --env-file api/.env -v ./runbooks:/runbooks sorack
+#   docker build -t dorack .
+#   docker run -p 3001:3001 --env-file api/.env -v ./runbooks:/runbooks dorack
 #
 # Dev does NOT use this image — `pnpm dev` runs Vite (:5173) + tsx api
 # (:3001) with hot reload. See deploy/dev/ and the docs.
@@ -47,7 +47,7 @@ RUN cp -r api/src/db/migrations api/dist/db/migrations
 #                  survive being COPYed into another stage.
 #   target inside /src   deploying to a path outside the workspace makes pnpm
 #                  compute a bad relative bin path and fail with EACCES.
-RUN pnpm --filter sorack-api --prod deploy --legacy \
+RUN pnpm --filter dorack-api --prod deploy --legacy \
       --config.node-linker=hoisted /src/.deploy
 
 # ── runtime ──────────────────────────────────────────────────────────
@@ -62,8 +62,8 @@ LABEL org.opencontainers.image.licenses="AGPL-3.0-only AND Apache-2.0"
 # non-root" before the container ever starts.
 ENV NODE_ENV=production \
     PORT=3001 \
-    SORACK_STATIC_DIR=./public \
-    SORACK_RUNBOOKS_DIR=/runbooks
+    DORACK_STATIC_DIR=./public \
+    DORACK_RUNBOOKS_DIR=/runbooks
 
 COPY --from=build --chown=node:node /src/.deploy/node_modules ./node_modules
 COPY --from=build --chown=node:node /src/.deploy/package.json ./package.json

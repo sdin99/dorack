@@ -10,9 +10,9 @@ import { setTimeout as delay } from "node:timers/promises";
 assert.equal(process.env.SUMMARY_TEST, "disposable");
 assert.equal(process.env.POSTGRES_HOST, "postgres");
 assert.equal(process.env.POSTGRES_DB, "summary_c1_test");
-process.env.SORACK_ADMIN_PASSWORD = randomBytes(24).toString("hex");
-process.env.SORACK_AUTH_SECRET = randomBytes(32).toString("hex");
-process.env.SORACK_GIT_TOKEN_KEY = randomBytes(32).toString("base64");
+process.env.DORACK_ADMIN_PASSWORD = randomBytes(24).toString("hex");
+process.env.DORACK_AUTH_SECRET = randomBytes(32).toString("hex");
+process.env.DORACK_GIT_TOKEN_KEY = randomBytes(32).toString("base64");
 
 if (["registration","proof","issuer"].includes(process.argv[2])) {
   const child = spawn(process.execPath, ["test-mcp-" + process.argv[2] + ".mjs"], { stdio: "inherit" });

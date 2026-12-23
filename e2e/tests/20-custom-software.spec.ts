@@ -1,7 +1,7 @@
 import { test, expect, login } from "./fixtures.js";
 
 test.beforeEach(async ({page}) => {
-  await page.addInitScript(() => localStorage.setItem("sorack-lang", "ko"));
+  await page.addInitScript(() => localStorage.setItem("dorack-lang", "ko"));
 });
 
 test("name alone saves without starting a probe and a fresh registration uses a new key", async ({ page }, info) => {
@@ -14,7 +14,7 @@ test("name alone saves without starting a probe and a fresh registration uses a 
     return r.fulfill({ json: node });
   });
   await login(page);
-  await page.locator(".sorack-node-card").click();
+  await page.locator(".dorack-node-card").click();
   if (info.project.name === "mobile") await page.locator(".sheet-expand").click();
   const panel = page.locator(".sw-overlay .ic-panel");
   for (let i = 0; i < 2; i++) {
@@ -51,9 +51,9 @@ test("current app name, icon, failing path and original incident label stay dist
     checkKey: key, severity: "err", nodeId: "metrics", nodeUid: "current", detail: "Pulse Classic", createdAt }] }));
   await login(page);
   const mobile = info.project.name === "mobile";
-  await expect(page.locator(".sorack-extra-failure")).toHaveAccessibleName(/Pulse API/);
+  await expect(page.locator(".dorack-extra-failure")).toHaveAccessibleName(/Pulse API/);
   if (!mobile) await expect(page.locator(".tree-program")).toHaveAttribute("title", "Pulse API");
-  await page.locator(".sorack-node-card").click();
+  await page.locator(".dorack-node-card").click();
   if (mobile) await page.locator(".sheet-expand").click();
   await expect(page.locator(".node-monitor-summary")).toContainText("HTTP 200");
   await expect(page.locator(".sw-summary-item")).toContainText("HTTP /health · HTTP 503");

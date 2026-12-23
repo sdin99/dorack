@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { DismissOnBack } from "@/lib/DismissOnBack";
 import { Dropdown } from "@/components/Dropdown";
 import { NodeIcon } from "@/components/icons/NodeIcon";
-import { useSorack } from "@/lib/data-source/SorackData";
+import { useDorack } from "@/lib/data-source/DorackData";
 import { checkMessage } from "@/lib/check-message";
 import { removalHint, settingsHint } from "@/lib/history";
 import { testProbe, type ProbeTestResult } from "@/lib/data-source/api";
@@ -52,7 +52,7 @@ function Confirm({ title, message, busy, cancel, accept }: {
 
 export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Props) {
   const { t, i18n } = useTranslation();
-  const { NODES, EDGES, updateNode, collector } = useSorack();
+  const { NODES, EDGES, updateNode, collector } = useDorack();
   const installed = softwareIds(node);
   const catalog = softwareForInfra(canonicalType(node.type) || node.type).map(it => it.id);
   const first = initialId && program(node, initialId) ? initialId : installed.find(id => program(node, id)) ?? catalog[0];

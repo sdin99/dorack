@@ -34,7 +34,7 @@ export async function check({ request, stats }, size) {
   await denied(request(inventory, { cookie: "" }), 401);
   await denied(request(view, { origin: "https://example.com" }), 403);
   await denied(request(view, { cookie: await session(8001) }), 409);
-  const bearer = { authorization: "Bearer sorack_key_" + randomUUID() };
+  const bearer = { authorization: "Bearer dorack_key_" + randomUUID() };
   await denied(request("/api/nodes/vm-0", bearer, { tags: ["denied"] }), 401);
   await denied(request(view, bearer), 401);
   const inv = (await request(inventory)).json;

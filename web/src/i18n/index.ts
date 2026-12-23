@@ -28,7 +28,7 @@ i18n
     interpolation: { escapeValue: false },
     detection: {
       order: ["localStorage", "navigator"],
-      lookupLocalStorage: "sorack-lang",
+      lookupLocalStorage: "dorack-lang",
       caches: ["localStorage"],
     },
   });

@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { fetchAgents, type AgentView } from "@/lib/data-source/api";
-import { useSorack } from "@/lib/data-source/SorackData";
+import { useDorack } from "@/lib/data-source/DorackData";
 import { HealthAge } from "@/features/lab/HealthAge";
 import { isAgentProbe } from "../../../../api/src/agents/policy";
 import "./Agents.css";
@@ -11,7 +11,7 @@ const quiet = ({ state }: AgentView) => state === "lost" || state === "stopped";
 
 export function Agents() {
   const { t, i18n } = useTranslation();
-  const { NODES } = useSorack();
+  const { NODES } = useDorack();
   const navigate = useNavigate();
   const { data, isError } = useQuery({ queryKey: ["agents"], queryFn: fetchAgents, refetchInterval: 5000 });
   const lost = data?.filter(quiet).length ?? 0;

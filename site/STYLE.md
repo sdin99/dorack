@@ -11,7 +11,7 @@ references for tone.
 
 Write for the reader who is doing the task now.
 
-- Use present tense. Describe what sorack does, not what it used to do.
+- Use present tense. Describe what Dorack does, not what it used to do.
 - Put the action first. Explanation follows only if the reader needs it.
 - Address the reader directly in English ("you"). In Korean, see [Korean](#korean).
 - One paragraph, one idea.
@@ -62,16 +62,16 @@ Before:
 
 After:
 
-> Discovery does not delete nodes. When a discovered object disappears, sorack
+> Discovery does not delete nodes. When a discovered object disappears, Dorack
 > sets `meta.discovered.goneAt` on its node and leaves the node in place. You
 > remove it.
 >
-> sorack cannot tell a deleted object from one it failed to read, for example
+> Dorack cannot tell a deleted object from one it failed to read, for example
 > when RBAC denies access or the API server is unavailable. Deleting on absence
 > would remove nodes during a temporary outage.
 >
-> - If the object comes back, sorack clears `goneAt`.
-> - If sorack cannot read a kind at all, it does not mark nodes of that kind.
+> - If the object comes back, Dorack clears `goneAt`.
+> - If Dorack cannot read a kind at all, it does not mark nodes of that kind.
 
 The facts are unchanged. The `‼`, the bold sentence, and the anecdote are gone.
 The reason stays because a reader who sees stale nodes will ask why.
@@ -197,7 +197,7 @@ list the old and new anchors in the pull request.
 
 ### 용어
 
-이미 쿠버네티스·클라우드 커뮤니티에서 굳은 표기는 따르고, sorack 고유 개념만 옮깁니다.
+이미 쿠버네티스·클라우드 커뮤니티에서 굳은 표기는 따르고, Dorack 고유 개념만 옮깁니다.
 기능 이름을 한국어 명사 하나로 억지로 옮기기보다, 문장에서 무엇을 하는지 풀어 씁니다.
 
 | 영어 | 한국어 | 비고 |

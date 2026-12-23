@@ -51,7 +51,7 @@ func main() {
 	case "show":
 		err = show()
 	case "version", "--version":
-		fmt.Println("dorack-agent", version, "(AGPL-3.0-only, https://github.com/sdin99/sorack)")
+		fmt.Println("dorack-agent", version, "(AGPL-3.0-only, https://github.com/sdin99/dorack)")
 	case "help", "--help", "-h":
 		fmt.Print(usage)
 	default:

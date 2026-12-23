@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiAlert } from "@/lib/data-source/api";
 import { ReadNotice } from "@/components/ReadNotice";
-import { useSorack } from "@/lib/data-source/SorackData";
+import { useDorack } from "@/lib/data-source/DorackData";
 import type { BellNotice } from "@/lib/data-source/summary-keys";
 import { timeLeft } from "@/lib/tls-time";
 import { program } from "@/features/lab/node-detail-schema";
@@ -38,7 +38,7 @@ export function AlertsOverlay({ notice, failed, checking, retry, onPick, onSetti
   onSettings: () => void; onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const { ALERTS, NODES, alertsRead } = useSorack();
+  const { ALERTS, NODES, alertsRead } = useDorack();
   const panel = useRef<HTMLDivElement>(null);
   const focusClose = () => panel.current?.querySelector<HTMLButtonElement>("header button")?.focus();
   useEffect(focusClose, []);

@@ -2,16 +2,16 @@
 
 External reads are off by default. The local test Compose file does not pass
 the server settings through. Choose one transport at startup. Both require
-`SORACK_SUMMARY_API_ENABLED=true`, a stable private `SORACK_AUTH_SECRET`,
-the client-facing `SORACK_SUMMARY_HOST` and explicit per-key approval.
+`DORACK_SUMMARY_API_ENABLED=true`, a stable private `DORACK_AUTH_SECRET`,
+the client-facing `DORACK_SUMMARY_HOST` and explicit per-key approval.
 Use **Settings → API keys** to issue a status summary key. General inventory
 and write keys have been retired. An emergency stop also affects AI connections
 and leaves signed-in browser sessions intact.
 
 ## Direct HTTPS
 
-Set `SORACK_SUMMARY_TRANSPORT=direct` and leave
-`SORACK_SUMMARY_TRUSTED_PROXY_IP` unset. No proxy or DNS provider credentials
+Set `DORACK_SUMMARY_TRANSPORT=direct` and leave
+`DORACK_SUMMARY_TRUSTED_PROXY_IP` unset. No proxy or DNS provider credentials
 are needed. This socket serves the summary API and, when explicitly configured,
 the remote MCP and OAuth routes. Keep the existing
 management listener private. It still speaks HTTP and cannot serve summary
@@ -19,15 +19,15 @@ requests in this mode, even if a caller supplies forwarding headers.
 
 | Setting | Example | Meaning |
 | --- | --- | --- |
-| `SORACK_SUMMARY_HOST` | `summary.example.com:8443` | Expected HTTPS authority with the public port when different from 443 |
-| `SORACK_SUMMARY_TLS_BIND` | `127.0.0.1` | Numeric listen address, loopback by default |
-| `SORACK_SUMMARY_TLS_PORT` | `8443` | Local listener port, defaults to 8443 and must differ from the management port |
-| `SORACK_SUMMARY_TLS_DIR` | `/run/secrets/summary-tls` | Absolute, read-only certificate directory on the server |
+| `DORACK_SUMMARY_HOST` | `summary.example.com:8443` | Expected HTTPS authority with the public port when different from 443 |
+| `DORACK_SUMMARY_TLS_BIND` | `127.0.0.1` | Numeric listen address, loopback by default |
+| `DORACK_SUMMARY_TLS_PORT` | `8443` | Local listener port, defaults to 8443 and must differ from the management port |
+| `DORACK_SUMMARY_TLS_DIR` | `/run/secrets/summary-tls` | Absolute, read-only certificate directory on the server |
 
 For summary keys alone, the management hostname may be shared on a different
 port in direct mode. [Remote MCP](../AI-CONNECTIONS.md) requires a separate hostname.
 For a port mapping from external 443 to internal 8443, omit the port in
-`SORACK_SUMMARY_HOST` and keep `SORACK_SUMMARY_TLS_PORT=8443`. The default
+`DORACK_SUMMARY_HOST` and keep `DORACK_SUMMARY_TLS_PORT=8443`. The default
 bind address is local to the container. Select the interface and any port
 mapping explicitly. The application never publishes container ports.
 
@@ -95,8 +95,8 @@ included the upstream address in the error message. Keep these fixtures
 out of deployments. Check the original path before normalization and
 verify runtime errors separately from access logs.
 
-- Use `SORACK_SUMMARY_TRANSPORT=proxy` (default), a dedicated authority such
-  as `summary.example.com` and one exact `SORACK_SUMMARY_TRUSTED_PROXY_IP`.
+- Use `DORACK_SUMMARY_TRANSPORT=proxy` (default), a dedicated authority such
+  as `summary.example.com` and one exact `DORACK_SUMMARY_TRUSTED_PROXY_IP`.
   Leave direct TLS settings unset. Missing settings keep reads off.
   Reserve the entire configured hostname for external reads, even when
   reads are disabled. Never assign the management hostname here.

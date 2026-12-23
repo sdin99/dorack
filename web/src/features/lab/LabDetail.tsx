@@ -5,7 +5,7 @@
 import * as React from "react";
 import { useState as useStateD, useEffect as useEffectD, useLayoutEffect as useLayoutEffectD, useMemo as useMemoD, useRef as useRefD } from "react";
 import { useTranslation } from "react-i18next";
-import { useSorack } from "@/lib/data-source/SorackData";
+import { useDorack } from "@/lib/data-source/DorackData";
 import { LineInput } from "@/components/LineInput";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { GearIcon } from "@/components/icons/GearIcon";
@@ -178,7 +178,7 @@ function LockedSpecRow({ k, value }) {
 // Suggestion order: the type's default icon first, then the rest.
 // User can also "reset to default" to clear any custom override.
 export function HeaderIcon({ node }) {
-  const { updateNode } = useSorack();
+  const { updateNode } = useDorack();
   const [open, setOpen] = useStateD(false);
   const wrapRef = useRefD(null);
   const current = iconForNode(node);
@@ -249,7 +249,7 @@ export function EditableHeaderName({ node, onIdChange, rename, onRenameStart }: 
   node: any; onIdChange?: (id: string) => void; rename?: boolean; onRenameStart?: () => void;
 }) {
   const { t } = useTranslation();
-  const { renameNode } = useSorack();
+  const { renameNode } = useDorack();
   const [editing, setEditing] = useStateD(false);
   const [draft, setDraft] = useStateD(node.name);
   // Keep the original edit precondition while the inventory polls. Enter and
@@ -1247,7 +1247,7 @@ export function MonitoringSlot({ node, updateNode, aspect = 'infra' }: { node: a
 
 export function NodeDetail({ guard, activeTags, onToggleFilter, branch, onBranchChange, onBranchPick, tab, onTab, editor, closeEditor, onLink, onRemoveEdge, nodeId, onJumpNode, onOpenRunbook, onIdChange, onOpenInfraGallery, onOpenSoftwareGallery }) {
   const { t } = useTranslation();
-  const { NODES, RUNBOOKS, runbookLoading, runbookError, retryRunbooks, EDGES, archivedNodes, updateNode, renameNode } = useSorack();
+  const { NODES, RUNBOOKS, runbookLoading, runbookError, retryRunbooks, EDGES, archivedNodes, updateNode, renameNode } = useDorack();
   const node = useLiveNode(NODES[nodeId]);
   const checkEditor = useCheckEditor(node);
 
@@ -1558,10 +1558,10 @@ export function NodeDetail({ guard, activeTags, onToggleFilter, branch, onBranch
 }
 
 // ── Where a value came from ──────────────────────────────────────────
-// sorack has no field for most of what a sync writes, so the operator sees a
+// Dorack has no field for most of what a sync writes, so the operator sees a
 // sentence on screen with no box to have typed it into and no way to change
 // it. The question that produced this was literally "how is this in here?
-// sorack doesn't seem to have a feature for adding descriptions".
+// Dorack doesn't seem to have a feature for adding descriptions".
 //
 // Same idea as the `(env)` marker on git config fields: when something else
 // owns a value, say so rather than leaving a read-only-looking field
@@ -1586,7 +1586,7 @@ function SyncedBy({ node }: { node: any }) {
 // ── Related decisions ────────────────────────────────────────────────
 // Why this node is here, linking out to the ADR that decided it.
 //
-// Links only, deliberately — no free-text field in sorack for the reasoning
+// Links only, deliberately — no free-text field in Dorack for the reasoning
 // itself. The decision lives in one place, in the repository that owns it and
 // where it is reviewed; a box here would be a second home for the same fact,
 // and two homes diverge. That is the same rule as `manual` values shadowing

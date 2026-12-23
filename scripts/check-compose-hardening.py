@@ -46,7 +46,7 @@ def validate_compose_dict(doc: dict) -> list[str]:
     if not isinstance(services, dict) or not services:
         return ["services mapping is missing or empty"]
 
-    for expected in ("postgres", "sorack"):
+    for expected in ("postgres", "dorack"):
         if expected not in services:
             errs.append(f"missing required service {expected!r}")
 
@@ -108,39 +108,39 @@ def validate_compose_dict(doc: dict) -> list[str]:
                 "services.postgres: POSTGRES_PASSWORD must require .env via '${POSTGRES_PASSWORD:?...}'"
             )
 
-    app = services.get("sorack")
+    app = services.get("dorack")
     if isinstance(app, dict):
         if "image" in app and "sdin99/" in str(app["image"]):
-            errs.append("services.sorack: local build must not carry a mutable sdin99/* tag")
+            errs.append("services.dorack: local build must not carry a mutable sdin99/* tag")
         ports = app.get("ports") or []
         if not ports:
-            errs.append("services.sorack: must declare a 127.0.0.1 loopback port mapping")
+            errs.append("services.dorack: must declare a 127.0.0.1 loopback port mapping")
         for p in ports:
             p_str = str(p)
             m_port = LOOPBACK_PORT_RE.match(p_str)
             if not m_port:
                 errs.append(
-                    f"services.sorack: port {p_str!r} must bind strictly to 127.0.0.1:<port>:3001"
+                    f"services.dorack: port {p_str!r} must bind strictly to 127.0.0.1:<port>:3001"
                 )
             else:
                 host_port = int(m_port.group(1) or m_port.group(2))
                 if host_port in DISALLOWED_DEFAULT_PORTS:
                     errs.append(
-                        f"services.sorack: default host port {host_port} must not use common default ports"
+                        f"services.dorack: default host port {host_port} must not use common default ports"
                     )
 
         app_env = app.get("environment") or {}
-        for secret_key in ("POSTGRES_PASSWORD", "SORACK_AUTH_SECRET", "SORACK_ADMIN_PASSWORD"):
+        for secret_key in ("POSTGRES_PASSWORD", "DORACK_AUTH_SECRET", "DORACK_ADMIN_PASSWORD"):
             expr = str(app_env.get(secret_key) or "")
             if not REQUIRED_SECRET_RE.match(expr):
                 errs.append(
-                    f"services.sorack: {secret_key} must require .env via '${{{secret_key}:?...}}'"
+                    f"services.dorack: {secret_key} must require .env via '${{{secret_key}:?...}}'"
                 )
 
-        health_expr = str(app_env.get("SORACK_HEALTH_ENABLED") or "")
+        health_expr = str(app_env.get("DORACK_HEALTH_ENABLED") or "")
         if ":-false}" not in health_expr and health_expr != "false":
             errs.append(
-                "services.sorack: SORACK_HEALTH_ENABLED must default to false for synthetic test isolation"
+                "services.dorack: DORACK_HEALTH_ENABLED must default to false for synthetic test isolation"
             )
 
     return errs
@@ -165,19 +165,19 @@ def validate_repo_files() -> list[str]:
             k, v = s.split("=", 1)
             kv[k.strip()] = v.strip()
         for req in (
-            "SORACK_BIND_PORT",
+            "DORACK_BIND_PORT",
             "POSTGRES_DB",
             "POSTGRES_USERNAME",
             "POSTGRES_PASSWORD",
-            "SORACK_AUTH_SECRET",
-            "SORACK_ADMIN_PASSWORD",
-            "SORACK_COOKIE_SECURE",
-            "SORACK_HEALTH_ENABLED",
+            "DORACK_AUTH_SECRET",
+            "DORACK_ADMIN_PASSWORD",
+            "DORACK_COOKIE_SECURE",
+            "DORACK_HEALTH_ENABLED",
         ):
             if req not in kv:
                 errs.append(f".env.example: missing key {req}")
-        if kv.get("SORACK_HEALTH_ENABLED") != "false":
-            errs.append(".env.example: SORACK_HEALTH_ENABLED must be 'false'")
+        if kv.get("DORACK_HEALTH_ENABLED") != "false":
+            errs.append(".env.example: DORACK_HEALTH_ENABLED must be 'false'")
 
     for ignore_path in (GITIGNORE_PATH, DOCKERIGNORE_PATH):
         lines = {
@@ -201,11 +201,11 @@ def run_self_tests() -> int:
     mutations: list[tuple[str, callable]] = [
         (
             "0.0.0.0 wildcard port exposure",
-            lambda d: d["services"]["sorack"].__setitem__("ports", ["18301:3001"]),
+            lambda d: d["services"]["dorack"].__setitem__("ports", ["18301:3001"]),
         ),
         (
             "default port 3001 on host",
-            lambda d: d["services"]["sorack"].__setitem__("ports", ["127.0.0.1:3001:3001"]),
+            lambda d: d["services"]["dorack"].__setitem__("ports", ["127.0.0.1:3001:3001"]),
         ),
         (
             "published postgres host port",
@@ -217,15 +217,15 @@ def run_self_tests() -> int:
         ),
         (
             "root container user",
-            lambda d: d["services"]["sorack"].__setitem__("user", "0:0"),
+            lambda d: d["services"]["dorack"].__setitem__("user", "0:0"),
         ),
         (
             "missing cap_drop ALL",
-            lambda d: d["services"]["sorack"].__setitem__("cap_drop", []),
+            lambda d: d["services"]["dorack"].__setitem__("cap_drop", []),
         ),
         (
             "writable root filesystem",
-            lambda d: d["services"]["sorack"].__setitem__("read_only", False),
+            lambda d: d["services"]["dorack"].__setitem__("read_only", False),
         ),
         (
             "unpinned postgres image tag",
@@ -233,8 +233,8 @@ def run_self_tests() -> int:
         ),
         (
             "hardcoded fallback password",
-            lambda d: d["services"]["sorack"]["environment"].__setitem__(
-                "SORACK_ADMIN_PASSWORD", "${SORACK_ADMIN_PASSWORD:-admin123}"
+            lambda d: d["services"]["dorack"]["environment"].__setitem__(
+                "DORACK_ADMIN_PASSWORD", "${DORACK_ADMIN_PASSWORD:-admin123}"
             ),
         ),
     ]

@@ -17,7 +17,7 @@ import { MermaidBlock } from "@/components/MermaidBlock";
 function preprocessMentions(md: string): string {
   return md.replace(/\[\[(?:(node|runbook):)?([\w/-]+)\]\]/g, (_, kind: string, id: string) => {
     const k = kind || (id.startsWith("rb-") ? "runbook" : "node"); // legacy inference
-    return `[${id}](sorack-${k}:${id})`;
+    return `[${id}](dorack-${k}:${id})`;
   });
 }
 
@@ -131,10 +131,10 @@ export function renderMarkdown(
     <ReactMarkdownLib
       remarkPlugins={REMARK_PLUGINS}
       rehypePlugins={REHYPE_PLUGINS}
-      // Default url-sanitizer rejects custom schemes, so `sorack-node:foo`
+      // Default url-sanitizer rejects custom schemes, so `dorack-node:foo`
       // never reaches our components.a (the chip becomes a bare hyperlink).
       // Limit the exception to the two internal mention schemes.
-      urlTransform={url => /^sorack-(node|runbook):/.test(url) ? url : defaultUrlTransform(url)}
+      urlTransform={url => /^dorack-(node|runbook):/.test(url) ? url : defaultUrlTransform(url)}
       components={{
         h1: ({ children }) => <h1 className="md-h md-h1">{children}</h1>,
         h2: ({ children }) => <h2 className="md-h md-h2">{children}</h2>,
@@ -255,8 +255,8 @@ export function renderMarkdown(
           );
         },
         a: ({ href, children }) => {
-          if (typeof href === "string" && href.startsWith("sorack-node:")) {
-            const id = href.slice("sorack-node:".length);
+          if (typeof href === "string" && href.startsWith("dorack-node:")) {
+            const id = href.slice("dorack-node:".length);
             const target = NODES[id];
             if (!target && archivedLabels?.has(id)) return <span className="md-mention">{archivedLabels.get(id)}</span>;
             if (!target) return <span className="md-mention">[[node:{id}]]</span>;
@@ -267,8 +267,8 @@ export function renderMarkdown(
               </button>
             );
           }
-          if (typeof href === "string" && href.startsWith("sorack-runbook:")) {
-            const id = href.slice("sorack-runbook:".length);
+          if (typeof href === "string" && href.startsWith("dorack-runbook:")) {
+            const id = href.slice("dorack-runbook:".length);
             const target = RUNBOOKS[id];
             if (!target) return <span className="md-mention">[[runbook:{id}]]</span>;
             return (

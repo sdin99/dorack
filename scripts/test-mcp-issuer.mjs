@@ -78,7 +78,7 @@ async function run() {
     }
   }
   if (firstRead) {
-    assert(completion && process.env.SORACK_HEALTH_ENABLED==="true");
+    assert(completion && process.env.DORACK_HEALTH_ENABLED==="true");
     await admin.unsafe(readFileSync("/test-input/mcp-lab/first-read.sql","utf8"));
   }
   if (recovery) await admin.unsafe(readFileSync("/test-input/mcp-lab/recovery.sql","utf8"));
@@ -118,7 +118,7 @@ async function run() {
   // The fixture owner creates the test login. Registration cannot mint one.
   const cookie = secret();
   await admin`INSERT INTO auth.sessions(user_id,token_hash,expires_at)
-    VALUES(${actor},${digest(cookie+process.env.SORACK_AUTH_SECRET)},now()+interval '1 hour')`;
+    VALUES(${actor},${digest(cookie+process.env.DORACK_AUTH_SECRET)},now()+interval '1 hour')`;
   const open = async () => {
     const proof = await previewUnlock(cookie);
     assert.equal(await unlock(cookie,proof,mockReauth(cookie,"unlock",proof)),"opened");

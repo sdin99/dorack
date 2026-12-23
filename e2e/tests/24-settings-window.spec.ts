@@ -75,7 +75,7 @@ test("switching settings keeps a draft until discard is confirmed", async ({ pag
 });
 
 test("password checks, visibility, clearing and session impact", async ({page}) => {
-  await page.addInitScript(()=>localStorage.setItem("sorack-lang","ko"));
+  await page.addInitScript(()=>localStorage.setItem("dorack-lang","ko"));
   await login(page);
   let requests = 0;
   await page.route("**/api/auth/password", route=>{

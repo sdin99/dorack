@@ -10,7 +10,7 @@ import {
   type GitConfigView,
   type GitFieldSource,
 } from "@/lib/data-source/api";
-import { useSorack } from "@/lib/data-source/SorackData";
+import { useDorack } from "@/lib/data-source/DorackData";
 import { CommitPushModal } from "@/features/git/CommitPushModal";
 import { gitErrorText } from "@/features/git/git-error";
 import { OverlapDialog } from "@/features/git/OverlapDialog";
@@ -424,7 +424,7 @@ function RunbookPanel() {
 // top-level category.
 function GitPanel({ onSaved }: { onSaved: () => void }) {
   const { t } = useTranslation();
-  const { gitStatus } = useSorack();
+  const { gitStatus } = useDorack();
   const qc = useQueryClient();
   const cfgQ = useQuery({ queryKey: ["git-config"], queryFn: fetchGitConfig });
   const [draft, setDraft] = useState<GitConfigView | null>(null);
@@ -595,12 +595,12 @@ function GitPanel({ onSaved }: { onSaved: () => void }) {
         <GitField
           label={t("git.authorName")} value={draft.authorName} src={src.authorName}
           onChange={(v) => setDraft({ ...draft, authorName: v })}
-          placeholder="sorack"
+          placeholder="dorack"
         />
         <GitField
           label={t("git.authorEmail")} value={draft.authorEmail} src={src.authorEmail}
           onChange={(v) => setDraft({ ...draft, authorEmail: v })}
-          placeholder="sorack@localhost"
+          placeholder="dorack@localhost"
         />
 
         {saveErr && <div className="settings-err">{saveErr}</div>}

@@ -36,12 +36,12 @@ CHECKS = {
         "`meta.discovered.goneAt` 을", "`meta.discovered.goneAt`을",
     ),
     "space before Korean particle after a Latin word": (
-        # Same rule as the one above, for words not in backticks: `sorack 은`,
+        # Same rule as the one above, for words not in backticks: `dorack 은`,
         # `UI 를`, `HTTP 로`. The first version of this checker only covered
         # inline code and missed 99 of these; all 99 were real particles.
         r"(?<![`\w])[A-Za-z][A-Za-z0-9_.\-]* (?:을|를|이|가|은|는|에|의|로|으로|와|과|도|만)(?=[\s.,)]|$)",
         re.M, {"ko"},
-        "sorack 은 평범한", "sorack은 평범한",
+        "dorack 은 평범한", "dorack은 평범한",
     ),
     "em dash in Korean prose": (
         r"—", 0, {"ko"},

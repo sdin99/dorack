@@ -11,7 +11,7 @@ import { ReadNotice } from "@/components/ReadNotice";
 import { AlertsOverlay, noticeSeverity } from "@/features/alerts/AlertsOverlay";
 import { fetchTlsNotice, tlsNoticeKey } from "@/lib/data-source/summary-keys";
 import { Routes, Route, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { useSorack } from "@/lib/data-source/SorackData";
+import { useDorack } from "@/lib/data-source/DorackData";
 import { SearchBox } from "@/features/search/SearchBox";
 import { RunbookScreen } from "@/features/lab/RunbookScreen";
 import { DorackLogo } from "@/components/DorackLogo";
@@ -201,7 +201,7 @@ function GitBadge({ status, onClick }: { status: any; onClick: () => void }) {
 function TopBar({ onMenu, onSearch, search, tags, onClearTags, onAlerts, alertsCount, alertsOpen, breadcrumb, onCrumb, onRunbooks, onGitSettings, mode, collapsed, theme, setTheme }) {
   const { t } = useTranslation();
   const isDesktop = useIsDesktop();
-  const { gitStatus } = useSorack();
+  const { gitStatus } = useDorack();
   const crumbsRef = useRefA(null);
   const dragRef = useRefA(null);
   const movedRef = useRefA(false);
@@ -681,7 +681,7 @@ function FlatTreeRow({ node, currentId, onJump, onNodeContextMenu, selectedIds, 
 
 function Drawer({ places, open, onClose, onJumpNode, currentId, onNodeContextMenu, isDimmed, selectedIds, onSelectedIdsChange, onCreateNode }) {
   const { t } = useTranslation();
-  const { NODES, getChildren, bulkUpdate, inventoryRead } = useSorack();
+  const { NODES, getChildren, bulkUpdate, inventoryRead } = useDorack();
   const isDesktop = useIsDesktop();
 
   // Drag-to-reorder state. Drop zone classifies what kind of drop:
@@ -919,7 +919,7 @@ const SNAP_THRESHOLD = 50; // px — over this, snap to next state
 
 function BottomSheet({ rename, onRenameStart, guard, leave, created, activeTags, onToggleFilter, branch, onBranchChange, onBranchPick, editor, closeEditor, onRemoveEdge, onLink, nodeId, onClose, onJumpNode, onOpenRunbook, onOpenActions, onIdChange, onOpenInfraGallery, onOpenSoftwareGallery }) {
   const { t } = useTranslation();
-  const { NODES } = useSorack();
+  const { NODES } = useDorack();
   const isDesktop = useIsDesktop();
   const [tab, setTab] = useStateA('summary');
   const [snap, setSnap] = useStateA('peek'); // peek | expand | full
@@ -1116,9 +1116,8 @@ const COL_R_MAX = 720;
 
 function clamp(n, min, max) { return Math.max(min, Math.min(max, n)); }
 
-function savedWidth(side: 'l' | 'r', oldDefault: number) {
-  const legacy = Number(localStorage.getItem(`sorack-col-${side}`));
-  return Number(localStorage.getItem(`dorack-col-${side}`)) || (legacy !== oldDefault ? legacy : 0);
+function savedWidth(side: 'l' | 'r') {
+  return Number(localStorage.getItem(`dorack-col-${side}`)) || 0;
 }
 
 function Splitter({ side, value, onChange }) {
@@ -1184,7 +1183,7 @@ const noTags: string[] = [];
 export function App() {
   const { t } = useTranslation();
   const { NODES, EDGES, RUNBOOKS, ALERTS, getPath, createNode, updateNode, archivedNodes, refreshNodes,
-          saveConnection, bulkUpdate, inventoryRead, alertsRead } = useSorack();
+          saveConnection, bulkUpdate, inventoryRead, alertsRead } = useDorack();
   const isDesktop = useIsDesktop();
   const navigate = useNavigate();
   const route = useLocation();
@@ -1223,8 +1222,8 @@ export function App() {
   useEffectA(() => { setWide(false); setDrawerOpen(false); }, [mapLocation.pathname, isDesktop]);
   // Desktop-only: collapse the left sidebar to give the map more room.
   // (Mobile already overlays the drawer, so collapsing isn't relevant there.)
-  const [drawerCollapsed, setDrawerCollapsed] = useStateA(() => localStorage.getItem('sorack-drawer-collapsed') === '1');
-  useEffectA(() => { localStorage.setItem('sorack-drawer-collapsed', drawerCollapsed ? '1' : '0'); }, [drawerCollapsed]);
+  const [drawerCollapsed, setDrawerCollapsed] = useStateA(() => localStorage.getItem('dorack-drawer-collapsed') === '1');
+  useEffectA(() => { localStorage.setItem('dorack-drawer-collapsed', drawerCollapsed ? '1' : '0'); }, [drawerCollapsed]);
   const [searchOpen, setSearchOpen] = useStateA(false);
   // Multi-select for bulk operations. Independent of `selectedId` (the URL-
   // bound "primary" that drives the detail panel) so multi-mode doesn't keep

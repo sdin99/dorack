@@ -6,7 +6,7 @@ description: 내장 프로브 어댑터와 설정 방법, 어댑터를 직접 �
 프로브는 UI에서 노드의 축마다 하나씩 붙입니다. 각 프로브는 **어댑터**를 사용합니다.
 어댑터는 한 종류의 대상을 확인하는 작은 모듈입니다.
 
-프로브는 sorack이 네트워크로 접근할 수 있는 대상에 사용합니다. systemd를 사용하는 Linux
+프로브는 Dorack이 네트워크로 접근할 수 있는 대상에 사용합니다. systemd를 사용하는 Linux
 서버에서는 [에이전트](/ko/docs/agent/)가 서버 안에서 상태를 수집해 전송하므로 포트를 열지
 않아도 됩니다.
 
@@ -35,13 +35,13 @@ description: 내장 프로브 어댑터와 설정 방법, 어댑터를 직접 �
 사용자의 API 토큰을 만듭니다.
 
 ```bash
-SORACK_PROXMOX_USER=sorack@pve!tokenid
-SORACK_PROXMOX_TOKEN=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
-SORACK_PROXMOX_INSECURE=true   # PVE가 자체 서명 인증서를 쓸 때만
+DORACK_PROXMOX_USER=dorack@pve!tokenid
+DORACK_PROXMOX_TOKEN=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+DORACK_PROXMOX_INSECURE=true   # PVE가 자체 서명 인증서를 쓸 때만
 ```
 
 :::danger[`root@pam` 토큰을 쓰지 말고 Privilege Separation을 켜 두십시오]
-sorack은 Proxmox에서 읽기만 합니다. 사용자에게 `/` 경로의 `PVEAuditor` 역할만 주고
+Dorack은 Proxmox에서 읽기만 합니다. 사용자에게 `/` 경로의 `PVEAuditor` 역할만 주고
 다른 권한은 주지 않습니다.
 
 자기 ACL 항목이 없는 토큰이라고 해서 안전한 것은 아닙니다. Privilege Separation이
@@ -49,7 +49,7 @@ sorack은 Proxmox에서 읽기만 합니다. 사용자에게 `/` 경로의 `PVEA
 사용자의 권한을 모두 가지며, `root@pam`이라면 클러스터 전체 권한입니다. 두 경우 모두
 ACL 항목이 없게 보이므로 권한 목록만으로는 구분할 수 없습니다.
 
-sorack 인스턴스마다 토큰을 따로 씁니다. 그래야 개발용 토큰이 유출되어도 운영 환경에
+Dorack 인스턴스마다 토큰을 따로 씁니다. 그래야 개발용 토큰이 유출되어도 운영 환경에
 접근할 수 없습니다.
 :::
 
@@ -96,7 +96,7 @@ CronJob이 늦었다고는 보고하지 않습니다. 늦었는지 판단하려�
 타임스탬프를 보여 주므로 직접 판단할 수 있습니다.
 
 쿠버네티스는 이력 한도를 넘은 완료된 Job을 지웁니다(기본값: 성공 3개, 실패 1개). 그래서
-실행 사이에는 확인할 Job이 남아 있지 않은 경우가 많습니다. 이때 sorack은 CronJob 자체의
+실행 사이에는 확인할 Job이 남아 있지 않은 경우가 많습니다. 이때 Dorack은 CronJob 자체의
 status를 사용합니다. `lastSuccessfulTime` 값이 `lastScheduleTime` 값과 같거나 그
 이후라면 가장 최근 실행이 성공한 것이므로 `ok`를 보고합니다.
 
@@ -123,16 +123,16 @@ status를 사용합니다. `lastSuccessfulTime` 값이 `lastScheduleTime` 값과
 탐지된 노드의 id는 클러스터 좌표입니다(예: `apps/cronjob/nightly-backup`). 그래서 다음
 확인 때 새 노드를 만들지 않고 같은 노드를 찾습니다. 기존 노드에 그 객체를 확인하는 프로브가
 이미 있으면 노드를 새로 만들지 않습니다. 노드 이름은 클러스터의 이름과 다를 수 있으므로
-sorack은 이름이 아니라 프로브로 노드를 맞춥니다.
+Dorack은 이름이 아니라 프로브로 노드를 맞춥니다.
 
-자동 탐지는 노드를 지우지 않습니다. 탐지된 객체가 사라지면 sorack은 그 노드에
+자동 탐지는 노드를 지우지 않습니다. 탐지된 객체가 사라지면 Dorack은 그 노드에
 `meta.discovered.goneAt` 값을 기록하고 노드는 그대로 둡니다. 노드는 직접 지웁니다.
 
-sorack은 삭제된 객체와 읽지 못한 객체를 구분할 수 없습니다. 예를 들어 RBAC이 접근을
+Dorack은 삭제된 객체와 읽지 못한 객체를 구분할 수 없습니다. 예를 들어 RBAC이 접근을
 거부하거나 API 서버를 쓸 수 없는 경우입니다. 없어졌다고 지우면 일시적인 장애 중에 노드가
 지워집니다.
 
-- 객체가 다시 나타나면 sorack이 `goneAt` 값을 지웁니다.
+- 객체가 다시 나타나면 Dorack이 `goneAt` 값을 지웁니다.
 - 어떤 종류를 아예 읽지 못하면 그 종류의 노드에는 표시하지 않습니다.
 
 ## 어댑터 만들기

@@ -2,7 +2,7 @@ import { test, expect, login } from "./fixtures.js";
 
 test("AI setup keeps credentials out of the prompt and shares only the explicit subtree snapshot", async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem("sorack-lang", "ko");
+    localStorage.setItem("dorack-lang", "ko");
     Object.defineProperty(navigator, "clipboard", {
       value: { writeText: async (value: string) => { document.body.dataset.copied = value; } },
     });
@@ -57,7 +57,7 @@ test("AI setup keeps credentials out of the prompt and shares only the explicit 
 });
 
 test("setup says what is missing and stays a preview until a connection can work", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("sorack-lang", "ko"));
+  await page.addInitScript(() => localStorage.setItem("dorack-lang", "ko"));
   await login(page);
   const get = (id: string) => page.getByTestId("ai-" + id);
   const status = get("status");
@@ -72,7 +72,7 @@ test("setup says what is missing and stays a preview until a connection can work
   await expect(status.getByRole("listitem")).toHaveCount(3);
   // Each missing part explains itself. The first one starts open.
   const help = status.locator("details");
-  await expect(help.nth(0).locator("code")).toHaveText("SORACK_SUMMARY_API_ENABLED=true");
+  await expect(help.nth(0).locator("code")).toHaveText("DORACK_SUMMARY_API_ENABLED=true");
   await expect(help.nth(0).locator("code")).toBeVisible();
   await expect(help.nth(1).locator("code")).toBeHidden();
   await help.nth(1).locator("summary").click();
@@ -104,7 +104,7 @@ test("setup says what is missing and stays a preview until a connection can work
 });
 
 test("app request needs fresh consent and returns only to the reviewed callback", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("sorack-lang", "ko"));
+  await page.addInitScript(() => localStorage.setItem("dorack-lang", "ko"));
   await login(page);
   const ticket = "t".repeat(43);
   const callback = "http://127.0.0.1:45678/callback";

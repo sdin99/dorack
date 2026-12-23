@@ -525,7 +525,7 @@ export class GitClient {
   }
 
   private author() {
-    return { name: this.cfg?.authorName || "sorack", email: this.cfg?.authorEmail || "sorack@localhost" };
+    return { name: this.cfg?.authorName || "dorack", email: this.cfg?.authorEmail || "dorack@localhost" };
   }
 
   // Turn a directory that already has runbooks in it into a git repository
@@ -533,7 +533,7 @@ export class GitClient {
   //
   // The gap this fills: `bootstrapClone` only clones into an EMPTY directory,
   // and nothing else in this file creates a repository. So an operator who
-  // used sorack locally first — which is a supported way to run it — had no
+  // used Dorack locally first — which is a supported way to run it — had no
   // way to start backing those runbooks up short of `git init` by hand inside
   // the container. `pull` does not rescue them either: on a non-repo it fails
   // in dirtyCount() with a raw git error.
@@ -644,7 +644,7 @@ export class GitClient {
         //
         // The tree lock + re-check are the same pattern as pull(): a force
         // checkout against an autosave in flight silently wipes it, and
-        // sorack writes to this directory every 1.5 seconds.
+        // Dorack writes to this directory every 1.5 seconds.
         const failed = await withLock(this.treeKey, async () => {
           const changed = await this.workdirChangesSince(adoptedOid);
           if (changed.length > 0) {

@@ -1,14 +1,14 @@
 ---
 title: Troubleshooting
-description: Common issues running sorack and how to fix them.
+description: Common issues running Dorack and how to fix them.
 ---
 
-The commands on this page assume you installed sorack from the image, as
+The commands on this page assume you installed Dorack from the image, as
 described in [Deploy on Kubernetes](/docs/kubernetes/). The image runs one
-container named `sorack`, so the commands do not need `-c`.
+container named `dorack`, so the commands do not need `-c`.
 
 If you run `deploy/dev` for development, see
-[Developing on sorack](#developing-on-sorack) at the end of this page.
+[Developing on Dorack](#developing-on-dorack) at the end of this page.
 
 ## The pod never becomes Ready
 
@@ -17,7 +17,7 @@ overlay:
 
 | `kubectl get pods` shows | Cause |
 | --- | --- |
-| `CreateContainerConfigError` | The `sorack-db` Secret does not exist. It holds `POSTGRES_USERNAME` and `POSTGRES_PASSWORD`, which have no defaults, so the pod cannot start without it. The error message names the missing Secret. The `sorack-app` Secret is optional and does not cause this error. |
+| `CreateContainerConfigError` | The `dorack-db` Secret does not exist. It holds `POSTGRES_USERNAME` and `POSTGRES_PASSWORD`, which have no defaults, so the pod cannot start without it. The error message names the missing Secret. The `dorack-app` Secret is optional and does not cause this error. |
 | `Pending`, with the event `pod has unbound immediate PersistentVolumeClaims` | The runbooks PVC has no storage class. The base does not set one; set it in your overlay. |
 | `ImagePullBackOff` | The pinned image cannot be pulled. If you pinned a digest, compare it with the GHCR package page for that version. A digest that no tag points to can be deleted from the registry. |
 
@@ -37,15 +37,15 @@ does not send it over HTTP.
 
 **Fix:** use one of these options.
 
-- Serve sorack over HTTPS. Copy `examples/ingress.yaml` and set your hostname
+- Serve Dorack over HTTPS. Copy `examples/ingress.yaml` and set your hostname
   and TLS.
-- For local testing, set `SORACK_COOKIE_SECURE: "false"` in the `sorack-app`
+- For local testing, set `DORACK_COOKIE_SECURE: "false"` in the `dorack-app`
   Secret and restart:
 
 ```bash
-kubectl patch secret sorack-app -n sorack --type=merge \
-  -p '{"stringData":{"SORACK_COOKIE_SECURE":"false"}}'
-kubectl rollout restart deploy/sorack -n sorack
+kubectl patch secret dorack-app -n dorack --type=merge \
+  -p '{"stringData":{"DORACK_COOKIE_SECURE":"false"}}'
+kubectl rollout restart deploy/dorack -n dorack
 ```
 
 ## `relation "auth.users" does not exist`
@@ -55,7 +55,7 @@ failed. Check the api logs for the cause; it is usually that the database is
 unreachable. To run migrations by hand:
 
 ```bash
-kubectl exec -n sorack deploy/sorack -- node dist/db/migrate.js
+kubectl exec -n dorack deploy/dorack -- node dist/db/migrate.js
 ```
 
 This runs the same migration code the api runs at startup. Migrations that
@@ -63,11 +63,11 @@ have already been applied are skipped.
 
 ## Where's the initial admin password?
 
-If you did not set `SORACK_ADMIN_PASSWORD`, the api generates a password on
+If you did not set `DORACK_ADMIN_PASSWORD`, the api generates a password on
 first start and prints it to the log:
 
 ```bash
-kubectl logs -n sorack deploy/sorack | grep -A5 "Initial admin"
+kubectl logs -n dorack deploy/dorack | grep -A5 "Initial admin"
 ```
 
 The password is printed only when the admin user is created. Restarting the
@@ -75,13 +75,13 @@ pod does not print it again.
 
 ## Lost the admin password
 
-sorack has no password reset. Delete the user rows and restart; sorack then
+Dorack has no password reset. Delete the user rows and restart; Dorack then
 creates the admin user again with a new password.
 
 ```bash
-kubectl exec -n sorack sorack-postgres-0 -- sh -lc \
-  'PGPASSWORD="$POSTGRES_PASSWORD" psql -U "$POSTGRES_USER" -d sorack -c "delete from auth.users;"'
-kubectl rollout restart deploy/sorack -n sorack
+kubectl exec -n dorack dorack-postgres-0 -- sh -lc \
+  'PGPASSWORD="$POSTGRES_PASSWORD" psql -U "$POSTGRES_USER" -d dorack -c "delete from auth.users;"'
+kubectl rollout restart deploy/dorack -n dorack
 ```
 
 :::caution
@@ -91,27 +91,27 @@ users exist, update the admin row instead.
 
 ## Everyone got logged out after a pod restart
 
-`SORACK_AUTH_SECRET` is not set, so the api generates a new one on each start.
+`DORACK_AUTH_SECRET` is not set, so the api generates a new one on each start.
 Existing sessions stop working, and so do all API keys: scripts get `401`. Set
-it in the `sorack-app` Secret, then create new API keys:
+it in the `dorack-app` Secret, then create new API keys:
 
 ```bash
 openssl rand -base64 48
-# add the output as SORACK_AUTH_SECRET in sorack-app, then:
-kubectl rollout restart deploy/sorack -n sorack
+# add the output as DORACK_AUTH_SECRET in dorack-app, then:
+kubectl rollout restart deploy/dorack -n dorack
 ```
 
-## Developing on sorack
+## Developing on Dorack
 
 This section applies only to `deploy/dev`, the development setup described in
-[Developing on sorack](/docs/kubernetes/#developing-on-sorack). It mounts a
+[Developing on Dorack](/docs/kubernetes/#developing-on-dorack). It mounts a
 checkout from the node and runs `pnpm dev` in a container named `dev`, with the
 code at `/workspace`. It serves Vite on port 5173. Commands for it need
 `-c dev`:
 
 ```bash
-kubectl logs -n sorack deploy/sorack -c dev
-kubectl exec -n sorack deploy/sorack -c dev -- sh -lc \
+kubectl logs -n dorack deploy/dorack -c dev
+kubectl exec -n dorack deploy/dorack -c dev -- sh -lc \
   'export PATH=/workspace/.pnpm-home:$PATH; cd /workspace/api && pnpm db:migrate'
 ```
 

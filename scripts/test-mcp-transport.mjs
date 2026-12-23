@@ -12,9 +12,9 @@ import postgres from "postgres";
 assert.equal(process.env.SUMMARY_TEST, "disposable");
 assert.equal(process.env.POSTGRES_HOST, "postgres");
 assert.equal(process.env.POSTGRES_DB, "summary_c1_test");
-assert.equal(process.env.SORACK_SUMMARY_API_ENABLED, "false");
-process.env.SORACK_AUTH_SECRET = randomBytes(32).toString("hex");
-process.env.SORACK_GIT_TOKEN_KEY = randomBytes(32).toString("base64");
+assert.equal(process.env.DORACK_SUMMARY_API_ENABLED, "false");
+process.env.DORACK_AUTH_SECRET = randomBytes(32).toString("hex");
+process.env.DORACK_GIT_TOKEN_KEY = randomBytes(32).toString("base64");
 const { createSession } = await import("./dist/lib/session.js");
 const { previewMcpResume, resumeMcpConnection, stopMcpConnection } = await import("./dist/lib/mcp-control.js");
 const sql = postgres({ host: "postgres", database: "summary_c1_test", username: process.env.POSTGRES_USERNAME,
@@ -170,7 +170,7 @@ async function tests() {
   const origin = "http://127.0.0.1:3001";
   async function admin(path, data) {
     const res = await fetch(origin + "/api/summary-keys/" + path, { method: "POST",
-      headers: { cookie: "sorack_session=" + cookie, origin, "x-dorack-ui": "summary-keys",
+      headers: { cookie: "dorack_session=" + cookie, origin, "x-dorack-ui": "summary-keys",
         "content-type": "application/json" }, body: JSON.stringify(data) });
     assert.equal(res.status, 200);
     return res.json();
@@ -186,13 +186,13 @@ async function tests() {
   writeFileSync("/tmp/privkey.pem", pki.server.key, { mode: 0o600 });
   writeFileSync("/tmp/fullchain.pem", pki.server.cert, { mode: 0o600 });
   const app = spawn(process.execPath, ["dist/server.js"], { env: { ...process.env,
-    SORACK_SUMMARY_API_ENABLED: "true", SORACK_SUMMARY_TRANSPORT: "direct",
-    SORACK_SUMMARY_TLS_DIR: "/tmp", SORACK_SUMMARY_TLS_PORT: "3443", SORACK_SUMMARY_HOST: hostname + ":3443",
+    DORACK_SUMMARY_API_ENABLED: "true", DORACK_SUMMARY_TRANSPORT: "direct",
+    DORACK_SUMMARY_TLS_DIR: "/tmp", DORACK_SUMMARY_TLS_PORT: "3443", DORACK_SUMMARY_HOST: hostname + ":3443",
   } });
   record(app);
   await waitFor(async () => (await fetch(origin + "/api/health").catch(() => null))?.ok);
   for (const [path, method] of [[sessionPath, "POST"], [summaryPath, "GET"]]) {
-    const mgmt = await fetch(origin + path, { method, headers: { cookie: "sorack_session=" + cookie } });
+    const mgmt = await fetch(origin + path, { method, headers: { cookie: "dorack_session=" + cookie } });
     assert.equal(mgmt.status, 404);
     assert.equal((await call({ port: 3443 }, null, { path, method })).status, 404);
   }

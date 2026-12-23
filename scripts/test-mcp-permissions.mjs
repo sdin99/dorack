@@ -15,7 +15,7 @@ import { mcpSummary, pruneMcpHistory } from "./dist/lib/mcp-reads.js";
 assert.equal(process.env.SUMMARY_TEST, "disposable");
 assert.equal(process.env.POSTGRES_HOST, "postgres");
 assert.equal(process.env.POSTGRES_DB, "summary_c1_test");
-assert.equal(process.env.SORACK_SUMMARY_API_ENABLED, "false");
+assert.equal(process.env.DORACK_SUMMARY_API_ENABLED, "false");
 const sql = postgres({ host: "postgres", database: "summary_c1_test",
   username: process.env.POSTGRES_USERNAME, password: process.env.POSTGRES_PASSWORD, onnotice() {} });
 const children = [];
@@ -92,14 +92,14 @@ async function tests() {
   const cookie = await createSession(user);
   const second = await createSession(user);
   const app = spawn(process.execPath, ["dist/server.js"], { stdio: "ignore", env: { ...process.env,
-    SORACK_SUMMARY_API_ENABLED: "true", SORACK_SUMMARY_HOST: "summary.example.com",
-    SORACK_SUMMARY_TRUSTED_PROXY_IP: "127.0.0.1" } });
+    DORACK_SUMMARY_API_ENABLED: "true", DORACK_SUMMARY_HOST: "summary.example.com",
+    DORACK_SUMMARY_TRUSTED_PROXY_IP: "127.0.0.1" } });
   children.push(app);
   const origin = "http://127.0.0.1:3001";
   await waitFor(async () => (await fetch(origin + "/api/health").catch(() => null))?.ok);
   async function admin(path, data) {
     const response = await fetch(origin + "/api/summary-keys/" + path, { method: "POST",
-      headers: { cookie: "sorack_session=" + cookie, origin, "x-dorack-ui": "summary-keys",
+      headers: { cookie: "dorack_session=" + cookie, origin, "x-dorack-ui": "summary-keys",
         "content-type": "application/json" }, body: JSON.stringify(data) });
     assert.equal(response.status, 200, path);
     return response.json();

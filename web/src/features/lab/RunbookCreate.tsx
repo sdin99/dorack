@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { DismissOnBack } from "@/lib/DismissOnBack";
-import { useSorack } from "@/lib/data-source/SorackData";
+import { useDorack } from "@/lib/data-source/DorackData";
 import { fetchRunbookTemplates } from "@/lib/data-source/api";
 import { CategoryIcon, Modal, RefsRow, type RefOption } from "./RunbookControls";
 import { renderMarkdown } from "./RunbookMarkdown";
@@ -12,7 +12,7 @@ export function RunbookCreate({ node, options, onClose, onCreated }: {
 }) {
   const { t } = useTranslation();
   const ui = (key: string) => t("runbook.ui." + key);
-  const { createRunbook } = useSorack();
+  const { createRunbook } = useDorack();
   const templates = useQuery({ queryKey: ["runbook-templates"], queryFn: fetchRunbookTemplates, staleTime: 300000 });
   const [title, setTitle] = useState("");
   const [ids, setIds] = useState(node ? [node] : []);

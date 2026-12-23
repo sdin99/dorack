@@ -19,18 +19,18 @@ function summaryHost(value: string | undefined) {
   } catch { return undefined; }
 }
 
-const summaryAuthority = summaryHost(process.env.SORACK_SUMMARY_HOST);
-const summaryPeer = process.env.SORACK_SUMMARY_TRUSTED_PROXY_IP?.trim();
-const summaryMode = process.env.SORACK_SUMMARY_TRANSPORT?.trim() ?? "proxy";
-const tlsDir = process.env.SORACK_SUMMARY_TLS_DIR?.trim();
-const tlsBind = process.env.SORACK_SUMMARY_TLS_BIND?.trim() ?? "127.0.0.1";
-const tlsPort = process.env.SORACK_SUMMARY_TLS_PORT?.trim() ?? "8443";
+/const summaryAuthority = summaryHost(process.env.DORACK_SUMMARY_HOST);
+const summaryPeer = process.env.DORACK_SUMMARY_TRUSTED_PROXY_IP?.trim();
+const summaryMode = process.env.DORACK_SUMMARY_TRANSPORT?.trim() ?? "proxy";
+const tlsDir = process.env.DORACK_SUMMARY_TLS_DIR?.trim();
+const tlsBind = process.env.DORACK_SUMMARY_TLS_BIND?.trim() ?? "127.0.0.1";
+const tlsPort = process.env.DORACK_SUMMARY_TLS_PORT?.trim() ?? "8443";
 const port = Number(process.env.PORT ?? 3001);
 const validTransport = summaryMode === "direct"
   ? !summaryPeer && !!tlsDir && isAbsolute(tlsDir) && !!isIP(tlsBind) &&
     /^[1-9]\d{0,4}$/.test(tlsPort) && Number(tlsPort) <= 65535 && Number(tlsPort) !== port
   : summaryMode === "proxy" && !!summaryPeer && !!isIP(summaryPeer) &&
-    !tlsDir && !process.env.SORACK_SUMMARY_TLS_BIND && !process.env.SORACK_SUMMARY_TLS_PORT;
+    !tlsDir && !process.env.DORACK_SUMMARY_TLS_BIND && !process.env.DORACK_SUMMARY_TLS_PORT;
 
 // Centralized env access. Throws early if a required var is missing.
 function required(name: string): string {
@@ -60,14 +60,14 @@ function configuredSecret(value: string | undefined) {
   }
 }
 
-const persistentSecret = configuredSecret(process.env.SORACK_AUTH_SECRET);
+const persistentSecret = configuredSecret(process.env.DORACK_AUTH_SECRET);
 function authSecret(): string {
   if (persistentSecret) return persistentSecret;
   // eslint-disable-next-line no-console
   console.warn(
-    "[auth] SORACK_AUTH_SECRET missing or a placeholder — external reads disabled. Generated a random value. " +
+    "[auth] DORACK_AUTH_SECRET missing or a placeholder — external reads disabled. Generated a random value. " +
       "Sessions and API keys will stop working on restart. " +
-      "Set SORACK_AUTH_SECRET before creating API keys.",
+      "Set DORACK_AUTH_SECRET before creating API keys.",
   );
   return randomBytes(32).toString("base64");
 }
@@ -77,11 +77,11 @@ function authSecret(): string {
 // stored tokens become unreadable on restart and the user re-enters the
 // PAT in Settings. 32 bytes base64 (`openssl rand -base64 32`).
 function gitTokenKey(): string {
-  const v = process.env.SORACK_GIT_TOKEN_KEY;
+  const v = process.env.DORACK_GIT_TOKEN_KEY;
   if (v) {
     if (Buffer.from(v, "base64").length !== 32) {
       throw new Error(
-        "SORACK_GIT_TOKEN_KEY must be 32 bytes base64 — " +
+        "DORACK_GIT_TOKEN_KEY must be 32 bytes base64 — " +
           "generate with `openssl rand -base64 32`.",
       );
     }
@@ -89,28 +89,28 @@ function gitTokenKey(): string {
   }
   // eslint-disable-next-line no-console
   console.warn(
-    "[git] SORACK_GIT_TOKEN_KEY not set — generated a random key. " +
+    "[git] DORACK_GIT_TOKEN_KEY not set — generated a random key. " +
       "Stored PATs become unreadable on restart. " +
-      "Set SORACK_GIT_TOKEN_KEY (`openssl rand -base64 32`) to persist.",
+      "Set DORACK_GIT_TOKEN_KEY (`openssl rand -base64 32`) to persist.",
   );
   return randomBytes(32).toString("base64");
 }
 
-const freshnessMultiplier = Number(process.env.SORACK_HEALTH_FRESHNESS_MULTIPLIER ?? 2);
-if (!validMultiplier(freshnessMultiplier)) throw new Error("SORACK_HEALTH_FRESHNESS_MULTIPLIER must be an integer from 2 to 10");
+const freshnessMultiplier = Number(process.env.DORACK_HEALTH_FRESHNESS_MULTIPLIER ?? 2);
+if (!validMultiplier(freshnessMultiplier)) throw new Error("DORACK_HEALTH_FRESHNESS_MULTIPLIER must be an integer from 2 to 10");
 
 export const env = {
   HEALTH_FRESHNESS_MULTIPLIER: freshnessMultiplier,
   PORT: port,
-  POSTGRES_HOST: process.env.POSTGRES_HOST ?? "sorack-postgres.sorack.svc.cluster.local",
+  POSTGRES_HOST: process.env.POSTGRES_HOST ?? "dorack-postgres.dorack.svc.cluster.local",
   POSTGRES_PORT: Number(process.env.POSTGRES_PORT ?? 5432),
-  POSTGRES_DB: process.env.POSTGRES_DB ?? "sorack",
+  POSTGRES_DB: process.env.POSTGRES_DB ?? "dorack",
   POSTGRES_USERNAME: required("POSTGRES_USERNAME"),
   POSTGRES_PASSWORD: required("POSTGRES_PASSWORD"),
 
   // ── auth ──
   AUTH_SECRET: authSecret(),
-  SUMMARY_REQUESTED: process.env.SORACK_SUMMARY_API_ENABLED === "true",
+  SUMMARY_REQUESTED: process.env.DORACK_SUMMARY_API_ENABLED === "true",
   SUMMARY_CONFIG_VALID: !!summaryAuthority && validTransport && !!persistentSecret,
   SUMMARY_TRANSPORT: summaryMode,
   SUMMARY_TLS_DIR: tlsDir,
@@ -119,25 +119,25 @@ export const env = {
   SUMMARY_HOST: summaryAuthority,
   SUMMARY_TRUSTED_PROXY_IP: summaryPeer,
   GIT_TOKEN_KEY: gitTokenKey(),
-  ADMIN_USERNAME: process.env.SORACK_ADMIN_USERNAME ?? "admin",
-  ADMIN_PASSWORD: process.env.SORACK_ADMIN_PASSWORD, // optional → bootstrap generates
-  COOKIE_SECURE: (process.env.SORACK_COOKIE_SECURE ?? "true") !== "false",
+  ADMIN_USERNAME: process.env.DORACK_ADMIN_USERNAME ?? "admin",
+  ADMIN_PASSWORD: process.env.DORACK_ADMIN_PASSWORD, // optional → bootstrap generates
+  COOKIE_SECURE: (process.env.DORACK_COOKIE_SECURE ?? "true") !== "false",
 
   // ── health collector ── (all optional; degrade gracefully)
-  HEALTH_ENABLED: (process.env.SORACK_HEALTH_ENABLED ?? "true") !== "false",
-  HEALTH_INTERVAL_MS: Number(process.env.SORACK_HEALTH_INTERVAL_MS ?? 30_000),
-  HEALTH_TIMEOUT_MS: Number(process.env.SORACK_HEALTH_TIMEOUT_MS ?? 5_000),
+  HEALTH_ENABLED: (process.env.DORACK_HEALTH_ENABLED ?? "true") !== "false",
+  HEALTH_INTERVAL_MS: Number(process.env.DORACK_HEALTH_INTERVAL_MS ?? 30_000),
+  HEALTH_TIMEOUT_MS: Number(process.env.DORACK_HEALTH_TIMEOUT_MS ?? 5_000),
 
   // ── runbooks ── file is the source of truth for content, DB is meta cache.
   // Created at startup if absent. Override per deployment (k8s PV mount,
   // docker -v, or local dir bind).
-  RUNBOOKS_DIR: process.env.SORACK_RUNBOOKS_DIR ?? "/runbooks",
+  RUNBOOKS_DIR: process.env.DORACK_RUNBOOKS_DIR ?? "/runbooks",
 
   // ── static web bundle ── set only in the packaged image, where the built
   // `web/dist` is copied next to the api. Unset in dev: Vite serves the
   // frontend on :5173 and proxies /api here, so the api must NOT also try to
   // serve a (nonexistent) bundle. Path is relative to the process cwd.
-  STATIC_DIR: process.env.SORACK_STATIC_DIR, // e.g. "./public"
+  STATIC_DIR: process.env.DORACK_STATIC_DIR, // e.g. "./public"
 };
 
 export const DATABASE_URL = `postgres://${env.POSTGRES_USERNAME}:${encodeURIComponent(

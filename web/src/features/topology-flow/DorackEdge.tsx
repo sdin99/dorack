@@ -60,7 +60,7 @@ function facingSide(node, otherCenter) {
     : { x: cx, y: pos.y, pos: Position.Top };
 }
 
-export function SorackEdge({ id, source, target, data, style, markerEnd }: EdgeProps) {
+export function DorackEdge({ id, source, target, data, style, markerEnd }: EdgeProps) {
   const sourceNode = useInternalNode(source);
   const targetNode = useInternalNode(target);
   if (!sourceNode || !targetNode) return null;
@@ -72,7 +72,7 @@ export function SorackEdge({ id, source, target, data, style, markerEnd }: EdgeP
     targetX: tgt.x, targetY: tgt.y, targetPosition: tgt.pos,
   });
 
-  const d = (data || {}) as { label?: string; edit?: () => void; focused?: boolean; sorackType?: string };
+  const d = (data || {}) as { label?: string; edit?: () => void; focused?: boolean; dorackType?: string };
 
   return (
     <>
@@ -80,7 +80,7 @@ export function SorackEdge({ id, source, target, data, style, markerEnd }: EdgeP
       {d.focused && d.label && (
         <EdgeLabelRenderer>
           <button type="button" disabled={!d.edit} onClick={d.edit}
-            className={`nodrag nopan sorack-edge-label sorack-edge-label--${d.sorackType ?? "default"}`}
+            className={`nodrag nopan dorack-edge-label dorack-edge-label--${d.dorackType ?? "default"}`}
             style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
           >
             {d.label}

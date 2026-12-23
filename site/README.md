@@ -1,6 +1,6 @@
-# sorack.com
+# dorack.dev
 
-Marketing site + documentation for [sorack](https://github.com/sdin99/sorack),
+Marketing site + documentation for [Dorack](https://github.com/sdin99/dorack),
 built with [Astro](https://astro.build) + [Starlight](https://starlight.astro.build)
 and deployed to Cloudflare Pages.
 
@@ -11,7 +11,7 @@ and deployed to Cloudflare Pages.
   reach markup injected with `set:html`.
 - `/docs/*` — documentation in English (Starlight, `src/content/docs/docs/`)
 - `/ko/docs/*` — the same documentation in Korean (`src/content/docs/ko/docs/`)
-- Theme tokens mirror the sorack app UI (`src/styles/sorack.css`).
+- Theme tokens mirror the Dorack app UI (`src/styles/dorack.css`).
 
 This is a standalone npm project (kept out of the repo's pnpm workspace).
 

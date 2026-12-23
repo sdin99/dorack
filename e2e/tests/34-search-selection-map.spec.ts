@@ -2,7 +2,7 @@ import { test, expect, login } from "./fixtures.js";
 import type { Page } from "@playwright/test";
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("sorack-lang", "ko"));
+  await page.addInitScript(() => localStorage.setItem("dorack-lang", "ko"));
 });
 
 const node = (id: string, parentId: string | null = null, tags: string[] = []) => ({
@@ -250,7 +250,7 @@ test("bulk actions show their targets and drop nodes that are gone", async ({ pa
 test("a phone map counts cards beyond the edges and returns from the full view", async ({ page, isMobile }) => {
   const nodes = [node("root"), ...Array.from({ length: 6 }, (_, i) => node("branch-" + i, "root")),
     ...Array.from({ length: 6 }, (_, i) => node("leaf-" + i, "branch-" + i))];
-  await page.addInitScript(() => localStorage.setItem("sorack-map-collapse-v1",
+  await page.addInitScript(() => localStorage.setItem("dorack-map-collapse-v1",
     JSON.stringify(Object.fromEntries(Array.from({ length: 6 }, (_, i) => ["branch-" + i, false])))));
   await page.route("**/api/inventory", route => route.fulfill({ json: { nodes, edges: [] } }));
   await login(page);

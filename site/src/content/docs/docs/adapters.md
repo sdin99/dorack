@@ -6,7 +6,7 @@ description: Built-in probe adapters, how to configure them, and how to write yo
 You attach probes in the UI, one per axis on each node. Each probe uses an
 **adapter**, a small module that knows how to check one kind of target.
 
-Probes are for targets that sorack can reach over the network. For Linux servers
+Probes are for targets that Dorack can reach over the network. For Linux servers
 with systemd, the [agent](/docs/agent/) sends the same readings from the server
 itself and needs no open port.
 
@@ -37,13 +37,13 @@ Create a dedicated user, then create an API token for it under **Datacenter →
 Permissions → API Tokens** in Proxmox:
 
 ```bash
-SORACK_PROXMOX_USER=sorack@pve!tokenid
-SORACK_PROXMOX_TOKEN=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
-SORACK_PROXMOX_INSECURE=true   # only if PVE uses a self-signed certificate
+DORACK_PROXMOX_USER=dorack@pve!tokenid
+DORACK_PROXMOX_TOKEN=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+DORACK_PROXMOX_INSECURE=true   # only if PVE uses a self-signed certificate
 ```
 
 :::danger[Do not use a `root@pam` token, and keep Privilege Separation on]
-sorack only reads from Proxmox. Give the user the `PVEAuditor` role on `/` and
+Dorack only reads from Proxmox. Give the user the `PVEAuditor` role on `/` and
 no other permissions.
 
 A token with no ACL entries of its own is not necessarily harmless. With
@@ -52,7 +52,7 @@ permissions. With it off, the token has every permission of its user, and for
 `root@pam` that is the whole cluster. Both cases show no ACL entries, so you
 cannot tell them apart from the permission list.
 
-Use a separate token for each sorack instance, so that a leaked development
+Use a separate token for each Dorack instance, so that a leaked development
 token does not also give access to production.
 :::
 
@@ -89,10 +89,10 @@ also have been unable to read those resources.
 ready endpoints.
 
 If the Service has `ownerReferences`, that is, another resource such as an
-operator created it, sorack reports `unknown` when it has no endpoints and
+operator created it, Dorack reports `unknown` when it has no endpoints and
 names the owner. The owner decides how many instances should exist. For
 example, a single-instance database has no read replica, so its read-only
-Service has no endpoints by design. sorack treats this the same way as a
+Service has no endpoints by design. Dorack treats this the same way as a
 Deployment scaled to zero, which counts as ready.
 
 **CronJob.** With `cronjob` set, the probe fills in `schedule`, `suspend`,
@@ -103,11 +103,11 @@ either weekly or hourly jobs. The timestamps are shown so you can judge.
 
 Kubernetes deletes finished Jobs beyond the history limit (by default, three
 successful and one failed), so between runs there is often no Job left to
-check. sorack then uses the CronJob's own status: if `lastSuccessfulTime` is at
+check. Dorack then uses the CronJob's own status: if `lastSuccessfulTime` is at
 or after `lastScheduleTime`, the most recent run succeeded and the probe
 reports `ok`.
 
-If a run started after the last success and its Job has been deleted, sorack
+If a run started after the last success and its Job has been deleted, Dorack
 cannot tell whether the run failed, is still running, or was cleaned up. The
 probe reports `unknown` and says so in its message.
 
@@ -131,19 +131,19 @@ Each discovered node comes with a probe already configured for its object.
 The id of a discovered node is its cluster coordinate, for example
 `apps/cronjob/nightly-backup`, so later checks find the same node instead of
 creating a new one. If one of your existing nodes already has a probe for that
-object, discovery does not create another node. sorack matches nodes by probe,
+object, discovery does not create another node. Dorack matches nodes by probe,
 not by name, because your node names may differ from the names in the cluster.
 
-Discovery does not delete nodes. When a discovered object disappears, sorack
+Discovery does not delete nodes. When a discovered object disappears, Dorack
 sets `meta.discovered.goneAt` on its node and leaves the node in place. You
 remove it.
 
-sorack cannot tell a deleted object from one it failed to read, for example
+Dorack cannot tell a deleted object from one it failed to read, for example
 when RBAC denies access or the API server is unavailable. Deleting on absence
 would remove nodes during a temporary outage.
 
-- If the object comes back, sorack clears `goneAt`.
-- If sorack cannot read a kind at all, it does not mark nodes of that kind.
+- If the object comes back, Dorack clears `goneAt`.
+- If Dorack cannot read a kind at all, it does not mark nodes of that kind.
 
 ## Writing an adapter
 

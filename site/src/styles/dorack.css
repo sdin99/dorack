@@ -1,6 +1,6 @@
 /* ============================================================
-   sorack.com — Starlight theming
-   Maps Starlight's --sl-* design tokens onto the sorack app's
+   dorack.dev — Starlight theming
+   Maps Starlight's --sl-* design tokens onto the dorack app's
    own palette (see web/src/styles/global.css) so the docs read
    as an extension of the product UI.
    ============================================================ */
@@ -10,7 +10,7 @@
   --sl-font: 'Inter', system-ui, -apple-system, sans-serif;
   --sl-font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
 
-  /* dark (default) — sorack tokens */
+  /* dark (default) — Dorack tokens */
   --sl-color-accent-low: #1b2c44;   /* accent-soft */
   --sl-color-accent: #3b82f6;       /* primary */
   --sl-color-accent-high: #9ecbff;

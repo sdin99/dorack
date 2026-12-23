@@ -21,7 +21,7 @@ export async function linkedRunbooks(tx: Pick<Tx, "select">, ids: Set<string>) {
     for (const [, kind, id] of doc.body.matchAll(/\[\[(?:(node|runbook):)?([\w/-]+)\]\]/g)) {
       if ((kind === "node" || (!kind && !id.startsWith("rb-"))) && ids.has(id)) mentioned.add(id);
     }
-    for (const [, id] of doc.body.matchAll(/sorack-node:([\w/-]+)/g)) {
+    for (const [, id] of doc.body.matchAll(/dorack-node:([\w/-]+)/g)) {
       if (ids.has(id)) mentioned.add(id);
     }
     const nodeIds = [...new Set([...listed, ...mentioned])].sort();

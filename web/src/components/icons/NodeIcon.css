@@ -1,5 +1,5 @@
 /* Keep the equipment facets and both theme surfaces together for each family. */
-:is(.sorack-node-card, .sorack-node-icon)[data-palette="router"] {
+:is(.dorack-node-card, .dorack-node-icon)[data-palette="router"] {
   --card-bg: #1c3033;
   --card-light: #e0f1f1;
   --facet-top: #ace6e2;
@@ -7,7 +7,7 @@
   --facet-right: #3a818b;
   --facet-ink: #193e48;
 }
-:is(.sorack-node-card, .sorack-node-icon)[data-palette="host"] {
+:is(.dorack-node-card, .dorack-node-icon)[data-palette="host"] {
   --card-bg: #282d34;
   --card-light: #edf0f4;
   --facet-top: #e3e8ef;
@@ -15,7 +15,7 @@
   --facet-right: #73849b;
   --facet-ink: #34465a;
 }
-:is(.sorack-node-card, .sorack-node-icon):is([data-palette="vm"], [data-palette="ct"]) {
+:is(.dorack-node-card, .dorack-node-icon):is([data-palette="vm"], [data-palette="ct"]) {
   --card-bg: #1f2d41;
   --card-light: #e4efff;
   --facet-top: #b0d5ff;
@@ -23,7 +23,7 @@
   --facet-right: #3c6da9;
   --facet-ink: #1c4268;
 }
-:is(.sorack-node-card, .sorack-node-icon):is([data-palette="cluster"], [data-palette="ns"], [data-palette="tier"]) {
+:is(.dorack-node-card, .dorack-node-icon):is([data-palette="cluster"], [data-palette="ns"], [data-palette="tier"]) {
   --card-bg: #282d44;
   --card-light: #e9eafd;
   --facet-top: #d0d1ff;
@@ -31,11 +31,11 @@
   --facet-right: #6066b6;
   --facet-ink: #36396c;
 }
-.sorack-node-card[data-palette="cluster"] {
+.dorack-node-card[data-palette="cluster"] {
   --card-bg: #2c3049;
   --card-border: #49525e;
 }
-:is(.sorack-node-card, .sorack-node-icon):is([data-palette="svc"], [data-palette="cron"]) {
+:is(.dorack-node-card, .dorack-node-icon):is([data-palette="svc"], [data-palette="cron"]) {
   --card-bg: #30283e;
   --card-light: #f1eafa;
   --facet-top: #e3d5ff;
@@ -43,7 +43,7 @@
   --facet-right: #8768b4;
   --facet-ink: #534171;
 }
-:is(.sorack-node-card, .sorack-node-icon):is([data-palette="share"], [data-palette="pvc"]) {
+:is(.dorack-node-card, .dorack-node-icon):is([data-palette="share"], [data-palette="pvc"]) {
   --card-bg: #332d28;
   --card-light: #f5ede2;
   --facet-top: #f1ddc1;
@@ -51,7 +51,7 @@
   --facet-right: #937553;
   --facet-ink: #564630;
 }
-:is(.sorack-node-card, .sorack-node-icon):is([data-palette="app"], [data-palette="ext"]) {
+:is(.dorack-node-card, .dorack-node-icon):is([data-palette="app"], [data-palette="ext"]) {
   --card-bg: #1d303d;
   --card-light: #e1f2fb;
   --facet-top: #bfe7fb;
@@ -60,10 +60,10 @@
   --facet-ink: #27495e;
 }
 
-.sorack-node-icon { display: block; flex: none; }
-:root[data-theme="light"] .sorack-node-icon { filter: brightness(0.82) saturate(1.2); }
+.dorack-node-icon { display: block; flex: none; }
+:root[data-theme="light"] .dorack-node-icon { filter: brightness(0.82) saturate(1.2); }
 
 /* At 18px the smallest details fall between pixels. Preserve the silhouette
    and give fine strokes a one-pixel minimum in the 48-unit viewBox. */
-.sorack-node-icon[data-compact] .node-icon-fine { display: none; }
-.sorack-node-icon[data-compact] [stroke-width] { stroke-width: 3; }
+.dorack-node-icon[data-compact] .node-icon-fine { display: none; }
+.dorack-node-icon[data-compact] [stroke-width] { stroke-width: 3; }

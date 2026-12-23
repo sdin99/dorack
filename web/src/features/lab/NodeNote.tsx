@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useSorack } from "@/lib/data-source/SorackData";
+import { useDorack } from "@/lib/data-source/DorackData";
 import { useDetailGuard, type DetailGuard } from "./useDetailGuard";
 
 export function NodeNote({ node, noteId, guard }: {
   node: { id: string; description?: string }; noteId: string; guard: DetailGuard;
 }) {
   const { t } = useTranslation();
-  const { getOverride, setOverride } = useSorack();
+  const { getOverride, setOverride } = useDorack();
   const [saved, setSaved] = useState(() =>
     getOverride(noteId, "description") ?? getOverride(node.id, "description"));
   const value = saved ?? node.description ?? "";

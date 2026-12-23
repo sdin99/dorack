@@ -18,8 +18,8 @@ export async function checkDirect({ start, call, cookie, id, key, summary }) {
   const authorization = "Bearer " + key;
   const agent = new Agent({ keepAlive: true });
   const config = {
-    SORACK_SUMMARY_TRANSPORT: "direct", SORACK_SUMMARY_TLS_PORT: String(tlsPort),
-    SORACK_SUMMARY_TLS_DIR: fixtures + "/direct",
+    DORACK_SUMMARY_TRANSPORT: "direct", DORACK_SUMMARY_TLS_PORT: String(tlsPort),
+    DORACK_SUMMARY_TLS_DIR: fixtures + "/direct",
   };
   const launch = (extra = {}, host = authority, enabled = true) =>
     start(port, enabled, "", undefined, host, { ...config, ...extra });
@@ -95,15 +95,15 @@ export async function checkDirect({ start, call, cookie, id, key, summary }) {
   }
 
   await unavailable(undefined, {}, authority, false);
-  await unavailable("config", { SORACK_SUMMARY_TRUSTED_PROXY_IP: "127.0.0.1" });
-  await unavailable("config", { SORACK_SUMMARY_TLS_PORT: String(port) });
-  await unavailable("config", { SORACK_SUMMARY_TLS_BIND: "bad-address" });
-  await unavailable("config", { SORACK_SUMMARY_TLS_DIR: "" });
-  await unavailable("files", { SORACK_SUMMARY_TLS_DIR: fixtures + "/missing" });
+  await unavailable("config", { DORACK_SUMMARY_TRUSTED_PROXY_IP: "127.0.0.1" });
+  await unavailable("config", { DORACK_SUMMARY_TLS_PORT: String(port) });
+  await unavailable("config", { DORACK_SUMMARY_TLS_BIND: "bad-address" });
+  await unavailable("config", { DORACK_SUMMARY_TLS_DIR: "" });
+  await unavailable("files", { DORACK_SUMMARY_TLS_DIR: fixtures + "/missing" });
   await unavailable("certificate", {}, "other.example.com:8443");
-  await unavailable("certificate", { SORACK_SUMMARY_TLS_DIR: fixtures + "/mismatch" });
-  await unavailable("certificate", { SORACK_SUMMARY_TLS_DIR: fixtures + "/bad-chain" });
-  await unavailable("validity", { SORACK_SUMMARY_TLS_DIR: fixtures + "/expired" });
+  await unavailable("certificate", { DORACK_SUMMARY_TLS_DIR: fixtures + "/mismatch" });
+  await unavailable("certificate", { DORACK_SUMMARY_TLS_DIR: fixtures + "/bad-chain" });
+  await unavailable("validity", { DORACK_SUMMARY_TLS_DIR: fixtures + "/expired" });
 
   // Distinguish standard HTTP and HTTPS authorities on the same hostname.
   const standard = await launch({}, name);

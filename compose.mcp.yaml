@@ -1,11 +1,11 @@
 # Opt in with -f compose.test.yaml -f compose.mcp.yaml behind a trusted HTTPS proxy.
 # Keep both services and volumes in the same Compose project. See AI-CONNECTIONS.md.
 services:
-  sorack:
+  dorack:
     environment:
-      SORACK_COOKIE_SECURE: "true"
-      SORACK_SUMMARY_API_ENABLED: "true"
-      SORACK_SUMMARY_TRANSPORT: proxy
-      SORACK_MCP_UI_ORIGIN: ${SORACK_MCP_UI_ORIGIN:?set the private HTTPS management origin}
-      SORACK_SUMMARY_HOST: ${SORACK_SUMMARY_HOST:?set the dedicated MCP hostname}
-      SORACK_SUMMARY_TRUSTED_PROXY_IP: ${SORACK_SUMMARY_TRUSTED_PROXY_IP:?set the exact proxy peer IP seen by Dorack}
+      DORACK_COOKIE_SECURE: "true"
+      DORACK_SUMMARY_API_ENABLED: "true"
+      DORACK_SUMMARY_TRANSPORT: proxy
+      DORACK_MCP_UI_ORIGIN: ${DORACK_MCP_UI_ORIGIN:?set the private HTTPS management origin}
+      DORACK_SUMMARY_HOST: ${DORACK_SUMMARY_HOST:?set the dedicated MCP hostname}
+      DORACK_SUMMARY_TRUSTED_PROXY_IP: ${DORACK_SUMMARY_TRUSTED_PROXY_IP:?set the exact proxy peer IP seen by Dorack}

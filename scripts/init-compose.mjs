@@ -25,21 +25,21 @@ function init() {
   const lines = [
     "# Private installation settings. Keep a secure backup with your database.",
     "POSTGRES_PASSWORD=" + randomBytes(32).toString("hex"),
-    "SORACK_AUTH_SECRET=" + randomBytes(48).toString("base64"),
-    "SORACK_GIT_TOKEN_KEY=" + randomBytes(32).toString("base64"),
-    "SORACK_ADMIN_USERNAME=admin",
-    "SORACK_ADMIN_PASSWORD=" + randomBytes(24).toString("base64url"),
-    "SORACK_BIND_PORT=18301",
-    "SORACK_HEALTH_ENABLED=false",
+    "DORACK_AUTH_SECRET=" + randomBytes(48).toString("base64"),
+    "DORACK_GIT_TOKEN_KEY=" + randomBytes(32).toString("base64"),
+    "DORACK_ADMIN_USERNAME=admin",
+    "DORACK_ADMIN_PASSWORD=" + randomBytes(24).toString("base64url"),
+    "DORACK_BIND_PORT=18301",
+    "DORACK_HEALTH_ENABLED=false",
     "",
     "# Optional HTTPS proxy settings for compose.mcp.yaml. See AI-CONNECTIONS.md.",
-    "# SORACK_MCP_UI_ORIGIN=https://admin.example.com",
-    "# SORACK_SUMMARY_HOST=mcp.example.com",
-    "# SORACK_SUMMARY_TRUSTED_PROXY_IP=192.0.2.10",
+    "# DORACK_MCP_UI_ORIGIN=https://admin.example.com",
+    "# DORACK_SUMMARY_HOST=mcp.example.com",
+    "# DORACK_SUMMARY_TRUSTED_PROXY_IP=192.0.2.10",
     "",
   ];
   writeFileSync(file, lines.join("\n"), { flag: "wx", mode: 0o600 });
-  console.log("Created ~/.dorack/compose.env. Read SORACK_ADMIN_PASSWORD there for the first login.");
+  console.log("Created ~/.dorack/compose.env. Read DORACK_ADMIN_PASSWORD there for the first login.");
 }
 
 try {

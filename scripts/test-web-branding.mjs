@@ -15,12 +15,12 @@ export function checkBranding({ indexHtml, loginTsx, appTsx, logoTsx, themeCss }
   if (!indexHtml.includes('href="/assets/dorack.svg"')) {
     errors.push("index.html: missing Dorack favicon");
   }
-  if (!indexHtml.includes("/src/styles/theme.css") || !indexHtml.includes("getItem('sorack-theme')")) {
+  if (!indexHtml.includes("/src/styles/theme.css") || !indexHtml.includes("getItem('dorack-theme')")) {
     errors.push("index.html: missing first-paint theme or saved preference");
   }
   if (!logoTsx.includes('aria-label="Dorack"')) errors.push("DorackLogo: missing accessible name");
   for (const [file, source] of [["LoginOverlay", loginTsx], ["App", appTsx]]) {
-    if (!source.includes("<DorackLogo />") || />\s*(sorack|homelab\.?)\s*</i.test(source)) {
+    if (!source.includes("<DorackLogo />") || />\s*(dorack|homelab\.?)\s*</i.test(source)) {
       errors.push(file + ": expected the shared Dorack logo");
     }
   }
@@ -61,8 +61,8 @@ if (!read("public/assets/dorack.svg").includes("<svg")) throw new Error("Missing
 
 if (process.argv.includes("--self-test")) {
   const mutations = [
-    ["indexHtml", "Dorack ·", "sorack ·"],
-    ["indexHtml", "getItem('sorack-theme')", "getItem('new-theme')"],
+    ["indexHtml", "Dorack ·", "dorack ·"],
+    ["indexHtml", "getItem('dorack-theme')", "getItem('new-theme')"],
     ["indexHtml", "dorack.svg", "missing.svg"],
     ["loginTsx", "<DorackLogo />", "<div>homelab.</div>"],
     ["appTsx", "<DorackLogo />", ""],
