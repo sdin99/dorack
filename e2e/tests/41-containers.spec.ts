@@ -41,7 +41,7 @@ test("containers are listed with their versions, and only a picked one becomes a
     await expect(list.locator("li")).toHaveCount(6);
     await list.getByRole("button", { name: "1개 더 보기" }).click();
     await expect(list.locator("li")).toHaveCount(7);
-    await expect(row("backup")).toContainText("멈춤 (137) · example/backup · 1");
+    await expect(row("backup")).toContainText("중지됨 (137) · example/backup · 1");
     await expect(row(media)).toContainText("실행 중 · Jellyfin · 10.10.3 · home");
     await expect(row("proxy")).toContainText("소프트웨어로 등록됨");
     await expect(row("proxy").getByRole("button")).toHaveCount(0);
@@ -83,7 +83,7 @@ test("containers are listed with their versions, and only a picked one becomes a
     expect((await (await admin.get("/api/nodes/" + added)).json()).meta.probe.container).toBe("proxy");
 
     await page.goto("/settings/agents");
-    await expect(page.locator(`[data-agent="${host.id}"]`)).toContainText("Docker 켜짐");
+    await expect(page.locator(`[data-agent="${host.id}"]`)).toContainText("Docker 수집 중");
   } finally {
     if (added) await admin.delete("/api/nodes/" + added);
     await host.remove();

@@ -26,10 +26,10 @@ test("choosing the agent gives a command, and the host that runs it takes over t
     await openMonitoring(page, target.id, isMobile);
     await choose(page, "검사 방식", "에이전트");
     await expect(command).toContainText("--code ");
-    await expect(panel).toContainText("지금 쓰는 TCP 검사를 대신하고");
+    await expect(panel).toContainText("현재 TCP 검사가 에이전트 검사로 전환되고");
     await expect(panel).toContainText(/1[45]분 \d\d초 남음/);
     // Only the address that was typed goes into a command that runs as root.
-    const address = panel.getByLabel("서버에서 접속할 도락 주소");
+    const address = panel.getByLabel("도락 서버 URL");
     for (const wrong of ["dorack.example.com", "https://a;b", "https://x$(id)", "https://dorack.example.com/path", "ftp://dorack.example.com"]) {
       await address.fill(wrong);
       await expect(command, wrong).toHaveCount(0);
@@ -41,14 +41,14 @@ test("choosing the agent gives a command, and the host that runs it takes over t
       return el.getBoundingClientRect().top - label.getBoundingClientRect().bottom;
     })).toBeGreaterThanOrEqual(5);
     await address.fill("http://localhost:3001");
-    await expect(panel).toContainText("지금 쓰는 컴퓨터에서만");
+    await expect(panel).toContainText("로컬 주소입니다");
     await address.fill("http://dorack.example.com");
-    await expect(panel).toContainText("HTTPS가 아니라서");
+    await expect(panel).toContainText("HTTPS가 아니므로");
     await address.fill(" https://dorack.example.com/ ");
     await expect(command).toHaveText(/^curl -fsSL https:\S+\/install\.sh \| sudo sh -s -- --url 'https:\/\/dorack\.example\.com' --code [0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/);
     expect(await panel.locator(".check-settings-body").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     // Docker needs more rights on the host, so it is asked for.
-    const docker = panel.getByRole("checkbox", { name: /Docker 컨테이너 목록도/ });
+    const docker = panel.getByRole("checkbox", { name: /Docker 컨테이너 정보 수집/ });
     await docker.check();
     await expect(command).toContainText(/ --docker$/);
     await docker.uncheck();
@@ -62,14 +62,14 @@ test("choosing the agent gives a command, and the host that runs it takes over t
     expect((await target.node()).meta.probe.type).toBe("tcp");
     await page.locator('[data-check="infra"]').click();
     await choose(page, "검사 방식", "에이전트");
-    await expect(panel).toContainText("전에 만든 설치 명령으로 연결할 수 있습니다");
+    await expect(panel).toContainText("이전에 발급한 설치 명령이 아직 유효합니다");
     await expect(command).toHaveCount(0);
-    await panel.getByRole("button", { name: "새 명령" }).click();
+    await panel.getByRole("button", { name: "명령 재발급" }).click();
     await expect(command).toBeVisible();
     await target.code(); // someone else makes one for the same node
-    await expect(panel).toContainText("다른 곳에서 새 명령을 만들어");
+    await expect(panel).toContainText("다른 곳에서 명령을 재발급해");
     await expect(command).toHaveCount(0);
-    await panel.getByRole("button", { name: "새 명령" }).click();
+    await panel.getByRole("button", { name: "명령 재발급" }).click();
     await expect(command).toBeVisible();
     const second = (await command.textContent())!.split("--code ")[1];
     expect(second).not.toBe(first);
@@ -79,14 +79,14 @@ test("choosing the agent gives a command, and the host that runs it takes over t
     expect(await agent.enroll(second)).toMatchObject({ status: 200 });
     expect(await agent.report()).toBe(200);
     const card = panel.locator(".agent-card");
-    await expect(card).toContainText("신호를 받고 있습니다");
+    await expect(card).toContainText("정상 수신 중");
     await expect(card).toContainText("web-01");
     await expect(card).toContainText("Debian GNU/Linux 12");
     await expect(command).toHaveCount(0);
     await expect(panel.getByRole("alert")).toHaveCount(0);
     await expect(save).toBeDisabled();
 
-    await choose(page, "신호가 끊긴 것으로 볼 시간", "3분");
+    await choose(page, "연결 끊김 판정 시간", "3분");
     const port = panel.getByLabel("서버 확인 포트 (선택)");
     await port.click();
     await page.keyboard.type("22");
@@ -118,7 +118,7 @@ test("choosing the agent gives a command, and the host that runs it takes over t
     await page.locator("[data-tab=monitor]").click();
     await page.locator('[data-check="infra"]').click();
     await panel.getByRole("button", { name: "다시 연결", exact: true }).click();
-    await expect(card).toContainText("신호를 받고 있습니다");
+    await expect(card).toContainText("정상 수신 중");
     const rebuilt = new Agent(request);
     expect(await rebuilt.enroll((await command.textContent())!.split("--code ")[1])).toMatchObject({ status: 200 });
     await expect(command).toHaveCount(0);
@@ -156,12 +156,12 @@ test("a command that ran out says so instead of waiting on", async ({ page, isMo
   await panel.getByRole("switch").click();
   await expect(panel.getByRole("combobox", { name: "검사 방식" })).toContainText("에이전트");
   await expect(panel.locator("pre")).toContainText("AAAA-BBBB-CCCC");
-  await expect(panel).not.toContainText("검사를 대신하고");
+  await expect(panel).not.toContainText("에이전트 검사로 전환");
   out = true;
   await page.clock.fastForward(15 * 60_000);
   await expect(panel).toContainText("설치 명령이 만료되었습니다");
   await expect(panel.locator("pre")).toHaveCount(0);
-  await panel.getByRole("button", { name: "새 명령" }).click();
+  await panel.getByRole("button", { name: "명령 재발급" }).click();
   await expect(panel.locator("pre")).toBeVisible();
 });
 
@@ -190,17 +190,17 @@ test("settings lists the agents and leads to the one that needs help", async ({ 
   const row = (id: string) => page.locator(`[data-agent="${id}"]`), panel = panelOf(page);
   await expect(page.locator(".agents-count")).toHaveText("3대 연결 · 2대 끊김");
   await expect(row("web")).toContainText(/0\.1\.0 · .*초 전/);
-  await expect(row("web")).not.toContainText("모니터링에 쓰지 않음");
-  await expect(row("idle")).toContainText("모니터링에 쓰지 않음");
+  await expect(row("web")).not.toContainText("모니터링에 사용하지 않음");
+  await expect(row("idle")).toContainText("모니터링에 사용하지 않음");
   await expect(row("gone")).toContainText("에 끊김");
-  await expect(row("half")).toContainText("에이전트만 멈춤");
-  await expect(row("clone")).toContainText("서버 두 대가 같은 에이전트로 보고 중");
+  await expect(row("half")).toContainText("에이전트 중지됨");
+  await expect(row("clone")).toContainText("에이전트 중복 감지");
   expect(await page.locator(".settings-content").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
 
   for (const [id, texts] of [
-    ["clone", ["다른 서버의 에이전트는 멈춥니다"]],
-    ["half", ["서버 확인 포트는 응답함", "systemctl status dorack-agent"]],
-    ["gone", ["서버 확인 포트도 응답 없음", "서버가 꺼졌거나"]],
+    ["clone", ["다른 서버의 에이전트는 중지됩니다"]],
+    ["half", ["서버 확인 포트 응답 정상", "systemctl status dorack-agent"]],
+    ["gone", ["서버 확인 포트 응답 없음", "서버가 종료되었거나"]],
   ] as const) {
     await row(id).getByRole("button", { name: id + " 에이전트 관리" }).click();
     for (const text of texts) await expect(panel).toContainText(text);
@@ -216,7 +216,7 @@ test("settings lists the agents and leads to the one that needs help", async ({ 
   await panel.locator("footer").getByRole("button", { name: "연결 해제" }).click();
   await expect(panel.getByRole("alert")).toBeVisible();
   expect(removed).toBe("DELETE /api/agents/agent-gone");
-  await expect(panel.locator(".agent-card")).toContainText("신호 끊김");
+  await expect(panel.locator(".agent-card")).toContainText("연결 끊김");
   failing = false;
   await panel.getByRole("button", { name: "연결 해제" }).click();
   await panel.locator("footer").getByRole("button", { name: "연결 해제" }).click();
