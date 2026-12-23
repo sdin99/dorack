@@ -34,6 +34,12 @@ test("choosing the agent gives a command, and the host that runs it takes over t
       await address.fill(wrong);
       await expect(command, wrong).toHaveCount(0);
     }
+    // A label keeps its distance from the field below it, alone or beside another.
+    expect(await panel.getByRole("combobox", { name: "검사 방식" }).evaluate(el => {
+      const label = document.createRange();
+      label.selectNodeContents(el.parentElement!.firstChild!);
+      return el.getBoundingClientRect().top - label.getBoundingClientRect().bottom;
+    })).toBeGreaterThanOrEqual(5);
     await address.fill("http://localhost:3001");
     await expect(panel).toContainText("지금 쓰는 컴퓨터에서만");
     await address.fill("http://dorack.example.com");

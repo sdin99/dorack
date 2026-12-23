@@ -224,7 +224,7 @@ export function CheckSettings({ node, target }: { node: SoftwareNode; target: Ta
           </div>
           {monitor ? <>
             <div className="check-settings-fields">
-              <div className={reported ? "" : "check-settings-pair check-settings-options"}>
+              <div className={"check-settings-pair " + (reported ? "check-settings-single" : "check-settings-options")}>
                 <div>{t("monitor.method")}<Dropdown value={type} ariaLabel={t("monitor.method")}
                   options={protocols.map(value => ({ value, label: protocol(value) }))} onChange={protocolChange} /></div>
                 {!reported && choice(t("monitor.timeout"), "timeout", [0, 1000, 3000, 5000, 10000, 15000], ms =>
