@@ -55,7 +55,10 @@ export default defineConfig({
         },
         {
           label: 'Adapters',
-          items: [{ label: 'Probes & adapters', slug: 'docs/adapters' }],
+          items: [
+            { label: 'Agent', slug: 'docs/agent' },
+            { label: 'Probes & adapters', slug: 'docs/adapters' },
+          ],
         },
         {
           label: 'Reference',

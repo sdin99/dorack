@@ -6,6 +6,10 @@ description: Built-in probe adapters, how to configure them, and how to write yo
 You attach probes in the UI, one per axis on each node. Each probe uses an
 **adapter**, a small module that knows how to check one kind of target.
 
+Probes are for targets that sorack can reach over the network. For Linux servers
+with systemd, the [agent](/docs/agent/) sends the same readings from the server
+itself and needs no open port.
+
 ## Built-in adapters
 
 | Adapter   | Checks                                   | Credentials                |
