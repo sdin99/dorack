@@ -1375,7 +1375,14 @@
     "mini": "미니맵",
     "incoming": "받는 연결",
     "outgoing": "보내는 연결",
-    "parent": "상위 노드"
+    "parent": "상위 노드",
+    "back": "이전 위치",
+    "beyond": {
+      "left": "왼쪽에 노드 {{count}}개 더 있음",
+      "right": "오른쪽에 노드 {{count}}개 더 있음",
+      "top": "위쪽에 노드 {{count}}개 더 있음",
+      "bottom": "아래쪽에 노드 {{count}}개 더 있음"
+    }
   },
   "map": {
     "empty": {

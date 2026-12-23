@@ -1344,7 +1344,14 @@
     "mini": "Minimap",
     "incoming": "Incoming",
     "outgoing": "Outgoing",
-    "parent": "Parent"
+    "parent": "Parent",
+    "back": "Go back",
+    "beyond": {
+      "left": "More nodes to the left ({{count}})",
+      "right": "More nodes to the right ({{count}})",
+      "top": "More nodes above ({{count}})",
+      "bottom": "More nodes below ({{count}})"
+    }
   },
   "map": {
     "empty": {

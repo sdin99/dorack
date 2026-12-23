@@ -47,6 +47,7 @@ import { SorackNode } from "./SorackNode";
 import { SorackEdge } from "./SorackEdge";
 import { history } from "@/lib/history";
 import { HistoryButton } from "./HistoryButton";
+import { OffscreenNodes } from "./OffscreenNodes";
 import { softwareIds } from "@/features/lab/node-detail-schema";
 
 const NODE_W = 200;
@@ -340,12 +341,12 @@ function NamespaceGroupBackdrop({
 
 // The inspector resizes the canvas. Keep the camera still for map picks,
 // but reveal targets reached via the tree, search, alerts or direct links.
-function MapViewport({ pathId, pathLength, vertical, selectedId, connections, layoutKey, fromMap, focus }) {
+function MapViewport({ pathId, pathLength, vertical, selectedId, connections, layoutKey, fromMap, focus, fitToggle }) {
   const rf = useReactFlow();
   const ready = useNodesInitialized();
   const width = useStore(state => state.width);
   const height = useStore(state => state.height);
-  const { zoom } = useViewport();
+  const { x: viewX, y: viewY, zoom } = useViewport();
   const { t } = useTranslation();
   const canvas = useStore(state => state.domNode);
   const overview = zoom < 0.85;
@@ -407,7 +408,7 @@ function MapViewport({ pathId, pathLength, vertical, selectedId, connections, la
           bounds.x -= 24;
           bounds.width += 24;
         }
-        const usableHeight = height - (width < 600 && selectedId ? 0 : 56);
+        const usableHeight = height - 56;
         const fit = Math.min(1, (width - 28) / bounds.width, (usableHeight - 32) / bounds.height);
         const compact = nodes.some(n => n.data.compactTree);
         let pairWidth = 2 * NODE_W + (connections ? 88 : 96 + BRANCH_SPACE);
@@ -454,8 +455,36 @@ function MapViewport({ pathId, pathLength, vertical, selectedId, connections, la
     });
     return () => cancelAnimationFrame(id);
   }, [ready, pathId, pathLength, vertical, selectedId, width, height, rf, layoutKey, connections, fromMap, focus, canvas]);
-  return <button className="map-zoom-value react-flow__controls-button" title={t("topology.fit")}
-    onClick={() => rf.fitView({ padding: 0.14, maxZoom: 1 })}>{Math.round(zoom * 100)}%</button>;
+  // Phones have no room to compare, so fitting keeps the view it replaced.
+  // Moving on from the fitted view makes the button fit again.
+  const [back, setBack] = useState<ReturnType<typeof rf.getViewport> | null>(null);
+  const fitted = useRef<ReturnType<typeof rf.getViewport> | null>(null);
+  const moved = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) > 40 || Math.abs(a.zoom / b.zoom - 1) > 0.05;
+  useEffect(() => {
+    if (!fitted.current || !moved({ x: viewX, y: viewY, zoom }, fitted.current)) return;
+    fitted.current = null;
+    setBack(null);
+  }, [viewX, viewY, zoom]);
+  const fit = async () => {
+    const from = rf.getViewport();
+    await rf.fitView({ padding: 0.14, maxZoom: 1 });
+    const to = rf.getViewport();
+    if (!moved(from, to)) return;
+    fitted.current = to;
+    setBack(from);
+  };
+  const restore = () => {
+    fitted.current = null;
+    setBack(null);
+    void rf.setViewport(back, { duration: 180 });
+  };
+  return <>
+    <button className="map-zoom-value react-flow__controls-button" title={t("topology.fit")}
+      onClick={() => void fit()}>{Math.round(zoom * 100)}%</button>
+    {fitToggle && <button type="button" data-testid="map-fit" data-back={!!back || undefined}
+      className="map-fit react-flow__controls-button react-flow__controls-fitview"
+      onClick={() => back ? restore() : void fit()}>{t(back ? "topology.back" : "topology.showAll")}</button>}
+  </>;
 }
 
 export function TopologyFlow({ connections = false, linkedIds, selectedId = null, fromMap, onOpenBranch, onSelect, onNodeContextMenu, onPaneContextMenu, onConnect, onEditEdge, editingEdge, onEdgeContextMenu, isDimmed, selectedIds, onSelectedIdsChange, onUndo, onRedo, canUndo, canRedo, undoIcon, redoIcon, onCreateFirstNode }: Props = {}) {
@@ -1061,8 +1090,9 @@ export function TopologyFlow({ connections = false, linkedIds, selectedId = null
             }}
           />
         )}
-        <Controls position="bottom-right" orientation="horizontal" showInteractive={false} fitViewOptions={{ padding: 0.14, maxZoom: 1 }}>
-          <MapViewport focus={focus} fromMap={fromMap || !!focusedVirtualId} pathId={path ? selectedId : null} pathLength={path?.items.length ?? 0} vertical={!isDesktop} selectedId={activeFocusId} connections={connections} layoutKey={layoutKey} />
+        {!isDesktop && !path && <OffscreenNodes />}
+        <Controls position="bottom-right" orientation="horizontal" showInteractive={false} showFitView={isDesktop} fitViewOptions={{ padding: 0.14, maxZoom: 1 }}>
+          <MapViewport focus={focus} fromMap={fromMap || !!focusedVirtualId} pathId={path ? selectedId : null} pathLength={path?.items.length ?? 0} vertical={!isDesktop} selectedId={activeFocusId} connections={connections} layoutKey={layoutKey} fitToggle={!isDesktop} />
           <button className="react-flow__controls-button sorack-ctrl-stroke map-mini-toggle"
             aria-label={t("topology.mini")} title={t("topology.mini")} aria-pressed={showMini}
             onClick={() => setShowMini(v => !v)}>
