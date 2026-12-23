@@ -159,3 +159,73 @@ test("only a node's own check can be an agent, with settings that make sense", a
     await target.remove();
   }
 });
+
+test("silence is late first, then lost, and one report ends it", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const target = await setup(page.request);
+  const { collector } = await (await page.request.get("/api/inventory")).json();
+  const alerts = async () => (await (await page.request.get("/api/alerts")).json())
+    .filter((a: { nodeId: string }) => a.nodeId === target.id).map((a: { eventKind: string }) => a.eventKind);
+  const state = async () => (await target.view()).agent.state;
+  const status = async () => (await target.node()).currentHealth.status;
+  try {
+    const agent = new Agent(request);
+    expect(await agent.enroll(await target.code())).toMatchObject({ status: 200 });
+    expect((await target.patch({ type: "system", transport: "agent", lostAfterMs: 30_000 })).ok()).toBe(true);
+    expect(await agent.report()).toBe(200);
+    if (collector.enabled) {
+      await expect.poll(status, { timeout: 10_000 }).toBe("ok");
+      expect((await target.node()).meta.observed).toMatchObject({
+        os: "Debian GNU/Linux 12", uptime: "1d 1h", metrics: { cpu: { pct: 12 }, mem: { used: 1, total: 4, unit: "GB" } } });
+    }
+    expect(await state()).toBe("ok");
+    await expect.poll(state, { timeout: 20_000 }).toBe("late");
+    if (collector.enabled) await expect.poll(status, { timeout: 10_000 }).toBe("warn");
+    await expect.poll(state, { timeout: 20_000 }).toBe("lost");
+    if (collector.enabled) {
+      await expect.poll(status, { timeout: 10_000 }).toBe("err");
+      expect(await alerts()).toEqual(["opened"]);
+      // What was measured last stays readable during an outage.
+      expect((await target.node()).meta.observed.os).toBe("Debian GNU/Linux 12");
+    }
+    expect(await agent.report()).toBe(200);
+    expect(await state()).toBe("ok");
+    if (collector.enabled) {
+      await expect.poll(status, { timeout: 10_000 }).toBe("ok");
+      expect((await alerts()).sort()).toEqual(["opened", "recovered"]);
+    }
+  } finally {
+    await target.remove();
+  }
+});
+
+test("a slower software check beside an agent keeps its result", async ({ page, request }) => {
+  const { collector } = await (await page.request.get("/api/inventory")).json();
+  test.skip(!collector.enabled, "needs the background checks");
+  test.setTimeout(3 * collector.intervalMs + 30_000);
+  // Nothing answers here, so the check is still waiting while the agent's reading is saved.
+  const target = await setup(page.request, { software: ["redis"],
+    softwareProbes: { redis: { type: "tcp", host: "203.0.113.1", port: 80, timeoutMs: 1500 } } });
+  const checks = async () => (await target.node()).currentHealth.checks;
+  const pause = (maintenance: true | null) => page.request.patch("/api/nodes/" + target.id, { data: { meta: { maintenance } } });
+  const agent = new Agent(request);
+  let talking = true;
+  try {
+    expect(await agent.enroll(await target.code())).toMatchObject({ status: 200 });
+    const talk = (async () => { while (talking) { await agent.report(); await new Promise(r => setTimeout(r, 3000)); } })();
+    await expect.poll(async () => (await checks()).redis.status, { timeout: collector.intervalMs + 10_000 }).toBe("err");
+    const swept = Date.parse((await target.node()).meta.observed.software.redis.health.lastCheckedAt) - 1500;
+    // Resuming asks both for a new reading, just before the next sweep.
+    await page.waitForTimeout(swept + collector.intervalMs - 2000 - Date.now());
+    await pause(true);
+    await pause(null);
+    expect((await checks()).redis.reason).toBe("pending");
+    await expect.poll(async () => (await checks()).redis.status, { timeout: 8000 }).toBe("err");
+    expect((await checks()).infra.status).toBe("ok");
+    talking = false;
+    await talk;
+  } finally {
+    talking = false;
+    await target.remove();
+  }
+});

@@ -12,6 +12,7 @@
 // PATCH route strips incoming meta.observed so a stale UI write can never
 // clobber what we persist here.
 
+import { isDeepStrictEqual } from "node:util";
 import { and, eq, isNull } from "drizzle-orm";
 import { recordChecks } from "./incidents.js";
 import { emitEvent } from "../events.js";
@@ -114,7 +115,7 @@ async function probeNode(node: NodeRow): Promise<void> {
 
   const swEntries = Object.entries(swProbes).filter(([, cfg]) => isProbeConfig(cfg));
   const observed = meta.observed as { health?: HealthRecord; software?: Record<string, { health?: HealthRecord }> } | undefined;
-  // An agent reports by itself; there is nothing to call.
+  // An agent reports by itself; agents/monitor.ts judges it.
   const base = isProbeConfig(meta.probe) && !isAgentProbe(meta.probe) ? meta.probe : undefined;
   const infraTask = base && runProbe(node, base)
     .then(r => ({ ...r, record: countFailures(base, observed?.health, r.record) }));
@@ -136,7 +137,12 @@ async function probeNode(node: NodeRow): Promise<void> {
 
   const [infra, ...swResults] = await Promise.all([infraTask, ...swTasks]);
   if (!infra && !checked) return;
-  if (!await persist(node, infra, swResults)) return;
+  if (!await persist(node, infra, swResults)) {
+    // An agent's reading may have been saved during this sweep. That changes
+    // the row but not what these checks measured, so save them beside it.
+    const fresh = isAgentProbe(meta.probe) && await sameTargets(node);
+    if (!fresh || !await persist(fresh, infra, swResults)) return;
+  }
 
   // Reconcile after persisting, and never instead of it: a discovery that
   // throws must not cost this node its health reading. Failures are logged
@@ -157,6 +163,13 @@ async function probeNode(node: NodeRow): Promise<void> {
       console.warn(`[discovery] ${node.id} failed:`, e instanceof Error ? e.message : e);
     }
   }
+}
+
+async function sameTargets(node: NodeRow): Promise<NodeRow | false> {
+  const [row] = await db.select().from(nodes).where(and(eq(nodes.uid, node.uid), isNull(nodes.archivedAt)));
+  const measured = ({ id, name, meta: { observed, ...settings } }: NodeRow) =>
+    ({ id, name, settings, software: (observed as { software?: unknown } | undefined)?.software });
+  return !!row && isDeepStrictEqual(measured(row), measured(node)) && row;
 }
 
 // Persist all aspects' results in one write. observed.* is owned entirely

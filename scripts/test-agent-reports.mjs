@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { agentProbeError, agentState, DUPLICATE_FOR_MS, isAgentProbe, takesTurns } from "../api/dist/agents/policy.js";
 import { observedFrom, readReport } from "../api/dist/agents/report.js";
+import { currentHealth } from "../api/dist/health/current.js";
 
 const state = (quiet, more = {}) =>
   agentState({ quietMs: quiet * 1000, reported: true, lostAfterMs: 60_000, duplicate: false, ...more });
@@ -54,4 +55,11 @@ assert.deepEqual(observedFrom({ os: "Debian GNU/Linux 12", kernel: "6.1.0" }, me
   metrics: { cpu: { pct: 12.3 }, mem: { used: 1, total: 4, unit: "GB" }, disk: { used: 7.5, total: 7.5, unit: "GB" } },
 });
 assert.deepEqual(observedFrom(undefined, {}), {});
-console.log("ok: silence, restarts, copied keys, untrusted reports and observed shape");
+
+// Readings are saved once a minute, so they must stay valid for longer than that.
+const now = Date.parse("2026-01-01T00:02:00Z");
+const health = { status: "ok", source: "agent", lastCheckedAt: "2026-01-01T00:00:30Z" };
+const policy = { enabled: true, intervalMs: 30_000, freshnessMultiplier: 2 };
+assert.equal(currentHealth({ probe: agent, observed: { health } }, policy, now).status, "ok");
+assert.equal(currentHealth({ probe: { type: "system" }, observed: { health } }, policy, now).reason, "stale");
+console.log("ok: silence, restarts, copied keys, untrusted reports, observed shape and freshness");

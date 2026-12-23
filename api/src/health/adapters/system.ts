@@ -1,6 +1,6 @@
 // System probe — host-axis identity + metrics, fetched from a node_exporter
 // HTTP /metrics endpoint. With config.transport "agent" nothing is fetched:
-// the host reports by itself (agents/store.ts).
+// the host reports by itself and agents/monitor.ts judges its silence.
 //
 // Why this and not SSH: read-only pull, no remote command execution, the
 // exporter is unprivileged by design. Standard Prometheus pattern.

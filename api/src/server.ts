@@ -7,6 +7,7 @@ import { env } from "./lib/env.js";
 import { ensureAdminUser } from "./lib/bootstrap.js";
 import { runMigrations } from "./db/migrate.js";
 import { startCollector, stopCollector } from "./health/collector.js";
+import { startAgentMonitor, stopAgentMonitor } from "./agents/monitor.js";
 import { pruneAgents } from "./agents/store.js";
 import { initialScan, startWatcher, stopWatcher } from "./runbooks/sync.js";
 import { requireAuth } from "./middleware/auth.js";
@@ -152,6 +153,7 @@ await startSummaryTls(getRequestListener(summaryOnly.fetch));
 serve({ fetch: app.fetch, port }, (info) => {
   console.log(`[api] listening on :${info.port}`);
   startCollector(); // begin health polling; no-op if SORACK_HEALTH_ENABLED=false
+  startAgentMonitor(); // hosts that report by themselves
   startWatcher(); // chokidar — external edits to RUNBOOKS_DIR flow into DB
   startGitBackground(); // 5-min `git fetch` + SSE emit on snapshot change
 });
@@ -162,6 +164,7 @@ for (const sig of ["SIGINT", "SIGTERM"] as const) {
   process.once(sig, async () => {
     stopSummaryTls();
     stopCollector();
+    stopAgentMonitor();
     stopGitBackground();
     await stopWatcher();
     process.exit(0);
