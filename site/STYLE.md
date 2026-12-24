@@ -204,15 +204,21 @@ list the old and new anchors in the pull request.
 |---|---|---|
 | node | 노드 | |
 | node type | 유형 | "타입"으로 쓰지 않습니다 |
+| parent, child node | 상위 노드, 하위 노드 | |
+| archive | 보관 | 삭제와 구분합니다. 완전히 지우는 것은 "영구 삭제"입니다 |
 | check, probe | 검사 | 화면에 나오는 말입니다. "프로브"는 쿠버네티스의 readiness probe 등에만 씁니다 |
 | infra, software | 인프라, 소프트웨어 | "축"으로 묶어 부르지 않습니다 |
 | primary check | 지도 대표 검사 | "StatusLine"은 코드 이름입니다 |
+| healthy, warning, error | 정상, 경고, 장애 | "주의"로 쓰지 않습니다 |
 | unknown (상태) | 상태 미확인 | |
+| maintenance mode | 점검 모드 | |
+| alert | 알림 | |
 | edge | 연결 | |
 | map | 지도 | "토폴로지"는 화면 제목을 가리킬 때만 씁니다 |
 | integration, adapter | 연동 | "어댑터"는 코드를 설명할 때만 씁니다 |
 | agent | 에이전트 | |
 | runbook | 런북 | |
+| version, working copy | 버전, 작업본 | 저장해 둔 런북의 내용이 버전, 편집 중인 내용이 작업본입니다. "확정판"으로 쓰지 않습니다 |
 | sync | 동기화 | |
 | discovery | 자동 탐지 | "발견"은 사건을 뜻해 기능 이름으로 어색합니다. 문장에서는 "탐지된 노드"처럼 씁니다 |
 | environment variable | 환경 변수 | 띄어 씁니다 |

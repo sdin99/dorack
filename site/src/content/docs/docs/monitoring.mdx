@@ -1,0 +1,101 @@
+---
+title: Monitoring and alerts
+description: How to choose a check, read the statuses, and get alerts about failures.
+---
+
+import Shot from "../../../components/Shot.astro";
+
+Each node can have one check for the node itself and one for each program registered on it. Dorack runs the
+checks every 30 seconds by default and shows the result as the status of the node on the map.
+
+<Shot name="monitor" alt="The Monitoring tab of a node with the results of its own check and its software" />
+
+## Set up a check
+
+1. Open the node and select the item to check in the **Monitoring** tab.
+2. Turn on **Enable check** and choose a **Check method**.
+3. Enter the target and select **Test connection**. Testing does not save the settings.
+4. Select **Save monitoring**.
+
+If the node has an IP address, leave **Host** empty.
+
+| Check method | Checks | Needs |
+| --- | --- | --- |
+| Agent | Whether the server is up, CPU, memory, and disk usage, versions | The [agent](/docs/agent/) on Linux with systemd |
+| System | Whether the server is up, CPU, memory, and disk usage | [node_exporter](/docs/adapters/#node_exporter) |
+| TCP | Whether a port responds | Nothing |
+| HTTP | The status code of a URL. By default, 2xx is healthy. | Nothing |
+| K8S | Readiness of the workloads in a namespace | [Dorack installed in the cluster](/docs/adapters/#kubernetes) |
+| PROXMOX | Whether the Proxmox VE node is up, its version, number of VMs and containers | An [API token](/docs/adapters/#proxmox-ve) |
+| PostgreSQL | Whether sign-in works, version, size, number of connections | A [read-only account](/docs/adapters/#postgresql) |
+| Container state | The state of a Docker container | [Docker collection](/docs/agent/#list-docker-containers) in the agent of the parent node |
+
+The list shows only the methods that fit the type of the node or the software. For physical hosts, virtual
+machines, and containers, the default is the agent.
+
+## Statuses
+
+| Status | Meaning |
+| --- | --- |
+| Healthy | The last check succeeded. |
+| Warning | The check failed but has not reached the number of consecutive failures, or some Kubernetes workloads are not ready. |
+| Error | The check reached the number of consecutive failures. Dorack raises an alert. |
+| Unknown status | The check is on, but there is no result to judge by. |
+| In maintenance | Checks are paused by maintenance mode. |
+| Not monitored | No check is on. |
+
+For **Unknown status**, the Monitoring tab may show a reason.
+
+| Shows | Reason |
+| --- | --- |
+| Awaiting check | The first check has not run yet. |
+| Overdue check | The last result is no longer valid. |
+| Collection disabled | Automatic checks are off on the server. Check the value of `DORACK_HEALTH_ENABLED`. |
+
+Only checks set the status. You cannot set a node to healthy by hand.
+
+## Adjust when a failure counts
+
+By default, a single failure is an error. For a target with short interruptions, raise the count.
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| Timeout | 5 seconds | The check fails if the target does not answer in this time. |
+| Consecutive failures | 1 | The number of failures in a row that make an error. Until then, the status is a warning. |
+| Result validity | 2 times the check interval | If no new result arrives in this time, the status becomes unknown. |
+| Check interval | 30 seconds | You can make it longer for software checks only. |
+
+To change the interval of all checks, use an [environment variable](/docs/configuration/#health-collector). For
+the agent, the [time since the last data](/docs/agent/#when-reports-stop) decides instead of this table.
+
+When you change the target or the timeout, the earlier readings of that check are deleted.
+
+## Choose the check shown on the map
+
+If a node has more than one check, the **Primary map check** decides the status of the node. The default is the
+check of the node itself. If another check fails, the node shows the number of failures separately.
+
+## Maintenance mode
+
+Before you shut down or update a server, select **Maintenance** in the Monitoring tab and then
+**Start maintenance**. All checks of that node and its software stop, so they raise no alerts. Checks of child
+nodes continue. Put those nodes in maintenance too if you need to.
+
+When you are done, select **End maintenance**. Maintenance does not end by itself.
+
+## Alerts
+
+An error creates an alert. Open alerts with the bell button at the top.
+
+<Shot name="alerts" width={420} alt="The alerts panel with action required and recent history" />
+
+| Group | Contents |
+| --- | --- |
+| Action required | Failures that are not resolved |
+| Pending | Failures whose current status is unknown because of maintenance or an overdue check |
+| Recent history | The last 100 failures, recoveries, and ended checks |
+
+A failing check has one alert until it recovers. When the check succeeds again, the alert moves to
+**Recent history**. Select an alert to open its node.
+
+Alerts appear only in Dorack. Sending them by email or messenger is not supported yet.

@@ -1,76 +1,47 @@
 ---
 title: Concepts
-description: The two-axis node model, the topology graph, per-axis monitoring and runbooks.
+description: What nodes, software, connections, checks, and runbooks are.
 ---
 
-Dorack models a homelab with a few building blocks. This page describes each
-one.
+Dorack describes a homelab with five things.
 
-## Two-axis node model
+| Concept | Meaning | Example |
+| --- | --- | --- |
+| Node | One thing that you manage | A server, a virtual machine, a namespace, a shared folder |
+| Software | A program installed on a node | PostgreSQL, Jellyfin |
+| Connection | A relationship between two nodes | A web app that depends on a database |
+| Check | A way to find out the status of a node or its software | An open TCP port, an HTTP status code |
+| Runbook | A document linked to nodes | Steps to restore a backup, an incident report |
 
-Every node has two independent axes:
+## Nodes
 
-- An **infra type**, such as `host`, `vm`, `container`, `k8s_cluster`,
-  `k8s_namespace`, or `router`. It describes what the node is. You choose it
-  from a [fixed list](/docs/nodes/). The type decides which fields the detail
-  panel shows; a type Dorack does not recognize shows an empty panel instead of
-  an error.
-- Zero or more **software attachments**, such as Proxmox VE, PostgreSQL, or
-  Jellyfin. They describe what runs on the node.
+A **node** has one type, such as physical host, virtual machine, container, router, or cluster. The type
+decides which fields node details shows. [Node types](/docs/nodes/) has the full list.
 
-Detail fields and monitoring slots from both axes appear together. For
-example, a Proxmox host shows host fields from its infra type and PVE fields
-from its software attachment in the same panel.
+A node can have a parent. Place a virtual machine under a physical host, and the map shows which server it
+runs on.
 
-## Topology + typed edges
+## Software
 
-The inventory is the graph. You create, rename, move, and connect nodes
-directly on the canvas, and draw **typed edges** between them.
-[dagre](https://github.com/dagrejs/dagre) lays out the graph automatically.
-Renaming a node does not move anything; moving a node or drawing an edge
-re-flows the graph.
+**Software** is a program that you register on a node. A node can have more than one. For a server with Proxmox
+VE, choose physical host as the type and register Proxmox VE as software.
 
-## Per-axis monitoring
+If a program has its own address, or if you want to show its connections to other nodes, you can make it a
+separate node instead.
 
-Each axis has one probe. For example, you can run a reachability probe on the
-infra axis and a Proxmox API probe on the software axis at the same time.
+## Connections
 
-When more than one axis reports, the **StatusLine** picks one aspect to set the
-node's status and shows a row of pills for switching between aspects. The
-collector does not change nodes that have no probe, so manual and automatic
-status never conflict.
+A **connection** shows a relationship that a parent cannot: depends on, mounts, routes to, or runs on. See
+[Map and nodes](/docs/map/#connect-nodes).
 
-### “not monitored” is not “unknown”
+## Checks
 
-The UI shows these two states differently:
-
-| Shows | Meaning |
-| --- | --- |
-| **not monitored** | No probe is configured on any axis. |
-| `unknown` | A probe ran but could not decide, for example after a 403, when the target is not `node_exporter`, or when a job's history has been cleaned up. |
-
-A node that shows **not monitored** is a gap in your monitoring. A node that
-shows `unknown` has a probe that needs attention.
-
-Dorack derives `monitored` from the node's probe configuration and does not
-store it, so the value is always current. If a sync leaves a node unmonitored
-on purpose, it can record the reason in
-[`meta.probeSkipped`](/docs/nodes/#keys-a-sync-writes).
-
-:::note
-Only the collector sets status. You cannot set a node to green by hand; a node
-without a probe shows **not monitored**.
-:::
-
-## Maintenance mode
-
-Mark a node as under maintenance and the collector skips it and its subtree.
-Planned downtime then does not show as a failure. The node shows a maintenance
-state instead of an error.
+You set up one **check** for the node and one for each program on it. The check of a node shows whether the
+server is up, and the check of a program shows whether the program responds. Dorack shows the result as healthy,
+warning, or error, and raises an alert on an error. [Monitoring and alerts](/docs/monitoring/) describes the
+check methods and statuses.
 
 ## Runbooks
 
-Runbooks are Markdown documents linked to nodes. The app renders them and
-includes a split-view editor, `[[node:…]]` and `[[runbook:…]]` links, optional
-git sync, and file attachments. A runbook shows the nodes it links to, and a
-node's detail panel links to its runbooks.
+A **runbook** is a Markdown document linked to nodes. A node shows its runbooks, and a runbook shows its nodes.
+See [Runbooks](/docs/runbooks/).

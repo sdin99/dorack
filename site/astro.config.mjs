@@ -54,7 +54,14 @@ export default defineConfig({
         {
           label: 'Use Dorack',
           translations: { ko: '사용하기' },
-          items: ['docs/agent', 'docs/adapters'],
+          items: [
+            'docs/map',
+            'docs/monitoring',
+            'docs/agent',
+            'docs/adapters',
+            'docs/runbooks',
+            'docs/git-sync',
+          ],
         },
         {
           label: 'AI and API',

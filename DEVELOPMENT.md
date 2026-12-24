@@ -101,11 +101,67 @@ The manifest passes `--config.confirmModulesPurge=false` to skip this prompt.
 Do not confirm the prompt or pass that option on the host while the pod runs.
 Both delete the `node_modules` that the pod is using.
 
+## Health checks
+
+A check is stored as a probe in the `meta` of its node. The `type` of the probe
+selects an adapter under `api/src/health/adapters/`: `tcp`, `http`, `k8s`,
+`proxmox`, `system` (node_exporter) or `postgresql`.
+
+To add a source, add one file there and register it once. An adapter takes the
+probe and returns a status and, optionally, the values it read. It returns
+`unknown` when it is not configured, so a new adapter can be released before
+anyone sets it up.
+
+### Kubernetes probes
+
+```jsonc
+{ "type": "k8s", "namespace": "alpha" }                         // the namespace
+{ "type": "k8s", "namespace": "alpha", "service": "gateway" }    // one Service
+{ "type": "k8s", "namespace": "alpha", "cronjob": "db-backup" }  // one CronJob
+```
+
+The settings window edits the namespace only. The other fields are set through
+the API.
+
+- **Namespace**: reports the readiness of pods, Deployments and StatefulSets.
+  An empty namespace is `unknown`, because the probe may have been unable to read
+  it.
+- **Service**: `ok` when it has ready endpoints. A Service with
+  `ownerReferences` and no endpoints is `unknown`, because its owner decides how
+  many instances exist. For example, a single-instance database has no replica
+  behind its read-only Service.
+- **CronJob**: grades the result of the last run and never reports a job as late,
+  because no fixed limit fits both hourly and weekly jobs. When the Job of the
+  last run is gone, `lastSuccessfulTime` at or after `lastScheduleTime` counts as
+  `ok`, and anything else is `unknown`.
+
+### Discovery
+
+`"discover": true` on a namespace probe creates a node for each Service and
+CronJob in the namespace, with its probe already set. It is off by default and
+has no switch in the settings window.
+
+- The id of a node is its cluster coordinate, for example
+  `apps/cronjob/nightly-backup`. An existing node with a probe for the same
+  object is used instead, whatever its name.
+- Deployments have no probe of their own, so they are only counted. Services
+  with `ownerReferences` are only listed under their owner.
+- Discovery does not delete nodes. When an object disappears, it sets
+  `meta.discovered.goneAt` on the node, and clears it when the object returns.
+  A kind that could not be read is not marked, because Dorack cannot tell a
+  deleted object from one it failed to read.
+
 ## Documentation
 
 The site is in [`site/`](site), and [`site/STYLE.md`](site/STYLE.md) describes
 how to write for it. Change the English and the Korean page together.
 
-[`e2e/docs-shots.mjs`](e2e/docs-shots.mjs) follows steps 3 to 5 of the
-Quickstart in both languages and takes its pictures. Run it again when those
-screens change.
+[`e2e/docs-shots.yaml`](e2e/docs-shots.yaml) starts a new installation with a
+small example network, follows the Quickstart in both languages, and takes the
+pictures of the guide. Run it again when those screens change, on a computer
+where nothing else uses the network 192.0.2.0/24:
+
+```sh
+docker compose -f e2e/docs-shots.yaml run --build --rm shots
+docker compose -f e2e/docs-shots.yaml down -v
+```

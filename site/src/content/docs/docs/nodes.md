@@ -44,8 +44,8 @@ though another provider runs it. The provider's platform itself is an
 **`k8s_service` or `k8s_cronjob`.** A CronJob has no cluster IP, ports,
 selector, or endpoints, so the Service fields do not apply. The CronJob type
 shows `schedule`, `lastScheduleTime`, `lastSuccessfulTime`, `lastStatus`, and
-`suspend`. Dorack [reports these values but does not grade
-them](/docs/adapters/#kubernetes).
+`suspend`. Dorack reports these values but does not grade
+them.
 
 ## `meta`
 
@@ -72,7 +72,7 @@ to change. How deep the merge goes depends on the key:
 | `observed` | Ignored. The stored value is kept. |
 | Any other key | Replaced as a whole. |
 
-For example, `{"meta":{"manual":{"ip":"10.0.0.2"}}}` changes `ip` and keeps the
+For example, `{"meta":{"manual":{"ip":"192.0.2.10"}}}` changes `ip` and keeps the
 other manual fields. `{"meta":{"adr":[…]}}` replaces the whole array.
 
 `POST` and `PATCH` both return the node with the stored fields and a
@@ -100,7 +100,7 @@ The fields remain editable.
 { "meta": { "probeSkipped": "behind an identity proxy; 200 means the proxy" } }
 ```
 
-A node can be [**not monitored**](/docs/concepts/#not-monitored-is-not-unknown)
+A node can be [**not monitored**](/docs/monitoring/#statuses)
 because nobody has set up a probe yet, or because a probe would give a wrong
 answer. `probeSkipped` records the second case. It appears next to the
 *not monitored* label and nowhere else, so a monitored node never shows it.

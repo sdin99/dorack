@@ -1,0 +1,86 @@
+---
+title: Git sync for runbooks
+description: How to connect runbooks to a Git repository, send and receive changes, and resolve conflicts.
+---
+
+import Shot from "../../../components/Shot.astro";
+
+Connect the runbooks folder to a Git repository to keep a history of changes and to receive edits made on
+other computers. Without Git, runbooks are stored as files on the server.
+
+## Before you start
+
+- A Git repository that you can reach over HTTPS. SSH addresses are not supported.
+- An access token that can write to the repository. On GitHub, create a fine-grained token for that one
+  repository and set the **Contents** permission to **Read and write**.
+
+:::caution[Use a private repository]
+All runbooks and their attachments go to the repository. Use a private one so that internal addresses and
+procedures are not public.
+:::
+
+## Connect a repository
+
+1. Open **Settings → Runbook storage** and choose **Git sync**.
+2. Enter the HTTPS address in **remote URL** and the access token in **token**. If the branch is not `main`,
+   change **branch** too. For GitHub, leave **username** empty.
+3. Select **Save and enable Git sync**. If the address or the token does not work, Dorack shows the reason.
+4. Select the button that matches where your runbooks are.
+
+| Runbooks are | Button | What it does |
+| --- | --- | --- |
+| On this server | **Adopt into remote** | Commits the files on the server and pushes them. If the remote has other files, Dorack merges them. |
+| In the remote repository | **Get from remote** | Brings the runbooks to the server. The button appears while the runbooks folder on the server is empty. |
+
+If both sides have a file with the same name, **Adopt into remote** changes nothing and lists the files. Rename
+one side and try again.
+
+<Shot name="git" alt="Runbook storage in Settings with the address and status of the remote repository" />
+
+## Send changes
+
+Saving a runbook does not commit it. When the top of the runbook page shows **n dirty**, select
+**commit & push** and enter a message. All changed runbooks and attachments go into one commit.
+
+If the push fails, the commit stays on the server. Fix the cause that Dorack shows, then select **push**.
+
+## Receive changes from the remote
+
+Dorack checks the remote every 5 minutes. When there are new commits, it shows **n behind**.
+
+1. Commit any changes that are not committed yet.
+2. Select **pull**. If the server has new commits too, Dorack merges both sides.
+3. To send the merged result to the remote, select **push**.
+
+If both sides changed different parts of the same runbook, Dorack merges them and names the runbook. Check that
+the result reads correctly.
+
+If both sides changed the same part, the **Choose what to keep** window opens. Choose a side for each runbook and
+select **Merge with this choice**. The version you do not choose stays in the Git history.
+
+## Branches
+
+Create and switch branches under **Settings → Runbook storage**. Switching replaces the runbooks on the server
+with those of the branch. You cannot switch while there are uncommitted changes.
+
+## When Dorack cannot merge
+
+If the history of the remote was replaced, for example by a force push, Dorack shows that it cannot merge. Then:
+
+1. Create a new branch in the settings and push it.
+2. Merge the new branch into the original one in the remote repository.
+3. Switch back to the original branch in the settings and pull.
+
+## Move to another repository
+
+Save the new address while the old repository still exists. The server keeps only recent history, so Dorack
+reads the rest from the old repository when you save. Later pushes go to the new address only.
+
+## Turn off sync
+
+Select **Disable Git sync**. The runbooks on the server and the remote repository stay as they are.
+
+## Use environment variables
+
+You can also set the address and the token with environment variables. See
+[Environment variables](/docs/configuration/#git-sync-for-runbooks) for the list.

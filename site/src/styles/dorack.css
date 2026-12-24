@@ -52,6 +52,8 @@ starlight-theme-select label { --sl-select-width: 7.5em !important; }
    except in tables, which scroll. */
 .sl-markdown-content :not(pre) > code { overflow-wrap: anywhere; }
 .sl-markdown-content td code { white-space: nowrap; }
+/* Short names in the first column stay on one line. */
+.sl-markdown-content :is(th, td):first-child { min-width: 6rem; }
 @media (min-width: 50rem) { .sl-markdown-content :not(pre) > code { white-space: nowrap; } }
 
 /* Keep a title with code in it on one flow of text. */

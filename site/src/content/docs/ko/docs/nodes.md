@@ -41,7 +41,7 @@ description: 노드가 가질 수 있는 타입 목록과 meta 키를 누가 쓰
 **`k8s_service`와 `k8s_cronjob`**: CronJob에는 클러스터 IP, 포트, selector,
 엔드포인트가 없으므로 Service 필드가 맞지 않습니다. CronJob 타입은 `schedule`,
 `lastScheduleTime`, `lastSuccessfulTime`, `lastStatus`, `suspend` 값을 보여 줍니다.
-Dorack은 이 값을 [보고만 하고 판정하지 않습니다](/ko/docs/adapters/#쿠버네티스).
+Dorack은 이 값을 보고만 하고 판정하지 않습니다.
 
 ## `meta`
 
@@ -68,7 +68,7 @@ Dorack은 이 값을 [보고만 하고 판정하지 않습니다](/ko/docs/adapt
 | `observed` | 무시합니다. 저장된 값을 유지합니다. |
 | 그 밖의 키 | 통째로 교체합니다. |
 
-예를 들어 `{"meta":{"manual":{"ip":"10.0.0.2"}}}`는 `ip` 값만 바꾸고 다른 manual
+예를 들어 `{"meta":{"manual":{"ip":"192.0.2.10"}}}`는 `ip` 값만 바꾸고 다른 manual
 필드는 그대로 둡니다. `{"meta":{"adr":[…]}}`는 배열 전체를 교체합니다.
 
 `POST`와 `PATCH`는 모두 저장된 필드와 함께 Dorack이 계산한 `monitored` 불리언을
@@ -94,7 +94,7 @@ Dorack은 이 값을 [보고만 하고 판정하지 않습니다](/ko/docs/adapt
 { "meta": { "probeSkipped": "앞단이 인증 프록시라 200은 프록시의 응답" } }
 ```
 
-노드가 [**검사 없음**](/ko/docs/concepts/#검사-없음과-unknown)인 이유는 아직
+노드가 [**검사 없음**](/ko/docs/monitoring/#상태)인 이유는 아직
 프로브를 설정하지 않았거나, 프로브가 틀린 답을 내기 때문입니다. `probeSkipped` 값은
 두 번째 경우를 기록합니다. 이 값은 *검사 없음* 라벨 옆에만 표시되므로 모니터링되는
 노드에는 나타나지 않습니다.
