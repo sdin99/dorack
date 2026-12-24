@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -267,6 +268,38 @@ func TestOneVersionOrNone(t *testing.T) {
 	} {
 		if got := plainVersion(packaged); got != want {
 			t.Errorf("%q: %q, want %q", packaged, got, want)
+		}
+	}
+}
+
+func TestProgramsThatAnswerOnlyHere(t *testing.T) {
+	asked := ""
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked += r.Method
+		switch r.URL.Path {
+		case "/api/version":
+			fmt.Fprint(w, `{"version":"0.40.18"}`)
+		case "/page":
+			fmt.Fprint(w, "<html>")
+		case "/moved":
+			http.Redirect(w, r, "/api/version", http.StatusFound)
+		default:
+			w.WriteHeader(http.StatusUnauthorized)
+			fmt.Fprint(w, `{"version":"1.0"}`)
+		}
+	}))
+	defer server.Close()
+	got := runningHere(map[string]string{"ollama": server.URL + "/api/version", "page": server.URL + "/page", "moved": server.URL + "/moved",
+		"locked": server.URL + "/health", "nobody": "http://127.0.0.1:1/"})
+	if want := map[string]string{"ollama": "0.40.18"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("%v", got)
+	}
+	if strings.ReplaceAll(asked, "GET", "") != "" {
+		t.Errorf("asked with %s", asked)
+	}
+	for program, place := range local {
+		if !strings.HasPrefix(place, "http://127.0.0.1:") {
+			t.Errorf("%s is asked at %s", program, place)
 		}
 	}
 }

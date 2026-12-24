@@ -1,8 +1,12 @@
 package main
 
 import (
+	"encoding/json"
+	"io"
+	"net/http"
 	"os"
 	"regexp"
+	"time"
 
 	"github.com/shirou/gopsutil/v4/cpu"
 	"github.com/shirou/gopsutil/v4/host"
@@ -86,8 +90,49 @@ func readHost() hostInfo {
 	h.Arch, _ = host.KernelArch()
 	h.CPUs, _ = cpu.Counts(true)
 	h.Addresses = readAddresses()
-	h.Programs = oneVersion(installed())
+	found := installed()
+	for program, v := range runningHere(local) {
+		found[program] = append(found[program], v)
+	}
+	h.Programs = oneVersion(found)
 	return h
+}
+
+// AI programs that take connections from their own computer only, unless told
+// otherwise. Dorack cannot ask those for their version, but this program can.
+// Nothing else is tried, and asking loads no model.
+var local = map[string]string{
+	"magnitude": "http://127.0.0.1:10100/health",
+	"ollama":    "http://127.0.0.1:11434/api/version",
+}
+
+func runningHere(places map[string]string) map[string]string {
+	type answer struct{ program, version string }
+	answers := make(chan answer)
+	// Windows takes two seconds to say that nobody listens.
+	client := http.Client{Timeout: time.Second, Transport: &http.Transport{DisableKeepAlives: true},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	for program, place := range places {
+		go func() {
+			var about struct {
+				Version string `json:"version"`
+			}
+			if response, err := client.Get(place); err == nil {
+				defer response.Body.Close()
+				if response.StatusCode == http.StatusOK {
+					json.NewDecoder(io.LimitReader(response.Body, 64<<10)).Decode(&about)
+				}
+			}
+			answers <- answer{program, about.Version}
+		}()
+	}
+	found := map[string]string{}
+	for range places {
+		if a := <-answers; a.version != "" {
+			found[a.program] = a.version
+		}
+	}
+	return found
 }
 
 // oneVersion leaves out a program that is installed in several versions. Which
