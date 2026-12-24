@@ -10,7 +10,7 @@ import { LineInput } from "@/components/LineInput";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { GearIcon } from "@/components/icons/GearIcon";
 import { ALL_ICON_KINDS, iconForNode, iconForType, kindLabelForType } from "@/lib/icon-map";
-import { SOFTWARE, collectedValue, isWidget, fieldValue, loc, softwareField, humanizeKey, defaultProbeType as infraProbeType, softwareProbeType, infraEntries, softwareIds, softwareForInfra, PROBE_TYPES, allowedProbeTypesFor } from "./node-detail-schema";
+import { SOFTWARE, collectedValue, isWidget, fieldValue, fillsItself, loc, softwareField, humanizeKey, defaultProbeType as infraProbeType, softwareProbeType, infraEntries, softwareIds, softwareForInfra, PROBE_TYPES, allowedProbeTypesFor } from "./node-detail-schema";
 import { descendantRows, subtreeState } from "@/lib/topology-collapse";
 import { NamespaceTier } from "./NamespaceTier";
 import { NodeNote } from "./NodeNote";
@@ -587,9 +587,9 @@ function WorkloadListWidget({ node, def, t }) {
 }
 
 // Shared field-row renderer for a given list of FieldDefs. Manual fields are
-// editable (✕ to clear); adapter fields are read-only and show a greyed
-// "(auto)" when empty. `showAll` false hides empty rows. Used by the infra
-// spec AND each software section.
+// editable (✕ to clear). An empty field says whether it fills itself or waits
+// for a value. `showAll` false hides empty rows. Used by the infra spec AND
+// each software section.
 const isFieldSet = (v) => v !== undefined && v !== null && v !== '';
 function FieldRows({ node, fieldDefs, setManual, showAll, swId }: { node: any; fieldDefs: any[]; setManual: any; showAll: boolean; swId?: string }) {
   const { t } = useTranslation();
@@ -605,7 +605,7 @@ function FieldRows({ node, fieldDefs, setManual, showAll, swId }: { node: any; f
         const overridden = isFieldSet(node?.meta?.manual?.[def.key]);
         const text = has
           ? `${fmtVal(val)}${def.unit ? ` ${def.unit}` : ''}`
-          : t('nd.autoField', { defaultValue: '(auto)' });
+          : t(fillsItself(node, def, swId) ? 'nd.autoField' : 'nd.emptyField');
         // A typed value stays until someone chooses the collected one.
         const collected = collectedValue(node, def, swId);
         const display = !has || !isFieldSet(collected) ? text
@@ -679,13 +679,11 @@ const setManualFor = (node, updateNode) => (key, v) =>
 function TypeSpecRows({ node, updateNode, showAll }) {
   const setManual = setManualFor(node, updateNode);
   const infraDefs = infraEntries(node).filter((e) => !isWidget(e));
-  // Declared manual keys across infra AND every selected software, so a
-  // software field never shows up here as an "extra".
-  const declared = new Set(infraDefs.filter((d) => d.source === 'manual').map((d) => d.key));
+  // Every key that has a row of its own, here or in a software section. A
+  // collected field counts too: somebody can type over it.
+  const declared = new Set(infraDefs.map((d) => d.key));
   for (const id of softwareIds(node)) {
-    for (const e of (SOFTWARE[id]?.entries || [])) {
-      if (!isWidget(e) && (e.source === 'manual' || e.selectable)) declared.add(e.key);
-    }
+    for (const e of (SOFTWARE[id]?.entries || [])) if (!isWidget(e)) declared.add(e.key);
   }
   const manual = node?.meta?.manual || {};
   const extras = Object.keys(manual).filter((k) => !declared.has(k) && isFieldSet(manual[k]));
@@ -1470,7 +1468,7 @@ export function NodeDetail({ guard, activeTags, onToggleFilter, branch, onBranch
                       <span className="nd-child-name">{other.name}
                         {pg?.value && <small className="sw-linked"
                           title={pg.mode === 'auto' && last?.pgCheckedAt ? new Date(last.pgCheckedAt).toLocaleString() : undefined}>
-                          PostgreSQL {String(pg.value)} · {t(pg.mode === 'auto' && (other.currentHealth?.checks.postgresql?.status ?? last?.health?.status) !== 'ok'
+                          PostgreSQL {String(pg.value)} · {t(pg.mode === 'auto' && last?.pgCheckedAt && (other.currentHealth?.checks.postgresql?.status ?? last?.health?.status) !== 'ok'
                             ? 'pg.checked' : 'sw.mode.' + pg.mode)}
                         </small>}
                       </span>

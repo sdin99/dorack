@@ -43,7 +43,7 @@ export type SoftwareNode = ApiNode & {
     manual?: Record<string, string | number>;
     softwareProbes?: Record<string, Probe>;
     softwareSettings?: Record<string, Profile>;
-    observed?: { versions?: Record<string, string>; health?: Health; software?: Record<string, Partial<PostgresInfo> & { health?: Health }> };
+    observed?: { ip?: string; versions?: Record<string, string>; health?: Health; software?: Record<string, Partial<PostgresInfo> & { health?: Health }> };
   };
 };
 
@@ -91,6 +91,16 @@ export function makeDraft(node: SoftwareNode, id: string, dockerHost?: string) {
   };
 }
 export type Draft = ReturnType<typeof makeDraft>;
+
+// Checks use the address somebody typed on the node, never one a host reports
+// about itself. A new check starts with the reported one, to be saved with it.
+export function editDraft(node: SoftwareNode, draft: Draft, partial: Partial<Draft>): Draft {
+  const next = { ...draft, ...partial };
+  const asks = "type" in partial || partial.monitor || (partial.checkPort && !draft.checkPort);
+  const needs = next.type === "agent" ? next.checkPort : ["tcp", "system"].includes(next.type);
+  const ip = node.meta.manual?.ip ? undefined : node.meta.observed?.ip;
+  return asks && needs && ip && !next.host ? { ...next, host: ip } : next;
+}
 
 export function endpoint(d: Draft): Probe {
   const host = d.host.trim();

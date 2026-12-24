@@ -1,5 +1,6 @@
 import { servicePrograms, serviceProtocols, serviceType } from "../../../../api/src/lib/service-software";
 import { customAllowed, customId, customOf } from "../../../../api/src/lib/custom-software";
+import { isAgentProbe } from "../../../../api/src/agents/policy";
 
 // Per-type detail body schema.
 //
@@ -47,6 +48,7 @@ export interface FieldDef {
   unit?: string;
   source: FieldSource;
   selectable?: boolean;
+  agent?: boolean; // typed by hand, unless an agent reports meta.observed.<key>
   hint?: Localized; // one-line description shown in the gallery picker
 }
 
@@ -77,15 +79,24 @@ export function resolveFieldMode(mode: FieldMode | undefined, manual: unknown, c
   return String(manual ?? "").trim() ? "manual" : configured ? "auto" : "unset";
 }
 
+// An agent finds the version of a program in its package or in the image of its
+// container. It belongs to the one field that holds the version.
+export function foundVersion(node: any, id: string, key: string): string | undefined {
+  const def = SOFTWARE[id]?.entries.find(e => !isWidget(e) && e.label === "version" && e.key === key);
+  return def && node?.meta?.observed?.versions?.[id];
+}
+
 export function softwareField(node: any, id: string, key: string) {
   const meta = node?.meta ?? {};
   const profile = meta.softwareSettings?.[id];
   const probe = meta.softwareProbes?.[id] ?? profile?.endpoint;
   const manual = meta.manual?.[key];
-  const mode = resolveFieldMode(profile?.fieldModes?.[key], manual, probe?.type === id);
+  const found = foundVersion(node, id, key);
+  const mode = resolveFieldMode(profile?.fieldModes?.[key], manual, probe?.type === id || !!found);
   const reading = meta.observed?.software?.[id];
-  // The database is pinned to the successful check's target.
-  const observed = key === "pgDatabase" && reading?.pgCheckedAt ? probe?.database : reading?.[key];
+  // The database is pinned to the successful check's target. A version the
+  // program told itself goes before one that was found.
+  const observed = key === "pgDatabase" && reading?.pgCheckedAt ? probe?.database : reading?.[key] ?? found;
   const value = mode === "manual" ? manual : mode === "auto" ? observed : undefined;
   return { mode, value, observed };
 }
@@ -101,12 +112,15 @@ export function fieldValue(node: any, def: FieldDef, swId?: string): unknown {
   return collectedValue(node, def, swId);
 }
 
-// What was read, whether or not somebody typed something else. An agent finds
-// the version of a program in its package or in the image of its container.
+// What was read, whether or not somebody typed something else.
 export function collectedValue(node: any, def: FieldDef, swId?: string): unknown {
-  const observed = node?.meta?.observed;
-  if (def.source === "manual") return swId && def.label === "version" ? observed?.versions?.[swId] : undefined;
-  return swId ? undefined : observed?.[def.key];
+  if (swId) return foundVersion(node, swId, def.key);
+  return def.source === "manual" && !def.agent ? undefined : node?.meta?.observed?.[def.key];
+}
+
+// Whether an empty field can still fill itself, or waits for somebody to type.
+export function fillsItself(node: any, def: FieldDef, swId?: string): boolean {
+  return def.source !== "manual" || (!swId && !!def.agent && isAgentProbe(node?.meta?.probe));
 }
 
 // ── Axis 1: infra type → ordered detail entries ─────────────────────
@@ -116,13 +130,12 @@ export function collectedValue(node: any, def: FieldDef, swId?: string): unknown
 export const TYPE_DETAIL: Record<string, DetailEntry[]> = {
   host: [
     { key: "role", label: "role", source: "manual", hint: { en: "What this host does (e.g. hypervisor, storage)", ko: "이 호스트의 역할 (예: 하이퍼바이저, 스토리지)" } },
-    { key: "hostname", label: "hostname", source: "manual", hint: { en: "Local network hostname", ko: "로컬 네트워크 호스트명" } },
-    { key: "ip", label: "IP", source: "manual", hint: { en: "Primary IP on the LAN", ko: "LAN 상의 주 IP" } },
+    { key: "hostname", label: "hostname", source: "manual", agent: true, hint: { en: "Local network hostname", ko: "로컬 네트워크 호스트명" } },
+    { key: "ip", label: "IP", source: "manual", agent: true, hint: { en: "Primary IP on the LAN", ko: "LAN 상의 주 IP" } },
     { key: "vendor", label: "vendor", source: "manual", hint: { en: "Hardware vendor or platform", ko: "하드웨어 벤더 / 플랫폼" } },
-    // host-axis identity + metrics. source: "system" = host-axis adapter
-    // (ssh/snmp/agent), not yet implemented — fields stay (auto) until that
-    // adapter lands. Deliberately NOT sourced from "proxmox" — proxmox is a
-    // software, and host info must survive swapping software in and out.
+    // host-axis identity + metrics, from the agent or node_exporter.
+    // Deliberately NOT sourced from "proxmox" — proxmox is a software, and
+    // host info must survive swapping software in and out.
     { key: "os", label: "OS", source: "system", hint: { en: "Operating system distribution", ko: "운영체제 배포판" } },
     { key: "kernel", label: "kernel", source: "system", hint: { en: "Running kernel version", ko: "실행 중인 커널 버전" } },
     { key: "uptime", label: "uptime", source: "system", hint: { en: "Time since last boot", ko: "마지막 부팅 이후 경과 시간" } },
@@ -131,17 +144,14 @@ export const TYPE_DETAIL: Record<string, DetailEntry[]> = {
   vm: [
     { key: "role", label: "role", source: "manual", hint: { en: "What this VM does (e.g. k8s node, db)", ko: "이 VM의 역할 (예: k8s 노드, DB)" } },
     { key: "vmId", label: "VMID", source: "manual", hint: { en: "Proxmox VM ID", ko: "Proxmox VM ID" } },
-    { key: "ip", label: "IP", source: "manual", hint: { en: "Primary IP on the LAN", ko: "LAN 상의 주 IP" } },
+    { key: "ip", label: "IP", source: "manual", agent: true, hint: { en: "Primary IP on the LAN", ko: "LAN 상의 주 IP" } },
     { key: "k8s_version", label: "k8s version", source: "manual", hint: { en: "Kubernetes version on this VM", ko: "이 VM의 쿠버네티스 버전" } },
     { key: "pool", label: "pool", source: "manual", hint: { en: "Proxmox resource pool", ko: "Proxmox 리소스 풀" } },
-    // host-axis (system adapter) auto-fills os/kernel/uptime/mem/disk/cpu from
-    // a node_exporter running INSIDE the guest. vcpu/mac/guest_os live on the
-    // same axis (any host-axis adapter can supply them) but the current
-    // node_exporter mapping doesn't extract them yet — those fields stay
-    // (auto) until the system adapter is extended.
+    // The agent, or a node_exporter running INSIDE the guest, fills these. Only
+    // the agent knows vcpu and mac. Nothing asks the host for guest_os.
     { key: "os", label: "OS", source: "system", hint: { en: "Guest operating system", ko: "게스트 운영체제" } },
     { key: "kernel", label: "kernel", source: "system", hint: { en: "Guest kernel version", ko: "게스트 커널 버전" } },
-    { key: "guest_os", label: "guest OS", source: "system", hint: { en: "Guest OS reported by the host", ko: "호스트가 보고한 게스트 OS" } },
+    { key: "guest_os", label: "guest OS", source: "manual", hint: { en: "Guest OS reported by the host", ko: "호스트가 보고한 게스트 OS" } },
     { key: "vcpu", label: "vCPU", source: "system", hint: { en: "Allocated vCPU count", ko: "할당된 vCPU 수" } },
     { key: "uptime", label: "uptime", source: "system", hint: { en: "Time since last boot", ko: "마지막 부팅 이후 경과 시간" } },
     { key: "mac", label: "MAC", source: "system", hint: { en: "Primary NIC MAC address", ko: "주 NIC의 MAC 주소" } },
@@ -150,7 +160,7 @@ export const TYPE_DETAIL: Record<string, DetailEntry[]> = {
   container: [
     { key: "role", label: "role", source: "manual", hint: { en: "What this container does", ko: "이 컨테이너의 역할" } },
     { key: "ctId", label: "CTID", source: "manual", hint: { en: "Proxmox container ID", ko: "Proxmox 컨테이너 ID" } },
-    { key: "ip", label: "IP", source: "manual", hint: { en: "Primary IP on the LAN", ko: "LAN 상의 주 IP" } },
+    { key: "ip", label: "IP", source: "manual", agent: true, hint: { en: "Primary IP on the LAN", ko: "LAN 상의 주 IP" } },
     { key: "port", label: "port", source: "manual", hint: { en: "Primary service port", ko: "주 서비스 포트" } },
     { key: "image", label: "image", source: "system", hint: { en: "Docker image it was started from", ko: "컨테이너를 만든 Docker 이미지" } },
     { key: "os", label: "OS", source: "system", hint: { en: "Container OS template", ko: "컨테이너 OS 템플릿" } },

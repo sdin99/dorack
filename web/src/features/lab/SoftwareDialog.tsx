@@ -9,11 +9,12 @@ import { checkMessage } from "@/lib/check-message";
 import { removalHint, settingsHint } from "@/lib/history";
 import { testProbe, type ProbeTestResult } from "@/lib/data-source/api";
 import { FreshnessField } from "./FreshnessField";
+import { useLiveNode } from "./agent";
 import { CardIcon, ProgramIcon } from "./CardGallery";
 import { Glyph } from "./InfraTypeDialog";
-import { program, newProgramId, allowedProbeTypesFor, canonicalType, isWidget, loc, collectedValue, fieldValue, fieldModes, resolveFieldMode,
+import { program, newProgramId, allowedProbeTypesFor, canonicalType, isWidget, loc, collectedValue, fieldValue, foundVersion, fieldModes, resolveFieldMode,
   softwareForInfra, softwareIds, type FieldMode } from "./node-detail-schema";
-import { endpoint, fieldsFor, makeDraft, softwarePatch, validTarget, type Draft, type SoftwareNode } from "./software-settings";
+import { editDraft, endpoint, fieldsFor, makeDraft, softwarePatch, validTarget, type Draft, type SoftwareNode } from "./software-settings";
 import "./SoftwareDialog.css";
 import { newDuplicate, serviceType } from "../../../../api/src/lib/service-software";
 import { customAllowed, customId, customIcons, nameKey, validCustom } from "../../../../api/src/lib/custom-software";
@@ -50,7 +51,8 @@ function Confirm({ title, message, busy, cancel, accept }: {
   </dialog>;
 }
 
-export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Props) {
+export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose }: Props) {
+  const node = useLiveNode(saved);
   const { t, i18n } = useTranslation();
   const { NODES, EDGES, updateNode, collector } = useDorack();
   const installed = softwareIds(node);
@@ -152,7 +154,7 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
   }, [initialId]);
 
   function edit(values: Partial<Draft>, connection = false) {
-    setDraft(prev => ({ ...prev, ...values }));
+    setDraft(prev => editDraft(node, prev, values));
     setFailed(false);
     if (connection) { seq.current++; setTest(null); }
   }
@@ -262,7 +264,7 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
   </section>;
   const modeOptions = fieldModes.map(value => ({ value, label: t("sw.mode." + value) }));
   const selectable = fieldsFor(id).filter(def => def.selectable);
-  const modeFor = (key: string) => resolveFieldMode(draft.fieldModes[key], initial.fields[key], pg);
+  const modeFor = (key: string) => resolveFieldMode(draft.fieldModes[key], initial.fields[key], pg || !!foundVersion(node, id, key));
   const collecting = pg && monitor;
   function toggleCollection() {
     if (collecting) return edit({ monitor: false });
@@ -275,7 +277,7 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
     edit({ fieldModes: { ...draft.fieldModes, [key]: mode } });
   }
   function override(key: string) {
-    const value = draft.fields[key] || String(readings[key] ?? "");
+    const value = draft.fields[key] || String(readings[key] ?? foundVersion(node, id, key) ?? "");
     edit({ fields: { ...draft.fields, [key]: value }, fieldModes: { ...draft.fieldModes, [key]: "manual" } });
     requestAnimationFrame(() => {
       const input = panel.current?.querySelector<HTMLInputElement>('[data-field="' + key + '"] input');
@@ -340,7 +342,7 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
         const mode = modeFor(key);
         if (!advanced && draft.fieldModes[key] === "unset") return null;
         const manual = mode === "auto" ? "" : draft.fields[key];
-        const reading = readings[key];
+        const reading = readings[key], found = foundVersion(node, id, key);
         const editable = mode === "manual" || (!advanced && !collecting);
         const setValue = (value: string) => edit({
           fields: { ...draft.fields, [key]: value },
@@ -353,14 +355,14 @@ export function SoftwareDialog({ node, initialId, view = "basic", onClose }: Pro
           {advanced && <Dropdown ariaLabel={t("sw.mode.label", { field: label })} value={mode} options={modeOptions}
             onChange={v => changeMode(key, v as FieldMode)} />}
           {editable ?
-            <input className="nf-input" aria-label={label} value={manual} placeholder={String(reading ?? t("sw.mode.enter"))}
+            <input className="nf-input" aria-label={label} value={manual} placeholder={String(reading ?? (found ? t("sw.mode.collected", { value: found }) : t("sw.mode.enter")))}
               onChange={e => setValue(e.target.value)} /> :
             !advanced ? <button className="sw-automatic" aria-label={t("sw.override", { field: label })} onClick={() => override(key)}>
-              <span className="sw-value">{String(reading ?? t(valid ? "sw.mode.waiting" : "sw.mode.required"))}</span>
+              <span className="sw-value">{String(reading ?? found ?? t(valid ? "sw.mode.waiting" : "sw.mode.required"))}</span>
               <small>{t("sw.mode.auto")}</small>
             </button> :
             <span className="sw-value" data-mode={mode}>
-              {mode === "unset" ? t("sw.mode.hidden") : String(reading ?? t(pg && valid ? "sw.mode.waiting" : "sw.mode.required"))}
+              {mode === "unset" ? t("sw.mode.hidden") : String(reading ?? found ?? t(pg && valid ? "sw.mode.waiting" : "sw.mode.required"))}
             </span>}
           {(different || !advanced && collecting && editable) && <div className="sw-difference">
             {different && <button className="sw-link" onClick={() => setValue(String(reading))}>

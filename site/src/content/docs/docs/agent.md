@@ -15,10 +15,23 @@ For anything else, use a TCP or HTTP check.
 | Data | When |
 | --- | --- |
 | CPU, memory, and disk use, uptime | Every 5 seconds |
-| Server name, operating system, kernel, IP addresses, versions of installed packages that Dorack knows | At startup, then every 10 minutes |
+| Server name, operating system, kernel, CPU type and count, kind of virtualization, IP and MAC addresses, versions of installed packages that Dorack knows | At startup, then every 10 minutes |
 | Docker containers: name, image, state, and version labels | Only after you turn it on |
 
 Run `sudo dorack-agent show` on the server to see the exact content.
+
+## Fields that fill themselves
+
+The empty fields in the overview of the node show the collected values, marked
+**Auto**. A value you typed stays. Select **Restore auto** to return to the
+collected one.
+
+- **IP:** if the server has several addresses, this is the IPv4 address of the
+  first network card. Type the address if you use another one.
+- **Software versions:** shown for the [software you registered](/docs/map/#register-software)
+  on the node. The agent finds containerd, Docker, Grafana, Jellyfin, kubelet,
+  nginx, Prometheus, and Redis installed as packages. With Docker collection on,
+  it also finds programs that run from their official image, such as PostgreSQL.
 
 ## Requirements
 

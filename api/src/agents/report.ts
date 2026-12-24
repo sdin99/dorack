@@ -106,6 +106,14 @@ export function readReport(value: unknown): AgentReport | null {
   });
 }
 
+// The first network card with an IPv4 address, in the order of the kernel. VPN
+// interfaces such as tailscale0 have no MAC, so they only stand in for a card.
+function mainAddress(addresses: HostFacts["addresses"] = []) {
+  const v4 = (a: { ips: string[] }) => a.ips.find(ip => ip.includes("."));
+  const a = addresses.find(a => a.mac && v4(a)) ?? addresses.find(v4) ?? addresses.find(a => a.ips.length);
+  return { ip: a && (v4(a) ?? a.ips[0]), mac: a?.mac };
+}
+
 // The same observed.* shape the node_exporter check writes, so the detail view,
 // the map and the assistant connection read both alike.
 export function observedFrom({ host, docker, metrics: m = {} }: Partial<AgentReport>): Bag {
@@ -116,6 +124,7 @@ export function observedFrom({ host, docker, metrics: m = {} }: Partial<AgentRep
     mem: size(m.memoryUsed, m.memoryTotal), disk: size(m.diskUsed, m.diskTotal),
   });
   return present({
+    hostname: host?.name, ...mainAddress(host?.addresses), vcpu: host?.cpus,
     os: host?.os, kernel: host?.kernel,
     uptime: m.uptimeSeconds === undefined ? undefined : humanizeUptime(m.uptimeSeconds),
     metrics: Object.keys(metrics).length ? metrics : undefined,

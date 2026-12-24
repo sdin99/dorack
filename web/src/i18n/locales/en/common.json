@@ -1582,6 +1582,7 @@
     "needValue": "value required",
     "needKey": "key required",
     "autoField": "(auto)",
+    "emptyField": "(not set)",
     "collapseEmpty": "hide empty",
     "showAllFields": "show all",
     "newNodeSetup": "new node — name it and pick a type to get started",

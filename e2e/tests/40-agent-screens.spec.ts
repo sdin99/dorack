@@ -109,6 +109,7 @@ test("choosing the agent gives a command, and the host that runs it takes over t
     await expect(row("uptime")).toContainText("1d 1h 자동");
     await expect(row("OS")).toContainText("typed by hand");
     await expect(row("OS")).toContainText("수집값 Debian GNU/Linux 12");
+    await expect(page.locator(".spec").filter({ hasText: "typed by hand" })).toHaveCount(1);
     await expect(page.locator(".nd-gauge").first()).toContainText("12%");
     await row("OS").getByRole("button", { name: "OS 자동으로 복원" }).click();
     await expect(row("OS")).toContainText("Debian GNU/Linux 12 자동");
@@ -133,6 +134,63 @@ test("choosing the agent gives a command, and the host that runs it takes over t
     await expect(panel).toBeHidden();
     await expect(page.locator('[data-check="infra"]')).toContainText("검사 없음");
     expect(await rebuilt.report()).toBe(410);
+  } finally {
+    await target.remove();
+  }
+});
+
+test("what an agent reports fills the empty fields, and a new check starts with its address", async ({ page, request, isMobile }) => {
+  const target = await setup(page.request, { software: ["postgresql"], probe: { type: "system", transport: "agent" } });
+  const row = (label: string) => page.locator(".spec").filter({ has: page.locator(".spec-k", { hasText: new RegExp("^" + label + "$") }) });
+  const software = page.locator(".sw-summary-item"), panel = panelOf(page);
+  try {
+    const agent = new Agent(request);
+    expect(await agent.enroll(await target.code())).toMatchObject({ status: 200 });
+    const report = (version: string) => agent.report({
+      host: { name: "web-01", os: "Debian GNU/Linux 12", cpus: 4, addresses: [
+        { name: "tailscale0", ips: ["203.0.113.9"] }, { name: "eth0", mac: "02:00:00:00:00:01", ips: ["192.0.2.7"] }] },
+      docker: { state: "on", engine: "28.4.0", total: 1, containers: [{ name: "db", image: "postgres:" + version, state: "running" }] },
+    });
+    expect(await report("17.10")).toBe(200);
+    await page.goto("/?node=" + target.id);
+    if (isMobile) await page.locator(".sheet-expand").tap();
+    await expect(row("IP")).toContainText("192.0.2.7 자동");
+    await expect(row("vCPU")).toContainText("4 자동");
+    await expect(row("MAC")).toContainText("02:00:00:00:00:01 자동");
+    await expect(software).toContainText("17.10");
+    expect(await report("17.11")).toBe(200);
+    await expect(software).toContainText("17.11");
+
+    // An empty field says whether it can fill itself.
+    await page.locator(".nd-section").filter({ has: row("IP") }).getByRole("button", { name: "전체 보기" }).click();
+    await expect(row("role")).toContainText("(미입력)");
+    await expect(row("kernel")).toContainText("(자동)");
+
+    // Its version stands in the settings too, and a typed one goes first.
+    await software.locator('[data-check="postgresql"]').click();
+    const version = page.locator('.sw-overlay [data-field="pgVersion"] input');
+    await expect(version).toHaveAttribute("placeholder", "수집값 17.11");
+    expect(await report("17.12")).toBe(200);
+    await expect(version).toHaveAttribute("placeholder", "수집값 17.12"); // before the server saves it
+    expect((await page.request.patch("/api/nodes/" + target.id, { data: { meta: { manual: { ip: "192.0.2.8", pgVersion: "16" } } } })).ok()).toBe(true);
+    await page.goto("/?node=" + target.id);
+    if (isMobile) await page.locator(".sheet-expand").tap();
+    await expect(software).toContainText("수집값 17.12");
+    await expect(row("IP")).toContainText("수집값 192.0.2.7");
+    await row("IP").getByRole("button", { name: "IP 자동으로 복원" }).click();
+    await expect(row("IP")).toContainText("192.0.2.7 자동");
+
+    // A check keeps the address it was saved with, whatever the host says later.
+    await page.locator("[data-tab=monitor]").click();
+    await page.locator('[data-check="postgresql"]').click();
+    await panel.getByRole("switch", { name: "상태 검사 사용" }).click();
+    await expect(panel.getByLabel("호스트", { exact: true })).toHaveValue("192.0.2.7");
+    await panel.getByLabel("호스트", { exact: true }).fill("");
+    await expect(panel.getByRole("button", { name: "모니터링 저장" })).toBeDisabled();
+    await panel.getByLabel("호스트", { exact: true }).fill("192.0.2.7");
+    await panel.getByRole("button", { name: "모니터링 저장" }).click();
+    await expect(panel).toBeHidden();
+    expect((await target.node()).meta.softwareProbes.postgresql).toMatchObject({ type: "tcp", host: "192.0.2.7", port: 5432 });
   } finally {
     await target.remove();
   }

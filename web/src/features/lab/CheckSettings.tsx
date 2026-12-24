@@ -14,7 +14,7 @@ import { AgentCheck } from "./AgentCheck";
 import { agentKey, useAgentSetup } from "./agent";
 import { FreshnessField } from "./FreshnessField";
 import { allowedProbeTypesFor, program, softwareIds } from "./node-detail-schema";
-import { dockerHostOf, makeDraft, endpoint, checkProbe, validTarget, type Draft, type SoftwareNode } from "./software-settings";
+import { dockerHostOf, makeDraft, editDraft, endpoint, checkProbe, validTarget, type Draft, type SoftwareNode } from "./software-settings";
 import type { Target } from "./Monitoring";
 import { newDuplicate, serviceType } from "../../../../api/src/lib/service-software";
 import { customId } from "../../../../api/src/lib/custom-software";
@@ -114,7 +114,7 @@ export function CheckSettings({ node, target, connect }: { node: SoftwareNode; t
     request.current++;
     setTest(null);
     setFailed(false);
-    setDraft({ ...draft, ...partial });
+    setDraft(editDraft(node, draft, partial));
   }
   function protocolChange(value: string) {
     if (value === "postgresql") {

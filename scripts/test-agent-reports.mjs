@@ -59,6 +59,20 @@ assert.deepEqual(observedFrom({ host: { os: "Debian GNU/Linux 12", kernel: "6.1.
 });
 assert.deepEqual(observedFrom({}), {});
 
+// The address of a node is the one of its first network card, not of a VPN.
+const vpn = { name: "tailscale0", ips: ["203.0.113.9"] };
+const card = (name, ...ips) => ({ name, mac: "02:00:00:00:00:01", ips });
+for (const [addresses, ip, mac] of [
+  [[vpn, card("eth0", "2001:db8::7", "192.0.2.7"), card("eth1", "198.51.100.7")], "192.0.2.7", "02:00:00:00:00:01"],
+  [[card("eth0", "2001:db8::7"), vpn], "203.0.113.9", undefined],
+  [[card("eth0", "2001:db8::7")], "2001:db8::7", "02:00:00:00:00:01"],
+  [[{ name: "eth0", ips: [] }], undefined, undefined], [undefined, undefined, undefined],
+]) {
+  const seen = observedFrom({ host: { name: "web-01", cpus: 4, addresses } });
+  assert.deepEqual([seen.hostname, seen.vcpu, seen.ip, seen.mac], ["web-01", 4, ip, mac]);
+  assert.equal(Object.values(seen).includes(undefined), false);
+}
+
 // Containers: only known fields, and a version only where it is certain.
 const listed = readReport({ ...good, host: { programs: { nginx: "1.26.3", "<b>": "1", docker: 28 } }, docker: { state: "on", engine: "28.4.0", total: 300,
   containers: [{ name: "web", image: "nginx:1.27", state: "running", env: ["TOKEN=secret"], exitCode: "0" }, { state: "running" },
