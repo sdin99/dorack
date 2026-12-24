@@ -1,39 +1,55 @@
 ---
 title: 에이전트
-description: Linux 서버에 dorack-agent를 설치해 서버 상태, 설치된 버전, Docker 컨테이너 정보를 수집하는 방법.
+description: Linux와 Windows 서버에 dorack-agent를 설치해 서버 상태, 설치된 버전, Docker 컨테이너 정보를 수집하는 방법.
 ---
 
-`dorack-agent`는 Linux 서버에 설치하는 작은 서비스입니다. 서버 상태를 수집해 5초마다
+`dorack-agent`는 Linux와 Windows 서버에 설치하는 작은 서비스입니다. 서버 상태를 수집해 5초마다
 Dorack으로 전송합니다. 수신 포트를 열지 않으며 원격 명령을 받지 않습니다.
 
-systemd를 사용하는 호스트, VM, 컨테이너(예: LXC)에 사용합니다. 그 밖의 대상에는 TCP 또는
-HTTP 검사를 사용합니다.
+systemd를 사용하는 Linux 호스트, VM, 컨테이너(예: LXC)와 항상 켜 두는 Windows에 사용합니다.
+그 밖의 대상에는 TCP 또는 HTTP 검사를 사용합니다.
 
 ## 전송하는 정보
 
 | 정보 | 시점 |
 | --- | --- |
 | CPU·메모리·디스크 사용량, 가동 시간 | 5초마다 |
-| 서버 이름, 운영체제, 커널, CPU 종류와 개수, 가상화 방식, IP·MAC 주소, Dorack이 아는 설치 패키지의 버전 | 시작할 때, 이후 10분마다 |
-| Docker 컨테이너의 이름, 이미지, 상태, 버전 라벨 | 수집을 켠 경우에만 |
+| 서버 이름, 운영체제, 커널, CPU 종류와 개수, 가상화 방식, IP·MAC 주소, Dorack이 아는 설치 프로그램의 버전 | 시작할 때, 이후 10분마다 |
+| Docker 컨테이너의 이름, 이미지, 상태, 버전 라벨(Linux) | 수집을 켠 경우에만 |
 
-서버에서 `sudo dorack-agent show` 명령을 실행하면 전송하는 내용을 그대로 볼 수 있습니다.
+디스크 사용량은 Linux에서는 루트(`/`) 파일 시스템, Windows에서는 Windows가 설치된 드라이브의
+값입니다.
+
+서버에서 다음 명령을 실행하면 전송하는 내용을 그대로 볼 수 있습니다. Windows에서는 관리자 권한으로
+연 PowerShell을 사용합니다.
+
+```bash
+sudo dorack-agent show
+```
+
+```powershell
+& "$env:ProgramFiles\dorack-agent\dorack-agent.exe" show
+```
 
 ## 자동으로 채워지는 항목
 
 수집한 값은 노드 개요의 빈 항목에 표시되고, 오른쪽에 순환 화살표 아이콘이 붙습니다. 직접 입력한 값은
 바뀌지 않으며, **자동으로 복원**을 누르면 수집한 값으로 돌아갑니다.
 
-- **IP:** 서버에 주소가 여러 개면 첫 번째 네트워크 카드의 IPv4 주소를 표시합니다. 다른 주소를
-  사용한다면 직접 입력합니다.
-- **소프트웨어 버전:** 노드에 [등록한 소프트웨어](/ko/docs/map/#소프트웨어-등록)에 표시합니다. 패키지로
-  설치한 containerd, Docker, Grafana, Jellyfin, kubelet, nginx, Prometheus, Redis를 찾습니다.
-  Docker 수집을 켜면 PostgreSQL처럼 공식 이미지로 실행한 프로그램의 버전도 찾습니다.
+- **IP:** 서버에 주소가 여러 개면 기본 게이트웨이로 연결된 네트워크 카드의 IPv4 주소를 표시합니다.
+  다른 주소를 사용한다면 직접 입력합니다.
+- **소프트웨어 버전:** 노드에 [등록한 소프트웨어](/ko/docs/map/#소프트웨어-등록)에 표시합니다.
+  - **Linux:** 패키지로 설치한 containerd, Docker, Grafana, Jellyfin, kubelet, nginx, PostgreSQL,
+    Prometheus, Redis를 찾습니다. Docker 수집을 켜면 공식 이미지로 실행한 프로그램의 버전도 찾습니다.
+  - **Windows:** 설치된 앱 목록에서 Grafana, Jellyfin, PostgreSQL을 찾습니다.
+  - 한 프로그램이 여러 버전으로 설치되어 있으면 표시하지 않습니다.
 
 ## 요구 사항
 
-- systemd를 사용하는 Linux(x86-64, ARM64, 32비트 ARM)
-- 설치할 때 필요한 root 권한
+- 다음 운영체제 중 하나
+  - systemd를 사용하는 Linux(x86-64, ARM64, 32비트 ARM)
+  - Windows 10 버전 1809 이상, Windows 11, Windows Server 2019 이상(x64)
+- 설치할 때 필요한 root 권한 또는 Windows 관리자 권한
 - 서버에서 Dorack으로 나가는 연결. 설치할 때는 GitHub 연결도 필요합니다.
 
 ## 에이전트 설치
@@ -43,23 +59,36 @@ HTTP 검사를 사용합니다.
 
 1. Dorack에서 노드를 열고 **모니터링** 탭의 첫 번째 검사를 엽니다.
 2. **상태 검사 사용**을 켜고 검사 방식을 **에이전트**로 둡니다.
-3. **도락 서버 URL**을 확인합니다. 대상 서버에서 접속할 수 있는 주소여야 하므로
+3. 대상 서버의 **운영체제**를 선택합니다.
+4. **도락 서버 URL**을 확인합니다. 대상 서버에서 접속할 수 있는 주소여야 하므로
    `localhost` 같은 로컬 주소는 사용할 수 없습니다.
-4. **명령 복사**를 누르고 15분 안에 서버에서 실행합니다. 명령은 한 번만 사용할 수 있습니다.
+5. **명령 복사**를 누르고 15분 안에 서버에서 실행합니다. 명령은 한 번만 사용할 수 있습니다.
+   Windows에서는 PowerShell을 마우스 오른쪽 단추로 눌러 **관리자 권한으로 실행**을 선택하고, 그
+   창에서 실행합니다.
 
 첫 데이터가 도착하면 창에 **정상 수신 중**이 표시됩니다. 설치 스크립트는 프로그램의
 SHA-256을 확인한 뒤에 설치합니다.
 
-에이전트는 root 권한 없이 전용 계정 `dorack-agent`로 실행됩니다. 모든 데이터에 서명하며,
-서명 키는 서버에서 만들어지고 서버 밖으로 나가지 않습니다.
+에이전트는 root나 관리자 권한 없이 전용 계정으로 실행됩니다. 계정은 Linux에서는 `dorack-agent`,
+Windows에서는 `NT SERVICE\dorack-agent`입니다. 모든 데이터에 서명하며, 서명 키는 서버에서
+만들어지고 서버 밖으로 나가지 않습니다.
 
 가능하면 Dorack을 HTTPS로 제공합니다. HTTP에서도 서명으로 위변조를 막지만, 같은 네트워크에서
 전송 내용을 읽을 수 있습니다.
 
+### Windows에서 알아 둘 점
+
+- 프로그램에 아직 코드 서명이 없습니다. **스마트 앱 컨트롤**을 켠 Windows 11에서는 실행이
+  차단됩니다. 스마트 앱 컨트롤은 앱 하나만 예외로 둘 수 없으므로, 이런 PC에는 TCP 또는 HTTP 검사를
+  사용합니다.
+- PC가 절전 모드에 들어가면 데이터가 끊겨 연결 끊김 알림이 발생합니다. 항상 켜 두는 PC에
+  사용합니다.
+- Docker Desktop의 컨테이너는 수집하지 않습니다.
+
 ## Docker 컨테이너 수집
 
-명령을 복사하기 전에 **Docker 컨테이너 정보 수집**을 선택합니다. 설치한 뒤에는 서버에서
-켤 수 있습니다.
+Linux 서버에서만 사용할 수 있습니다. 명령을 복사하기 전에 **Docker 컨테이너 정보 수집**을
+선택합니다. 설치한 뒤에는 서버에서 켤 수 있습니다.
 
 ```bash
 sudo dorack-agent docker on   # 끌 때는 docker off
@@ -88,11 +117,20 @@ Docker 소켓 접근 권한은 root 권한과 같습니다. 에이전트에는 �
 서버를 복제했다면 **다시 연결**을 누르고, 이 노드에 해당하는 서버에서 새 명령을 실행합니다.
 다른 서버의 에이전트는 중지됩니다.
 
-에이전트가 연결되지 않거나 데이터가 끊기면 서버에서 로그를 확인합니다.
+에이전트가 연결되지 않거나 데이터가 끊기면 서버에서 로그를 확인합니다. Linux에서는 다음 명령을
+사용합니다.
 
 ```bash
 systemctl status dorack-agent
 journalctl -u dorack-agent -n 50
+```
+
+Windows에서는 PowerShell에서 확인합니다. 같은 로그가 이벤트 뷰어의 **응용 프로그램** 로그에도
+있습니다.
+
+```powershell
+Get-Service dorack-agent
+Get-WinEvent -ProviderName dorack-agent -MaxEvents 50
 ```
 
 데이터는 도착하는데 노드 상태가 바뀌지 않으면 `DORACK_HEALTH_ENABLED` 값이 `false`인지
@@ -109,15 +147,28 @@ journalctl -u dorack-agent -n 50
 ## 에이전트 업데이트와 제거
 
 업데이트할 때는 설치 스크립트를 옵션 없이 실행합니다. 연결과 Docker 수집 설정은 유지됩니다.
+Windows에서는 새 버전이 시작되지 않으면 이전 버전으로 되돌립니다.
 
 ```bash
-curl -fsSL https://github.com/sdin99/dorack/releases/download/agent-v0.1.0/install.sh | sudo sh
+# Linux
+curl -fsSL https://github.com/sdin99/dorack/releases/download/agent-v0.2.0/install.sh | sudo sh
 ```
 
-에이전트와 서명 키, 전용 계정을 제거합니다.
+```powershell
+# Windows, 관리자 권한으로 연 PowerShell
+& ([scriptblock]::Create((irm https://github.com/sdin99/dorack/releases/download/agent-v0.2.0/install.ps1)))
+```
+
+다음 명령은 에이전트와 서명 키, 전용 계정을 제거합니다.
 
 ```bash
+# Linux
 sudo dorack-agent uninstall
+```
+
+```powershell
+# Windows, 관리자 권한으로 연 PowerShell
+& ([scriptblock]::Create((irm https://github.com/sdin99/dorack/releases/download/agent-v0.2.0/install.ps1))) -Uninstall
 ```
 
 그런 다음 노드의 모니터링 설정에서 **연결 해제**를 누릅니다. 해제하지 않으면 연결 끊김으로

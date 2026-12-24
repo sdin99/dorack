@@ -43,7 +43,7 @@ export type SoftwareNode = ApiNode & {
     manual?: Record<string, string | number>;
     softwareProbes?: Record<string, Probe>;
     softwareSettings?: Record<string, Profile>;
-    observed?: { ip?: string; versions?: Record<string, string>; health?: Health; software?: Record<string, Partial<PostgresInfo> & { health?: Health }> };
+    observed?: { ip?: string; os?: string; versions?: Record<string, string>; health?: Health; software?: Record<string, Partial<PostgresInfo> & { health?: Health }> };
   };
 };
 

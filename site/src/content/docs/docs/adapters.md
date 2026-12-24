@@ -4,7 +4,7 @@ description: How to read status from Proxmox VE, node_exporter, Kubernetes, and 
 ---
 
 TCP and HTTP checks work without any setup. This page covers the checks that need credentials or something
-installed. For Linux servers with systemd, we recommend the [agent](/docs/agent/).
+installed. For Linux servers with systemd and for Windows servers, we recommend the [agent](/docs/agent/).
 
 | Check method | Reads | Needs |
 | --- | --- | --- |

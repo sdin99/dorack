@@ -11,7 +11,7 @@ import { GuideLink } from "@/components/GuideLink";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { CardIcon } from "./CardGallery";
 import { AgentCheck } from "./AgentCheck";
-import { agentKey, useAgentSetup } from "./agent";
+import { agentKey, isWindows, removeCommand, useAgentSetup } from "./agent";
 import { FreshnessField } from "./FreshnessField";
 import { allowedProbeTypesFor, program, softwareIds } from "./node-detail-schema";
 import { dockerHostOf, makeDraft, editDraft, endpoint, checkProbe, validTarget, type Draft, type SoftwareNode } from "./software-settings";
@@ -52,6 +52,7 @@ export function CheckSettings({ node, target, connect }: { node: SoftwareNode; t
   const waiting = byAgent && monitor && !setup.agent;
   // Connecting switches the node over while this window waits for it.
   const usesAgent = infra && isAgentProbe(node.meta.probe);
+  const onWindows = isWindows(setup.agent?.host?.os);
   if (byAgent && usesAgent && !(initial.monitor && initial.type === "agent")) {
     const connected = makeDraft(node, id, dockerHost);
     setInitial(connected);
@@ -212,7 +213,7 @@ export function CheckSettings({ node, target, connect }: { node: SoftwareNode; t
         {confirm ? <section className="check-settings-warning">
           <h3>{t(question[confirm])}</h3>
           <p>{t(consequence[confirm], { name })}</p>
-          {confirm === "disconnect" && <p>{t("agent.uninstall")} <code>sudo dorack-agent uninstall</code></p>}
+          {confirm === "disconnect" && <p>{t(onWindows ? "agent.uninstallWindows" : "agent.uninstall")} <code>{removeCommand(onWindows)}</code></p>}
         </section> : <>
           {reading && !(byAgent && usesAgent) && <section className="check-settings-reading" data-state={status}>
             <strong>{live && (reading.consecutiveFailures ?? 0) > 0 ?
@@ -240,7 +241,7 @@ export function CheckSettings({ node, target, connect }: { node: SoftwareNode; t
                   ms ? duration(ms) : t("monitor.inherit", { value: duration(collector?.timeoutMs ?? 5000) }))}
               </div>
               {byAgent ? <div className="agent-check">
-                <AgentCheck setup={setup} name={node.name} checkPort={!!node.meta.probe?.checkPort}
+                <AgentCheck setup={setup} name={node.name} os={node.meta.manual?.os || node.meta.observed?.os} checkPort={!!node.meta.probe?.checkPort}
                   replaces={initial.monitor && initial.type !== "agent" ? protocol(initial.type) : undefined}
                   onDisconnect={() => setConfirm("disconnect")} />
                 {setup.agent && <>

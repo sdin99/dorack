@@ -55,6 +55,18 @@ test("choosing the agent gives a command, and the host that runs it takes over t
     await expect(command).toContainText(/ --docker$/);
     await docker.uncheck();
     await expect(command).not.toContainText("--docker");
+    // Windows has its own script, and no Docker to ask for.
+    const linux = await command.textContent(), system = panel.getByRole("group", { name: "운영체제" });
+    await expect(system.getByRole("button", { name: "Linux" })).toHaveAttribute("aria-pressed", "true");
+    await docker.check();
+    await system.getByRole("button", { name: "Windows" }).click();
+    await expect(docker).toHaveCount(0);
+    await expect(panel).toContainText("PowerShell을 관리자 권한으로 열고");
+    await expect(command).toHaveText(/^& \(\[scriptblock\]::Create\(\(irm https:\S+\/install\.ps1\)\)\) -Url 'https:\/\/dorack\.example\.com' -Code [0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/);
+    expect(await panel.locator(".check-settings-body").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await system.getByRole("button", { name: "Linux" }).click();
+    await docker.uncheck();
+    await expect(command).toHaveText(linux!);
     const first = (await command.textContent())!.split("--code ")[1];
 
     // Closing loses nothing, so it does not ask. The command is not shown twice.
@@ -205,6 +217,27 @@ test("what an agent reports fills the empty fields, and a new check starts with 
   }
 });
 
+test("a Windows host gets the Windows commands", async ({ page, request, isMobile }) => {
+  const target = await setup(page.request, { manual: { os: "Windows Server 2022" } }), panel = panelOf(page);
+  try {
+    await openMonitoring(page, target.id, isMobile);
+    await panel.getByRole("switch").click();
+    await expect(panel.locator("pre")).toContainText("-Url 'http");
+    const agent = new Agent(request);
+    expect(await agent.enroll((await panel.locator("pre").textContent())!.split("-Code ")[1])).toMatchObject({ status: 200 });
+    expect(await agent.report({ docker: { state: "none" }, host: { name: "WIN-01", os: "Windows Server 2022 Standard 21H2", kernel: "10.0.20348.1" } })).toBe(200);
+    await expect(panel.locator(".agent-card")).toContainText("Windows Server 2022 Standard 21H2");
+    await expect(panel.locator(".agent-card")).not.toContainText("Docker");
+    await panel.getByRole("button", { name: "다시 연결", exact: true }).click();
+    await expect(panel.locator("pre")).toContainText("install.ps1");
+    await panel.getByRole("button", { name: "연결 해제" }).click();
+    await expect(panel).toContainText(/관리자 권한으로 연 PowerShell.* -Uninstall/);
+    await expect(panel).not.toContainText("sudo");
+  } finally {
+    await target.remove();
+  }
+});
+
 test("a command that ran out says so instead of waiting on", async ({ page, isMobile }) => {
   await page.clock.install();
   let out = false;
@@ -272,6 +305,10 @@ test("settings lists the agents and leads to the one that needs help", async ({ 
     await row(id).getByRole("button", { name: id + " 에이전트 관리" }).click();
     for (const text of texts) await expect(panel).toContainText(text);
     if (id === "gone") break;
+    if (id === "half") {
+      agents.find(a => a.nodeId === id)!.host.os = "Windows Server 2022 Standard 21H2";
+      await expect(panel).toContainText("Get-Service dorack-agent");
+    }
     await page.goBack();
     await expect(row(id)).toBeVisible();
   }

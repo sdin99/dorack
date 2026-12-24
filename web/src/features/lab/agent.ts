@@ -5,12 +5,12 @@ import { isAgentProbe } from "../../../../api/src/agents/policy";
 import type { SoftwareNode } from "./software-settings";
 
 export const CODE_LASTS_MS = 15 * 60_000;
-const INSTALLER = "https://github.com/sdin99/dorack/releases/download/agent-v0.1.0/install.sh";
+const RELEASE = "https://github.com/sdin99/dorack/releases/download/agent-v0.2.0/";
 
 export const agentKey = (uid: string) => ["agent", uid];
 export const heard = (agent: AgentView) => ["ok", "late", "duplicate"].includes(agent.state);
 
-// The address goes into a command that runs as root, so only a plain host and
+// The address goes into a command that runs as root or administrator, so only a plain host and
 // port get through.
 export function agentAddress(value: string) {
   try {
@@ -22,8 +22,15 @@ export function agentAddress(value: string) {
   } catch { return null; }
 }
 
-export const installCommand = (url: string, code: string, docker: boolean) =>
-  `curl -fsSL ${INSTALLER} | sudo sh -s -- --url '${url}' --code ${code}${docker ? " --docker" : ""}`;
+export const isWindows = (os: unknown) => typeof os === "string" && /^(microsoft )?windows\b/i.test(os.trim());
+
+// PowerShell cannot pass options to a script it reads from a pipe.
+const windowsScript = `& ([scriptblock]::Create((irm ${RELEASE}install.ps1)))`;
+export const installCommand = (windows: boolean, url: string, code: string, docker: boolean) => windows
+  ? `${windowsScript} -Url '${url}' -Code ${code}`
+  : `curl -fsSL ${RELEASE}install.sh | sudo sh -s -- --url '${url}' --code ${code}${docker ? " --docker" : ""}`;
+export const removeCommand = (windows: boolean) =>
+  windows ? windowsScript + " -Uninstall" : "sudo dorack-agent uninstall";
 
 // The stored reading is up to a minute old. While a node is open, show what
 // its agent last said.

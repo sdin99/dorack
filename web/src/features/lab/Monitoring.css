@@ -91,6 +91,8 @@
 .agent-card dl div { display: grid; grid-template-columns: minmax(84px, 30%) minmax(0, 1fr); gap: 8px; }
 .agent-card dt { color: var(--fg-3); }
 .agent-card dd { margin: 0; color: var(--fg-1); overflow-wrap: anywhere; }
+.check-settings-fields .agent-os { display: grid; gap: 6px; }
+.agent-os .settings-seg { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
 .agent-command pre {
   margin: 0; padding: 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg);
   color: var(--fg-1); font: 12px/1.65 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all;

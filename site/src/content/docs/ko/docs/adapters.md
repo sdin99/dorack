@@ -4,7 +4,7 @@ description: Proxmox VE, node_exporter, 쿠버네티스, PostgreSQL에서 상태
 ---
 
 TCP와 HTTP 검사는 바로 사용할 수 있습니다. 이 페이지에서는 접속 정보나 설치가 필요한 검사를 설정합니다.
-systemd를 사용하는 Linux 서버에는 [에이전트](/ko/docs/agent/)를 권장합니다.
+systemd를 사용하는 Linux 서버와 Windows 서버에는 [에이전트](/ko/docs/agent/)를 권장합니다.
 
 | 검사 방식 | 수집하는 것 | 필요한 것 |
 | --- | --- | --- |
