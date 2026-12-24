@@ -17,6 +17,7 @@ import { OverlapDialog } from "@/features/git/OverlapDialog";
 import { useGitActions } from "@/features/git/use-git-actions";
 import { BranchPicker } from "@/features/git/BranchPicker";
 import { LanguageSelect } from "@/components/LanguageSelect";
+import { GuideLink } from "@/components/GuideLink";
 import { LicenseLinks } from "@/components/LicenseLinks";
 import { dismissChild, GuardSettings, useSettingsGuard } from "./SettingsGuard";
 import { SummaryKeys } from "./SummaryKeys";
@@ -159,7 +160,7 @@ export function SettingsView({ theme, setTheme, category, initialList, onCategor
             </button>
           </Fragment>)}
           <button className="settings-return" onClick={onClose}><Icon name="back" />{t("settings.window.return")}</button>
-          <LicenseLinks />
+          <LicenseLinks guide={<GuideLink />} />
         </nav>
         <div className="settings-main">
           <div className="settings-tools">
@@ -375,7 +376,10 @@ function RunbookPanel() {
 
   return (
     <section className="settings-panel">
-      <h2 className="settings-panel-title">{t("settings.window.storage")}</h2>
+      <div className="settings-panel-title settings-panel-head">
+        <h2>{t("settings.window.storage")}</h2>
+        <GuideLink page="git-sync/" />
+      </div>
 
       <div className="settings-field">
         <div className="settings-field-text">

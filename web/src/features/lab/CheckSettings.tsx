@@ -7,6 +7,7 @@ import { useDorack } from "@/lib/data-source/DorackData";
 import { checkMessage } from "@/lib/check-message";
 import { fetchNodeAgent, testProbe, type ProbeTestResult } from "@/lib/data-source/api";
 import { Dropdown } from "@/components/Dropdown";
+import { GuideLink } from "@/components/GuideLink";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { CardIcon } from "./CardGallery";
 import { AgentCheck } from "./AgentCheck";
@@ -198,6 +199,7 @@ export function CheckSettings({ node, target, connect }: { node: SoftwareNode; t
       <header>
         <button className="check-settings-back" aria-label={t("action.back")} onClick={close} disabled={saving}>←</button>
         <h2 id={title}>{t("nd.openMonitoringSettings")}</h2>
+        <GuideLink page="monitoring/" />
         <button aria-label={t("action.close")} onClick={close} disabled={saving}>×</button>
       </header>
       <div className="check-settings-body" inert={saving}>

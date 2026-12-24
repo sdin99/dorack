@@ -1,9 +1,9 @@
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import license from "../../../LICENSE?url";
 import distribution from "../../../api/src/distribution.json";
 
-export function LicenseLinks() {
+export function LicenseLinks({ guide }: { guide?: ReactNode }) {
   const { t } = useTranslation();
   const dialog = useRef<HTMLDialogElement>(null);
   const outside = useRef(false);
@@ -14,6 +14,7 @@ export function LicenseLinks() {
   );
   return (
     <div className="dorack-legal">
+      {guide}
       {source}
       <button type="button" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
         {t("legal.title")}

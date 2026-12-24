@@ -1032,12 +1032,13 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
   display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px;
   font-size: 13px; color: var(--fg-2);
 }
-.dorack-legal > button, .dorack-legal a {
+.dorack-legal > button, .dorack-legal a, .guide-link {
   display: inline-flex; align-items: center; min-height: 40px; padding: 0;
   background: none; border: 0; font: inherit; color: inherit;
   text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border-strong);
 }
-.dorack-legal > button:hover, .dorack-legal a:hover { color: var(--accent); }
+.dorack-legal > button:hover, .dorack-legal a:hover, .guide-link:hover { color: var(--accent); }
+.guide-link { flex-shrink: 0; font: 13px var(--sans); color: var(--fg-2); }
 .login-screen > .dorack-legal { justify-content: center; margin-top: 16px; }
 .settings-nav .dorack-legal { padding-inline: 12px; }
 .sk-info .dorack-legal { margin-top: 8px; }
@@ -1147,6 +1148,9 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
   font-size: 23px; line-height: 1.45; font-weight: 680; letter-spacing: -.02em;
   margin: 0; padding-bottom: 20px; border-bottom: 1px solid var(--border);
 }
+.settings-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.settings-panel-head h2 { margin: 0; font: inherit; letter-spacing: inherit; }
+.settings-panel-head .guide-link { margin-block: -4px; }
 .settings-preview {
   background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px;
   padding: var(--panel-inset); display: grid; align-content: start; gap: 20px; min-width: 0;

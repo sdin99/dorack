@@ -2,6 +2,7 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchInventory } from "@/lib/data-source/api";
+import { GuideLink } from "@/components/GuideLink";
 import { LicenseLinks } from "@/components/LicenseLinks";
 import { pauseSummary } from "@/lib/data-source/summary-keys";
 import { GuardSettings } from "./SettingsGuard";
@@ -48,8 +49,8 @@ const settings: Record<string, string> = {
   receiver: "DORACK_SUMMARY_API_ENABLED=true",
   receiver_config: "DORACK_SUMMARY_HOST=mcp.example.com\nDORACK_SUMMARY_TRUSTED_PROXY_IP=192.0.2.10\nDORACK_AUTH_SECRET",
   cookie: "DORACK_COOKIE_SECURE=true",
-  origin: "DORACK_MCP_UI_ORIGIN=https://admin.example.com",
-  origin_invalid: "DORACK_MCP_UI_ORIGIN=https://admin.example.com",
+  origin: "DORACK_MCP_UI_ORIGIN=https://dorack.example.com",
+  origin_invalid: "DORACK_MCP_UI_ORIGIN=https://dorack.example.com",
 };
 
 function Status({ info, unlock }: { info: State; unlock?: () => void }) {
@@ -217,6 +218,7 @@ export function AiConnections({ backSlot }: { backSlot: HTMLElement | null }) {
     {page !== "choose" && (withStatus.includes(page) || (!ready && (ticket || (page === "books" && selected)))) && status}
     {page === "choose" && <>
       <div className="sk-top ai-title"><h2 tabIndex={-1}>{t("mcp.title")}</h2>
+        <GuideLink page="ai/" />
         <button className="settings-btn" onClick={() => open("manage")}>{t("ai.manage")} · {info.rows.length}</button></div>
       {status}
       <div className="ai-apps" role="group" aria-label={t("ai.choose")}>
