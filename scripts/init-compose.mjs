@@ -33,7 +33,7 @@ function init() {
     "DORACK_HEALTH_ENABLED=false",
     "",
     "# Optional HTTPS proxy settings for compose.mcp.yaml. See AI-CONNECTIONS.md.",
-    "# DORACK_MCP_UI_ORIGIN=https://admin.example.com",
+    "# DORACK_MCP_UI_ORIGIN=https://dorack.example.com",
     "# DORACK_SUMMARY_HOST=mcp.example.com",
     "# DORACK_SUMMARY_TRUSTED_PROXY_IP=192.0.2.10",
     "",

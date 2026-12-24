@@ -1,47 +1,62 @@
 ---
 title: Troubleshooting
-description: Common issues running Dorack and how to fix them.
+description: What to do when Dorack does not start or you cannot sign in.
 ---
 
-The commands on this page are for an installation on
-[Kubernetes](/docs/kubernetes/). With Docker Compose, use these instead:
+The log of Dorack usually shows the cause. Run Docker Compose commands in the folder with `compose.yaml`.
 
-| Kubernetes | Docker Compose |
-| --- | --- |
-| `kubectl logs -n dorack deploy/dorack` | `docker compose logs dorack` |
-| `kubectl exec -n dorack deploy/dorack --` | `docker compose exec dorack` |
-| Edit the `dorack-app` Secret and restart | Edit `.env`, then run `docker compose up -d --wait` |
+```bash
+# Docker Compose
+docker compose logs --tail 50 dorack
 
-## The pod never becomes Ready
+# Kubernetes
+kubectl logs -n dorack deploy/dorack --tail 50
+```
 
-Run `kubectl describe pod` to see the cause. The most common causes are in the
-overlay:
+These problems are covered on their own pages:
 
-| `kubectl get pods` shows | Cause |
-| --- | --- |
-| `CreateContainerConfigError` | The `dorack-db` Secret does not exist. It holds `POSTGRES_USERNAME` and `POSTGRES_PASSWORD`, which have no defaults, so the pod cannot start without it. The error message names the missing Secret. The `dorack-app` Secret is optional and does not cause this error. |
-| `Pending`, with the event `pod has unbound immediate PersistentVolumeClaims` | The runbooks PVC has no storage class. The base does not set one; set it in your overlay. |
-| `ImagePullBackOff` | The pinned image cannot be pulled. If you pinned a digest, compare it with the GHCR package page for that version. A digest that no tag points to can be deleted from the registry. |
+- [Reports from an agent stop](/docs/agent/#when-reports-stop)
+- [An AI app does not connect](/docs/ai/#when-a-connection-fails)
+- [A request with an API key is refused](/docs/api/#read-the-status)
+- [Dorack cannot merge Git changes](/docs/git-sync/#when-dorack-cannot-merge)
 
-If the pod is Running but not Ready, check the logs. The readiness probe calls
-`/api/health`. The usual cause is that PostgreSQL is unreachable: the api
-retries migrations for up to 60 seconds and logs each attempt as
-`[migrate] postgres not reachable`.
+## Dorack does not start
 
-## Login succeeds but the next request is 401
+### Docker Compose
 
-The login form returns `POST /api/auth/login → 200`, and the next request
-returns `GET /api/auth/me → 401`.
+Check the message from `docker compose up -d --wait`.
 
-**Cause:** you are connecting over plain HTTP, for example through
-`kubectl port-forward`. The session cookie is marked `Secure`, so the browser
-does not send it over HTTP.
+- `port is already allocated`: Another program uses the port. Change `DORACK_BIND_PORT` in `.env` to another
+  number.
+- `cannot assign requested address`: Change `DORACK_BIND_ADDRESS` to an IP address of this server.
+- `dorack-1 is unhealthy`: Dorack could not start. The log shows the cause.
 
-**Fix:** use one of these options.
+For messages in the log:
 
-- [Set up HTTPS](/docs/reverse-proxy/).
-- For local testing, set `DORACK_COOKIE_SECURE: "false"` in the `dorack-app`
-  Secret and restart:
+- `password authentication failed`: `POSTGRES_PASSWORD` changed after the installation. Put the previous value back
+  in `.env`.
+- `postgres not reachable`: The database did not start. Check `docker compose logs postgres`.
+- `DORACK_GIT_TOKEN_KEY must be 32 bytes base64`: Use a value from `openssl rand -base64 32`.
+
+### Kubernetes
+
+Check the state with `kubectl get pods -n dorack` and `kubectl describe pod -n dorack`.
+
+- `CreateContainerConfigError`: The `dorack-db` Secret is missing.
+  [Create the Secrets](/docs/kubernetes/#2-create-the-secrets).
+- `Pending` with `unbound immediate PersistentVolumeClaims`: Set `storageClassName` for the runbooks PVC in your
+  overlay.
+- `ImagePullBackOff`: Check that the digest in your overlay matches the GHCR package page of that version.
+- `Running` but not Ready: Dorack usually cannot reach the database. If the log has `postgres not reachable`, check
+  `POSTGRES_HOST` and the database pod.
+
+## The sign-in page comes back after signing in
+
+Over HTTP, the browser does not keep the sign-in session. [Set up HTTPS](/docs/reverse-proxy/) and open the HTTPS
+address.
+
+If you have to use HTTP, change `DORACK_COOKIE_SECURE` to `false`. With Docker Compose, edit `.env` and run
+`docker compose up -d --wait`. On Kubernetes, run:
 
 ```bash
 kubectl patch secret dorack-app -n dorack --type=merge \
@@ -49,57 +64,53 @@ kubectl patch secret dorack-app -n dorack --type=merge \
 kubectl rollout restart deploy/dorack -n dorack
 ```
 
-## `relation "auth.users" does not exist`
-
-The api runs migrations when it starts, so this error means the migration
-failed. Check the api logs for the cause; it is usually that the database is
-unreachable. To run migrations by hand:
-
-```bash
-kubectl exec -n dorack deploy/dorack -- node dist/db/migrate.js
-```
-
-This runs the same migration code the api runs at startup. Migrations that
-have already been applied are skipped.
-
 ## Where's the initial admin password?
 
-If you did not set `DORACK_ADMIN_PASSWORD`, the api generates a password on
-first start and prints it to the log:
+With Docker Compose, it is in `.env`:
 
 ```bash
-kubectl logs -n dorack deploy/dorack | grep -A5 "Initial admin"
+grep DORACK_ADMIN_PASSWORD .env
 ```
 
-The password is printed only when the admin user is created. Restarting the
-pod does not print it again.
+On Kubernetes, it is in the `dorack-app` Secret:
+
+```bash
+kubectl get secret -n dorack dorack-app -o jsonpath='{.data.DORACK_ADMIN_PASSWORD}' | base64 -d
+```
+
+If you did not set `DORACK_ADMIN_PASSWORD`, Dorack creates a password on the first start and prints it to the log
+once. Look for `Initial admin user created` in the log.
+
+This password is for the first sign-in only. If you changed it afterwards, use the new one.
 
 ## Lost the admin password
 
-Run this command on the server. It prints a new password and ends all sessions
-of the admin user.
+Run this command on the server to print a new password. It signs the administrator out on all devices.
 
 ```bash
+# Docker Compose
+docker compose exec dorack node dist/cli/account.js reset-password
+
+# Kubernetes
 kubectl exec -n dorack deploy/dorack -- node dist/cli/account.js reset-password
 ```
 
-For other users or a lost phone, see
-[Get back in](/docs/sign-in/#get-back-in).
+For another user or a lost phone, see [Get back in](/docs/sign-in/#get-back-in).
 
 ## Too many attempts, but the password is right
 
-Dorack is behind a reverse proxy and counts everyone as one visitor. Set
-[`DORACK_TRUSTED_PROXIES`](/docs/reverse-proxy/#configure-dorack). The limit ends
-after 15 minutes or when Dorack restarts.
+Behind a reverse proxy, Dorack counts the failed sign-ins of all users together until you set
+[`DORACK_TRUSTED_PROXIES`](/docs/reverse-proxy/#configure-dorack). Set it. The limit ends after 15 minutes or when
+Dorack restarts.
 
-## Everyone got logged out after a pod restart
+## Everyone is signed out after a restart
 
-`DORACK_AUTH_SECRET` is not set, so the api generates a new one on each start.
-Existing sessions stop working, and so do all API keys: scripts get `401`. Set
-it in the `dorack-app` Secret, then create new API keys:
+If `DORACK_AUTH_SECRET` is empty, Dorack creates a new one on every start. API keys stop working together with the
+sign-in sessions. Set a value from this command, then issue new API keys:
 
 ```bash
 openssl rand -base64 48
-# add the output as DORACK_AUTH_SECRET in dorack-app, then:
-kubectl rollout restart deploy/dorack -n dorack
 ```
+
+With Docker Compose, add it to `.env` and run `docker compose up -d --wait`. On Kubernetes, add it to the
+`dorack-app` Secret and run `kubectl rollout restart deploy/dorack -n dorack`.

@@ -197,6 +197,18 @@ for (const lang of Object.keys(words)) {
   await each("editor", () => page.screenshot());
   await context.request.delete(`/api/runbooks/${id}`);
 
+  // The approval page, as an AI app opens it. External access is off here.
+  const deadline = new Date(Date.now() + 8 * 60_000).toISOString();
+  await page.route("**/api/ai", route => route.fulfill({ json: { endpoint: "https://mcp.example.com/mcp", missing: [], generation: 1, locked: false, rows: [] } }));
+  await page.route("**/api/ai/request", route => route.fulfill({ json: { books: false, app: "Local MCP", callback: "http://127.0.0.1:45678/callback", deadline } }));
+  await page.setViewportSize({ width: 1280, height: 800 }); // the nodes and the summary side by side
+  await page.goto("/settings/mcp#request=" + "A".repeat(43));
+  for (const id of ["nas", "db-01"]) await page.locator(".sk-option").filter({ hasText: id }).locator("input").check();
+  await page.locator(".settings-content").evaluate(element => element.scrollTo(0, 0));
+  await page.mouse.move(0, 0);
+  await each("ai", () => page.screenshot());
+  await page.setViewportSize({ width: 1024, height: 640 });
+
   // The address of a repository that does not exist, with the answer it would give.
   const remote = "https://git.example.com/home/runbooks.git";
   await page.route("**/api/git/*", route => {

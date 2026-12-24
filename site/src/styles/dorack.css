@@ -47,6 +47,7 @@ starlight-theme-select label { --sl-select-width: 7.5em !important; }
 .content-panel h1 { font-size: 2.125rem; }
 .sl-markdown-content h2 { font-size: 1.5rem; }
 .sl-markdown-content h3 { font-size: 1.1875rem; }
+.sl-markdown-content h4 { font-size: 1.0625rem; }
 
 /* Options such as --rm break at the hyphens. Long values still wrap on phones,
    except in tables, which scroll. */

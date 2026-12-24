@@ -1,0 +1,284 @@
+---
+title: AI connections
+description: How to connect AI apps such as Claude and Codex to Dorack, and choose which nodes and runbooks they can use.
+---
+
+import Shot from "../../../components/Shot.astro";
+
+Connect an AI app such as Claude or Codex over remote MCP so that it can check the status of your nodes and
+read or write runbooks. External access is off by default: [set up the server](#set-up-the-server) first, then
+[connect an app](#connect-an-app).
+
+| Task | When you connect |
+| --- | --- |
+| Read the status counts of the nodes you choose | Allowed once you approve the connection |
+| Search, read, create and edit runbooks | Off. You [allow it separately](#runbook-permissions) after connecting. |
+
+A status check returns only the number of nodes in each status, such as healthy, warning and error. It does not
+include node names, addresses or connections. AI apps cannot change nodes or run commands.
+
+:::caution
+The AI service can process and keep what it receives. Ending a connection does not take back what was already
+sent.
+:::
+
+## Set up the server
+
+### Prepare a domain
+
+MCP needs its own domain, separate from the web interface. This page uses `dorack.example.com` for the web
+interface and `mcp.example.com` for MCP. The web interface must already [open over HTTPS](/docs/reverse-proxy/).
+
+The AI app must be able to reach the MCP domain. Only the browser that approves connections needs to reach the
+web interface.
+
+| App | Reaches the MCP domain from |
+| --- | --- |
+| Codex CLI, Claude Code | The computer that runs the app. A private network is enough. |
+| Claude on the web and desktop | Anthropic's servers. The domain must be reachable from the internet. |
+
+### Configure the proxy
+
+On the MCP domain, forward only the paths that a connection needs.
+
+#### Caddy
+
+If you [installed Caddy with Dorack](/docs/reverse-proxy/#add-caddy), create a `Caddyfile` in the same folder as
+`compose.yaml`:
+
+```txt
+dorack.example.com {
+	reverse_proxy dorack:3001
+}
+
+mcp.example.com {
+	@mcp path /mcp /mcp/runbooks /oauth/register /oauth/authorize /oauth/token /.well-known/oauth-authorization-server /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/mcp /.well-known/oauth-protected-resource/mcp/runbooks
+	handle @mcp {
+		reverse_proxy dorack:3001
+	}
+	handle {
+		respond 404
+	}
+}
+```
+
+If you use Caddy's own certificates, add this at the top of the file:
+
+```txt
+{
+	local_certs
+}
+```
+
+In `compose.override.yaml`, remove `command` and mount the `Caddyfile`. Dorack accepts MCP requests from one IP
+address only, so give Caddy a fixed address too:
+
+```yaml
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    networks:
+      app:
+        ipv4_address: 192.0.2.10
+
+networks:
+  app:
+    ipam:
+      config:
+        - subnet: 192.0.2.0/24
+
+volumes:
+  caddy:
+```
+
+`192.0.2.0/24` is reserved for documentation and does not overlap with real networks, so you can use it as it is.
+
+#### nginx
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name mcp.example.com;
+    ssl_certificate     /etc/nginx/certs/mcp.crt;
+    ssl_certificate_key /etc/nginx/certs/mcp.key;
+    access_log off;
+
+    location ~ ^/(mcp(/runbooks)?|oauth/(register|authorize|token)|\.well-known/oauth-(authorization-server|protected-resource(/mcp(/runbooks)?)?))$ {
+        proxy_pass http://127.0.0.1:18301;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For $remote_addr;
+    }
+
+    location / {
+        return 404;
+    }
+}
+```
+
+With any other proxy, forward `Host` unchanged and replace `X-Forwarded-Proto` and `X-Forwarded-For` so that each
+has a single value. Dorack rejects the request if the proxy appends to a value that the client sent.
+
+### Configure Dorack
+
+Add these settings to `.env`. You also need `DORACK_COOKIE_SECURE=true` and a fixed `DORACK_AUTH_SECRET`.
+
+```bash
+DORACK_SUMMARY_API_ENABLED=true
+DORACK_MCP_UI_ORIGIN=https://dorack.example.com
+DORACK_SUMMARY_HOST=mcp.example.com
+DORACK_SUMMARY_TRUSTED_PROXY_IP=192.0.2.10
+```
+
+`DORACK_SUMMARY_TRUSTED_PROXY_IP` is the IP address of the proxy. Enter one address, not a range.
+
+| Proxy | Value |
+| --- | --- |
+| Caddy, set up as above | `192.0.2.10`. Set `DORACK_TRUSTED_PROXIES` to this value too. |
+| Installed directly on the same server | The gateway address of the `dorack_app` network |
+| On another server | The IP address of that server |
+
+This command shows the gateway address:
+
+```bash
+docker network inspect dorack_app --format '{{(index .IPAM.Config 0).Gateway}}'
+```
+
+Apply the settings. If you changed the network, run `docker compose down` first. Your data stays in place.
+
+```bash
+docker compose up -d --wait
+```
+
+### Check the setup
+
+Open these paths of the MCP domain in a browser.
+
+| Path | Expected answer |
+| --- | --- |
+| `/.well-known/oauth-authorization-server` | JSON with `https://mcp.example.com` as the `issuer` |
+| `/mcp` | `401` |
+| `/settings` | `404` |
+
+Open **Settings → AI connections** in the web interface and choose an app. It shows **Ready to connect**. If it
+shows **Not ready to connect**, open each item in the list to see the setting it needs.
+
+## Connect an app
+
+1. Choose the app in **Settings → AI connections**.
+2. To use runbooks too, select **Status summary + runbooks**. It has a different address, so changing this later
+   means connecting again.
+3. Add the address or run the command that Dorack shows, then sign in from the app.
+4. [Approve the connection](#approve-a-connection) in the Dorack page that opens in the browser.
+
+### Claude
+
+On the web or in the desktop app, open **Connectors → Add → Add custom connector** and paste the address. For
+OAuth, choose automatic registration (DCR). In an organization account, an administrator may have to set this up
+first.
+
+### Codex CLI
+
+```bash
+codex mcp add dorack --url https://mcp.example.com/mcp
+codex mcp login dorack
+```
+
+### Claude Code
+
+```bash
+claude mcp add --transport http dorack https://mcp.example.com/mcp
+```
+
+Run `/mcp` in Claude Code to sign in.
+
+### Apps without remote MCP
+
+Install Node.js 22 or later on the computer and download the file from **Settings → AI connections → PC
+launcher**. In the app's local MCP settings, enter `node` as the command, and the absolute path of the file and
+the MCP address as two arguments. The launcher can read the status summary only, and you approve it again each
+time it restarts.
+
+## Approve a connection
+
+When you sign in from the app, the approval page opens in your browser. Select **Deny** if you did not start the
+connection.
+
+1. Choose the nodes to share and the period, up to 30 days.
+2. Select **Review shared data** to see what the AI will receive.
+3. Enter your current password and select **Reauthenticate and allow**.
+
+<Shot name="ai" alt="Approval page with the request from an AI app and the nodes to share" />
+
+Nodes that you add later are not included. If you choose a single node, the counts reveal its exact status.
+
+To check the connection, ask the app: "Get the status summary of the nodes I approved in Dorack." Each connection
+can make 6 requests a minute.
+
+## Runbook permissions
+
+You can allow runbooks only for apps connected with **Status summary + runbooks**. Open **Settings → AI
+connections → My connections** and select **Runbook permissions** on the connection.
+
+| Permission | What the AI can do |
+| --- | --- |
+| **Search and read** | Read the title and text of runbooks. Code, links and attachments are left out. |
+| **Create runbooks** | Create runbooks. Each new runbook is linked to all the nodes you choose. |
+| **Edit runbooks** | Change one paragraph at a time in a runbook it has read. Turn on reading first. |
+
+For creating and editing, choose one of two modes:
+
+- **Propose**: what the AI sends is saved only after you accept it under **AI change history**.
+- **Save directly**: changes are saved without review. You can undo edits under **AI change history**.
+
+The AI cannot delete runbooks in either mode.
+
+### Runbooks to allow
+
+A runbook is available only when all the nodes linked to it are in your selection. Runbooks without a linked node
+are left out.
+
+**Review shared data** shows the content of each runbook that the AI will receive. Select **Always exclude** for
+any runbook you do not want to share. To allow runbooks that you write later, turn on **Include new runbooks**.
+
+Dorack leaves out runbooks in which it finds a password or token, but it cannot find every one. Check the content
+yourself before you apply the permissions.
+
+After you change permissions, refresh the tool list in the AI app or start a new conversation.
+
+## Stop access
+
+| To | Do this |
+| --- | --- |
+| Pause one connection | Select **Pause connection** under **My connections**. To use it again, sign in from the app and approve it again. |
+| Remove one connection for good | Select **Revoke permanently** under **My connections**. |
+| Block runbooks only | Select **Disable runbook access** in **Runbook permissions**. Status checks keep working. |
+| Block all external access | Select **Stop external reads**. This stops every AI connection and [API key](/docs/api/). |
+
+To accept new connections after an emergency stop, select **Allow new connections** and enter your password.
+Earlier connections stay stopped.
+
+To turn the feature off, stop external reads first, then set `DORACK_SUMMARY_API_ENABLED=false` and remove the MCP
+domain from the proxy.
+
+## When a connection fails
+
+| Symptom | What to check |
+| --- | --- |
+| Every address on the MCP domain returns `404` | `DORACK_SUMMARY_HOST` and `DORACK_SUMMARY_TRUSTED_PROXY_IP` match the real domain and the address of the proxy. Check the headers that the proxy sends too. |
+| Dorack does not open when you sign in from the app | `DORACK_MCP_UI_ORIGIN` is the address of the web interface, without a path or a trailing `/`. |
+| Only the Claude connector fails | The MCP domain can be reached from the internet. |
+| `access_denied` when you sign in | New connections are locked after an emergency stop. Select **Allow new connections**. |
+| The approval page says that the request expired | A request is valid for 10 minutes. Sign in from the app again. |
+| A connection that worked returns `401` | Its period ended or it was stopped. Sign in from the app again. |
+| `429` | The connection made more than 6 requests in a minute. Try again shortly. |
+
+The inputs of each tool and the supported MCP versions are listed in
+[AI-CONNECTIONS.md](https://github.com/sdin99/dorack/blob/main/AI-CONNECTIONS.md) in the repository.

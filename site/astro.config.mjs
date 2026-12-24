@@ -66,7 +66,7 @@ export default defineConfig({
         {
           label: 'AI and API',
           translations: { ko: 'AI와 API' },
-          items: ['docs/api'],
+          items: ['docs/ai', 'docs/api'],
         },
         {
           label: 'Reference',

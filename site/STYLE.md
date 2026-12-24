@@ -221,6 +221,11 @@ list the old and new anchors in the pull request.
 | version, working copy | 버전, 작업본 | 저장해 둔 런북의 내용이 버전, 편집 중인 내용이 작업본입니다. "확정판"으로 쓰지 않습니다 |
 | sync | 동기화 | |
 | discovery | 자동 탐지 | "발견"은 사건을 뜻해 기능 이름으로 어색합니다. 문장에서는 "탐지된 노드"처럼 씁니다 |
+| AI connection | AI 연결 | 원격 MCP로 연결한 AI 앱. 처음 나올 때 MCP를 함께 적습니다 |
+| external access, external reads | 외부 조회 | AI 연결과 API 키로 Dorack 밖에서 조회하는 것. "수신부"로 쓰지 않습니다 |
+| MCP domain, MCP endpoint | MCP 도메인, MCP 엔드포인트 | 관리 화면의 주소와 구분합니다 |
+| API key | API 키 | |
+| status counts | 상태별 개수 | |
 | environment variable | 환경 변수 | 띄어 씁니다 |
 | secrets | 비밀번호, 암호화 키 | 무엇인지 적습니다. 쿠버네티스 리소스는 Secret으로 씁니다 |
 | reverse proxy | 리버스 프록시 | |

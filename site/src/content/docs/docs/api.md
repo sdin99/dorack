@@ -1,288 +1,99 @@
 ---
 title: API keys
-description: Read status counts for selected nodes and prepare for the retirement of general automation keys.
+description: How scripts and other services can read the status counts of the nodes you choose.
 ---
 
-In **Settings → API keys**, choose a name, expiration and nodes. Preview
-the counts, then issue the key. Copy its value when it appears. It is shown
-only once. Enable external reads on the server and allow this key separately.
+With an API key, a script or another dashboard can read how many of your chosen nodes are in each status. It does not
+receive node names, addresses, connections or runbooks, and it cannot add or change nodes.
 
-## Read a status summary
+AI apps use [AI connections](/docs/ai/) instead of API keys.
 
-Send `GET /api/v1/status-summary` to the dedicated HTTPS host with one
-`Authorization: Bearer <key>` header. Omit session cookies. The response
-contains only counts by status for the selected nodes. It excludes names,
-addresses, relationships and runbooks. Authorize AI clients separately
-in **AI connections**.
+## Set up the server
 
-## Upgrading from general automation keys
+External access is off by default. It uses the same domain and settings as AI connections.
 
-General key issuance and authentication have been retired. Management
-requests with those keys return `401`.
-Stored key records remain in the database. Rolling back to an earlier
-release can reactivate them.
+1. Follow [Set up the server](/docs/ai/#set-up-the-server) for AI connections to prepare the domain, the proxy and the
+   environment variables. If you use API keys only, you do not need `DORACK_MCP_UI_ORIGIN`.
+2. In the proxy, forward `/api/v1/status-summary` to Dorack too.
 
-Check scheduled jobs before upgrading. For status counts, issue a new key
-and switch to the dedicated endpoint. Inventory synchronization and writes
-have no replacement key. The management API below serves signed-in web users.
+With Caddy, add this to the `mcp.example.com` block and run `docker compose restart caddy`:
 
-## Attaching software to a node
-
-Software that runs on a host or VM is not a separate node. It is stored on the
-node it runs on, in `meta.software` (the list of software ids) and
-`meta.softwareProbes` (the probe for each one). Set both with a `PATCH` to the
-node:
-
-```json
-{
-  "meta": {
-    "software": ["containerd", "kubelet", "cnpg"],
-    "softwareProbes": { "cnpg": { "type": "tcp", "host": "192.0.2.10", "port": 5432 } }
-  }
-}
+```txt
+	handle /api/v1/status-summary {
+		reverse_proxy dorack:3001
+	}
 ```
 
-`PATCH` merges `meta`, so keys you do not send are kept. Two exceptions apply.
+With nginx, add this to the `server` block of `mcp.example.com`:
 
-- `meta.software` is an array and is replaced as a whole.
-- When you send `meta.software`, Dorack deletes the probes of any software not
-  in the new list. This matches the UI, where unchecking software also removes
-  its probe and collected metrics.
-
-Because of this, one `PATCH` per software item does not add up. For example,
-sending `{"software":["containerd"],…}` and then `{"software":["kubelet"],…}`
-leaves only `kubelet`, with no error. Send the complete list for a node in a
-single `PATCH`.
-
-You do not need to send `meta.observed.*`. The collector owns it, and Dorack
-keeps the stored value on every write.
-
-## Current health and result validity
-
-Use `currentHealth.status` in `GET /api/inventory` and node responses for current
-health. The legacy `status` field holds the stored state. `currentHealth.primary`
-identifies the selected check. If the selection is unavailable, infrastructure
-comes first, followed by software in registration order. Each entry in `checks`
-includes its status, reason, effective interval (`periodMs`) and validity
-(`validForMs`). `extraFailures` lists failed checks other than the primary.
-
-Maintenance (`maintenance`) takes priority, followed by no configured checks
-(`unmonitored`). Disabled collection, a pending check, an invalid timestamp or
-an expired reading give `unknown`. The respective `reason` values are `disabled`,
-`pending`, `invalidTime` and `stale`. A current reading (`result`) can report
-`ok`, `warn`, `err` or `unknown`.
-
-Set **Result validity** under monitoring to 2 through 10 effective intervals.
-The default follows `DORACK_HEALTH_FRESHNESS_MULTIPLIER` on the server.
-At the default of 2, a 30-second check stays current through 60 seconds after
-completion. Software intervals between collector sweeps round up to the next
-eligible sweep.
-
-To override the default via the API, add an integer such as
-`"freshnessMultiplier": 3` to the existing check in `meta.probe` or
-`meta.softwareProbes`. To inherit again, send the complete check without this
-field. Changing validity preserves the schedule and consecutive failure count.
-
-## Check incidents and notifications
-
-`GET /api/alerts` returns the full history. Add `?view=bell` to get every open
-incident, legacy alerts and up to 100 recent history entries. Legacy alerts
-have a null `eventKind`.
-
-Each check has a `nodeUid` and a `checkKey` (`infra` or the software ID).
-A current failure creates one `opened` event. The next healthy result for
-that check sets `closedAt` on the opening event and adds a `recovered` event
-with the same `incidentId`. Removing the check, changing its target or
-permanently deleting the node closes the incident with an `ended` event.
-
-Count an opening as active only while `closedAt` is null and
-`currentHealth.checks[checkKey].status` is `err`. Maintenance, archival,
-disabled collection, warnings and expired readings leave resolution pending.
-Changing the primary check preserves open incidents.
-
-Subscribe to server-sent events at `GET /api/events`. The server sends
-`health.changed` after saving a check transition or incident and
-`inventory.changed` after saving a node edit. Refresh inventory and alerts
-on either event and on `connected` after reconnecting. Refresh inventory
-periodically to catch expired results.
-
-## PostgreSQL runtime checks
-
-TCP checks only test port availability. To query a running database, supply the
-following JSON array in the API server's `DORACK_PG_TARGETS` environment variable
-and restart the API server. This checks registered databases only. It does not scan installed packages.
-
-```json
-[{"nodeId":"worker-02","host":"db.example.com","port":5432,"database":"app","username":"db_observer","password":"REPLACE_ME"}]
+```nginx
+    location = /api/v1/status-summary {
+        proxy_pass http://127.0.0.1:18301;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For $remote_addr;
+    }
 ```
 
-- Use a dedicated read-only login with permission to connect to the target database.
-  The check does not read application tables. Keep credentials in a secret store or a
-  protected environment file outside the repository. In a Compose environment file,
-  single-quote the entire JSON value.
-- Register one target per node ID. Duplicate IDs or invalid entries disable the entire list.
-  Certificate verification is on by default. Reserve `"tls":false` for isolated local tests.
-- Under **Software settings → PostgreSQL → Connection**, select **PostgreSQL** and
-  run **Check now**. The preview leaves your manual version unchanged until you apply and save it.
-- Scheduled collection requires both `DORACK_HEALTH_ENABLED=true` and monitoring
-  for the software. The server setting affects other monitored nodes too and defaults
-  to off in the test stack.
+Dorack can also answer over HTTPS itself, without a proxy.
+[Direct HTTPS](https://github.com/sdin99/dorack/blob/main/scripts/summary-access.md#direct-https) in the repository
+explains how to provide and renew the certificate.
 
-For a preview, send this body to `POST /api/nodes/worker-02/probe/test`.
-For monitoring, set `meta.softwareProbes.postgresql` to the same object. Omit credentials.
+## Issue a key
 
-```json
-{"type":"postgresql","host":"db.example.com","port":5432,"database":"app"}
+1. Select **Issue key** in **Settings → API keys**.
+2. Enter a name, then choose the lifetime and the nodes. A key can last up to 90 days.
+3. Select **Review access** to see the response that will be shared. Agree to it and select **Issue key**.
+4. Copy the key and store it safely. You cannot see it again after you close this page.
+5. Open the key in the list and select **Allow external access**. Review it and select **Allow this key**.
+
+The key does not work until you finish the last step.
+
+## Read the status
+
+```bash
+curl -H "Authorization: Bearer <API key>" https://mcp.example.com/api/v1/status-summary
 ```
 
-The collector stores version, database size, current connections (which may include
-the checking session), recovery state and last successful check time under
-`meta.observed.software.postgresql`. Check `health.status` and `pgCheckedAt`
-together because failed checks preserve the last successful values. Changing
-targets or disabling monitoring clears that history.
-
-### Field display modes
-
-Enable **Automatic collection** in **Basic info** and save to monitor the registered
-PostgreSQL target. Manual entries and hidden fields are preserved. Switching from
-TCP changes the check target and clears its previous history. With collection off,
-enter values directly. With it on, select a reading to override it or use **Restore auto**.
-
-**Advanced settings** lets you choose individual display modes. Changing display
-modes alone does not change the target or polling interval.
-
-- **Auto** follows the latest successful reading. Recurring updates require a PostgreSQL connection and monitoring.
-- **Manual** shows your entry. When the reading differs, you can copy it once and save.
-- **Unset** hides the field. Switching to Auto or Unset preserves previous manual entries.
-
-Modes are stored in `meta.softwareSettings.postgresql.fieldModes`. An omitted mode
-defaults to Manual for an existing entry, Auto for a configured PostgreSQL connection,
-and Unset otherwise. When updating the profile through the API, include its existing
-memo, links and other settings to retain them.
-
 ```json
-{"pgVersion":"auto","pgDatabase":"manual","dbSize":"auto","connections":"unset"}
+{"ok":11,"warn":2,"err":1,"unknown":0,"unmonitored":1,"maintenance":1}
 ```
 
-## Node identity and archive
+| Field | [Status](/docs/monitoring/#statuses) |
+| --- | --- |
+| `ok` | Healthy |
+| `warn` | Warning |
+| `err` | Error |
+| `unknown` | Unknown |
+| `unmonitored` | Not monitored |
+| `maintenance` | Maintenance |
 
-Use the server-assigned UUID (`uid`) to follow a node across ID changes.
-Both `uid` and `archivedAt` are read-only. Changing only `name` keeps the ID.
-`PATCH /api/nodes/:id` with a new `id` moves the existing node and its
-relationships together. A runbook referencing either ID, an automatically
-discovered node or a server-managed PostgreSQL target can prevent this change.
+Each key can make 6 requests a minute.
 
-All removals go through the archive. Archived nodes keep their IDs, leave the
-active inventory and stop being monitored. There is no automatic purge.
+| Response | What to check |
+| --- | --- |
+| `401` | The key is correct, and has not expired or been revoked. |
+| `403` | Open the key and finish **Allow external access**. |
+| `404` | External access is off or was stopped. [Check](/docs/ai/#when-a-connection-fails) the domain and the IP address of the proxy too. |
+| `429` | The key reached its limit. Try again after the number of seconds in the `Retry-After` header. |
+| `503` | Dorack cannot reach the database. Check its log. |
 
-1. Send `{"ids":["worker-02"]}` to `POST /api/nodes/archive/preview`.
-   Review the children, links and runbooks. Send the same IDs and the returned
-   `token` to `POST /api/nodes/archive/apply`. For children, set `children`
-   to `parent` (nearest surviving ancestor) or `root`. Removing links and
-   their software assignments requires `detach: true`. Review again on `409`.
-   For a node without children or links, `DELETE /api/nodes/:id` also archives it.
-2. Get `id`, `uid` and `archivedAt` from `GET /api/nodes/archive/list`.
-   Send these three fields to `POST /api/nodes/archive/restore` to restore the
-   same node at the top level. Detached links and moved children stay as they are.
-3. For permanent removal, send the same three fields to
-   `POST /api/nodes/archive/purge`. Runbook references and server-managed
-   PostgreSQL targets must be removed first. `references` in the list has the
-   ID of each runbook. `listed` means its document info, `mentioned` its text.
-   A stale archive entry returns `409`.
+## Manage keys
 
-### Concurrent edits and retries
+Open a key to see its activity for the last 30 days.
 
-Read `uid` and `editVersion` from the node or inventory response. For
-`PATCH` and `DELETE /api/nodes/:id`, send both in the quoted `If-Match`
-header, for example `If-Match: "uid:editVersion"` with the actual values.
-A different UUID or editable state returns `412`. Refresh and review the change
-before submitting again. Probe readings, status and timestamps do not change
-this version. Sending only the quoted UUID checks identity alone.
+- **To change the nodes**: issue a new key, then revoke the old one.
+- **When you archive a node**: archiving any node of a key suspends the key. Restoring the node does not bring the key
+  back. Issue a new one.
+- **If a key leaks**: open the key and select **Revoke key**. The next request is blocked.
 
-Runbooks work the same way. Read `revision` from the runbook and send it as
-`If-Match: "revision"` with `PATCH /api/runbooks/:id`. If the content has
-changed since then, the request returns `412` and saves nothing. Without the
-header, the fields you send replace the current ones.
+**Pause all external reads** stops all API keys and AI connections at once. Select **Review access** and then **Resume
+reads** to let the API keys you allowed before work again. AI connections have to be approved again from the app.
 
-Use `POST /api/nodes/batch` for a single transaction. Send an `items` array
-with a unique `id`, its `uid`, `editVersion` and a `patch` for each node.
-The supported fields are `tags`, `parentId`, `position`, `meta.orderIdx`
-and `meta.manual`. A stale item or a cycle cancels the whole batch.
+## Keys from earlier versions
 
-For node creation, update, batch, deletion and archive changes, send a fresh
-UUID in `Idempotency-Key` for each action. Reuse it only for an identical
-retry within 24 hours, including the original precondition. The response may
-include newer probe readings. A conflicting request or a changed node result
-returns `409`. Archive retries acknowledge the original action. Check the
-archive list for the current state.
+API keys from earlier versions, which could read and change nodes, no longer work. Requests with them return `401`.
+Move jobs that need only status counts to a new key. There is no replacement for keys that read or changed the list of
+nodes.
 
-## Software connections
-
-Both endpoints must exist and differ. A partial edge update is checked against
-the resulting source, target and type. A duplicate returns `409` with the existing
-edge ID.
-
-Use `meta.softwareSettings.postgresql.edgeIds` to select incoming edges for
-PostgreSQL. Other software profiles use the same field. Send the lowercase UUIDs
-returned by the API. Containment edges cannot be selected.
-
-Deleting an edge, changing either endpoint or switching to `contains` removes
-its ID from software profiles in the same transaction. Changing only a label
-or switching between other relationship types keeps the selection. If a stale
-editor sends an invalid reference, the server returns `400`. Reload the inventory
-and check your selection before saving again.
-
-Open an edge on the map or select it in a node’s **Connections** tab. If the
-same direction and relationship already exist, choose **Open existing**.
-In **Target software**, select any number of programs registered on the target.
-Clearing all selections keeps the node connection.
-
-Reversing direction or changing the other node resets the selection. Select
-programs for the new connection and review the assignments being removed.
-**Done** updates the draft. Saving commits the edge and its assignments together
-and leaves installations and health checks intact.
-
-## Undoing topology changes
-
-In the map, adding or duplicating a node and reordering its siblings is one
-action. Undo archives the new node and puts the siblings back in order. Redo
-restores the same UUID under the original parent. A restore from the archive
-list still places the node at the top level.
-
-Creating, deleting, retyping, reversing or retargeting a connection uses one
-history entry including any software assignments saved with it. Undoing a deletion restores the same connection ID and its
-position in each software profile's connection list. Other settings stay intact.
-The map keeps up to 100 actions in the current tab. Reloading, signing out or
-using the archive explicitly clears that history.
-
-The web client sends these actions to `POST /api/topology/changes`. Each action
-uses a fresh UUID in `Idempotency-Key`. An identical retry uses the same key.
-The tab keeps the original `plan` and sends it with the last successful key in
-`prior` to reverse an action. Each reversal has its own new key. The server
-checks the previous receipt, endpoint UUIDs and affected order or software
-assignments. The receipt is valid for one reversal within 24 hours. A conflict
-or expired receipt returns `409` without changing the topology.
-
-For connection edits, `plan.next` supplies both resulting endpoint IDs and UUIDs.
-Each selected program in `next.software` carries its pre-edit `edgeIds` list,
-`null` for an existing profile with no list or `false` for an absent profile.
-The server checks those snapshots and the old memberships (`bindings`) before
-adding or removing only the affected edge ID.
-
-## Restoring node types and software settings
-
-Hover over or press and hold Undo or Redo on the map to see the affected items.
-For type changes, software registration, removal and settings edits, the web
-client sends the node UUID and edit version in `If-Match` with
-`PATCH /api/nodes/:id`. If another edit conflicts or an assigned connection
-is missing, the change fails and the history entry stays in place.
-
-Undo restores notes, connection assignments, field input modes and endpoints
-removed by a type change or software removal. Checks stay off and collected
-readings are not restored. Saves that explicitly change monitoring or include
-settings that cannot be safely kept in history are excluded from undo.
-
-## Notes for callers
-
-- Validation errors return `400` and name the field. Conflicts return `409`,
-  including duplicate node IDs or duplicate `(source, target, type)` combinations.
+The key records stay in the database. If you go back to such a version of Dorack, the keys can work again.

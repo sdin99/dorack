@@ -101,6 +101,13 @@ The manifest passes `--config.confirmModulesPurge=false` to skip this prompt.
 Do not confirm the prompt or pass that option on the host while the pod runs.
 Both delete the `node_modules` that the pod is using.
 
+## APIs
+
+- [Management API](MANAGEMENT-API.md): what the web interface calls, with the rules for node types, `meta`, checks,
+  archiving and undo.
+- [AI connections](AI-CONNECTIONS.md): the MCP and OAuth endpoints, their tools and the proxy requirements.
+- [Status summary](scripts/summary-access.md): external access with an API key, and direct HTTPS.
+
 ## Health checks
 
 A check is stored as a probe in the `meta` of its node. The `type` of the probe
