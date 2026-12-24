@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { Agent, setup } from "./agent.js";
 import { test, expect, login } from "./fixtures.js";
 
@@ -14,6 +14,8 @@ async function openMonitoring(page: Page, id: string, isMobile: boolean) {
   await page.locator("[data-tab=monitor]").click();
   await page.locator('[data-check="infra"]').click();
 }
+const auto = "자동으로 수집한 값";
+const markOf = (row: Locator, name = auto) => row.getByRole("img", { name });
 async function choose(page: Page, name: string, option: string) {
   await panelOf(page).getByRole("combobox", { name }).click();
   await page.getByRole("option", { name: option, exact: true }).click();
@@ -106,13 +108,16 @@ test("choosing the agent gives a command, and the host that runs it takes over t
     expect(await agent.report()).toBe(200);
     await page.locator("[data-tab=summary]").click();
     const row = (label: string) => page.locator(".spec").filter({ has: page.locator(".spec-k", { hasText: new RegExp("^" + label + "$") }) });
-    await expect(row("uptime")).toContainText("1d 1h 자동");
+    await expect(row("uptime")).toContainText("1d 1h");
+    await expect(markOf(row("uptime"))).toBeVisible();
+    await expect(markOf(row("OS"))).toHaveCount(0);
     await expect(row("OS")).toContainText("typed by hand");
     await expect(row("OS")).toContainText("수집값 Debian GNU/Linux 12");
     await expect(page.locator(".spec").filter({ hasText: "typed by hand" })).toHaveCount(1);
     await expect(page.locator(".nd-gauge").first()).toContainText("12%");
     await row("OS").getByRole("button", { name: "OS 자동으로 복원" }).click();
-    await expect(row("OS")).toContainText("Debian GNU/Linux 12 자동");
+    await expect(row("OS")).toContainText("Debian GNU/Linux 12");
+    await expect(markOf(row("OS"))).toBeVisible();
     await expect.poll(async () => (await target.node()).meta.manual?.os ?? null).toBeNull();
 
     // A rebuilt host takes the old one's place, and the settings stay.
@@ -154,17 +159,20 @@ test("what an agent reports fills the empty fields, and a new check starts with 
     expect(await report("17.10")).toBe(200);
     await page.goto("/?node=" + target.id);
     if (isMobile) await page.locator(".sheet-expand").tap();
-    await expect(row("IP")).toContainText("192.0.2.7 자동");
-    await expect(row("vCPU")).toContainText("4 자동");
-    await expect(row("MAC")).toContainText("02:00:00:00:00:01 자동");
+    for (const [label, value] of [["IP", "192.0.2.7"], ["vCPU", "4"], ["MAC", "02:00:00:00:00:01"]]) {
+      await expect(row(label).locator(".spec-v")).toHaveText(value);
+      await expect(markOf(row(label))).toBeVisible();
+    }
     await expect(software).toContainText("17.10");
     expect(await report("17.11")).toBe(200);
     await expect(software).toContainText("17.11");
 
-    // An empty field says whether it can fill itself.
+    // An empty field shows whether it can fill itself.
     await page.locator(".nd-section").filter({ has: row("IP") }).getByRole("button", { name: "전체 보기" }).click();
-    await expect(row("role")).toContainText("(미입력)");
-    await expect(row("kernel")).toContainText("(자동)");
+    await expect(row("role").locator(".spec-v")).toHaveText("—");
+    await expect(row("role").getByRole("img")).toHaveCount(0);
+    await expect(row("kernel").locator(".spec-v")).toHaveText("—");
+    await expect(markOf(row("kernel"), "수집되면 자동으로 채워집니다")).toBeVisible();
 
     // Its version stands in the settings too, and a typed one goes first.
     await software.locator('[data-check="postgresql"]').click();
@@ -178,7 +186,8 @@ test("what an agent reports fills the empty fields, and a new check starts with 
     await expect(software).toContainText("수집값 17.12");
     await expect(row("IP")).toContainText("수집값 192.0.2.7");
     await row("IP").getByRole("button", { name: "IP 자동으로 복원" }).click();
-    await expect(row("IP")).toContainText("192.0.2.7 자동");
+    await expect(row("IP").locator(".spec-v")).toHaveText("192.0.2.7");
+    await expect(markOf(row("IP"))).toBeVisible();
 
     // A check keeps the address it was saved with, whatever the host says later.
     await page.locator("[data-tab=monitor]").click();

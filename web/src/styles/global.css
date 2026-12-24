@@ -574,8 +574,6 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 }
 .icon-picker-reset:hover { color: var(--fg-1); }
 
-/* Lock icon styling — sized to sit next to a small spec value. */
-.spec-lock { color: var(--fg-4); opacity: 0.7; display: inline-flex; align-items: center; }
 .sheet-close { color: var(--fg-3); font-size: 22px; border-radius: var(--radius-sm); }
 .sheet-close:hover { background: var(--hover-bg); color: var(--fg-1); }
 

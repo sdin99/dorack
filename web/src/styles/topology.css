@@ -263,7 +263,9 @@
 .sheet .spec { grid-template-columns: minmax(72px, 28%) minmax(0, 1fr) 24px; border: none; gap: 8px; }
 .sheet .spec-k { font: 13px/18px var(--sans); overflow-wrap: anywhere; }
 .sheet .spec-v { font-size: 13px; min-width: 0; }
-.spec-v .spec-auto { font: 12px/18px var(--sans); color: var(--fg-3); margin-left: 4px; }
+.spec-auto { display: inline-flex; flex: none; vertical-align: -2px; color: var(--fg-4); }
+.spec-auto svg { width: 13px; height: 13px; }
+.spec-none { color: var(--fg-4); }
 .sheet .nd-children { grid-template-columns: 1fr; }
 .sheet .nd-rels, .sheet .nd-children { gap: 0; }
 .sheet .nd-rel, .sheet .nd-child {

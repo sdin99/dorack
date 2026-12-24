@@ -49,11 +49,14 @@ test("containers are listed with their versions, and only a picked one becomes a
 
     // The engine and the one nginx are known. A typed version stays until told otherwise.
     const software = (id: string) => page.locator(".sw-summary-item").filter({ has: page.locator(`[data-check="${id}"]`) });
-    await expect(software("docker")).toContainText("28.4.0 자동");
+    await expect(software("docker")).toContainText("28.4.0");
+    await expect(software("docker").getByRole("img", { name: "자동으로 수집한 값" })).toBeVisible();
     await expect(software("nginx")).toContainText("1.20");
     await expect(software("nginx")).toContainText("수집값 1.27.3");
     await software("nginx").getByRole("button", { name: "version 자동으로 복원" }).click();
-    await expect(software("nginx")).toContainText("1.27.3 자동");
+    await expect(software("nginx")).not.toContainText("수집값");
+    await expect(software("nginx")).toContainText("1.27.3");
+    await expect(software("nginx").getByRole("img", { name: "자동으로 수집한 값" })).toBeVisible();
 
     await row(media).getByRole("button", { name: media + " 지도에 추가" }).click();
     const placed = row(media).getByRole("button", { name: media + " 노드 열기" });

@@ -57,7 +57,6 @@
   border-radius: var(--radius); text-align: left; gap: 8px; color: var(--fg-1);
 }
 .sw-automatic:hover, .sw-automatic:focus-visible { background: var(--bg); color: var(--accent); }
-.sw-automatic small { color: var(--fg-3); font-size: 12px; font-weight: 450; }
 .sw-automatic .sw-value { padding-right: 0; overflow-wrap: anywhere; }
 .sw-revert { margin-left: auto; }
 .sw-advanced { align-self: flex-start; min-height: 32px; }

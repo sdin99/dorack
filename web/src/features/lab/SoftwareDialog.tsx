@@ -359,7 +359,7 @@ export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose
               onChange={e => setValue(e.target.value)} /> :
             !advanced ? <button className="sw-automatic" aria-label={t("sw.override", { field: label })} onClick={() => override(key)}>
               <span className="sw-value">{String(reading ?? found ?? t(valid ? "sw.mode.waiting" : "sw.mode.required"))}</span>
-              <small>{t("sw.mode.auto")}</small>
+              <span className="spec-auto" title={t("nd.autoValue")}><Glyph name="auto" /></span>
             </button> :
             <span className="sw-value" data-mode={mode}>
               {mode === "unset" ? t("sw.mode.hidden") : String(reading ?? found ?? t(pg && valid ? "sw.mode.waiting" : "sw.mode.required"))}

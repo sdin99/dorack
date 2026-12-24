@@ -22,9 +22,9 @@ Run `sudo dorack-agent show` on the server to see the exact content.
 
 ## Fields that fill themselves
 
-The empty fields in the overview of the node show the collected values, marked
-**Auto**. A value you typed stays. Select **Restore auto** to return to the
-collected one.
+The empty fields in the overview of the node show the collected values, with a
+circular arrow icon on the right. A value you typed stays. Select **Restore
+auto** to return to the collected one.
 
 - **IP:** if the server has several addresses, this is the IPv4 address of the
   first network card. Type the address if you use another one.

@@ -22,7 +22,7 @@ import { customId, customOf } from "../../../../api/src/lib/custom-software";
 import { newDuplicate, serviceType } from "../../../../api/src/lib/service-software";
 import { Dropdown } from "@/components/Dropdown";
 import { TagsEditor } from "./TagsEditor";
-import { InfraTypeDialog } from "./InfraTypeDialog";
+import { Glyph, InfraTypeDialog } from "./InfraTypeDialog";
 import { CheckRow, Monitoring, infraLabel, useCheckEditor, checkInfo } from "./Monitoring";
 import { useLiveNode } from "./agent";
 import { Containers } from "./Containers";
@@ -44,15 +44,13 @@ function StatusDot({ status }) {
 
 const STATUSES = ['unknown','ok','warn','err'];
 
-// Small monoline padlock — replaces the 🔒 emoji on locked spec rows so
-// the icon scales/colours with the surrounding text instead of looking
-// like an unsized inline glyph.
-const LockIcon = ({ size = 12 }: { size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    <rect x="2.5" y="6.5" width="9" height="6" rx="1.2" />
-    <path d="M4.5 6.5V4.5a2.5 2.5 0 0 1 5 0v2" />
-  </svg>
-);
+// Stands beside what a check or an agent filled in, and beside an empty field
+// that one of them can fill.
+function AutoMark({ waiting = false }: { waiting?: boolean }) {
+  const { t } = useTranslation();
+  const label = t(waiting ? 'nd.autoWaiting' : 'nd.autoValue');
+  return <span className="spec-auto" role="img" aria-label={label} title={label}><Glyph name="auto" /></span>;
+}
 
 // Editable spec-style row — mirrors the design's SpecRow but with a
 // real inline edit mode. Click ✎ to start editing; Enter saves, Escape
@@ -62,10 +60,11 @@ function EditableSpecRow({
   k,
   value,
   display,
+  mark,
   onSave,
   renderEditor,
   onDelete,
-}) {
+}: any) {
   const [editing, setEditing] = useStateD(false);
   const [draft, setDraft] = useStateD(value);
   const [busy, setBusy] = useStateD(false);
@@ -153,23 +152,22 @@ function EditableSpecRow({
   return (
     <div className="spec spec--curated spec--editable" onDoubleClick={() => setEditing(true)} title="double-click to edit">
       <div className="spec-k">{k}</div>
-      <div className="spec-v">{display ?? (value || '—')}</div>
+      <div className="spec-v">{display ?? (value || <span className="spec-none">—</span>)}</div>
       <div className="spec-tag">
+        {mark}
         {onDelete && <button className="spec-del" title="remove" aria-label="remove" onClick={(e) => { e.stopPropagation(); onDelete(); }}>✕</button>}
       </div>
     </div>
   );
 }
 
-// Read-only row for immutable fields like id. Same row layout as the
-// auto-synced spec rows so it's visually grouped with "the system owns
-// this".
-function LockedSpecRow({ k, value }) {
+// Read-only row for what a check read.
+function CollectedRow({ k, value }) {
   return (
     <div className="spec spec--auto">
       <div className="spec-k">{k}</div>
       <div className="spec-v">{String(value)}</div>
-      <div className="spec-tag"><span className="spec-lock" title="immutable"><LockIcon /></span></div>
+      <div className="spec-tag"><AutoMark /></div>
     </div>
   );
 }
@@ -587,8 +585,8 @@ function WorkloadListWidget({ node, def, t }) {
 }
 
 // Shared field-row renderer for a given list of FieldDefs. Manual fields are
-// editable (✕ to clear). An empty field says whether it fills itself or waits
-// for a value. `showAll` false hides empty rows. Used by the infra spec AND
+// editable (✕ to clear). A mark tells what was collected, and which empty field
+// can still be. `showAll` false hides empty rows. Used by the infra spec AND
 // each software section.
 const isFieldSet = (v) => v !== undefined && v !== null && v !== '';
 function FieldRows({ node, fieldDefs, setManual, showAll, swId }: { node: any; fieldDefs: any[]; setManual: any; showAll: boolean; swId?: string }) {
@@ -603,14 +601,10 @@ function FieldRows({ node, fieldDefs, setManual, showAll, swId }: { node: any; f
         // It wins over a reading. Delete is offered only when there's something
         // the user owns to remove — you can't "delete" a reading.
         const overridden = isFieldSet(node?.meta?.manual?.[def.key]);
-        const text = has
-          ? `${fmtVal(val)}${def.unit ? ` ${def.unit}` : ''}`
-          : t(fillsItself(node, def, swId) ? 'nd.autoField' : 'nd.emptyField');
+        const text = has ? `${fmtVal(val)}${def.unit ? ` ${def.unit}` : ''}` : undefined;
         // A typed value stays until someone chooses the collected one.
         const collected = collectedValue(node, def, swId);
-        const display = !has || !isFieldSet(collected) ? text
-          : !overridden ? <>{text} <small className="spec-auto">{t('sw.mode.auto')}</small></>
-          : String(collected) === String(val) ? text
+        const display = !overridden || !isFieldSet(collected) || String(collected) === String(val) ? text
           : <>{text}<small className="sw-reading">{t('sw.mode.collected', { value: fmtVal(collected) })} <button type="button"
               className="sw-link" aria-label={t('sw.revertField', { field: def.label })}
               onClick={() => setManual(def.key, null)}>{t('sw.revert')}</button></small></>;
@@ -620,6 +614,7 @@ function FieldRows({ node, fieldDefs, setManual, showAll, swId }: { node: any; f
             k={def.label}
             value={has ? String(val) : ''}
             display={display}
+            mark={has ? !overridden && <AutoMark /> : fillsItself(node, def, swId) && <AutoMark waiting />}
             onSave={(v) => setManual(def.key, v)}
             onDelete={overridden ? () => setManual(def.key, null) : undefined}
           />
@@ -869,14 +864,14 @@ function SoftwareSections({ node, updateNode, showAll, onConfigureSoftware }) {
               <FieldRows node={node} fieldDefs={defs} setManual={setManual} showAll={showAll} swId={id} />
               {visible.map(({ def, value, mode, observed }) => {
                 const label = loc(def.hint, i18n.language) || def.label;
-                if (mode === 'auto') return <LockedSpecRow key={def.key} k={label} value={value} />;
+                if (mode === 'auto') return <CollectedRow key={def.key} k={label} value={value} />;
                 return <EditableSpecRow key={def.key} k={label} value={String(value)}
                   display={<>{String(value)}{observed != null && String(value) !== String(observed) &&
                     <small className="sw-reading">{t('sw.mode.collected', { value: observed })}</small>}</>}
                   onSave={v => setManual(def.key, v)} onDelete={() => setManual(def.key, null)} />;
               })}
               {pg?.pgCheckedAt && visible.length > 0 &&
-                <LockedSpecRow k={t('pg.checked')} value={new Date(pg.pgCheckedAt).toLocaleString(i18n.language)} />}
+                <CollectedRow k={t('pg.checked')} value={new Date(pg.pgCheckedAt).toLocaleString(i18n.language)} />}
             </div>
           </section>
         );
@@ -1380,7 +1375,7 @@ export function NodeDetail({ guard, activeTags, onToggleFilter, branch, onBranch
             <EditableSpecRow
               k={t('nodeForm.parent')}
               value={node.parentId || ''}
-              display={node.parentId ? (NODES[node.parentId]?.name || node.parentId) : t('nodeForm.parentNone')}
+              display={node.parentId ? (NODES[node.parentId]?.name || node.parentId) : undefined}
               onSave={(v) => updateNode(node.id, { parentId: v || null })}
               renderEditor={(draft, _setDraft, commit, cancel) => {
                 // Custom Dropdown (vs native <select>): shows the type icon
@@ -1468,8 +1463,9 @@ export function NodeDetail({ guard, activeTags, onToggleFilter, branch, onBranch
                       <span className="nd-child-name">{other.name}
                         {pg?.value && <small className="sw-linked"
                           title={pg.mode === 'auto' && last?.pgCheckedAt ? new Date(last.pgCheckedAt).toLocaleString() : undefined}>
-                          PostgreSQL {String(pg.value)} · {t(pg.mode === 'auto' && last?.pgCheckedAt && (other.currentHealth?.checks.postgresql?.status ?? last?.health?.status) !== 'ok'
-                            ? 'pg.checked' : 'sw.mode.' + pg.mode)}
+                          PostgreSQL {String(pg.value)} {pg.mode !== 'auto' ? '· ' + t('sw.mode.' + pg.mode)
+                            : last?.pgCheckedAt && (other.currentHealth?.checks.postgresql?.status ?? last.health?.status) !== 'ok'
+                            ? '· ' + t('pg.checked') : <AutoMark />}
                         </small>}
                       </span>
                       <StatusDot status={other.status} />
