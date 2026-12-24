@@ -59,6 +59,7 @@ export default defineConfig({
             'docs/monitoring',
             'docs/agent',
             'docs/adapters',
+            'docs/ai-servers',
             'docs/runbooks',
             'docs/git-sync',
           ],
