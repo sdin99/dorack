@@ -65,7 +65,8 @@ const standIn = createServer(async (request, response) => {
       return answer(401, { error: "unauthorized" });
     }
     if (used !== number) return answer(409, { error: "stale", next: number });
-    last = { host: last?.host, ...JSON.parse(body), at: Date.now() };
+    // Details and Docker are only sent when they are new.
+    last = { host: last?.host, docker: last?.docker, ...JSON.parse(body), at: Date.now() };
     number = randomUUID();
     return answer(200, { next: number });
   }
@@ -140,9 +141,10 @@ try {
   await run("taskkill", ["/F", "/PID", String(running.ProcessId)]);
   await reports("Windows starts it again after a crash", r => r.instance !== first);
 
-  const updated = await installer("", "pwsh");
+  const newer = await powershell("exit 0", "pwsh").then(() => "pwsh", () => "powershell");
+  const updated = await installer("", newer);
   assert.equal(updated.code, 0, updated.output);
-  await reports("an update from PowerShell 7 keeps the connection");
+  await reports(`an update from ${newer} keeps the connection`);
   if (broken) {
     const good = readFileSync(program);
     serving = broken;
