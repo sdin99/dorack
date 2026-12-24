@@ -1,5 +1,6 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { Agent, setup } from "./agent.js";
 import { test, expect, login } from "./fixtures.js";
 
 // Programs that are checked through their own API. The first test has the app
@@ -114,4 +115,70 @@ test("loaded models show only while the check works, and a typed version goes fi
   await open("down");
   await expect(spec("버전")).toContainText("0.40.18");
   await expect(spec("로드된 모델")).toHaveCount(0);
+});
+
+test("GPUs that an agent reads fill the overview, until somebody types something else", async ({ page, request, isMobile }) => {
+  const target = await setup(page.request);
+  const { collector } = await (await page.request.get("/api/inventory")).json();
+  const card = { name: "NVIDIA GeForce RTX 4090", percent: 97, memoryUsed: 23 * 2 ** 30, memoryTotal: 24 * 2 ** 30, celsius: 61.7, watts: 402.4 };
+  const base = { cpuPercent: 12, memoryUsed: 2 ** 30, memoryTotal: 2 ** 32, uptimeSeconds: 90_061 };
+  const spec = (label: string) => page.locator(".spec").filter({ has: page.locator(".spec-k", { hasText: new RegExp("^" + label + "$") }) });
+  const gauge = (label: string) => page.locator(".nd-gauge").filter({ has: page.locator(".nd-gauge-label", { hasText: new RegExp("^" + label + "$") }) });
+  const mark = page.locator(`.react-flow__node[data-id="${target.id}"] .dorack-node-gpu`);
+  try {
+    const agent = new Agent(request);
+    expect(await agent.enroll(await target.code())).toMatchObject({ status: 200 });
+    expect(await agent.report({ metrics: { ...base, gpus: [card, { ...card, percent: 0, memoryUsed: 0 }] } })).toBe(200);
+    await page.goto("/?node=" + target.id);
+    if (isMobile) await page.locator(".sheet-expand").tap();
+    await expect(spec("GPU")).toContainText("NVIDIA GeForce RTX 4090 × 2");
+    await expect(spec("GPU").getByRole("img", { name: "자동으로 수집한 값" })).toBeVisible();
+    await expect(spec("VRAM")).toContainText("48 GB");
+    await expect(gauge("gpu 1")).toContainText("97%NVIDIA GeForce RTX 4090 · 62 °C · 402 W");
+    await expect(gauge("vram 1")).toContainText("23 / 24 GB");
+    await expect(gauge("gpu 2")).toContainText("0%");
+    // Busy and full is what a GPU is for. It is no warning.
+    await expect(page.locator(".nd-gauge--err, .nd-gauge--warn")).toHaveCount(0);
+    expect(await page.locator(".nd-gauges").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    if (collector.enabled) await expect(mark).toHaveText("GPU", { timeout: 40_000 });
+
+    await page.request.patch("/api/nodes/" + target.id, { data: { meta: { manual: { gpu: "RTX 4090 FE" } } } });
+    await expect(spec("GPU")).toContainText("RTX 4090 FE", { timeout: 40_000 });
+    await spec("GPU").getByRole("button", { name: "GPU 자동으로 복원" }).click();
+    await expect(spec("GPU")).toContainText("× 2");
+    // One without a sensor, whose memory is that of the computer.
+    expect(await agent.report({ metrics: { ...base, gpus: [{ name: "NVIDIA GB10", percent: 41 }] } })).toBe(200);
+    await expect(gauge("gpu")).toContainText("41%", { timeout: 10_000 });
+    await expect(gauge("vram")).toHaveCount(0);
+  } finally {
+    await target.remove();
+  }
+});
+
+test("only a card is marked on the map, and a host without a GPU does not wait for one", async ({ page, isMobile }) => {
+  const at = new Date().toISOString(), check = { status: "ok", reason: "result", periodMs: 30000, validForMs: 60000 };
+  const node = (id: string, observed: object, manual = {}) => ({ id, uid: id, name: id, type: "host", parentId: null, tags: [], status: "ok",
+    monitored: true, createdAt: at, updatedAt: at, meta: { manual, probe: { type: "system", transport: "agent" },
+      observed: { ...observed, health: { status: "ok", source: "agent", message: "agent connected", lastCheckedAt: at } } },
+    currentHealth: { ...check, primary: "infra", extraFailures: [], checks: { infra: check } } });
+  const nodes = [
+    node("card", { gpu: "NVIDIA GB10", gpus: [{ name: "NVIDIA GB10", pct: 3 }] }),
+    node("chip", { gpu: "AMD Radeon 780M", gpus: [{ name: "AMD Radeon 780M", integrated: true, pct: 3 }] }),
+    node("typed", {}, { gpu: "Arc A770" }),
+    node("none", { hostname: "none" }),
+  ];
+  await page.route("**/api/inventory", route => route.fulfill({ json: {
+    nodes, edges: [], collector: { enabled: true, intervalMs: 30000, timeoutMs: 5000, freshnessMultiplier: 2 } } }));
+  const card = (id: string) => page.locator(`.react-flow__node[data-id="${id}"] .dorack-node-card`);
+  await page.goto("/?node=none");
+  for (const [id, marks] of [["card", 1], ["chip", 0], ["typed", 1], ["none", 0]] as const) {
+    await expect(card(id)).toBeAttached();
+    await expect(card(id).locator(".dorack-node-gpu"), id).toHaveCount(marks);
+  }
+  if (isMobile) await page.locator(".sheet-expand").tap();
+  await page.locator(".nd-spec-toggle").click();
+  const spec = (label: string) => page.locator(".spec").filter({ has: page.locator(".spec-k", { hasText: new RegExp("^" + label + "$") }) });
+  await expect(spec("IP").getByRole("img")).toHaveCount(1);
+  await expect(spec("GPU")).toBeVisible();
+  await expect(spec("GPU").getByRole("img")).toHaveCount(0);
 });

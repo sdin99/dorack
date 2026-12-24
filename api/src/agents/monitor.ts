@@ -76,6 +76,9 @@ async function tryPort(node: NodeRow, agent: Live, probe: AgentProbe) {
   if (["lost", "stopped"].includes(stateOf(agent, probe))) agent.port = { at: clock(), target, open: result.status === "ok" };
 }
 
+// Readings are added to those before. A GPU that is gone must not stay.
+const withoutGpus = { gpu: undefined, vram: undefined, gpus: undefined };
+
 async function judge(node: NodeRow) {
   const probe = node.meta.probe;
   if (node.meta.maintenance) {
@@ -92,7 +95,7 @@ async function judge(node: NodeRow) {
   const state = stateOf(agent, probe);
   if (state === "waiting") return;
   const heard = state === "ok" || state === "duplicate";
-  await save(node, agentStatus[state], agent && heard ? observedFrom(agent.report) : {});
+  await save(node, agentStatus[state], agent && heard ? { ...withoutGpus, ...observedFrom(agent.report) } : {});
 }
 
 async function judgeContainer(node: NodeRow, probe: ContainerProbe) {

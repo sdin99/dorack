@@ -494,11 +494,12 @@ function fmtVal(v) {
 
 // One labeled resource bar. `m` is meta.observed.metrics[key], shaped as
 // { used, total, unit? } or { pct }. Renders "—" gracefully if partial.
-function MetricGauge({ label, m }) {
+// `calm` never turns red: a GPU that is full and busy is a GPU in use.
+function MetricGauge({ label, m, calm = false, sub = undefined }) {
   const pct = typeof m?.pct === 'number'
     ? Math.round(m.pct)
     : (m && typeof m.used === 'number' && m.total ? Math.round((m.used / m.total) * 100) : null);
-  const tone = pct == null ? '' : pct >= 90 ? 'nd-gauge--err' : pct >= 75 ? 'nd-gauge--warn' : '';
+  const tone = calm || pct == null ? '' : pct >= 90 ? 'nd-gauge--err' : pct >= 75 ? 'nd-gauge--warn' : '';
   return (
     <div className={`nd-gauge ${tone}`}>
       <div className="nd-gauge-top">
@@ -509,9 +510,13 @@ function MetricGauge({ label, m }) {
       {(m && typeof m.used === 'number' && typeof m.total === 'number') && (
         <div className="nd-gauge-sub">{m.used} / {m.total}{m.unit ? ` ${m.unit}` : ''}</div>
       )}
+      {sub && <div className="nd-gauge-sub">{sub}</div>}
     </div>
   );
 }
+
+// What an agent reads from one GPU, see observedFrom in api/src/agents/report.ts.
+type Gpu = { name?: string; integrated?: boolean; pct?: number; celsius?: number; watts?: number; vram?: { used: number; total: number; unit: string } };
 
 // Gauges stay on the infra-axis bag (meta.observed.metrics). Earlier this
 // fell through to any software's metrics bag, which let a proxmox software
@@ -522,12 +527,21 @@ function MetricGauge({ label, m }) {
 function GaugesWidget({ node, def, t }) {
   const metrics = node?.meta?.observed?.metrics ?? {};
   const items = (def.metrics || []).map((k) => ({ k, m: metrics[k] })).filter((x) => x.m);
-  if (!items.length) return null;
+  const gpus: Gpu[] = def.source === 'system' && node?.meta?.observed?.gpus || [];
+  if (!items.length && !gpus.length) return null;
   return (
     <section className="nd-section">
       <div className="nd-section-h"><span>{t(def.header)}</span></div>
       <div className="nd-gauges">
         {items.map(({ k, m }) => <MetricGauge key={k} label={k} m={m} />)}
+        {gpus.map((g, i) => {
+          const several = gpus.length > 1, n = several ? ` ${i + 1}` : '';
+          const sub = [several && g.name, g.celsius && g.celsius + ' °C', g.watts && g.watts + ' W'].filter(Boolean).join(' · ');
+          return <React.Fragment key={i}>
+            <MetricGauge calm label={'gpu' + n} m={{ pct: g.pct }} sub={sub} />
+            {g.vram && <MetricGauge calm label={'vram' + n} m={g.vram} />}
+          </React.Fragment>;
+        })}
       </div>
     </section>
   );
