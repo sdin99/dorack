@@ -5,6 +5,12 @@ const places: [string, string, string | null, string[]?][] = [
   ["pve", "host", null], ["media", "vm", "pve"], ["jellyfin", "container", "media"], ["db", "vm", "pve", ["postgresql"]],
   ["web", "host", null], ["nextcloud", "container", "web"]];
 
+// Later tests start from an empty map, and a node in use cannot be deleted.
+const made: string[] = [];
+test.afterEach(async ({ page }) => {
+  for (const path of made.splice(0).reverse()) expect((await page.request.delete("/api" + path)).ok(), "could not delete " + path).toBe(true);
+});
+
 test("one row for the cause, and what a node takes down with it", async ({ page }, info) => {
   const own = (name: string) => `cause-${info.project.name}-${name}`, phone = info.project.name !== "desktop";
   await page.addInitScript(() => localStorage.setItem("dorack-lang", "ko"));
@@ -17,8 +23,10 @@ test("one row for the cause, and what a node takes down with it", async ({ page 
   };
   for (const [name, type, parent, software] of places) {
     uids[name] = (await post("/nodes", { id: own(name), name: own(name), type, parentId: parent && own(parent), meta: software ? { software } : {} })).uid;
+    made.push("/nodes/" + own(name));
   }
   const edge = await post("/edges", { sourceId: own("nextcloud"), targetId: own("db"), type: "depends" });
+  made.push("/edges/" + edge.id);
 
   // What the checks say is added to what the api returns.
   let failing = ["pve", "media", "jellyfin", "db", "db#postgresql", "nextcloud"];

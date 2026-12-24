@@ -2,11 +2,18 @@ import { test, expect, login } from "./fixtures.js";
 
 const headers = { "X-Dorack-UI": "runbooks" };
 
+// Later tests start from an empty map, and a node with children cannot be deleted.
+const made: string[] = [];
+test.afterEach(async ({ page }) => {
+  for (const id of made.splice(0).reverse()) expect((await page.request.delete("/api/nodes/" + id)).ok(), "could not delete " + id).toBe(true);
+});
+
 test("what a Kubernetes check found reads in Korean", async ({ page }, info) => {
   await page.addInitScript(() => localStorage.setItem("dorack-lang", "ko"));
   await login(page);
   const id = "words-ns-" + info.project.name;
   expect((await page.request.post("/api/nodes", { data: { id, name: id, type: "k8s_namespace", meta: { probe: { type: "k8s", namespace: "media" } } } })).ok()).toBe(true);
+  made.push(id);
   // No cluster runs here, so its answer is added to what the api returns.
   const lastCheckedAt = new Date().toISOString(), message = "2/3 pods ready · 4 cronjob(s)";
   await page.route("**/api/inventory", async route => {
@@ -38,7 +45,9 @@ test("every tab of a node is visible in English", async ({ page }, info) => {
   await login(page);
   const id = "words-host-" + info.project.name;
   expect((await page.request.post("/api/nodes", { data: { id, name: id, type: "host", meta: {} } })).ok()).toBe(true);
+  made.push(id);
   expect((await page.request.post("/api/nodes", { data: { id: id + "-vm", name: id + "-vm", type: "vm", parentId: id, meta: {} } })).ok()).toBe(true);
+  made.push(id + "-vm");
   for (const width of info.project.name === "desktop" ? [1024, 1280, 1440, 1920] : [360, 390]) for (const [node, count] of [[id, 5], [id + "-vm", 4]] as const) {
     await page.setViewportSize({ width, height: 860 });
     await page.goto("/?node=" + node);
