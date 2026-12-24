@@ -56,6 +56,14 @@ FROM node:22.24.0-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4c
 WORKDIR /app
 LABEL org.opencontainers.image.licenses="AGPL-3.0-only AND Apache-2.0"
 
+# Dorack starts with `node` alone. The package managers that come with the
+# base image would only bring the flaws of their own dependencies. Alpine is
+# brought up to date here because the base image can be weeks older. The build
+# cache keeps this layer, so change the date when the image scan asks for it.
+RUN : 2026-12-25 && apk upgrade --no-cache \
+    && rm -r /usr/local/lib/node_modules /opt/yarn-* \
+    && rm /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
+
 # node:*-alpine ships a `node` user at uid 1000. Declared numerically, not by
 # name: Kubernetes cannot resolve a username to check `runAsNonRoot`, so a
 # `USER node` image is rejected with "non-numeric user, cannot verify user is
