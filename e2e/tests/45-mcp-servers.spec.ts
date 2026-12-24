@@ -160,18 +160,22 @@ test("an MCP server is added as a node of what runs it", async ({ page, isMobile
   const u = "-" + Date.now().toString(36), host = "app" + u, made = [host];
   expect((await page.request.post("/api/nodes", { data: { id: host, name: host, type: "host" } })).ok()).toBe(true);
   const form = page.locator("#create-node");
-  const start = async () => {
-    await page.goto("/?node=" + host);
+  const start = async (at = host) => {
+    await page.goto("/?node=" + at);
     await expect(page.locator(".sheet-head-name")).toBeVisible();
     if (isMobile) await page.locator(".topbar").getByRole("button", { name: "메뉴" }).tap();
     await page.locator(".drawer-head").getByRole("button", { name: "노드 추가" }).click();
-    await page.getByTestId("create-type").getByLabel("MCP 서버").check();
+    const type = page.getByTestId("create-type").getByLabel("MCP 서버");
+    if (at !== host) await page.getByRole("button", { name: "다른 유형" }).click();
+    await type.check();
   };
   try {
     await start();
     const runtime = page.getByTestId("create-runtime"), address = page.getByTestId("create-address"), submit = page.getByTestId("create-submit");
     await expect(runtime.locator("label")).toHaveText(["컨테이너", "서버에서 직접 실행"]);
     await expect(runtime.getByLabel("컨테이너")).toBeChecked();
+    const note = page.getByTestId("create-note");
+    await expect(note).toContainText("컨테이너 노드를 만들고, 그 노드에 MCP 서버를 소프트웨어로 등록합니다.");
     await expect(form).toContainText("추가한 뒤 전송 방식과 상태 검사를 설정할 수 있습니다.");
     await expect(page.getByTestId("create-ip")).toHaveCount(0);
     await page.getByTestId("create-name").fill("docs" + u);
@@ -195,6 +199,7 @@ test("an MCP server is added as a node of what runs it", async ({ page, isMobile
 
     await start();
     await runtime.getByLabel("서버에서 직접 실행").check();
+    await expect(note).toContainText("호스팅 앱 노드를 만들고");
     await page.getByTestId("create-name").fill("notify" + u);
     await submit.click();
     await expect(form).toHaveCount(0);
@@ -203,6 +208,19 @@ test("an MCP server is added as a node of what runs it", async ({ page, isMobile
     expect(notify).toMatchObject({ type: "hosted_app", parentId: host });
     expect(notify.meta.softwareSettings[notify.meta.software[0]].endpoint).toBeUndefined();
     await expect(page.locator(`.react-flow__node[data-id="notify${u}"] .dorack-node-kind`)).toHaveText("APP");
+
+    // Below a cluster there is one answer, so nothing is asked.
+    const cluster = "k8s" + u;
+    expect((await page.request.post("/api/nodes", { data: { id: cluster, name: cluster, type: "k8s_cluster" } })).ok()).toBe(true);
+    made.push(cluster);
+    await start(cluster);
+    await expect(runtime).toHaveCount(0);
+    await expect(note).toContainText("서비스 노드를 만들고");
+    await page.getByTestId("create-name").fill("search" + u);
+    await submit.click();
+    await expect(form).toHaveCount(0);
+    made.unshift("search" + u);
+    expect(await (await page.request.get("/api/nodes/search" + u)).json()).toMatchObject({ type: "k8s_service", parentId: cluster });
   } finally {
     for (const id of made) await page.request.delete("/api/nodes/" + id);
   }

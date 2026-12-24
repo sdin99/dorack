@@ -624,6 +624,7 @@
     "reads": "Checks that the server answers, and reads its number of tools, protocol and version. It never calls a tool.",
     "runtime": "Runs in",
     "direct": "Directly on a server",
+    "becomes": "This adds a {{type}} node and registers the MCP server on it as software. To register one on a node you already have, use the software settings of that node.",
     "addressOptional": "MCP address (optional)",
     "addressPh": "e.g. https://mcp.example.com/mcp",
     "next": "After adding it, you can set its transport and status check."

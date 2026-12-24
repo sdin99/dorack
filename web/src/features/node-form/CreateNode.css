@@ -28,6 +28,7 @@
 .create-place strong { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
 .create-place small { width: 100%; padding-bottom: 4px; }
 .create-place button, .create-id button, .create-link { padding: 6px 8px; color: var(--accent); font-size: 13px; font-weight: 500; }
+.create-node .create-note { margin-top: -6px; word-break: keep-all; }
 .create-link { justify-self: start; margin: 0 -8px -6px; }
 .create-label { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .create-label button { margin: -6px -8px; }

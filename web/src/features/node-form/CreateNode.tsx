@@ -160,6 +160,8 @@ export function CreateNode({ initial, onCancel, onCreated }: {
             <NodeIcon kind={iconForType(key)} size={30} /><span>{key === "hosted_app" ? t("mcpServer.direct") : typeName(key)}</span>
           </label>)}</div>
         </fieldset>}
+        {/* It stands among the types without being one. */}
+        {mcp && <p className="create-note" data-testid="create-note" aria-live="polite">{t("mcpServer.becomes", { type: typeName(runtime) })}</p>}
         {collected ? <div className="create-field">
           <div className="create-label"><span>{t("createNode.collected")}</span>{swap}</div>
           <div className="create-found" role="radiogroup" aria-label={t("createNode.collected")}>{found.map(c => <label key={c.name}>
