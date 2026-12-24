@@ -1,4 +1,4 @@
-# Builds dorack-agent for every supported processor, with its install script.
+# Builds dorack-agent for every supported system, with its install scripts.
 #
 #   docker build --build-arg VERSION=0.1.0 --output dist agent
 #
@@ -11,23 +11,30 @@ COPY go.mod go.sum ./
 RUN go mod download && go mod verify
 
 COPY . .
-RUN test -z "$(gofmt -l .)" && go vet ./... && go test ./...
+# The tests for Windows run on Windows, see .github/workflows/agent.yml.
+RUN test -z "$(gofmt -l .)" && go vet ./... && GOOS=windows go vet ./... && go test ./...
 
 ARG VERSION=dev
-RUN set -eu; mkdir /dist; cp install.sh /dist/; \
+RUN set -eu; mkdir /dist; cp install.sh install.ps1 /dist/; \
     for arch in amd64 arm64 arm; do \
       GOOS=linux GOARCH=$arch GOARM=6 go build -trimpath -buildvcs=false \
         -ldflags "-s -w -X main.version=$VERSION" -o /dist/dorack-agent-linux-$arch .; \
       sum=$(sha256sum /dist/dorack-agent-linux-$arch | cut -d' ' -f1); \
       sed -i "s/@SHA256_$arch@/$sum/" /dist/install.sh; \
     done; \
-    sed -i "s/@VERSION@/$VERSION/" /dist/install.sh; \
-    ! grep -n '@[A-Z]' /dist/install.sh
+    GOOS=windows GOARCH=amd64 go build -trimpath -buildvcs=false \
+      -ldflags "-s -w -X main.version=$VERSION" -o /dist/dorack-agent-windows-amd64.exe .; \
+    sum=$(sha256sum /dist/dorack-agent-windows-amd64.exe | cut -d' ' -f1); \
+    sed -i "s/@SHA256_windows_amd64@/$sum/" /dist/install.ps1; \
+    sed -i "s/@VERSION@/$VERSION/" /dist/install.sh /dist/install.ps1; \
+    ! grep -n '@[A-Z]' /dist/install.sh /dist/install.ps1
 
 # The programs contain these libraries, so their terms travel with them.
 RUN set -eu; { \
       echo "Go standard library"; echo; cat "$(go env GOROOT)/LICENSE"; \
-      go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}' . | sort -u | \
+      for os in linux windows; do \
+        GOOS=$os go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}' .; \
+      done | sort -u | \
       while read -r path release dir; do printf '\n%s\n%s %s\n\n' "----" "$path" "$release"; cat "$dir"/LICENSE*; done; \
     } > /dist/THIRD-PARTY-LICENSES.txt
 
