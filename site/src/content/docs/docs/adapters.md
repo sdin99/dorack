@@ -10,7 +10,7 @@ installed. For Linux servers with systemd and for Windows servers, we recommend 
 | --- | --- | --- |
 | [PROXMOX](#proxmox-ve) | Proxmox VE version, number of VMs and containers | An API token |
 | [System](#node_exporter) | CPU, memory, and disk usage, uptime | node_exporter |
-| [K8S](#kubernetes) | Readiness of the workloads in a namespace | Dorack installed in the cluster |
+| [K8S](#kubernetes) | State of the workloads and [database clusters](#database-clusters) in a namespace | Dorack installed in the cluster |
 | [PostgreSQL](#postgresql) | Version, database size, number of connections | A read-only account |
 
 Credentials are set with environment variables. With Docker Compose, add them to `.env` and apply them with
@@ -63,8 +63,32 @@ read Secrets.
 | Warning | Some workloads are not ready. |
 | Unknown status | The namespace is empty or cannot be read. |
 
+To check a single Service or CronJob, create its node and enter the namespace and its name in the **Monitoring** tab.
+
 Dorack installed outside the cluster cannot use this method. Check the address of the service with HTTP or TCP
 instead.
+
+### Database clusters
+
+See the instances, version, and backups of a database that a Kubernetes operator runs, without a database account.
+Dorack currently supports the PostgreSQL clusters of [CloudNativePG](https://cloudnative-pg.io/).
+
+1. Add the namespace of the database as a node and check it with K8S.
+2. Open the add node window from that namespace and choose **Database Cluster**.
+3. Choose one of the clusters found. Its check is set up at the same time.
+
+| Status | Condition |
+| --- | --- |
+| Healthy | All instances are ready and nothing is in progress. |
+| Warning | Only some instances are ready, a failover or an upgrade is in progress, or a configured backup failed. |
+| Error | No instance is ready, or the cluster was deleted. |
+| Unknown status | The cluster is hibernated, or Dorack has no permission to read it. |
+
+The backup fields appear only for a cluster whose backups are set up in CloudNativePG. If you back it up another way,
+such as a CronJob that runs `pg_dump`, add that CronJob as a node and connect it to the database cluster.
+
+If you see "No permission to read database clusters", the manifests of an earlier version are still applied. Change
+the `ref` in your [overlay](/docs/kubernetes/) to the new version and apply it again.
 
 ## PostgreSQL
 
