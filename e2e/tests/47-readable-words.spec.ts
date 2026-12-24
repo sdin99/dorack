@@ -32,3 +32,17 @@ test("numbered steps count on after a code block", async ({ page }, info) => {
   await expect(page.locator(".rb-content ol")).toHaveCount(2);
   expect(await page.locator(".rb-content ol").evaluateAll(lists => lists.map(list => (list as HTMLOListElement).start))).toEqual([1, 3]);
 });
+
+test("every tab of a node is visible in English", async ({ page }, info) => {
+  await page.addInitScript(() => localStorage.setItem("dorack-lang", "en"));
+  await login(page);
+  const id = "words-host-" + info.project.name;
+  expect((await page.request.post("/api/nodes", { data: { id, name: id, type: "host", meta: {} } })).ok()).toBe(true);
+  expect((await page.request.post("/api/nodes", { data: { id: id + "-vm", name: id + "-vm", type: "vm", parentId: id, meta: {} } })).ok()).toBe(true);
+  for (const width of info.project.name === "desktop" ? [1024, 1280, 1440, 1920] : [360, 390]) for (const [node, count] of [[id, 5], [id + "-vm", 4]] as const) {
+    await page.setViewportSize({ width, height: 860 });
+    await page.goto("/?node=" + node);
+    await expect(page.locator(".sheet-tabs button")).toHaveCount(count);
+    expect(await page.locator(".sheet-tabs").evaluate(tabs => tabs.scrollWidth - tabs.clientWidth), `${count} tabs at ${width}`).toBe(0);
+  }
+});

@@ -566,7 +566,7 @@
     "manage": "Manage links",
     "done": "Done",
     "noLinks": "No links assigned.",
-    "noEdges": "Add an incoming link in the node’s Connections tab first.",
+    "noEdges": "Add an incoming link in the node’s Links tab first.",
     "assign": "Select the links that use this software, then save your changes.",
     "access": "Assigning links does not grant access.",
     "check": "{{type}} health check",
@@ -1260,7 +1260,7 @@
       "external": "Review external changes before saving.",
       "refresh": "Could not refresh the list."
     },
-    "title": "runbooks",
+    "title": "Runbooks",
     "searchPlaceholder": "search runbooks…",
     "updated": "updated {{date}}",
     "filter": {
@@ -1743,7 +1743,7 @@
     "wide": "Expand map",
     "restore": "Restore panels",
     "summary": "Overview",
-    "links": "Connections",
+    "links": "Links",
     "add": "Add connection",
     "target": "Select target node",
     "emptyLinks": "No connections yet.",

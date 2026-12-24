@@ -212,6 +212,9 @@
   gap: 12px; overflow-x: auto; scrollbar-width: thin;
 }
 .sheet-tabs:has(> :nth-child(4)) button { flex: none; white-space: nowrap; font-size: 13px; }
+/* English words are wider: five tabs fit a narrow panel without their counts. */
+.sheet-tabs:lang(en):has(> :nth-child(5)) { container-type: inline-size; gap: 8px; }
+@container (max-width: 335px) { .sheet-tabs:lang(en):has(> :nth-child(5)) button span { display: none; } }
 .nd-overview-alert {
   padding: 10px 14px; gap: 4px; border-color: color-mix(in oklab, var(--err) 36%, var(--border));
   background: color-mix(in oklab, var(--err) 8%, var(--surface-1));
