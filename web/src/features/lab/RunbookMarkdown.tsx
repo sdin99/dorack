@@ -142,7 +142,8 @@ export function renderMarkdown(
         h4: ({ children }) => <h4 className="md-h md-h4">{children}</h4>,
         p: ({ children }) => <p className="md-p">{children}</p>,
         ul: ({ children }) => <ul className="md-ul">{children}</ul>,
-        ol: ({ children }) => <ol className="md-ol">{children}</ol>,
+        // A code block between two steps starts a new list that counts on.
+        ol: ({ children, start }) => <ol className="md-ol" start={start}>{children}</ol>,
         li: ({ node, children, className: incomingClass, ...props }: any) => {
           // remark-gfm renders GFM task items as a <li> containing a
           // disabled <input type="checkbox" checked={...}/>. Where that

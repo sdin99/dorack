@@ -1,5 +1,7 @@
 import { test, expect, login } from "./fixtures.js";
 
+const headers = { "X-Dorack-UI": "runbooks" };
+
 test("what a Kubernetes check found reads in Korean", async ({ page }, info) => {
   await page.addInitScript(() => localStorage.setItem("dorack-lang", "ko"));
   await login(page);
@@ -19,4 +21,14 @@ test("what a Kubernetes check found reads in Korean", async ({ page }, info) => 
   if (info.project.name !== "desktop") await page.locator(".sheet-expand").click();
   await page.locator("[data-tab=monitor]").click();
   await expect(page.locator('[data-check="infra"]')).toContainText("파드 2/3개 준비됨 · 크론잡 4개");
+});
+
+test("numbered steps count on after a code block", async ({ page }, info) => {
+  await login(page);
+  const created = await page.request.post("/api/runbooks", { headers, data: { title: "Counting " + info.project.name,
+    markdown: "1. First\n2. Second\n\n```sh\necho one\n```\n\n3. Third\n4. Fourth\n" } });
+  expect(created.ok()).toBe(true);
+  await page.goto("/runbooks/" + (await created.json()).id);
+  await expect(page.locator(".rb-content ol")).toHaveCount(2);
+  expect(await page.locator(".rb-content ol").evaluateAll(lists => lists.map(list => (list as HTMLOListElement).start))).toEqual([1, 3]);
 });
