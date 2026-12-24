@@ -32,8 +32,8 @@ can choose.
 | --- | --- | --- |
 | **Router** | The device between your network and the internet | **TCP**, HTTP |
 | **Share** | Storage shared over NFS or SMB | **TCP** |
-| **External Service** | A service that another company runs and you only use | **HTTP**, TCP |
-| **Hosted App** | An app you made and deployed to another company's platform | **HTTP**, TCP |
+| **External Service** | A service that another company runs and you only use | **HTTP**, TCP, MCP |
+| **Hosted App** | An app you deployed yourself, on another company's platform or on your own server | **HTTP**, TCP |
 
 The method in bold is the default. For a **Container** whose parent has an agent that collects Docker containers, the
 default is **Container state**.
@@ -46,13 +46,17 @@ The K8S method checks the whole namespace you enter. It does not check a single 
 
 If you can fix it yourself when it breaks, it is a **Hosted App**. If you have to wait for the company that runs it,
 it is an **External Service**. For example, a function that you deploy to a serverless platform is a hosted app, and
-the platform is an external service.
+the platform is an external service. Also use a hosted app for an app that runs on your own server without a
+container, when you want to see it separately on the map.
 
 ### Node or software
 
 Do not add a node for a database or a web server that is installed on a server. [Register it as
 software](/docs/map/#register-software) on the node where it runs. If it runs in a virtual machine or a container
 with its own IP address, add that machine or container as a node.
+
+An MCP server is software too. To see one separately on the map, choose **MCP server** when you add a node. See
+[MCP servers](/docs/ai-servers/#mcp-servers).
 
 ## Change the type
 
