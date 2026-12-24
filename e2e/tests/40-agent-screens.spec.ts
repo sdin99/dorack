@@ -197,9 +197,11 @@ test("what an agent reports fills the empty fields, and a new check starts with 
     if (isMobile) await page.locator(".sheet-expand").tap();
     await expect(software).toContainText("수집값 17.12");
     await expect(row("IP")).toContainText("수집값 192.0.2.7");
+    const saved = page.waitForResponse(r => r.request().method() !== "GET" && r.url().includes("/api/nodes/" + target.id));
     await row("IP").getByRole("button", { name: "IP 자동으로 복원" }).click();
     await expect(row("IP").locator(".spec-v")).toHaveText("192.0.2.7");
     await expect(markOf(row("IP"))).toBeVisible();
+    await saved; // the next change may not start before
 
     // A check keeps the address it was saved with, whatever the host says later.
     await page.locator("[data-tab=monitor]").click();
