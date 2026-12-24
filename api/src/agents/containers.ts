@@ -28,12 +28,22 @@ const programs: Record<string, string[]> = {
   grafana: ["grafana/grafana", "grafana/grafana-oss", "grafana/grafana-enterprise"],
   homeassistant: ["homeassistant/home-assistant", "home-assistant/home-assistant", "linuxserver/homeassistant"],
   jellyfin: ["jellyfin/jellyfin", "linuxserver/jellyfin"],
+  langfuse: ["langfuse/langfuse"],
+  litellm: ["berriai/litellm", "berriai/litellm-database"],
+  llamacpp: ["ggml-org/llama.cpp"],
+  magnitude: ["magnitudedev/magnitude"],
+  n8n: ["n8nio/n8n", "docker.n8n.io/n8nio/n8n"],
   nextcloud: ["nextcloud", "linuxserver/nextcloud"],
   nginx: ["nginx", "nginxinc/nginx-unprivileged", "linuxserver/nginx"],
+  ollama: ["ollama/ollama"],
+  openwebui: ["open-webui/open-webui"],
   postgresql: ["postgres"],
   prometheus: ["prom/prometheus", "prometheus/prometheus"],
+  qdrant: ["qdrant/qdrant"],
   redis: ["redis"],
+  strata: ["niko1221/strata"],
   traefik: ["traefik"],
+  vllm: ["vllm/vllm-openai"],
 };
 const byImage = new Map(Object.entries(programs).flatMap(([id, images]) => images.map(image => [image, id] as const)));
 const REGISTRY = /^(?:(?:docker|index\.docker|registry-1\.docker|ghcr|quay|lscr)\.io\/)?(?:library\/)?/;
@@ -50,7 +60,7 @@ export function programOf(image: string | undefined) {
 // The tag names the version, unless it only names a line of them, such as 1.27
 // for 1.27.3. Then, and for tags such as latest, the image's label knows more.
 export function versionOf(image: string | undefined, label: string | undefined) {
-  const tag = split(image ?? "")[1].match(/^v?(\d{1,4}(?:\.\d+)*)(?=$|[-_+])/)?.[1];
+  const tag = split(image ?? "")[1].match(/^(?:main-v|v)?(\d{1,4}(?:\.\d+)*)(?=$|[-_+])/)?.[1];
   const claimed = label?.match(/^v?(\d+(?:\.\d+)+)/)?.[1];
   if (tag && claimed !== tag && !claimed?.startsWith(tag + ".")) return tag;
   return claimed;
