@@ -66,8 +66,27 @@ func serve(ctx context.Context) error {
 }
 
 func show() error {
-	readMetrics()
+	saved, _ := readConfig(configFile) // before it is connected, everything is shown
+	ctx, stop := context.WithCancel(context.Background())
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		if !saved.NoGPU {
+			nvidia.watch(ctx)
+		}
+	}()
+	defer func() {
+		stop()
+		select {
+		case <-ended: // nothing stays behind
+		case <-time.After(time.Second):
+		}
+	}()
+	readMetrics(false)
 	time.Sleep(time.Second) // CPU use is a difference between two moments
+	for wait := 0; wait < 5 && !saved.NoGPU && nvidiaSMI() != "" && len(nvidia.latest()) == 0; wait++ {
+		time.Sleep(time.Second)
+	}
 	host := readHost()
 	containers, err := readDocker()
 	if err != nil {
@@ -75,5 +94,5 @@ func show() error {
 	}
 	out := json.NewEncoder(os.Stdout)
 	out.SetIndent("", "  ")
-	return out.Encode(report{Instance: newInstance(), Version: version, Host: &host, Docker: &containers, Metrics: readMetrics()})
+	return out.Encode(report{Instance: newInstance(), Version: version, Host: &host, Docker: &containers, Metrics: readMetrics(!saved.NoGPU)})
 }

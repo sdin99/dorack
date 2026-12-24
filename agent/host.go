@@ -46,6 +46,7 @@ type metrics struct {
 	DiskUsed      uint64   `json:"diskUsed,omitempty"`
 	DiskTotal     uint64   `json:"diskTotal,omitempty"`
 	UptimeSeconds float64  `json:"uptimeSeconds,omitempty"`
+	GPUs          []gpu    `json:"gpus,omitempty"`
 }
 
 type dockerInfo struct {
@@ -68,8 +69,11 @@ type container struct {
 }
 
 // A value that cannot be read is left out. Being alive is the main message.
-func readMetrics() metrics {
+func readMetrics(withGPUs bool) metrics {
 	var m metrics
+	if withGPUs {
+		m.GPUs = readGPUs()
+	}
 	// Since the previous call.
 	if use, err := cpu.Percent(0, false); err == nil && len(use) == 1 {
 		m.CPUPercent = &use[0]

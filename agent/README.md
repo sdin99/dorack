@@ -3,12 +3,21 @@
 A small program for Linux hosts with systemd. Every five seconds it sends CPU,
 memory and disk use to one Dorack server. At the start and every ten minutes it
 adds the host name, operating system, kernel, addresses, and the versions of the
-installed packages that Dorack knows, such as nginx, Redis and Docker.
+installed packages that Dorack knows, such as nginx, Redis and Docker. Ollama and
+Magnitude are asked for their version at their usual ports on 127.0.0.1.
 `dorack-agent show` prints all of it.
 
 It only sends. It opens no port, runs as its own account without privileges, and
 has no way to receive a command. Every report is signed with a key that is made
 on the host and never leaves it.
+
+## GPUs
+
+NVIDIA cards are read with the `nvidia-smi` of their driver, which keeps running
+next to the agent. AMD cards are read from the files of the kernel's driver, on
+Linux only. Where the installation finds an NVIDIA driver, the service may use the
+NVIDIA devices; elsewhere it sees no devices at all. `--gpu off` at the
+installation, or later with `dorack-agent install --gpu off`, leaves GPUs out.
 
 ## Docker containers
 
@@ -53,5 +62,5 @@ all of this on a throwaway machine: a refused code, a damaged download, the
 installation, Docker, an update and the removal.
 
 Run `install.sh` without options to update a connected host; the list of
-containers stays on or off as it was. Remove both services with
+containers and the GPUs stay on or off as they were. Remove both services with
 `dorack-agent uninstall`.

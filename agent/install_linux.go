@@ -26,6 +26,7 @@ const usage = `dorack-agent reports the state of this host to Dorack.
                           connect this host and start the service
                           add --docker to list this host's containers as well
   dorack-agent install    start the service again after an update
+                          add --gpu off to leave the GPUs of this host out
   dorack-agent docker on  list this host's containers; "docker off" stops that
   dorack-agent uninstall  stop the service and remove everything
   dorack-agent show       print what would be sent
@@ -40,16 +41,19 @@ var more = map[string]func(args []string) error{
 
 func run() error { return untilStopped(serve) }
 
-type service struct{ name, unit string }
+type service struct {
+	name, unit string
+	nvidia     bool // may use NVIDIA cards
+}
 
 func (s service) file() string { return "/etc/systemd/system/" + s.name + ".service" }
 
 // The account can read its own key and what everybody can read.
-var reporter = service{account, `[Unit]
+var reporter = service{name: account, unit: `[Unit]
 Description=Dorack agent, reports the state of this host
 Documentation=https://github.com/sdin99/dorack
 Wants=network-online.target
-After=network-online.target
+After=network-online.target nvidia-persistenced.service
 
 [Service]
 ExecStart=` + program + ` run
@@ -60,7 +64,7 @@ UMask=0077
 
 // Root, but without what makes root powerful, and without a network. It only
 // needs to own the socket. See docker_linux.go.
-var lister = service{account + "-docker", `[Unit]
+var lister = service{name: account + "-docker", unit: `[Unit]
 Description=Dorack agent, lists the Docker containers of this host
 Documentation=https://github.com/sdin99/dorack
 After=docker.service
@@ -102,6 +106,18 @@ ProtectControlGroups=yes
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 `
+
+// Where there is an NVIDIA driver, its devices are the only ones left to use.
+func (s service) sandbox() string {
+	if !s.nvidia {
+		return fileSystem
+	}
+	devices := "DevicePolicy=closed\nDeviceAllow=char-nvidia* rw\n"
+	if _, err := os.Stat("/dev/dxg"); err == nil { // under WSL
+		devices += "DeviceAllow=/dev/dxg rw\n"
+	}
+	return strings.Replace(fileSystem, "PrivateDevices=yes\n", devices, 1)
+}
 
 const namespaceFailed = "226" // systemd's exit status for that
 
@@ -199,7 +215,9 @@ func place(saved config) error {
 	if err := placeProgram(); err != nil {
 		return err
 	}
-	return start(reporter)
+	s := reporter
+	s.nvidia = !saved.NoGPU && nvidiaSMI() != ""
+	return start(s)
 }
 
 func placeProgram() error {
@@ -218,7 +236,7 @@ func placeProgram() error {
 }
 
 func start(s service) error {
-	for _, sandbox := range []string{fileSystem, ""} {
+	for _, sandbox := range []string{s.sandbox(), ""} {
 		if err := replace(s.file(), fmt.Appendf(nil, s.unit, sandbox), 0o644); err != nil {
 			return err
 		}

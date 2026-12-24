@@ -241,9 +241,9 @@ func TestSavedConnection(t *testing.T) {
 }
 
 func TestReadings(t *testing.T) {
-	readMetrics()
+	readMetrics(false)
 	time.Sleep(50 * time.Millisecond)
-	m, h := readMetrics(), readHost()
+	m, h := readMetrics(true), readHost()
 	if m.CPUPercent == nil || *m.CPUPercent < 0 || *m.CPUPercent > 100 || m.UptimeSeconds <= 0 ||
 		m.MemoryTotal == 0 || m.MemoryUsed > m.MemoryTotal || m.DiskTotal == 0 || m.DiskUsed > m.DiskTotal {
 		t.Errorf("%+v", m)

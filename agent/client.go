@@ -23,6 +23,7 @@ type config struct {
 	URL     string `json:"url"`
 	AgentID string `json:"agentId"`
 	Key     []byte `json:"key"` // Ed25519 seed
+	NoGPU   bool   `json:"noGpu,omitempty"`
 }
 
 func readConfig(path string) (config, error) {
@@ -177,6 +178,7 @@ const (
 type agent struct {
 	client   *client
 	id       string
+	gpus     bool
 	instance string
 	number   string
 	hostAt   time.Time // when Dorack last received the host's details
@@ -186,11 +188,14 @@ type agent struct {
 }
 
 func newAgent(c config) *agent {
-	return &agent{client: newClient(c.URL, ed25519.NewKeyFromSeed(c.Key)), id: c.AgentID, instance: newInstance()}
+	return &agent{client: newClient(c.URL, ed25519.NewKeyFromSeed(c.Key)), id: c.AgentID, gpus: !c.NoGPU, instance: newInstance()}
 }
 
 func (a *agent) run(ctx context.Context) error {
-	readMetrics()
+	if a.gpus {
+		go nvidia.watch(ctx)
+	}
+	readMetrics(false)
 	for wait := time.Second; ; { // the first second is what CPU use is measured over
 		select {
 		case <-ctx.Done():
@@ -209,7 +214,7 @@ func (a *agent) run(ctx context.Context) error {
 // beat sends one report. It returns the time until the next one, and whether
 // this host is still connected.
 func (a *agent) beat(ctx context.Context) (time.Duration, bool) {
-	message := report{Instance: a.instance, Version: version, Metrics: readMetrics()}
+	message := report{Instance: a.instance, Version: version, Metrics: readMetrics(a.gpus)}
 	if a.hostAt.IsZero() || time.Since(a.hostAt) >= hostEvery {
 		host := readHost()
 		message.Host = &host

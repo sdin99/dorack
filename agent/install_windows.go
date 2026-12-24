@@ -37,6 +37,7 @@ const usage = `dorack-agent reports the state of this host to Dorack.
   dorack-agent install --url https://dorack.example.com --code XXXX-XXXX-XXXX
                           connect this host and start the service
   dorack-agent install    start the service again after an update
+                          add --gpu off to leave the GPUs of this host out
   dorack-agent uninstall  stop the service and remove the connection;
                           install.ps1 -Uninstall removes this program as well
   dorack-agent show       print what would be sent
