@@ -85,6 +85,7 @@ export function DorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
   const issue = tone === "err" || tone === "warn";
   const softwareNames = software.map((id) => program({ meta }, id)?.name || id);
   const single = software.length === 1 && customOf(meta, software[0]);
+  const gpu = String((meta?.manual as Record<string, unknown> | undefined)?.gpu ?? "").trim();
   const [tip, setTip] = useState<{ left: number; top?: number; bottom?: number } | null>(null);
   const failed = failureKeys(currentHealth);
   const failures = failed.map(id => id === "infra" ? t("nd.aspectInfra") : program({ meta }, id)?.name ?? id);
@@ -145,6 +146,7 @@ export function DorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
               {failures.length > 7 && <div>+{failures.length - 7}</div>}
             </div>, document.body)}
           </span>}
+          {!failures.length && !!gpu && <span className="dorack-node-gpu" title={gpu}>GPU</span>}
           {!failures.length && software.length > 0 && (
             <span className="dorack-node-software" title={softwareNames.join(", ")}>
               {single && <ProgramIcon icon={single.icon} size={13} />}
