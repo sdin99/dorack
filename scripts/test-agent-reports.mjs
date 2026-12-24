@@ -59,6 +59,22 @@ assert.deepEqual(observedFrom({ host: { os: "Debian GNU/Linux 12", kernel: "6.1.
 });
 assert.deepEqual(observedFrom({}), {});
 
+// GPUs: only known fields, equal ones named once, and shared memory is no VRAM.
+const card4090 = { name: "NVIDIA GeForce RTX 4090", percent: 97.4, memoryUsed: 20 * 2 ** 30, memoryTotal: 24_564 * 2 ** 20, celsius: 61.7, watts: 402.4 };
+const withGpus = gpus => readReport({ ...good, metrics: { ...metrics, gpus } }).metrics;
+assert.deepEqual(withGpus([card4090, { name: "GPU", integrated: true, percent: 0 }]).gpus, [card4090, { name: "GPU", integrated: true, percent: 0 }]);
+assert.deepEqual(withGpus([{ name: "x\u202e".repeat(99), integrated: "yes", percent: 101, memoryTotal: -1, celsius: 1e9, watts: "9", serial: "secret" }, 7]).gpus,
+  [{ name: "x".repeat(64) }, {}]);
+assert.equal(withGpus(Array(99).fill(card4090)).gpus.length, 16);
+for (const none of [[], "x", undefined]) assert.equal("gpus" in withGpus(none), false);
+const seenGpus = gpus => { const { gpu, vram, gpus: all } = observedFrom({ metrics: { gpus } }); return { gpu, vram, all }; };
+assert.deepEqual(seenGpus([card4090, card4090, { name: "NVIDIA T400", percent: 0, memoryUsed: 0, memoryTotal: 4 * 2 ** 30 }]), {
+  gpu: "NVIDIA GeForce RTX 4090 × 2, NVIDIA T400", vram: "52 GB",
+  all: [...Array(2).fill({ name: "NVIDIA GeForce RTX 4090", pct: 97, vram: { used: 20, total: 24, unit: "GB" }, celsius: 62, watts: 402 }),
+    { name: "NVIDIA T400", pct: 0, vram: { used: 0, total: 4, unit: "GB" } }] });
+assert.deepEqual(seenGpus([{ name: "NVIDIA GB10", percent: 41 }]), { gpu: "NVIDIA GB10", vram: undefined, all: [{ name: "NVIDIA GB10", pct: 41 }] });
+assert.equal("gpu" in observedFrom({ metrics }), false);
+
 // The address of a node is the one of its first network card, not of a VPN.
 const vpn = { name: "tailscale0", ips: ["203.0.113.9"] };
 const card = (name, ...ips) => ({ name, mac: "02:00:00:00:00:01", ips });

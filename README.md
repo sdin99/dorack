@@ -20,7 +20,7 @@ node-linked runbooks alongside it — in one open-source dashboard.
 - **Per-axis monitoring** — one probe per axis. Run an infra reachability check
   and a software API check at the same time, and choose which one decides the
   status on the map.
-- **[Agent](https://dorack.dev/docs/agent/)** — `dorack-agent` reports CPU, memory and disk use and program
+- **[Agent](https://dorack.dev/docs/agent/)** — `dorack-agent` reports CPU, memory, disk and GPU use and program
   versions from Linux hosts with systemd and from Windows. On Linux it can also
   list Docker containers. It opens no port and accepts no remote commands.
 - **Built-in adapters** — `tcp`, `http`, `k8s` (in-cluster), `proxmox` (PVE API),

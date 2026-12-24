@@ -85,7 +85,10 @@ export function DorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
   const issue = tone === "err" || tone === "warn";
   const softwareNames = software.map((id) => program({ meta }, id)?.name || id);
   const single = software.length === 1 && customOf(meta, software[0]);
-  const gpu = String((meta?.manual as Record<string, unknown> | undefined)?.gpu ?? "").trim();
+  // The mark is for hosts with a card, not for every processor with graphics.
+  const typed = (meta?.manual as { gpu?: unknown } | undefined)?.gpu;
+  const found = meta?.observed as { gpu?: string; gpus?: { integrated?: boolean }[] } | undefined;
+  const gpu = String(typed ?? "").trim() || (found?.gpus?.some(g => !g.integrated) && found.gpu) || "";
   const [tip, setTip] = useState<{ left: number; top?: number; bottom?: number } | null>(null);
   const failed = failureKeys(currentHealth);
   const failures = failed.map(id => id === "infra" ? t("nd.aspectInfra") : program({ meta }, id)?.name ?? id);

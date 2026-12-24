@@ -16,6 +16,7 @@ a TCP or HTTP check.
 | Data | When |
 | --- | --- |
 | CPU, memory, and disk use, uptime | Every 5 seconds |
+| [GPU](#gpus): name, use, VRAM, temperature, and power | Every 5 seconds, on servers that have one |
 | Server name, operating system, kernel, CPU type and count, kind of virtualization, IP and MAC addresses, versions of installed programs that Dorack knows | At startup, then every 10 minutes |
 | Docker containers on Linux: name, image, state, and version labels | Only after you turn it on |
 
@@ -49,7 +50,11 @@ auto** to return to the collected one.
     collection on, it also finds programs that run from their official image.
   - **Windows:** it finds Grafana, Jellyfin, and PostgreSQL in the list of
     installed apps.
+  - **Ollama and Magnitude while they run:** the agent asks them for their version
+    from inside the server, on ports 11434 and 10100 of `127.0.0.1`. So it is
+    shown even if they are not open to the network.
   - A program that is installed in several versions is left out.
+- **GPU and VRAM:** the names and the total memory of the GPUs that were found.
 
 ## Requirements
 
@@ -93,6 +98,41 @@ tampering, but others on the network can read the reports.
 - When the computer goes to sleep, the reports stop and Dorack reports the signal
   as lost. Use the agent on computers that are always on.
 - Containers in Docker Desktop are not listed.
+
+## GPUs
+
+From version 0.3.0 the agent finds GPUs on its own. Their use, VRAM, temperature,
+and power are shown under **resources** in the overview of the node.
+
+| GPU | System | How it is read |
+| --- | --- | --- |
+| NVIDIA | Linux, Windows | `nvidia-smi`, which comes with the driver |
+| AMD | Linux | Files of the `amdgpu` driver in the kernel |
+
+- Intel GPUs, and AMD GPUs on Windows, are not read. You can type the name and
+  the memory yourself.
+- A GPU that shares its memory with the processor, such as a DGX Spark or an
+  integrated AMD GPU, shows no VRAM. Look at the memory use instead. An
+  integrated AMD GPU shows no power either.
+- In containers such as LXC, AMD GPUs are not read, because a container also sees
+  GPUs of its host that it may not use. Install the agent on the host.
+- If you install the NVIDIA driver after the agent, run
+  `sudo dorack-agent install` once on Linux. The agent may only use NVIDIA
+  devices on servers that have the driver.
+- If an NVIDIA GPU shows no values on Linux, `journalctl -u dorack-agent` says why.
+
+Reading a GPU all the time can keep the separate GPU of a laptop from going to
+sleep. Turn it off on a laptop that runs on battery. An update keeps this
+setting.
+
+```bash
+sudo dorack-agent install --gpu off   # to turn it on again: --gpu on
+```
+
+```powershell
+# In PowerShell as administrator
+& "$env:ProgramFiles\dorack-agent\dorack-agent.exe" install --gpu off
+```
 
 ## List Docker containers
 
@@ -159,18 +199,18 @@ signature of the agent. Exclude only this path, including the trailing slash.
 
 ## Update or remove the agent
 
-To update, run the installer without options. The connection and the Docker
-setting are kept. If the new version does not start on Windows, the previous one
-is restored.
+To update, run the installer without options. The connection and the settings
+for Docker and GPUs are kept. If the new version does not start on Windows, the
+previous one is restored.
 
 ```bash
 # Linux
-curl -fsSL https://github.com/sdin99/dorack/releases/download/agent-v0.2.0/install.sh | sudo sh
+curl -fsSL https://github.com/sdin99/dorack/releases/download/agent-v0.3.0/install.sh | sudo sh
 ```
 
 ```powershell
 # Windows, in PowerShell as administrator
-& ([scriptblock]::Create((irm https://github.com/sdin99/dorack/releases/download/agent-v0.2.0/install.ps1)))
+& ([scriptblock]::Create((irm https://github.com/sdin99/dorack/releases/download/agent-v0.3.0/install.ps1)))
 ```
 
 To remove the agent, its key, and its account:
@@ -182,7 +222,7 @@ sudo dorack-agent uninstall
 
 ```powershell
 # Windows, in PowerShell as administrator
-& ([scriptblock]::Create((irm https://github.com/sdin99/dorack/releases/download/agent-v0.2.0/install.ps1))) -Uninstall
+& ([scriptblock]::Create((irm https://github.com/sdin99/dorack/releases/download/agent-v0.3.0/install.ps1))) -Uninstall
 ```
 
 Then select **Disconnect** in the monitoring settings of the node. Otherwise

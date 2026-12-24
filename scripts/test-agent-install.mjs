@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { hostname } from "node:os";
 import { join } from "node:path";
@@ -71,6 +71,12 @@ const untouched = what => {
   console.log("ok:", what);
 };
 
+// An Ollama that is not open to the network. Only the agent can ask it.
+const ollama = createServer((request, response) => response.end(request.url === "/api/version" ? '{"version":"0.40.18"}' : ""));
+await new Promise((done, fail) => ollama.once("error", fail).listen(11434, "127.0.0.1", done));
+const smi = "/usr/bin/nvidia-smi", unit = () => readFileSync(places[2], "utf8");
+let standIn = false;
+
 try {
   assert.notEqual((await installer("--url", address, "--code", "AAAA-AAAA-AAAA")).code, 0);
   untouched("a wrong code installs nothing");
@@ -85,6 +91,7 @@ try {
   await reports("the installed agent reports this host", found => found?.state === "ok" && found.host?.name === hostname());
   const user = await run("systemctl", ["show", "--property=User", "--value", "dorack-agent"]);
   assert.equal(user.output.trim(), "dorack-agent");
+  await reports("a program that answers only here has a version", found => found?.host?.programs?.ollama === "0.40.18");
 
   if (existsSync("/var/run/docker.sock")) {
     const on = await run(program, ["docker", "on"]);
@@ -96,10 +103,28 @@ try {
   const updated = await installer();
   assert.equal(updated.code, 0, updated.output);
   await reports("an update keeps the connection", found => found?.state === "ok" && found.lastSeenAt > before);
+
+  if (!existsSync(smi)) {
+    assert.match(unit(), /^PrivateDevices=yes$/m);
+    writeFileSync(smi, '#!/bin/sh\nwhile :; do echo "0, Stand-in, 41, 1024, 4096, 50, [N/A]"; sleep 5; done\n', { mode: 0o755 });
+    standIn = true;
+    const again = await run(program, ["install"]);
+    assert.equal(again.code, 0, again.output);
+    assert.doesNotMatch(unit(), /PrivateDevices/);
+    assert.match(unit(), /^DevicePolicy=closed\nDeviceAllow=char-nvidia\* rw$/m);
+    await reports("a GPU is read once its driver is there", found => found?.metrics?.gpus?.[0]?.name === "Stand-in" && found.observed.vram === "4 GB");
+    const off = await run(program, ["install", "--gpu", "off"]);
+    assert.equal(off.code, 0, off.output);
+    assert.equal((await installer()).code, 0);
+    assert.match(unit(), /^PrivateDevices=yes$/m);
+    await reports("GPUs stay off after an update", found => found?.state === "ok" && !found.metrics.gpus);
+  } else console.log("skipped: there is a real NVIDIA driver here");
 } finally {
   if (existsSync(program)) console.log((await run(program, ["uninstall"])).output.trim());
+  if (standIn) rmSync(smi);
   await api("DELETE", "/api/nodes/" + id);
   files.close();
+  ollama.close();
 }
 untouched("removing the agent leaves nothing behind");
 assert.notEqual((await run("id", ["dorack-agent"])).code, 0, "the account is still there");

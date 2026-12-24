@@ -6,10 +6,14 @@ description: How to register AI programs such as Ollama and vLLM and read their 
 A server that runs AI models is registered like any other server. Add the server as a [node](/docs/nodes/) and
 [register the AI programs](/docs/map/#register-software) that run on it as software.
 
-## Note the GPU
+## See the GPU
 
-The **Overview** of a physical host, virtual machine, or container has the fields **GPU** and **VRAM**. You type
-them yourself. A node with a **GPU** gets a **GPU** mark on its card on the map.
+The **Overview** of a physical host, virtual machine, or container has the fields **GPU** and **VRAM**. The
+[agent](/docs/agent/#gpus) fills them in for NVIDIA and AMD GPUs, and also shows their use, VRAM, temperature, and
+power. Without an agent, type them yourself.
+
+A node with a GPU gets a **GPU** mark on its card on the map. A node that only has an integrated AMD GPU does not.
+Type something into the **GPU** field if you want the mark there too.
 
 If you do not see the fields, select **View all** next to **spec**.
 
@@ -51,6 +55,9 @@ Ollama unloads a model that has not been used for a while, so **None** is normal
 The models are not shown while the check fails.
 
 ## When it does not connect
+
+If you only need the version, you do not have to allow connections. The
+[agent](/docs/agent/#fields-that-fill-themselves) on the same server collects the version of Ollama and Magnitude.
 
 By default, Ollama, Magnitude, Strata, llama.cpp, and ComfyUI only accept connections from their own server. Dorack
 may not reach them even on the same server if it is installed as a container.

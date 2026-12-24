@@ -49,7 +49,9 @@ export interface FieldDef {
   unit?: string;
   source: FieldSource;
   selectable?: boolean;
-  agent?: boolean; // typed by hand, unless an agent reports meta.observed.<key>
+  // Typed by hand, unless an agent reports meta.observed.<key>. "maybe": not
+  // every host has it, so an empty field does not promise to fill itself.
+  agent?: boolean | "maybe";
   hint?: Localized; // one-line description shown in the gallery picker
 }
 
@@ -124,7 +126,7 @@ export function collectedValue(node: any, def: FieldDef, swId?: string): unknown
 // Whether an empty field can still fill itself, or waits for somebody to type.
 export function fillsItself(node: any, def: FieldDef, swId?: string): boolean {
   if (swId && programApi(swId)?.version && def.key === versionKey(swId)) return node?.meta?.softwareProbes?.[swId]?.type === swId;
-  return def.source !== "manual" || (!swId && !!def.agent && isAgentProbe(node?.meta?.probe));
+  return def.source !== "manual" || (!swId && def.agent === true && isAgentProbe(node?.meta?.probe));
 }
 
 // ── Axis 1: infra type → ordered detail entries ─────────────────────
@@ -137,8 +139,8 @@ export const TYPE_DETAIL: Record<string, DetailEntry[]> = {
     { key: "hostname", label: "hostname", source: "manual", agent: true, hint: { en: "Local network hostname", ko: "로컬 네트워크 호스트명" } },
     { key: "ip", label: "IP", source: "manual", agent: true, hint: { en: "Primary IP on the LAN", ko: "LAN 상의 주 IP" } },
     { key: "vendor", label: "vendor", source: "manual", hint: { en: "Hardware vendor or platform", ko: "하드웨어 벤더 / 플랫폼" } },
-    { key: "gpu", label: "GPU", source: "manual", hint: { en: "GPU model and count", ko: "GPU 모델과 개수" } },
-    { key: "vram", label: "VRAM", source: "manual", hint: { en: "GPU memory (e.g. 24 GB)", ko: "GPU 메모리 (예: 24 GB)" } },
+    { key: "gpu", label: "GPU", source: "manual", agent: "maybe", hint: { en: "GPU model and count", ko: "GPU 모델과 개수" } },
+    { key: "vram", label: "VRAM", source: "manual", agent: "maybe", hint: { en: "GPU memory (e.g. 24 GB)", ko: "GPU 메모리 (예: 24 GB)" } },
     // host-axis identity + metrics, from the agent or node_exporter.
     // Deliberately NOT sourced from "proxmox" — proxmox is a software, and
     // host info must survive swapping software in and out.
@@ -159,8 +161,8 @@ export const TYPE_DETAIL: Record<string, DetailEntry[]> = {
     { key: "kernel", label: "kernel", source: "system", hint: { en: "Guest kernel version", ko: "게스트 커널 버전" } },
     { key: "guest_os", label: "guest OS", source: "manual", hint: { en: "Guest OS reported by the host", ko: "호스트가 보고한 게스트 OS" } },
     { key: "vcpu", label: "vCPU", source: "system", hint: { en: "Allocated vCPU count", ko: "할당된 vCPU 수" } },
-    { key: "gpu", label: "GPU", source: "manual", hint: { en: "GPU model and count", ko: "GPU 모델과 개수" } },
-    { key: "vram", label: "VRAM", source: "manual", hint: { en: "GPU memory (e.g. 24 GB)", ko: "GPU 메모리 (예: 24 GB)" } },
+    { key: "gpu", label: "GPU", source: "manual", agent: "maybe", hint: { en: "GPU model and count", ko: "GPU 모델과 개수" } },
+    { key: "vram", label: "VRAM", source: "manual", agent: "maybe", hint: { en: "GPU memory (e.g. 24 GB)", ko: "GPU 메모리 (예: 24 GB)" } },
     { key: "uptime", label: "uptime", source: "system", hint: { en: "Time since last boot", ko: "마지막 부팅 이후 경과 시간" } },
     { key: "mac", label: "MAC", source: "system", hint: { en: "Primary NIC MAC address", ko: "주 NIC의 MAC 주소" } },
     { widget: "gauges", header: "nd.widget.resources", source: "system", metrics: ["cpu", "mem", "disk"] },
@@ -174,8 +176,8 @@ export const TYPE_DETAIL: Record<string, DetailEntry[]> = {
     { key: "os", label: "OS", source: "system", hint: { en: "Container OS template", ko: "컨테이너 OS 템플릿" } },
     { key: "kernel", label: "kernel", source: "system", hint: { en: "Shared host kernel", ko: "공유 호스트 커널" } },
     { key: "vcpu", label: "vCPU", source: "system", hint: { en: "Allocated vCPU count", ko: "할당된 vCPU 수" } },
-    { key: "gpu", label: "GPU", source: "manual", hint: { en: "GPU model and count", ko: "GPU 모델과 개수" } },
-    { key: "vram", label: "VRAM", source: "manual", hint: { en: "GPU memory (e.g. 24 GB)", ko: "GPU 메모리 (예: 24 GB)" } },
+    { key: "gpu", label: "GPU", source: "manual", agent: "maybe", hint: { en: "GPU model and count", ko: "GPU 모델과 개수" } },
+    { key: "vram", label: "VRAM", source: "manual", agent: "maybe", hint: { en: "GPU memory (e.g. 24 GB)", ko: "GPU 메모리 (예: 24 GB)" } },
     { key: "uptime", label: "uptime", source: "system", hint: { en: "Time since last boot", ko: "마지막 부팅 이후 경과 시간" } },
     { widget: "gauges", header: "nd.widget.resources", source: "system", metrics: ["cpu", "mem", "disk"] },
   ],

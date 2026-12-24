@@ -16,6 +16,17 @@ export interface HostFacts {
   programs?: Record<string, string>;
 }
 
+export interface GpuFacts {
+  name?: string;
+  // Part of the processor. It has no memory of its own to report.
+  integrated?: boolean;
+  percent?: number;
+  memoryUsed?: number;
+  memoryTotal?: number;
+  celsius?: number;
+  watts?: number;
+}
+
 export interface HostMetrics {
   cpuPercent?: number;
   memoryUsed?: number;
@@ -23,6 +34,7 @@ export interface HostMetrics {
   diskUsed?: number;
   diskTotal?: number;
   uptimeSeconds?: number;
+  gpus?: GpuFacts[];
 }
 
 export interface AgentReport {
@@ -90,6 +102,15 @@ function dockerFacts(value: unknown): DockerFacts | undefined {
   return present({ state, engine: text(d.engine, 32), total: amount(d.total, 100_000), containers });
 }
 
+function gpuFacts(value: unknown): GpuFacts[] | undefined {
+  const gpus = (Array.isArray(value) ? value.slice(0, 16) : []).map(bag).map(g => present({
+    name: text(g.name, 64), integrated: g.integrated === true || undefined, percent: amount(g.percent, 100),
+    memoryUsed: amount(g.memoryUsed), memoryTotal: amount(g.memoryTotal),
+    celsius: amount(g.celsius, 200), watts: amount(g.watts, 10_000),
+  }));
+  return gpus.length ? gpus : undefined;
+}
+
 export function readReport(value: unknown): AgentReport | null {
   const r = bag(value), m = bag(r.metrics);
   const instance = typeof r.instance === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(r.instance) ? r.instance : undefined;
@@ -101,7 +122,7 @@ export function readReport(value: unknown): AgentReport | null {
       cpuPercent: amount(m.cpuPercent, 100),
       memoryUsed: amount(m.memoryUsed), memoryTotal: amount(m.memoryTotal),
       diskUsed: amount(m.diskUsed), diskTotal: amount(m.diskTotal),
-      uptimeSeconds: amount(m.uptimeSeconds),
+      uptimeSeconds: amount(m.uptimeSeconds), gpus: gpuFacts(m.gpus),
     }),
   });
 }
@@ -114,11 +135,30 @@ function mainAddress(addresses: HostFacts["addresses"] = []) {
   return { ip: a && (v4(a) ?? a.ips[0]), mac: a?.mac };
 }
 
+const size = (used?: number, total?: number) => used === undefined || !total ? undefined
+  : { used: gibFromBytes(Math.min(used, total)), total: gibFromBytes(total), unit: "GB" };
+
+// Several of one kind are named once, as people write it: RTX 4090 × 2.
+function gpusFrom(gpus: GpuFacts[]) {
+  const names = gpus.map(g => g.name ?? "GPU");
+  const memory = gpus.reduce((sum, g) => sum + (g.memoryTotal ?? 0), 0);
+  return present({
+    gpu: [...new Set(names)].map(name => {
+      const count = names.filter(n => n === name).length;
+      return count > 1 ? `${name} × ${count}` : name;
+    }).join(", "),
+    vram: memory ? `${Math.round(gibFromBytes(memory))} GB` : undefined,
+    gpus: gpus.map(g => present({
+      name: g.name, integrated: g.integrated, pct: g.percent === undefined ? undefined : Math.round(g.percent),
+      vram: size(g.memoryUsed, g.memoryTotal),
+      celsius: g.celsius === undefined ? undefined : Math.round(g.celsius), watts: g.watts === undefined ? undefined : Math.round(g.watts),
+    })),
+  });
+}
+
 // The same observed.* shape the node_exporter check writes, so the detail view,
 // the map and the assistant connection read both alike.
 export function observedFrom({ host, docker, metrics: m = {} }: Partial<AgentReport>): Bag {
-  const size = (used?: number, total?: number) => used === undefined || !total ? undefined
-    : { used: gibFromBytes(Math.min(used, total)), total: gibFromBytes(total), unit: "GB" };
   const metrics = present({
     cpu: m.cpuPercent === undefined ? undefined : { pct: Math.round(m.cpuPercent * 10) / 10 },
     mem: size(m.memoryUsed, m.memoryTotal), disk: size(m.diskUsed, m.diskTotal),
@@ -127,7 +167,7 @@ export function observedFrom({ host, docker, metrics: m = {} }: Partial<AgentRep
     hostname: host?.name, ...mainAddress(host?.addresses), vcpu: host?.cpus,
     os: host?.os, kernel: host?.kernel,
     uptime: m.uptimeSeconds === undefined ? undefined : humanizeUptime(m.uptimeSeconds),
-    metrics: Object.keys(metrics).length ? metrics : undefined,
+    metrics: Object.keys(metrics).length ? metrics : undefined, ...(m.gpus && gpusFrom(m.gpus)),
     versions: host || docker ? versionsOf(host?.programs, docker) : undefined,
   });
 }
