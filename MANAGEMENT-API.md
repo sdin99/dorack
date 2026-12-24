@@ -227,6 +227,22 @@ memo, links and other settings to retain them.
 {"pgVersion":"auto","pgDatabase":"manual","dbSize":"auto","connections":"unset"}
 ```
 
+## AI program checks
+
+A program that reports on itself has a check named after it: `ollama`, `magnitude`,
+`strata`, `vllm`, `llamacpp`, `litellm`, `openwebui`, `comfyui`, `qdrant`, `langfuse`
+or `n8n`. Set it as the check of the same software. It takes only an address, without
+a path to ask for, a query or credentials.
+
+```json
+{ "meta": { "softwareProbes": { "ollama": { "type": "ollama", "url": "http://192.0.2.30:11434", "failureThreshold": 3 } } } }
+```
+
+The collector stores the version as `meta.observed.software.ollama.ollamaVersion` and,
+for Ollama, the models in memory as `loadedModels` (`name`, `size` in bytes, `gpu` in
+percent). A failed check keeps the version and removes the models. Without
+`failureThreshold`, one failure is an error. The web app suggests 3.
+
 ## Node identity and archive
 
 Use the server-assigned UUID (`uid`) to follow a node across ID changes.

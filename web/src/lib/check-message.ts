@@ -16,6 +16,8 @@ const reasons: [RegExp, string][] = [
   [/^not running in-cluster/, "cluster"],
   [/^proxmox not configured/, "proxmox"],
   [/^connected$/, "connected"],
+  [/^version (\S+)$/, "version"],
+  [/^another program answers$/, "stranger"],
   [/^scraped$/, "scraped"],
   [/^agent reporting$/, "agentOk"],
   [/^agent signal is late$/, "agentLate"],

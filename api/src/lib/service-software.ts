@@ -1,10 +1,12 @@
 import { customAllowed, customId, customOf, nameKey, softwareLabel } from "./custom-software.js";
+import { programApi, programApis, programUrl } from "./program-apis.js";
 
 // Shared by the node writer and web editors. A Service exposes these
 // programs, but does not imply anything about the host running them.
 export const servicePrograms = new Set([
   "postgresql", "redis", "nginx", "traefik", "grafana", "prometheus",
   "argocd", "jellyfin", "adguard", "nextcloud", "homeassistant",
+  ...Object.keys(programApis),
 ]);
 
 export function serviceType(type?: string) {
@@ -14,6 +16,7 @@ export function serviceType(type?: string) {
 export function serviceProtocols(id: string) {
   if (customId(id)) return ["http", "tcp"];
   if (!servicePrograms.has(id)) return [];
+  if (programApi(id)) return [id, "http", "tcp"];
   return id === "postgresql" || id === "redis" ? ["tcp"] : ["http", "tcp"];
 }
 
@@ -39,6 +42,10 @@ function signature(value: unknown, ip: unknown) {
   if (p.type === "tcp" && typeof p.port === "number" && Number.isInteger(p.port) && p.port > 0 && p.port <= 65535) {
     const host = (typeof p.host === "string" && p.host.trim()) || (typeof ip === "string" && ip.trim());
     if (host) return JSON.stringify(["tcp", host.toLowerCase(), p.port]);
+  }
+  if (programApi(p.type)) {
+    const url = programUrl(p.url);
+    return url && JSON.stringify([p.type, url]);
   }
   if (p.type === "http") {
     const url = httpTarget(p);

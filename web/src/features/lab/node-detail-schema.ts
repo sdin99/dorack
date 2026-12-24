@@ -1,6 +1,7 @@
 import { servicePrograms, serviceProtocols, serviceType } from "../../../../api/src/lib/service-software";
 import { customAllowed, customId, customOf } from "../../../../api/src/lib/custom-software";
 import { isAgentProbe } from "../../../../api/src/agents/policy";
+import { programApi, versionKey } from "../../../../api/src/lib/program-apis";
 
 // Per-type detail body schema.
 //
@@ -80,10 +81,12 @@ export function resolveFieldMode(mode: FieldMode | undefined, manual: unknown, c
 }
 
 // An agent finds the version of a program in its package or in the image of its
-// container. It belongs to the one field that holds the version.
+// container. It belongs to the one field that holds the version. What a program
+// says about itself when it is checked goes first.
 export function foundVersion(node: any, id: string, key: string): string | undefined {
   const def = SOFTWARE[id]?.entries.find(e => !isWidget(e) && e.label === "version" && e.key === key);
-  return def && node?.meta?.observed?.versions?.[id];
+  const observed = node?.meta?.observed;
+  return def && ((programApi(id) && observed?.software?.[id]?.[key]) ?? observed?.versions?.[id]);
 }
 
 export function softwareField(node: any, id: string, key: string) {
@@ -120,6 +123,7 @@ export function collectedValue(node: any, def: FieldDef, swId?: string): unknown
 
 // Whether an empty field can still fill itself, or waits for somebody to type.
 export function fillsItself(node: any, def: FieldDef, swId?: string): boolean {
+  if (swId && programApi(swId)?.version && def.key === versionKey(swId)) return node?.meta?.softwareProbes?.[swId]?.type === swId;
   return def.source !== "manual" || (!swId && !!def.agent && isAgentProbe(node?.meta?.probe));
 }
 
@@ -516,6 +520,131 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
       { key: "devices", label: "devices", source: "manual", hint: { en: "Connected devices", ko: "연결된 기기 수" } },
     ],
   },
+  ollama: {
+    name: "Ollama",
+    category: "AI",
+    description: "Runs open models and serves them over an API.",
+    appliesTo: COMPUTE,
+    probe: "ollama",
+    allowedProbeTypes: ["ollama", "http", "tcp"],
+    entries: [
+      { key: "ollamaVersion", label: "version", source: "manual", hint: { en: "Ollama version", ko: "Ollama 버전" } },
+    ],
+  },
+  magnitude: {
+    name: "Magnitude",
+    category: "AI",
+    description: "AI inference engine that spreads a model over GPU, RAM and SSD.",
+    appliesTo: COMPUTE,
+    probe: "magnitude",
+    allowedProbeTypes: ["magnitude", "http", "tcp"],
+    entries: [
+      { key: "magnitudeVersion", label: "version", source: "manual", hint: { en: "Magnitude version", ko: "Magnitude 버전" } },
+      { key: "magnitudeModel", label: "model", source: "manual", hint: { en: "Model it serves", ko: "서비스 중인 모델" } },
+    ],
+  },
+  strata: {
+    name: "Strata",
+    category: "AI",
+    description: "AI inference engine for large models on consumer hardware.",
+    appliesTo: COMPUTE,
+    probe: "strata",
+    allowedProbeTypes: ["strata", "http", "tcp"],
+    entries: [
+      { key: "strataVersion", label: "version", source: "manual", hint: { en: "Strata version", ko: "Strata 버전" } },
+      { key: "strataModel", label: "model", source: "manual", hint: { en: "Model it serves", ko: "서비스 중인 모델" } },
+    ],
+  },
+  vllm: {
+    name: "vLLM",
+    category: "AI",
+    description: "High-throughput AI inference server.",
+    appliesTo: COMPUTE,
+    probe: "vllm",
+    allowedProbeTypes: ["vllm", "http", "tcp"],
+    entries: [
+      { key: "vllmVersion", label: "version", source: "manual", hint: { en: "vLLM version", ko: "vLLM 버전" } },
+      { key: "vllmModel", label: "model", source: "manual", hint: { en: "Model it serves", ko: "서비스 중인 모델" } },
+    ],
+  },
+  llamacpp: {
+    name: "llama.cpp",
+    category: "AI",
+    description: "Lightweight AI inference server for GGUF models.",
+    appliesTo: COMPUTE,
+    probe: "llamacpp",
+    allowedProbeTypes: ["llamacpp", "http", "tcp"],
+    entries: [
+      { key: "llamacppVersion", label: "version", source: "manual", hint: { en: "llama.cpp version", ko: "llama.cpp 버전" } },
+      { key: "llamacppModel", label: "model", source: "manual", hint: { en: "Model it serves", ko: "서비스 중인 모델" } },
+    ],
+  },
+  litellm: {
+    name: "LiteLLM",
+    category: "AI",
+    description: "Gateway that offers many AI providers through one API.",
+    appliesTo: COMPUTE,
+    probe: "litellm",
+    allowedProbeTypes: ["litellm", "http", "tcp"],
+    entries: [
+      { key: "litellmVersion", label: "version", source: "manual", hint: { en: "LiteLLM version", ko: "LiteLLM 버전" } },
+    ],
+  },
+  openwebui: {
+    name: "Open WebUI",
+    category: "AI",
+    description: "Web chat interface for local and remote AI models.",
+    appliesTo: COMPUTE,
+    probe: "openwebui",
+    allowedProbeTypes: ["openwebui", "http", "tcp"],
+    entries: [
+      { key: "openwebuiVersion", label: "version", source: "manual", hint: { en: "Open WebUI version", ko: "Open WebUI 버전" } },
+    ],
+  },
+  comfyui: {
+    name: "ComfyUI",
+    category: "AI",
+    description: "Node-based image and video generation.",
+    appliesTo: COMPUTE,
+    probe: "comfyui",
+    allowedProbeTypes: ["comfyui", "http", "tcp"],
+    entries: [
+      { key: "comfyuiVersion", label: "version", source: "manual", hint: { en: "ComfyUI version", ko: "ComfyUI 버전" } },
+    ],
+  },
+  qdrant: {
+    name: "Qdrant",
+    category: "AI",
+    description: "Vector database for search and RAG.",
+    appliesTo: COMPUTE,
+    probe: "qdrant",
+    allowedProbeTypes: ["qdrant", "http", "tcp"],
+    entries: [
+      { key: "qdrantVersion", label: "version", source: "manual", hint: { en: "Qdrant version", ko: "Qdrant 버전" } },
+    ],
+  },
+  langfuse: {
+    name: "Langfuse",
+    category: "AI",
+    description: "Tracing and evaluation for LLM applications.",
+    appliesTo: COMPUTE,
+    probe: "langfuse",
+    allowedProbeTypes: ["langfuse", "http", "tcp"],
+    entries: [
+      { key: "langfuseVersion", label: "version", source: "manual", hint: { en: "Langfuse version", ko: "Langfuse 버전" } },
+    ],
+  },
+  n8n: {
+    name: "n8n",
+    category: "AI",
+    description: "Workflow automation with AI steps.",
+    appliesTo: COMPUTE,
+    probe: "n8n",
+    allowedProbeTypes: ["n8n", "http", "tcp"],
+    entries: [
+      { key: "n8nVersion", label: "version", source: "manual", hint: { en: "n8n version", ko: "n8n 버전" } },
+    ],
+  },
 };
 
 // Default probe type for a software id (the probe form's preset on a software
@@ -524,6 +653,11 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
 export function softwareProbeType(swId: string): string {
   if (customId(swId)) return "http";
   return SOFTWARE[swId]?.probe || 'tcp';
+}
+
+// How a check is called wherever people choose or read it.
+export function checkName(type: string): string {
+  return programApi(type) ? SOFTWARE[type].name + " API" : type === "postgresql" ? "PostgreSQL" : type.toUpperCase();
 }
 
 export function program(node: { meta?: Record<string, unknown> } | undefined, id: string): SoftwareTemplate | undefined {

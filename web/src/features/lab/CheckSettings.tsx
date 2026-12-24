@@ -13,11 +13,13 @@ import { CardIcon } from "./CardGallery";
 import { AgentCheck } from "./AgentCheck";
 import { agentKey, isWindows, removeCommand, useAgentSetup } from "./agent";
 import { FreshnessField } from "./FreshnessField";
-import { allowedProbeTypesFor, program, softwareIds } from "./node-detail-schema";
-import { dockerHostOf, makeDraft, editDraft, endpoint, checkProbe, validTarget, type Draft, type SoftwareNode } from "./software-settings";
+import { ProgramHint } from "./ProgramHint";
+import { allowedProbeTypesFor, checkName, program, softwareIds } from "./node-detail-schema";
+import { dockerHostOf, makeDraft, editDraft, endpoint, checkProbe, usualUrl, validTarget, type Draft, type SoftwareNode } from "./software-settings";
 import type { Target } from "./Monitoring";
 import { newDuplicate, serviceType } from "../../../../api/src/lib/service-software";
 import { customId } from "../../../../api/src/lib/custom-software";
+import { programApi } from "../../../../api/src/lib/program-apis";
 import { isAgentProbe, LOST_AFTER_MS } from "../../../../api/src/agents/policy";
 
 type Confirmation = "discard" | "stop" | "reset" | "disconnect";
@@ -81,8 +83,7 @@ export function CheckSettings({ node, target, connect }: { node: SoftwareNode; t
   const blocked = !!duplicate || (monitor && !valid) || waiting || stale || saving;
   const sweep = collector?.intervalMs || 30000;
   const duration = (ms: number) => t("sw.seconds", { count: ms / 1000 });
-  const protocol = (value: string) => value === "agent" ? t("monitor.agent") : value === "container" ? t("monitor.container") : value === "system" ? t("monitor.system") :
-    value === "postgresql" ? "PostgreSQL" : value.toUpperCase();
+  const protocol = (value: string) => value === "agent" ? t("monitor.agent") : value === "container" ? t("monitor.container") : value === "system" ? t("monitor.system") : checkName(value);
   const live = reason === "result";
   const activeLabel = t(live || status === "unmonitored" ? "status." + status : "health." + reason);
   const detail = infra ? t("nd.aspectInfra") : node.name;
@@ -177,7 +178,7 @@ export function CheckSettings({ node, target, connect }: { node: SoftwareNode; t
   const field = (key: "host" | "port" | "url" | "expect" | "namespace" | "pve" | "checkPort", label: string) =>
     <label>{label}<input className="nf-input" autoComplete="off" spellCheck={false}
       value={draft[key]} inputMode={key === "port" || key === "checkPort" ? "numeric" : undefined}
-      placeholder={key === "host" ? ip : key === "expect" ? "2xx" : key === "port" && type === "system" ? "9100" : ""}
+      placeholder={key === "host" ? ip : key === "expect" ? "2xx" : key === "port" && type === "system" ? "9100" : key === "url" && programApi(type) ? usualUrl(node, type) : ""}
       onChange={e => edit({ [key]: e.target.value })} /></label>;
   const choice = (label: string, key: "timeout" | "threshold" | "interval" | "lostAfter", values: number[], render: (n: number) => string) =>
     <div>{label}<Dropdown ariaLabel={label} value={String(draft[key])} onChange={n => edit({ [key]: Number(n) })}
@@ -200,7 +201,7 @@ export function CheckSettings({ node, target, connect }: { node: SoftwareNode; t
       <header>
         <button className="check-settings-back" aria-label={t("action.back")} onClick={close} disabled={saving}>←</button>
         <h2 id={title}>{t("nd.openMonitoringSettings")}</h2>
-        <GuideLink page="monitoring/" />
+        <GuideLink page={programApi(type) ? "ai-servers/" : "monitoring/"} />
         <button aria-label={t("action.close")} onClick={close} disabled={saving}>×</button>
       </header>
       <div className="check-settings-body" inert={saving}>
@@ -262,7 +263,7 @@ export function CheckSettings({ node, target, connect }: { node: SoftwareNode; t
                   <p>{t(binding ? "pg.changed" : "pg.missing")}</p>
                   {binding && <button className="nf-btn" onClick={() => protocolChange(type)}>{t("pg.rebind")}</button>}
                 </>}
-              </div> : type === "http" ? <>{field("url", "URL")}{field("expect", t("sw.expect"))}</> :
+              </div> : programApi(type) ? <>{field("url", t("sw.address"))}<ProgramHint type={type} /></> : type === "http" ? <>{field("url", "URL")}{field("expect", t("sw.expect"))}</> :
                 type === "k8s" ? field("namespace", t("infraChange.names.k8s_namespace")) :
                 type === "proxmox" ? <>{field("pve", t("sw.pve"))}{field("host", t("sw.host"))}</> :
                 <div className="check-settings-pair">{field("host", t("sw.host"))}{field("port", t("sw.port"))}</div>}
@@ -274,7 +275,7 @@ export function CheckSettings({ node, target, connect }: { node: SoftwareNode; t
               {!reported && <FreshnessField value={draft.freshness} interval={infra ? 0 : draft.interval} onChange={freshness => edit({ freshness })} />}
             </div>
             {check && !reported && <p>{t("monitor.savedPolicy", { period: duration(check.periodMs), validity: duration(check.validForMs) })}</p>}
-            {!pg && !byHost && !valid && <p className="node-monitor-error">{t(byAgent ? "agent.portInvalid" : "sw.invalid")}</p>}
+            {!pg && !byHost && !valid && <p className="node-monitor-error">{t(byAgent ? "agent.portInvalid" : programApi(type) ? "sw.invalidAddress" : "sw.invalid")}</p>}
             {duplicate && <p role="alert" className="node-monitor-error">{t("monitor.duplicate", {
               name: duplicate === "infra" ? t("sw.baseCheck") : program(node, duplicate)?.name ?? duplicate,
             })}</p>}

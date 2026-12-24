@@ -112,7 +112,9 @@ Both delete the `node_modules` that the pod is using.
 
 A check is stored as a probe in the `meta` of its node. The `type` of the probe
 selects an adapter under `api/src/health/adapters/`: `tcp`, `http`, `k8s`,
-`proxmox`, `system` (node_exporter) or `postgresql`.
+`proxmox`, `system` (node_exporter) or `postgresql`. AI programs share the adapter
+`program.ts`: their `type` is the id of the program, and `api/src/lib/program-apis.ts`
+lists the paths it may ask for. Add only paths that do not run a model.
 
 To add a source, add one file there and register it once. An adapter takes the
 probe and returns a status and, optionally, the values it read. It returns

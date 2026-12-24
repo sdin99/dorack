@@ -5,6 +5,7 @@ import {
   type NodeUpdatePayload, type ApiNode,
 } from "./data-source/api";
 import { customOf, validCustom } from "../../../api/src/lib/custom-software";
+import { programApi } from "../../../api/src/lib/program-apis";
 
 type Target = Pick<ApiNode, "id" | "uid" | "editVersion">;
 type Edit = Target & { checksRemoved?: boolean; before: NodeUpdatePayload; after: NodeUpdatePayload };
@@ -53,7 +54,7 @@ const bag = (value: unknown): Bag =>
 const addressKeys = ["type", "host", "port", "database", "url", "expect", "node", "namespace"];
 function address(value: unknown) {
   const p = bag(value);
-  if (typeof p.type !== "string" || !["tcp", "http", "postgresql", "proxmox", "k8s", "system"].includes(p.type)) return;
+  if (!programApi(p.type) && !["tcp", "http", "postgresql", "proxmox", "k8s", "system"].includes(String(p.type))) return;
   if (/[@/\\\s?#]/.test(String(p.host ?? "")) || String(p.database ?? "").includes("://")) return;
   if (p.url) {
     try {

@@ -47,7 +47,7 @@ function matchExpect(status: number, expect: HttpProbe["expect"]): boolean {
 
 // fetch() only says "fetch failed". The reason — refused, unknown name, bad
 // certificate — is in its cause.
-function errMsg(e: unknown): string {
+export function errMsg(e: unknown): string {
   if (!(e instanceof Error)) return String(e);
   const { code, message } = (e.cause ?? {}) as { code?: string; message?: string };
   // OpenSSL's own text is a dump of addresses and source lines.

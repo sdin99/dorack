@@ -6,7 +6,11 @@
 // script cannot tell "my request is wrong" from "the server broke" unless
 // bad input reliably produces a 400 that names the field, and "reliably" is
 // only true if something checks.
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { getAdapter } from "../api/dist/health/registry.js";
+import { programApis } from "../api/dist/lib/program-apis.js";
 import { NODE_TYPES } from "../api/dist/lib/node-types.js";
 import { isMonitored, withMonitored } from "../api/dist/lib/monitored.js";
 import { coordinateId, probeClaims, probeForCoordinate } from "../api/dist/health/coordinates.js";
@@ -256,6 +260,106 @@ accepts("a short-form type", () => validateNode({ id: "a", type: "svc", name: "x
     }
   }
 }
+
+// ── Programs that are checked through their own API ────────────────────────
+const ollama = { type: "ollama", url: "http://192.0.2.30:11434" };
+const patchCheck = (id, probe) => validateNode({ meta: { softwareProbes: { [id]: probe } } }, { partial: true });
+accepts("program check", () => patchCheck("ollama", { ...ollama, intervalMs: 60000, failureThreshold: 3 }));
+accepts("program check behind a path", () => patchCheck("ollama", { ...ollama, url: "https://ai.example.com/ollama/" }));
+accepts("a program may be checked over HTTP", () => patchCheck("ollama", { type: "http", url: ollama.url }));
+for (const [name, id, probe] of [
+  ["of another program", "vllm", ollama], ["with a key", "ollama", { ...ollama, apiKey: "sample" }],
+  ["with a path of its own", "ollama", { ...ollama, path: "/api/generate" }], ["without an address", "ollama", { type: "ollama" }],
+  ["with a login", "ollama", { ...ollama, url: "http://user:sample@192.0.2.30:11434" }],
+  ["with a query", "ollama", { ...ollama, url: ollama.url + "/?token=sample" }],
+  ["of a file", "ollama", { ...ollama, url: "file:///etc/hosts" }], ["with a broken policy", "ollama", { ...ollama, timeoutMs: 0 }],
+]) rejects("program check " + name, () => patchCheck(id, probe), id === "vllm" ? "ollama" : id);
+rejects("a node itself has no program check", () => validateNode({ meta: { probe: ollama } }, { partial: true }), "ollama");
+rejects("no login on an inactive program check", () => validateNode({
+  meta: { softwareSettings: { ollama: { endpoint: { ...ollama, url: "http://user:sample@192.0.2.30" } } } } }, { partial: true }), "ollama");
+
+// Answers as the programs give them. Only Ollama and Magnitude were recorded
+// from a running one, the others follow their source and documentation.
+const json = body => [200, JSON.stringify(body)];
+const answers = {
+  ollama: { "/api/version": json({ version: "0.40.18" }), "/api/ps": json({ models: [
+    { name: "qwen3:8b", model: "qwen3:8b", size: 6_000_000_000, size_vram: 4_500_000_000, details: { family: "qwen3" } }] }) },
+  magnitude: { "/health": json({ service: "magnitude-acn", version: "0.3.44", state: { _tag: "Ready" } }) },
+  strata: { "/health": json({ status: "ok" }) },
+  vllm: { "/health": [200, ""], "/version": json({ version: "0.9.1" }) },
+  llamacpp: { "/health": json({ status: "ok" }), "/props": json({ build_info: "b6987-1a2b3c4" }) },
+  litellm: { "/health/liveliness": json("I'm alive!") },
+  openwebui: { "/health": json({ status: true }), "/api/version": json({ version: "0.6.36" }) },
+  comfyui: { "/system_stats": json({ system: { comfyui_version: "0.3.68" }, devices: [] }) },
+  qdrant: { "/readyz": [200, "all shards are ready"], "/": json({ title: "qdrant - vector search engine", version: "1.21.0" }) },
+  langfuse: { "/api/public/health": json({ status: "OK", version: "4.104.0" }) },
+  n8n: { "/healthz": json({ status: "ok" }) },
+};
+let served = {}, asked = [];
+const server = createServer((req, res) => {
+  asked.push(req.method + " " + req.url);
+  const [status, body, headers] = served[req.url] ?? [404, "not found"];
+  if (body === undefined) return; // never answers
+  res.writeHead(status, headers).end(body);
+});
+await new Promise(done => server.listen(0, "127.0.0.1", done));
+const base = "http://127.0.0.1:" + server.address().port;
+const check = (type, routes, timeoutMs = 2000, url = base) => {
+  served = routes; asked = [];
+  return getAdapter(type).probe({ type, url }, { signal: AbortSignal.timeout(timeoutMs), timeoutMs });
+};
+const program = async (name, fn) => {
+  try { await fn(); pass++; } catch (e) { failures.push(`${name}: ${e.message}`); }
+};
+const versions = { ollama: "0.40.18", magnitude: "0.3.44", vllm: "0.9.1", llamacpp: "b6987-1a2b3c4", openwebui: "0.6.36",
+  comfyui: "0.3.68", qdrant: "1.21.0", langfuse: "4.104.0" };
+await program("every program has an example answer", () => assert.deepEqual(Object.keys(answers).sort(), Object.keys(programApis).sort()));
+for (const [type, routes] of Object.entries(answers)) await program(type + " answers", async () => {
+  const result = await check(type, routes);
+  assert.equal(result.status, "ok");
+  assert.equal(result.observed[type + "Version"], versions[type]);
+  assert.equal(result.message, versions[type] ? "version " + versions[type] : "HTTP 200");
+  // Nothing else is asked for, so nothing runs a model.
+  assert.deepEqual(asked.sort(), Object.keys(routes).map(path => "GET " + path).sort());
+});
+await program("models in memory, and the part on the GPU", async () => {
+  assert.deepEqual((await check("ollama", answers.ollama)).observed.loadedModels, [{ name: "qwen3:8b", size: 6_000_000_000, gpu: 75 }]);
+  const idle = await check("ollama", { ...answers.ollama, "/api/ps": json({ models: [] }) });
+  assert.deepEqual([idle.status, idle.observed.loadedModels], ["ok", []]);
+  const many = Array.from({ length: 50 }, (_, i) => ({ name: "m" + i, size: 1, size_vram: 0 }));
+  assert.equal((await check("ollama", { ...answers.ollama, "/api/ps": json({ models: many }) })).observed.loadedModels.length, 20);
+});
+await program("a program below a path", async () => {
+  await check("strata", { "/ai/health": json({}) }, 2000, base + "/ai/");
+  assert.deepEqual(asked, ["GET /ai/health"]);
+});
+await program("a key for the version is no fault", async () => {
+  const result = await check("llamacpp", { ...answers.llamacpp, "/props": [401, "{}"] });
+  assert.deepEqual([result.status, result.message, result.observed], ["ok", "HTTP 200", {}]);
+});
+await program("a slow or refused list of models is no fault", async () => {
+  for (const ps of [[503, "busy"], [200, undefined]]) {
+    const result = await check("ollama", { ...answers.ollama, "/api/ps": ps }, 300);
+    assert.deepEqual([result.status, result.observed], ["ok", { ollamaVersion: "0.40.18" }]);
+  }
+});
+const page = [200, "<!doctype html><title>sign in</title>"];
+for (const [name, type, routes, message] of [
+  ["a web page", "ollama", { "/api/version": page, "/api/ps": page }, "another program answers"],
+  ["a program with a version but no models", "ollama", { "/api/version": json({ version: "0.6.36" }) }, "another program answers"],
+  ["a version that is not one", "langfuse", { "/api/public/health": json({ version: "<img src=x>" }) }, "another program answers"],
+  ["an answer without end", "magnitude", { "/health": [200, JSON.stringify({ version: "1.0.0", pad: "x".repeat(300_000) })] }, "another program answers"],
+  ["a program that is starting", "llamacpp", { "/health": [503, "{}"] }, "HTTP 503"],
+  ["a key for everything", "strata", { "/health": [401, "{}"] }, "HTTP 401"],
+  ["a redirect", "strata", { "/health": [302, "", { location: "/elsewhere" }], "/elsewhere": json({}) }, "HTTP 302"],
+  ["no answer in time", "strata", { "/health": [200, undefined] }, "timeout after 300ms"],
+]) await program(name, async () => {
+  const result = await check(type, routes, 300);
+  assert.deepEqual([result.status, result.message, result.observed], ["err", message, undefined]);
+  assert.ok(!asked.includes("GET /elsewhere"));
+});
+server.closeAllConnections();
+server.close();
 
 if (failures.length) {
   console.error(`validate: ${failures.length} failure(s), ${pass} passed\n`);

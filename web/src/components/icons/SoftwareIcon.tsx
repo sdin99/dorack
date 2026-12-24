@@ -12,6 +12,7 @@ import {
   siPostgresql, siJellyfin, siAdguard, siProxmox,
   siTraefikproxy, siNginx, siGrafana, siPrometheus,
   siArgo, siDocker, siRedis, siNextcloud, siHomeassistant,
+  siOllama, siVllm, siQdrant, siN8n,
 } from "simple-icons";
 
 interface SimpleIconShape { path: string; hex: string; title: string; }
@@ -30,6 +31,10 @@ const SOFTWARE_ICON: Record<string, SimpleIconShape> = {
   redis: siRedis,
   nextcloud: siNextcloud,
   homeassistant: siHomeassistant,
+  ollama: siOllama,
+  vllm: siVllm,
+  qdrant: siQdrant,
+  n8n: siN8n,
 };
 
 export function SoftwareIcon({
@@ -45,7 +50,8 @@ export function SoftwareIcon({
 }) {
   const icon = SOFTWARE_ICON[id];
   if (!icon) return null;
-  const fill = brand ? `#${icon.hex}` : "currentColor";
+  // A black mark would vanish on the dark theme.
+  const fill = brand && icon.hex !== "000000" ? `#${icon.hex}` : "currentColor";
   return (
     <svg
       width={size}

@@ -3,6 +3,7 @@ import { NodeIcon } from "@/components/icons/NodeIcon";
 import { SoftwareIcon, hasSoftwareIcon } from "@/components/icons/SoftwareIcon";
 import { iconForType, type IconNode } from "@/lib/icon-map";
 import { customOf, type CustomSoftware } from "../../../../api/src/lib/custom-software";
+import { programApi } from "../../../../api/src/lib/program-apis";
 
 const shapes = {
   code: "M8 6l-6 6 6 6M16 6l6 6-6 6M14 4l-4 16",
@@ -33,6 +34,7 @@ export function CardIcon({ mode, id, size, currentNode, softwareNode }: {
   const custom = customOf(softwareNode?.meta, id);
   if (custom) return <ProgramIcon icon={custom.icon} size={size} />;
   if (mode === "software" && hasSoftwareIcon(id)) return <SoftwareIcon id={id} size={size} brand />;
+  if (mode === "software" && programApi(id)) return <ProgramIcon icon="cpu" size={size} />;
   if (mode === "infra" && id === (currentNode?.type || currentNode?.kind)) {
     return <NodeIcon node={currentNode} size={size} />;
   }

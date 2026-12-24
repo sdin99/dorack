@@ -18,7 +18,7 @@ test("hosted app registration is manual and duplicate probes are blocked from ei
     await page.locator(".sw-open").click();
     const panel = page.locator(".sw-overlay .ic-panel");
     const save = panel.locator(".nf-btn--primary");
-    await expect(panel.locator("[data-software]")).toHaveCount(11);
+    await expect(panel.locator("[data-software]")).toHaveCount(22);
     await expect(panel.locator('[data-software="docker"]')).toHaveCount(0);
     await panel.locator('[data-software="grafana"]').click();
     await panel.getByLabel("버전", { exact: true }).fill("11.4.0");

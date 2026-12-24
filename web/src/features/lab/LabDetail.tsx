@@ -18,6 +18,7 @@ import { ConnectionEditor, ConnectionList } from "./ConnectionEditor";
 import { FreshnessField } from "./FreshnessField";
 import { inventoryTone, toneColor } from "@/lib/node-status";
 import { canonicalType, program } from "./node-detail-schema";
+import type { LoadedModel } from "../../../../api/src/lib/program-apis";
 import { customId, customOf } from "../../../../api/src/lib/custom-software";
 import { newDuplicate, serviceType } from "../../../../api/src/lib/service-software";
 import { Dropdown } from "@/components/Dropdown";
@@ -162,11 +163,11 @@ function EditableSpecRow({
 }
 
 // Read-only row for what a check read.
-function CollectedRow({ k, value }) {
+function CollectedRow({ k, value, children }: { k: string; value?: unknown; children?: React.ReactNode }) {
   return (
     <div className="spec spec--auto">
       <div className="spec-k">{k}</div>
-      <div className="spec-v">{String(value)}</div>
+      <div className="spec-v">{children ?? String(value)}</div>
       <div className="spec-tag"><AutoMark /></div>
     </div>
   );
@@ -601,17 +602,18 @@ function FieldRows({ node, fieldDefs, setManual, showAll, swId }: { node: any; f
         // It wins over a reading. Delete is offered only when there's something
         // the user owns to remove — you can't "delete" a reading.
         const overridden = isFieldSet(node?.meta?.manual?.[def.key]);
+        const name = swId && def.label === 'version' ? t('sw.version') : def.label;
         const text = has ? `${fmtVal(val)}${def.unit ? ` ${def.unit}` : ''}` : undefined;
         // A typed value stays until someone chooses the collected one.
         const collected = collectedValue(node, def, swId);
         const display = !overridden || !isFieldSet(collected) || String(collected) === String(val) ? text
           : <>{text}<small className="sw-reading">{t('sw.mode.collected', { value: fmtVal(collected) })} <button type="button"
-              className="sw-link" aria-label={t('sw.revertField', { field: def.label })}
+              className="sw-link" aria-label={t('sw.revertField', { field: name })}
               onClick={() => setManual(def.key, null)}>{t('sw.revert')}</button></small></>;
         return (
           <EditableSpecRow
             key={def.key}
-            k={def.label}
+            k={name}
             value={has ? String(val) : ''}
             display={display}
             mark={has ? !overridden && <AutoMark /> : fillsItself(node, def, swId) && <AutoMark waiting />}
@@ -820,6 +822,18 @@ function NamespaceServices({ services, onJumpNode }) {
   </section>;
 }
 
+// What an AI server holds in memory now. None is normal: it lets a model go
+// once nobody asks for it. An old answer would say nothing about now.
+function LoadedModels({ node, id, working }: { node: any; id: string; working: boolean }) {
+  const { t } = useTranslation();
+  const models: LoadedModel[] | undefined = node.meta?.observed?.software?.[id]?.loadedModels;
+  if (!working || !models) return null;
+  return <CollectedRow k={t('sw.loadedModels')}>{!models.length ? t('sw.noModels') : models.map(m =>
+    <div key={m.name}>{m.name}
+      <small className="sw-reading">{[m.size && (m.size / 1e9).toFixed(1) + ' GB', 'GPU ' + m.gpu + '%'].filter(Boolean).join(' · ')}</small>
+    </div>)}</CollectedRow>;
+}
+
 function SoftwareSections({ node, updateNode, showAll, onConfigureSoftware }) {
   const checks = node.currentHealth?.checks;
   const ids = softwareIds(node);
@@ -862,6 +876,7 @@ function SoftwareSections({ node, updateNode, showAll, onConfigureSoftware }) {
               {custom?.version && <div className="spec"><span className="spec-k">{t("sw.version")}</span>
                 <span className="spec-v">{custom.version}</span></div>}
               <FieldRows node={node} fieldDefs={defs} setManual={setManual} showAll={showAll} swId={id} />
+              <LoadedModels node={node} id={id} working={checks?.[id]?.status === 'ok'} />
               {visible.map(({ def, value, mode, observed }) => {
                 const label = loc(def.hint, i18n.language) || def.label;
                 if (mode === 'auto') return <CollectedRow key={def.key} k={label} value={value} />;
