@@ -15,11 +15,11 @@
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
-    "@hono/node-server": "^1.14.0",
+    "@hono/node-server": "^1.19.18",
     "chokidar": "^5.0.0",
     "drizzle-orm": "^0.45.2",
     "gray-matter": "^4.0.3",
-    "hono": "^4.12.25",
+    "hono": "^4.13.26",
     "isomorphic-git": "^1.38.8",
     "postgres": "^3.4.5",
     "remark-directive": "4.0.0",
