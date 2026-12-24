@@ -23,6 +23,7 @@ other services use the [status summary](https://dorack.dev/docs/api/), and AI ap
 | `k8s_service` | A Service that exposes pods. | `k8s` |
 | `k8s_pvc` | A PersistentVolumeClaim. | `k8s` |
 | `k8s_cronjob` | A scheduled batch job. | `k8s` |
+| `k8s_database` | A database that a Kubernetes operator runs as one cluster. | `k8s` |
 | `external_service` | A service you depend on but do not run. | `http` |
 | `hosted_app` | An app you deploy and maintain that runs on another provider's platform. | `http` |
 | `share` | A network file share (NFS, SMB). | `tcp` |

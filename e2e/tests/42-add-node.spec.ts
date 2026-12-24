@@ -55,7 +55,7 @@ test("a node is added where the selection says, starting from the types that fit
     // A volume claim has nothing below it, so the new node goes beside it.
     await plus(page, "disk" + u, isMobile);
     await expect(place).toHaveText(`zeta${u} › alpha${u} › apps${u}`);
-    await expect(types(page)).toHaveText(["서비스", "PVC", "크론잡"]);
+    await expect(types(page)).toHaveText(["서비스", "DB 클러스터", "크론잡", "PVC"]);
 
     // The place can be changed: the list is in tree order and can be searched.
     await page.getByRole("button", { name: "위치 변경" }).click();
@@ -76,7 +76,7 @@ test("a node is added where the selection says, starting from the types that fit
 
     // Nothing is out of reach, and a picked type stays when the place changes.
     await page.getByRole("button", { name: "다른 유형" }).click();
-    await expect(types(page)).toHaveCount(13);
+    await expect(types(page)).toHaveCount(14);
     await form(page).getByRole("radio", { name: "라우터" }).check();
     await page.getByRole("button", { name: "추천 유형만 보기" }).click();
     await expect(types(page)).toHaveText(["가상 머신", "컨테이너", "클러스터", "공유 폴더", "MCP 서버", "라우터"]);

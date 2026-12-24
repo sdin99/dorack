@@ -6,7 +6,7 @@
 .create-node, .create-node > label, .create-field, .create-id, .create-node fieldset { display: grid; min-width: 0; gap: 8px; }
 .create-node {
   gap: 16px; color: var(--fg-1); font: 500 14px/1.5 var(--sans); grid-auto-rows: max-content;
-  min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px; margin: -4px;
+  min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 8px; margin: -4px -8px;
 }
 .create-node fieldset { border: 0; padding: 0; margin: 0; }
 .create-node legend { padding: 0; margin-bottom: 8px; }

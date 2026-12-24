@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { GuideLink } from "@/components/GuideLink";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { DismissOnBack } from "@/lib/DismissOnBack";
 import { fetchNodeAgent } from "@/lib/data-source/api";
@@ -10,7 +11,7 @@ import { iconForType } from "@/lib/icon-map";
 import { isAgentProbe } from "../../../../api/src/agents/policy";
 import { mcpUrl } from "../../../../api/src/lib/mcp-servers";
 import { agentKey } from "../lab/agent";
-import { asSoftware, containerNode, containerSlug, imageName, placedNode } from "../lab/collected";
+import { asSoftware, containerNode, containerSlug, databaseNode, foundDatabases, imageName, placedNode } from "../lab/collected";
 import { MCP, newMcp } from "../lab/mcp";
 import { Modal } from "../lab/RunbookControls";
 import { INFRA_META, newProgramId, program } from "../lab/node-detail-schema";
@@ -70,13 +71,20 @@ export function CreateNode({ initial, onCancel, onCreated }: {
   const list = isAgentProbe(host?.meta.probe) && data?.agent?.docker?.state === "on" ? data.agent.containers ?? [] : [];
   const found = host && type === "container"
     ? list.filter(c => !placedNode(host, c, nodes) && !asSoftware(host, c, list)).sort((a, b) => a.name.localeCompare(b.name)) : [];
-  const collected = !!found.length && !byHand;
-  const container = collected ? found.find(c => picked === null || c.name === picked) : undefined;
+  // Or the database clusters in this namespace, in the same way.
+  const isDatabase = type === "k8s_database";
+  const databases = host && isDatabase ? foundDatabases(host, nodes) : [];
+  const choices = isDatabase ? databases.map(d => ({ name: d.name, note: `${d.engine} · ${d.ready}/${d.instances}` }))
+    : found.map(c => ({ name: c.name, note: [program(host ?? undefined, c.program ?? "")?.name ?? imageName(c), c.version].filter(Boolean).join(" ") }));
+  const collected = !!choices.length && !byHand;
+  const choice = collected ? choices.find(c => picked === null || c.name === picked) : undefined;
+  const container = choice && found.find(c => c.name === choice.name);
+  const database = choice && databases.find(d => d.name === choice.name);
 
   const server = TYPE_GROUPS.servers.includes(type);
   const byAgent = server && !collected;
   const hasIp = byAgent || type === "router";
-  const realName = collected ? container?.name ?? "" : name.trim();
+  const realName = collected ? choice?.name ?? "" : name.trim();
   const taken = new Set([...nodes, ...archivedNodes].map(n => n.id));
   const autoId = realName ? uniqueSlug(collected ? containerSlug(realName) : slugify(realName) || "node", taken) : "";
   const id = manualId === null ? autoId : manualId.trim();
@@ -107,8 +115,9 @@ export function CreateNode({ initial, onCancel, onCreated }: {
       ...(address.trim() && { endpoint: { type: MCP, url: address.trim() } }) } } };
     const manual = { ...(!moved && type === initial.type && initial.manual), ...(hasIp && ip.trim() && { ip: ip.trim() }) };
     try {
-      if (container) setPicked(container.name);
+      if (choice) setPicked(choice.name);
       await createNode(host && container ? containerNode(host, container, id)
+        : host && database ? databaseNode(host, database, id)
         : { id, name: name.trim(), type: mcp ? runtime : type, parentId: parent?.id ?? null, status: "unknown",
           meta: mcp ? software : Object.keys(manual).length ? { manual } : {} });
       onCreated(id, byAgent && connect);
@@ -124,11 +133,11 @@ export function CreateNode({ initial, onCancel, onCreated }: {
 
   const typeName = (key: string) => key === MCP ? t("mcpServer.name") : t("infraChange.names." + key, { defaultValue: INFRA_META[key]?.name });
   const cards = (types: string[]) => <div className="create-types">{types.map(key => <label key={key}>
-    <input type="radio" name="create-type" value={key} checked={key === type} disabled={busy} onChange={() => setType(key)} />
+    <input type="radio" name="create-type" value={key} checked={key === type} disabled={busy} onChange={() => { setType(key); setPicked(null); }} />
     <NodeIcon kind={key === MCP ? "mcp" : iconForType(key)} size={30} /><span>{typeName(key)}</span>
   </label>)}</div>;
-  const swap = !!found.length && <button type="button" className="create-link" disabled={busy}
-    onClick={() => { setByHand(collected); setRefocus(refocus + 1); }}>{t(collected ? "createNode.byHand" : "createNode.fromCollected")}</button>;
+  const swap = !!choices.length && <button type="button" className="create-link" disabled={busy}
+    onClick={() => { setByHand(collected); setRefocus(refocus + 1); }}>{t(collected ? "createNode.byHand" : isDatabase ? "createNode.fromDatabases" : "createNode.fromCollected")}</button>;
   const path = parent ? getPath(parent.id).map(n => n.name).join(" › ") || parent.name : t("createNode.root");
 
   return <>
@@ -162,13 +171,15 @@ export function CreateNode({ initial, onCancel, onCreated }: {
         </fieldset>}
         {/* It stands among the types without being one. */}
         {mcp && <p className="create-note" data-testid="create-note" aria-live="polite">{t("mcpServer.becomes", { type: typeName(runtime) })}</p>}
+        {isDatabase && <p className="create-note" data-testid="create-note">{t("createNode.database")}
+          {host?.meta.observed?.k8s?.databases?.observed === false && <> {t("createNode.databasesDenied")} <GuideLink page="adapters/" /></>}</p>}
         {collected ? <div className="create-field">
-          <div className="create-label"><span>{t("createNode.collected")}</span>{swap}</div>
-          <div className="create-found" role="radiogroup" aria-label={t("createNode.collected")}>{found.map(c => <label key={c.name}>
-            <input type="radio" name="create-container" data-first={c === container || undefined} value={c.name} disabled={busy}
-              checked={c === container} onChange={() => setPicked(c.name)} />
+          <div className="create-label"><span>{t(isDatabase ? "createNode.databases" : "createNode.collected")}</span>{swap}</div>
+          <div className="create-found" role="radiogroup" aria-label={t(isDatabase ? "createNode.databases" : "createNode.collected")}>{choices.map(c => <label key={c.name}>
+            <input type="radio" name="create-container" data-first={c === choice || undefined} value={c.name} disabled={busy}
+              checked={c === choice} onChange={() => setPicked(c.name)} />
             <span>{c.name}</span>
-            <small>{[program(host ?? undefined, c.program ?? "")?.name ?? imageName(c), c.version].filter(Boolean).join(" ")}</small>
+            <small>{c.note}</small>
           </label>)}</div>
         </div> : <div className="create-field">
           <div className="create-label"><label htmlFor="create-name">{t("createNode.name")}</label>{swap}</div>
@@ -199,7 +210,7 @@ export function CreateNode({ initial, onCancel, onCreated }: {
         {byAgent ? <label className="create-next">
           <input type="checkbox" checked={connect} disabled={busy} onChange={e => setConnect(e.target.checked)} />
           <span>{t("createNode.connect")}<small>{t("createNode.connectHint")}</small></span>
-        </label> : <p className="create-next">{collected ? t("createNode.byHost", { name: host?.name }) : t(mcp ? "mcpServer.next" : "createNode.later")}</p>}
+        </label> : <p className="create-next">{database ? t("createNode.byCheck") : collected ? t("createNode.byHost", { name: host?.name }) : t(mcp ? "mcpServer.next" : "createNode.later")}</p>}
         {inventoryRead.failed ? <div role="alert">{t("readState.inventoryFailed")}
           <button type="button" className="rw-btn" onClick={inventoryRead.retry}>{t("readState.retry")}</button>
         </div> : failed && <p role="alert">{t("createNode.failed")}</p>}

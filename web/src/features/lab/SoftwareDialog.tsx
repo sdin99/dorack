@@ -113,7 +113,7 @@ export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose
   const hasTarget = ownApi ? draft.url.trim() : type === "http" ? draft.url.trim() || draft.expect.trim() : draft.port || draft.host.trim();
   const needsFix = !stdio && !valid && (monitor || (changedTarget && !!(pg || hasTarget)));
   const stale = !busy && (installed.includes(id) !== registered || !catalog.includes(id) && !registered && !(creating && customAllowed(node.type)) ||
-    JSON.stringify(makeDraft(node, id, undefined, start)) !== JSON.stringify(initial));
+    JSON.stringify(makeDraft(node, id, {}, start)) !== JSON.stringify(initial));
   const assessment = node.currentHealth?.checks[id];
   const health = node.meta.observed?.software?.[id]?.health;
   const preview = test && test !== "running" ? test.observed : undefined;
@@ -188,7 +188,7 @@ export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose
       return;
     }
     leave(() => {
-      const next = makeDraft(node, key, undefined, begin);
+      const next = makeDraft(node, key, {}, begin);
       setStart(begin);
       setTyping(false);
       seq.current++;

@@ -116,6 +116,9 @@ export function checkNodeIcons({
   if (typeToIcon.get("k8s_cronjob") !== "cron") {
     errors.push('icon-map.ts: k8s_cronjob must map to dedicated "cron" icon');
   }
+  if (typeToIcon.get("k8s_database") !== "db") {
+    errors.push('icon-map.ts: k8s_database must map to dedicated "db" icon');
+  }
   if (typeToIcon.get("external_service") !== "ext") {
     errors.push('icon-map.ts: external_service must map to dedicated "ext" icon');
   }

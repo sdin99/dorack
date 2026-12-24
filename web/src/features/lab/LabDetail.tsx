@@ -27,6 +27,7 @@ import { TagsEditor } from "./TagsEditor";
 import { Glyph, InfraTypeDialog } from "./InfraTypeDialog";
 import { CheckRow, Monitoring, infraLabel, useCheckEditor, checkInfo } from "./Monitoring";
 import { useLiveNode } from "./agent";
+import { k8sObject } from "./software-settings";
 import { Containers } from "./Containers";
 import { isReported } from "../../../../api/src/agents/policy";
 import { CardIcon } from "./CardGallery";
@@ -605,8 +606,16 @@ function WorkloadListWidget({ node, def, t }) {
 // can still be. `showAll` false hides empty rows. Used by the infra spec AND
 // each software section.
 const isFieldSet = (v) => v !== undefined && v !== null && v !== '';
+// What a reading says, in the reader's language and time zone.
+function readable(def: FieldDef, value: unknown, lang: string): string {
+  if (Array.isArray(value)) return value.map(v => readable(def, v, lang)).join(', ');
+  if (def.time && typeof value === 'string' && /^\d{4}-\d\d-\d\dT/.test(value) && Number.isFinite(Date.parse(value)))
+    return new Date(value).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' });
+  return lang.startsWith('ko') && def.koValues?.[String(value)] || fmtVal(value);
+}
+
 function FieldRows({ node, fieldDefs, setManual, showAll, swId }: { node: any; fieldDefs: any[]; setManual: any; showAll: boolean; swId?: string }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   return (
     <>
       {fieldDefs.map((def) => {
@@ -617,12 +626,12 @@ function FieldRows({ node, fieldDefs, setManual, showAll, swId }: { node: any; f
         // It wins over a reading. Delete is offered only when there's something
         // the user owns to remove — you can't "delete" a reading.
         const overridden = isFieldSet(node?.meta?.manual?.[def.key]);
-        const name = swId && def.label === 'version' ? t('sw.version') : def.label;
-        const text = has ? `${fmtVal(val)}${def.unit ? ` ${def.unit}` : ''}` : undefined;
+        const name = swId && def.label === 'version' ? t('sw.version') : i18n.language.startsWith('ko') && def.ko || def.label;
+        const text = has ? `${overridden ? fmtVal(val) : readable(def, val, i18n.language)}${def.unit ? ` ${def.unit}` : ''}` : undefined;
         // A typed value stays until someone chooses the collected one.
         const collected = collectedValue(node, def, swId);
         const display = !overridden || !isFieldSet(collected) || String(collected) === String(val) ? text
-          : <>{text}<small className="sw-reading">{t('sw.mode.collected', { value: fmtVal(collected) })} <button type="button"
+          : <>{text}<small className="sw-reading">{t('sw.mode.collected', { value: readable(def, collected, i18n.language) })} <button type="button"
               className="sw-link" aria-label={t('sw.revertField', { field: name })}
               onClick={() => setManual(def.key, null)}>{t('sw.revert')}</button></small></>;
         return (
@@ -1279,6 +1288,7 @@ export function MonitoringSlot({ node, updateNode, aspect = 'infra' }: { node: a
       <div className="gallery-detail-fields-h">{t('nd.galleryMonitoring', { defaultValue: 'Monitoring' })}</div>
       {aspect === 'infra' && (isReported(node.meta?.probe) || (!node.meta?.probe && infraProbeType(node) === 'system'))
         ? <p className="probe-hint">{t(node.meta?.probe ? 'agent.elsewhereHint' : 'agent.offHint')}</p>
+        : aspect === 'infra' && k8sObject(node.type) ? <p className="probe-hint">{t('monitor.elsewhereHint')}</p>
         : <ProbeControl node={node} updateNode={updateNode} aspect={aspect} />}
     </div>
   );

@@ -9,13 +9,13 @@ const BELOW: Record<string, string[]> = {
   vm: ["container", "k8s_cluster", "share", MCP],
   container: ["container", "k8s_cluster", "share", MCP],
   k8s_cluster: ["k8s_namespace"],
-  k8s_namespace: ["k8s_service", "k8s_pvc", "k8s_cronjob"],
+  k8s_namespace: ["k8s_service", "k8s_database", "k8s_cronjob", "k8s_pvc"],
   router: ["host", "vm"],
   external_service: ["hosted_app"],
 };
 export const TYPE_GROUPS = {
   servers: ["host", "vm", "container"],
-  kubernetes: ["k8s_cluster", "k8s_namespace", "k8s_service", "k8s_pvc", "k8s_cronjob"],
+  kubernetes: ["k8s_cluster", "k8s_namespace", "k8s_service", "k8s_database", "k8s_cronjob", "k8s_pvc"],
   others: ["router", "share", "external_service", "hosted_app"],
   ai: [MCP],
 };

@@ -87,9 +87,11 @@ export function DorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
   const mcp = mcpNode(meta);
   const single = !mcp && software.length === 1 && customOf(meta, software[0]);
   // The mark is for hosts with a card, not for every processor with graphics.
-  const typed = (meta?.manual as { gpu?: unknown } | undefined)?.gpu;
-  const found = meta?.observed as { gpu?: string; gpus?: { integrated?: boolean }[] } | undefined;
-  const gpu = String(typed ?? "").trim() || (found?.gpus?.some(g => !g.integrated) && found.gpu) || "";
+  const typedBag = meta?.manual as { gpu?: unknown; engine?: unknown } | undefined;
+  const foundBag = meta?.observed as { gpu?: string; gpus?: { integrated?: boolean }[]; engine?: string } | undefined;
+  const gpu = String(typedBag?.gpu ?? "").trim() || (foundBag?.gpus?.some(g => !g.integrated) && foundBag.gpu) || "";
+  // The type does not say which database it is.
+  const engine = kind === "k8s_database" && [typedBag?.engine, foundBag?.engine].map(v => String(v ?? "").trim()).find(Boolean);
   const [tip, setTip] = useState<{ left: number; top?: number; bottom?: number } | null>(null);
   const failed = failureKeys(currentHealth);
   const failures = failed.map(id => id === "infra" ? t("nd.aspectInfra") : program({ meta }, id)?.name ?? id);
@@ -150,6 +152,8 @@ export function DorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
               {failures.length > 7 && <div>+{failures.length - 7}</div>}
             </div>, document.body)}
           </span>}
+          {!failures.length && !!engine && <span className="dorack-node-software" title={engine}>
+            <span className="dorack-node-truncate">{engine}</span></span>}
           {!failures.length && !!gpu && <span className="dorack-node-gpu" title={gpu}>GPU</span>}
           {!failures.length && (mcp || software.length > 0) && (
             <span className="dorack-node-software" title={softwareNames.join(", ") || undefined}>
