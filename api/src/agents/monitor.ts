@@ -116,9 +116,12 @@ async function judgeContainer(node: NodeRow, probe: ContainerProbe) {
 // The collector writes the same bag for software checks. Read it again under
 // the row lock and touch only what belongs to this check.
 async function save(judged: NodeRow, { status, message }: { status: HealthStatus; message: string }, readings: Record<string, unknown>) {
-  const before = (judged.meta.observed as Observed | undefined)?.health;
+  const saved = judged.meta.observed as Observed | undefined, before = saved?.health;
   const age = Math.abs(Date.now() - Date.parse(before?.lastCheckedAt ?? ""));
-  if (before && !before.awaitingCheck && before.status === status && before.message === message && age < SAVE_EVERY_MS) return;
+  // The map marks a host with a GPU, and an agent's first report comes before
+  // its GPU has answered. A minute without the mark would look like a mistake.
+  const newGpu = readings.gpu !== undefined && readings.gpu !== saved?.gpu;
+  if (!newGpu && before && !before.awaitingCheck && before.status === status && before.message === message && age < SAVE_EVERY_MS) return;
   const changed = await db.transaction(async tx => {
     const [node] = await tx.select().from(nodes).where(and(eq(nodes.uid, judged.uid), isNull(nodes.archivedAt))).for("update");
     if (!node || node.meta.maintenance || !isDeepStrictEqual(node.meta.probe, judged.meta.probe)) return false;
@@ -129,7 +132,7 @@ async function save(judged: NodeRow, { status, message }: { status: HealthStatus
       .where(eq(nodes.uid, node.uid));
     const incident = await recordChecks(tx, node, new Map([["infra", status]]));
     const last = observed.health;
-    return incident || last?.awaitingCheck || last?.status !== status || last?.message !== message;
+    return newGpu || incident || last?.awaitingCheck || last?.status !== status || last?.message !== message;
   });
   if (changed) emitEvent({ type: "health.changed" });
 }
