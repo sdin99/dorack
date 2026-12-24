@@ -67,6 +67,21 @@ assert.equal((await get(id)).meta.manual.version,"1");
 assert.ok(restore);
 console.log("ok: append rollback, concurrent retry, guarded sibling order, child UUID, parent and metadata");
 
+// A copy brings no address of the original. Only a new MCP server has one.
+const program="custom-"+"c".repeat(32), url="https://mcp.example.com/mcp";
+const custom=mcp=>({name:"Docs",version:"",icon:mcp?"plug":"code",...(mcp&&{mcp:{transport:"http"}})});
+const fresh=[a,b,copy].map((n,i)=>({uid:n.uid,order:(i+1)*1000}));
+const beside=(name,profile)=>[{...append,id:id+name,siblings:fresh},undefined,
+  {...node,id:id+name,meta:{software:[program],softwareSettings:{[program]:profile}}}];
+await change(...beside("-http",{custom:custom(),endpoint:{type:"http",url}}),400);
+await change(...beside("-link",{custom:custom(true),edgeIds:[randomUUID()]}),400);
+const mcpPlan=beside("-mcp",{custom:custom(true),endpoint:{type:"mcp",url}});
+const made=await change(...mcpPlan);
+assert.equal((await get(id+"-mcp")).meta.softwareSettings[program].endpoint.url,url);
+assert.equal((await get(id+"-mcp")).meta.softwareProbes,undefined);
+await change(mcpPlan[0],made);
+console.log("ok: only a new MCP server brings an address");
+
 const pair={sourceId:a.id,targetId:b.id};
 const endpoints={kind:"edge",...pair,sourceUid:a.uid,targetUid:b.uid};
 const before = ({id,createdAt,type,meta}) => ({id,createdAt,type,meta});

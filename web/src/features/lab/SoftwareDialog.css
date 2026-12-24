@@ -37,6 +37,7 @@
 .sw-icons button[aria-pressed=true] {
   color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
+.sw-identity .sw-automatic { width: 100%; padding-right: 10px; font-weight: 450; border: 1px solid var(--border-strong); }
 .sw-content .nf-error .sw-link { display: block; overflow-wrap: anywhere; text-align: left; }
 @media (max-width: 759px) {
   .sw-overlay .sw-identity { grid-template-columns: minmax(0,1fr); }

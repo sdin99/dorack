@@ -15,10 +15,12 @@ import { Glyph } from "./InfraTypeDialog";
 import { ProgramHint } from "./ProgramHint";
 import { program, newProgramId, allowedProbeTypesFor, canonicalType, checkName, isWidget, loc, collectedValue, fieldValue, foundVersion, fieldModes, resolveFieldMode,
   softwareForInfra, softwareIds, type FieldMode } from "./node-detail-schema";
-import { editDraft, endpoint, fieldsFor, makeDraft, softwarePatch, usualUrl, validTarget, type Draft, type SoftwareNode } from "./software-settings";
+import { MCP, newMcp, transportNames } from "./mcp";
+import { cleanCustom, editDraft, endpoint, fieldsFor, makeDraft, softwarePatch, usualUrl, validTarget, type Draft, type SoftwareNode } from "./software-settings";
 import "./SoftwareDialog.css";
 import { newDuplicate, serviceType } from "../../../../api/src/lib/service-software";
-import { customAllowed, customId, customIcons, nameKey, validCustom } from "../../../../api/src/lib/custom-software";
+import { customAllowed, customId, customIcons, nameKey, validCustom, type CustomSoftware } from "../../../../api/src/lib/custom-software";
+import { mcpTransports, type McpServer } from "../../../../api/src/lib/mcp-servers";
 import { programApi } from "../../../../api/src/lib/program-apis";
 
 const tabs = ["basic", "connection", "monitor"] as const;
@@ -62,6 +64,8 @@ export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose
   const first = initialId && program(node, initialId) ? initialId : installed.find(id => program(node, id)) ?? catalog[0];
   const [draft, setDraft] = useState(() => makeDraft(node, first));
   const [initial, setInitial] = useState(draft);
+  const [start, setStart] = useState<CustomSoftware>();
+  const [typing, setTyping] = useState(false);
   const [registered, setRegistered] = useState(installed.includes(first));
   const [query, setQuery] = useState("");
   const [review, setReview] = useState(!!initialId);
@@ -80,15 +84,18 @@ export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose
   const { id, type, monitor } = draft;
   const custom = draft.custom;
   const creating = !!custom && !registered;
-  const item = program(node, id) ?? (creating ? { name: t("sw.direct"), entries: [] } : undefined);
-  const byName = (key: string) => program(node, key)?.name ?? key;
+  const mcp = custom?.mcp;
+  const stdio = mcp?.transport === "stdio";
+  const item = program(node, id) ?? (creating ? { name: t(mcp ? "mcpServer.name" : "sw.direct"), entries: [] } : undefined);
+  const byName = (key: string) => key === MCP ? t("mcpServer.name") : program(node, key)?.name ?? key;
   const duplicateName = installed.find(key => key !== id && (custom || customId(key)) &&
     nameKey(byName(key)) === nameKey(custom?.name ?? byName(id)));
-  const invalidName = !!duplicateName || (custom && !validCustom({ ...custom, name: custom.name.trim() }));
-  const exact = query.trim() && [...installed, ...catalog].find(k => nameKey(byName(k)) === nameKey(query));
+  const invalidRepo = !!mcp && !validCustom({ ...cleanCustom(custom), name: "-", version: "" });
+  const invalidName = !!duplicateName || invalidRepo || (custom && !validCustom(cleanCustom(custom)));
+  const exact = query.trim() && [...installed, ...catalog, MCP].find(k => nameKey(byName(k)) === nameKey(query));
   const ip = String(node.meta.manual?.ip ?? "");
   const pg = id === "postgresql" && type === "postgresql";
-  const ownApi = !!programApi(type);
+  const ownApi = type === "mcp" || !!programApi(type);
   const protocol = checkName(type);
   const target = collector?.postgresTargets?.find(p => p.nodeId === node.id);
   const valid = pg ? !!target && draft.host === target.host && Number(draft.port) === target.port &&
@@ -104,13 +111,17 @@ export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose
   const historyHint = settingsHint(node, patch, id);
   const changedTarget = JSON.stringify(endpoint(initial)) !== JSON.stringify(endpoint(draft));
   const hasTarget = ownApi ? draft.url.trim() : type === "http" ? draft.url.trim() || draft.expect.trim() : draft.port || draft.host.trim();
-  const needsFix = !valid && (monitor || (changedTarget && !!(pg || hasTarget)));
+  const needsFix = !stdio && !valid && (monitor || (changedTarget && !!(pg || hasTarget)));
   const stale = !busy && (installed.includes(id) !== registered || !catalog.includes(id) && !registered && !(creating && customAllowed(node.type)) ||
-    JSON.stringify(makeDraft(node, id)) !== JSON.stringify(initial));
+    JSON.stringify(makeDraft(node, id, undefined, start)) !== JSON.stringify(initial));
   const assessment = node.currentHealth?.checks[id];
   const health = node.meta.observed?.software?.[id]?.health;
   const preview = test && test !== "running" ? test.observed : undefined;
   const snapshot = preview ?? (!changedTarget ? node.meta.observed?.software?.[id] : undefined);
+  // What a failed test or check could not read is not shown as current.
+  const read = test && test !== "running" ? test.observed?.mcp :
+    changedTarget || health?.status === "err" ? undefined : node.meta.observed?.software?.[id]?.mcp;
+  const foundVersionHere = read?.version ?? (changedTarget ? undefined : node.meta.observed?.software?.[id]?.mcp?.version);
   const version = snapshot?.pgVersion;
   const readings: Record<string, unknown> = pg && snapshot?.pgCheckedAt
     ? { ...snapshot, pgDatabase: draft.database } : {};
@@ -128,8 +139,11 @@ export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose
   const incoming = EDGES.filter(e => e.targetId === node.id && e.type !== "contains" && NODES[e.sourceId]);
   const linked = incoming.filter(e => draft.edgeIds.includes(e.id));
   const groups = new Map<string, string[]>();
-  for (const key of new Set([...installed, ...catalog])) {
-    const tpl = program(node, key);
+  // First among the AI programs, since it is not one product of many.
+  const firstAi = catalog.find(key => program(node, key)?.category === "AI");
+  const offered = !customAllowed(node.type) ? catalog : firstAi ? catalog.flatMap(key => key === firstAi ? [MCP, key] : key) : [...catalog, MCP];
+  for (const key of new Set([...installed, ...offered])) {
+    const tpl = key === MCP ? { name: byName(key), category: "AI", description: "Model Context Protocol" } : program(node, key);
     if (!tpl) continue;
     const group = installed.includes(key) ? "registered" : tpl.category;
     const label = t("sw.groups." + group, { defaultValue: group });
@@ -167,17 +181,19 @@ export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose
     pending.current = action;
     setPrompt("discard");
   }
-  function choose(key: string) {
+  function choose(key: string, begin?: CustomSoftware) {
     if (key === id) {
       setReview(true);
       if (small()) panel.current?.focus();
       return;
     }
     leave(() => {
-      const next = makeDraft(node, key);
+      const next = makeDraft(node, key, undefined, begin);
+      setStart(begin);
+      setTyping(false);
       seq.current++;
       setTest(null);
-      setDraft(next.custom && !installed.includes(key) ?
+      setDraft(next.custom && !begin && !installed.includes(key) ?
         { ...next, custom: { ...next.custom, name: query.trim().slice(0, 80) } } : next);
       setQuery("");
       setInitial(next);
@@ -201,7 +217,11 @@ export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose
     setTest("running");
     try {
       const result = await testProbe(node.id, endpoint(draft));
-      if (request === seq.current) setTest(result);
+      if (request !== seq.current) return;
+      setTest(result);
+      // The server has shown how it answers, whatever was chosen.
+      const { transport } = result.observed?.mcp ?? {};
+      if (transport) setDraft(prev => prev.custom?.mcp ? { ...prev, custom: { ...prev.custom, mcp: { ...prev.custom.mcp, transport } } } : prev);
     } catch {
       if (request === seq.current) setTest({ status: "err", message: t("sw.testError") });
     }
@@ -227,10 +247,19 @@ export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose
   const field = (label: string, key: "host" | "port" | "url" | "expect" | "namespace" | "pve") =>
     <label className="sw-field">{label}
       <input className="nf-input" value={draft[key]} inputMode={key === "port" ? "numeric" : undefined}
-        placeholder={key === "host" ? ip : key === "expect" ? "2xx" : key === "url" && ownApi ? usualUrl(node, type) : undefined}
+        placeholder={key === "host" ? ip : key === "expect" ? "2xx" : key === "url" && mcp ? t("mcpServer.addressPh") : key === "url" && ownApi ? usualUrl(node, type) : undefined}
         onChange={e => edit({ [key]: e.target.value }, true)} />
     </label>;
-  const icon = (key: string, size = 20) => key === id && custom
+  const setMcp = (values: Partial<McpServer>) => edit({ custom: { ...custom!, mcp: { ...mcp!, ...values } } });
+  const about = (label: string, key: "made" | "repo" | "client", max: number, placeholder?: string) => <label className="sw-field">{label}
+    <input className="nf-input" value={mcp?.[key] ?? ""} maxLength={max} placeholder={placeholder}
+      aria-invalid={key === "repo" && invalidRepo || undefined} onChange={e => setMcp({ [key]: e.target.value })} />
+  </label>;
+  const toolCount = <label className="sw-field">{t("mcpServer.tools")}
+    <input className="nf-input" value={mcp?.tools ?? ""} inputMode="numeric" maxLength={4}
+      onChange={e => { const digits = e.target.value.replace(/\D/g, ""); setMcp({ tools: digits ? Number(digits) : undefined }); }} />
+  </label>;
+  const icon = (key: string, size = 20) => key === MCP ? <ProgramIcon icon="plug" size={size} /> : key === id && custom
     ? <ProgramIcon icon={custom.icon} size={size} />
     : <CardIcon mode="software" softwareNode={node} id={key} size={size} />;
   const protocols = Array.from(new Set([...allowedProbeTypesFor(node, id), initial.type]));
@@ -300,12 +329,24 @@ export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose
           <input className="nf-input" value={custom.name} required maxLength={80}
             aria-invalid={!!duplicateName} onChange={e => edit({ custom: { ...custom, name: e.target.value } })} />
         </label>
-        <label className="sw-field">{t("sw.version")}
-          <input className="nf-input" value={custom.version} maxLength={64}
-            onChange={e => edit({ custom: { ...custom, version: e.target.value } })} />
-        </label>
+        {foundVersionHere && !custom.version && !typing ? <div className="sw-field">{t("sw.version")}
+          <button type="button" className="sw-automatic" aria-label={t("sw.override", { field: t("sw.version") })} onClick={() => {
+            edit({ custom: { ...custom, version: foundVersionHere } });
+            setTyping(true);
+          }}><span className="sw-value">{foundVersionHere}</span>
+            <span className="spec-auto" title={t("nd.autoValue")}><Glyph name="auto" /></span></button>
+        </div> : <label className="sw-field">{t("sw.version")}
+          <input className="nf-input" value={custom.version} maxLength={64} autoFocus={typing}
+            placeholder={foundVersionHere && t("sw.mode.collected", { value: foundVersionHere })}
+            onChange={e => { setTyping(true); edit({ custom: { ...custom, version: e.target.value } }); }} />
+        </label>}
       </div>
-      <div className="sw-field">{t("sw.icon")}
+      {mcp ? <>
+        <p className="sw-hint">{t("mcpServer.several")}</p>
+        {about(t("mcpServer.made"), "made", 80, t("mcpServer.madePh"))}
+        {about(t("mcpServer.repo"), "repo", 300, t("mcpServer.repoPh"))}
+        {invalidRepo && <p className="nf-error" role="alert">{t("mcpServer.repoLogin")}</p>}
+      </> : <div className="sw-field">{t("sw.icon")}
         <div className="sw-icons" role="group" aria-label={t("sw.icon")}>
           {customIcons.map(key => <button type="button" key={key} title={t("sw.icons." + key)}
             aria-label={t("sw.icons." + key)} aria-pressed={key === custom.icon}
@@ -313,7 +354,7 @@ export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose
             <ProgramIcon icon={key} size={20} />
           </button>)}
         </div>
-      </div>
+      </div>}
     </>}
     {!!selectable.length && <>
       {(!service || pg) && <section className="sw-collection">
@@ -411,30 +452,45 @@ export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose
     </section>}
   </>;
   const connection = <>
-    {protocols.length > 1 && <div className="sw-field">{t("sw.protocol")}
+    {mcp && <div className="sw-field">{t("mcpServer.transport")}
+      <Dropdown value={mcp.transport} ariaLabel={t("mcpServer.transport")} options={mcpTransports.map(value => ({ value, label: transportNames[value] }))}
+        onChange={value => edit({ custom: { ...custom, mcp: { ...mcp, transport: value as McpServer["transport"] } },
+          ...(value === "stdio" && { monitor: false }) })} />
+    </div>}
+    {stdio && <><p className="sw-hint">{t("mcpServer.stdio")}</p>{about(t("mcpServer.client"), "client", 80)}{toolCount}</>}
+    {!mcp && protocols.length > 1 && <div className="sw-field">{t("sw.protocol")}
       <Dropdown value={type} ariaLabel={t("sw.protocol")} options={protocols.map(value =>
         ({ value, label: checkName(value) }))}
         onChange={selectProtocol} />
     </div>}
-    {pg ? <>
+    {stdio ? null : pg ? <>
       {address && <div className="sw-row sw-address"><code>{address}</code></div>}
       {runtime}
       {!valid && target && <button className="sw-link sw-open" onClick={() => selectProtocol("postgresql")}>{t("pg.rebind")}</button>}
-    </> : ownApi ? <>{field(t("sw.address"), "url")}<ProgramHint type={type} /></> : type === "http" ? <>{field("URL", "url")}{field(t("sw.expect"), "expect")}</> :
+    </> : ownApi ? <>{field(t("sw.address"), "url")}{!mcp && <ProgramHint type={type} />}</> : type === "http" ? <>{field("URL", "url")}{field(t("sw.expect"), "expect")}</> :
       type === "k8s" ? field(t("infraChange.names.k8s_namespace", { defaultValue: "Namespace" }), "namespace") :
       type === "proxmox" ? <>{field(t("sw.pve"), "pve")}{field(t("sw.host"), "host")}</> :
       <div className="sw-host">{field(t("sw.host"), "host")}{field(t("sw.port"), "port")}</div>}
-    {!pg && <div className="sw-test">
+    {!pg && !stdio && <div className="sw-test">
       <button type="button" className="nf-btn" disabled={!valid || test === "running"} onClick={tryConnection}>
         <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M4 2l9 6-9 6Z"/></svg>
         {t("sw.test", { type: protocol })}
       </button>
       <span role="status" data-status={test && test !== "running" ? test.status : ""}>
-        {test === "running" ? t("sw.running") : test ? resultLabel(test) + (test.message ? " · " + checkMessage(t, test.message) : "") : ""}
+        {test === "running" ? t("sw.running") : test?.observed?.mcp ? (read?.auth ? checkMessage(t, test.message) : t("status.ok")) + " · " + test.latencyMs + " ms"
+          : test ? resultLabel(test) + (test.message ? " · " + checkMessage(t, test.message) : "") : ""}
       </span>
     </div>}
-    {!pg && !valid && (monitor || changedTarget) && <p className="sw-hint">{t(ownApi ? "sw.invalidAddress" : "sw.invalid")}</p>}
-    <section className="sw-section">
+    {mcp && !stdio && <>
+      {read ? !read.auth && <div className="sw-pg-stats">
+        {read.tools !== undefined && <span>{t("mcpServer.toolsShort")} <b>{t("mcpServer.toolsUnit", { count: read.tools })}</b></span>}
+        {read.spec && <span>{t("mcpServer.spec")} <b>{read.spec}</b></span>}
+        <span>{t("mcpServer.auth")} <b>{t("mcpServer.authNone")}</b></span>
+      </div> : <ProgramHint type={type} />}
+      {(read?.auth || !read && mcp.tools !== undefined) && <><p className="sw-hint">{t("mcpServer.login")}</p>{toolCount}</>}
+    </>}
+    {!pg && !stdio && !valid && (monitor || changedTarget) && <p className="sw-hint">{t(ownApi ? "sw.invalidAddress" : "sw.invalid")}</p>}
+    {(!stdio || !!linked.length) && <section className="sw-section">
       <div className="sw-row">
         <h3>{t(id === "postgresql" ? "sw.clientsDb" : "sw.clients")}</h3>
         <button type="button" className="sw-link" aria-expanded={manage} onClick={() => setManage(!manage)}>
@@ -456,9 +512,9 @@ export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose
       })}
       {!(manage ? incoming : linked).length && <p className="sw-empty">{t(incoming.length ? "sw.noLinks" : "sw.noEdges")}</p>}
       <p className="sw-hint">{t(manage ? "sw.assign" : "sw.access")}</p>
-    </section>
+    </section>}
   </>;
-  const monitoring = <>
+  const monitoring = stdio ? <p className="sw-hint">{t("mcpServer.stdio")}</p> : <>
     <div className="sw-row"><h3>{t("sw.check", { type: protocol })}</h3>
       <button type="button" className="sw-switch" role="switch" aria-checked={monitor} aria-label={t("sw.monitor")}
         onClick={() => edit({ monitor: !monitor })}><span /></button>
@@ -543,7 +599,7 @@ export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose
                 <span>{t("sw.suggest", { name: node.name })}</span>
               </div>}
               {customAllowed(node.type) && !exact && <button type="button" className="sw-direct" disabled={busy}
-                aria-pressed={creating && !query.trim()} onClick={() => choose(creating && !query.trim() ? id : newProgramId())}>
+                aria-pressed={creating && !mcp && !query.trim()} onClick={() => choose(creating && !mcp && !query.trim() ? id : newProgramId())}>
                 <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
                   <path d="M3 10h14M10 3v14" stroke="currentColor" strokeWidth="1.6" />
                 </svg>
@@ -552,19 +608,22 @@ export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose
               </button>}
               {[...groups].map(([label, keys]) => <section key={label}>
                 <h3>{label} · {keys.length}</h3>
-                {keys.map(key => <button type="button" key={key} disabled={busy} data-software={key}
-                  aria-pressed={key === id} onClick={() => choose(key)}>
-                  {icon(key)}<span>{byName(key)}</span>
-                  {key === id && changed && <small>{t("sw.unsaved")}</small>}
-                  {key === id ? <Glyph name="check" /> : <span className="ic-mobile"><Glyph name="next" /></span>}
-                </button>)}
+                {keys.map(key => {
+                  const on = key === MCP ? creating && !!mcp : key === id;
+                  return <button type="button" key={key} disabled={busy} data-software={key}
+                    aria-pressed={on} onClick={() => key === MCP && !on ? choose(newProgramId(), newMcp(byName(MCP), node)) : choose(on ? id : key)}>
+                    {icon(key)}<span>{byName(key)}</span>
+                    {on && changed && <small>{t("sw.unsaved")}</small>}
+                    {on ? <Glyph name="check" /> : <span className="ic-mobile"><Glyph name="next" /></span>}
+                  </button>;
+                })}
               </section>)}
             </div>
           </section>
           <section className="ic-review">
             <div className="sw-product">
               {icon(id, 30)}<h3 title={item.name}>{creating && tab !== "basic" && custom.name.trim() || item.name}</h3>
-              {custom && <small>{t("sw.custom")}</small>}
+              {custom && (mcp ? registered && item.name !== t("mcpServer.name") : true) && <small>{t(mcp ? "mcpServer.name" : "sw.custom")}</small>}
               {registered && <><small>{t("sw.groups.registered")}</small>
                 <button type="button" className="ic-icon" title={t("sw.remove")} aria-label={t("sw.remove")}
                   disabled={busy || stale} onClick={() => setPrompt("remove")}>
@@ -590,7 +649,7 @@ export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose
             {initial.monitor && monitor && changedTarget && <p className="sw-hint sw-reset">{t("sw.reset")}</p>}
             {historyHint && <p className="sw-hint">{t(historyHint)}</p>}
             {invalidName && tab !== "basic" && <p className="nf-error" role="alert">
-              {t(duplicateName ? "sw.duplicateName" : "sw.requireName")}</p>}
+              {t(duplicateName ? "sw.duplicateName" : invalidRepo ? "mcpServer.repoLogin" : "sw.requireName")}</p>}
             {conflict && <p className="nf-error" role="alert">{t("sw.duplicateCheck", {
               name: conflict === "infra" ? t("sw.baseCheck") : byName(conflict),
             })}</p>}

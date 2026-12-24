@@ -35,7 +35,7 @@
   --card-bg: #2c3049;
   --card-border: #49525e;
 }
-:is(.dorack-node-card, .dorack-node-icon):is([data-palette="svc"], [data-palette="cron"]) {
+:is(.dorack-node-card, .dorack-node-icon):is([data-palette="svc"], [data-palette="cron"], [data-palette="mcp"]) {
   --card-bg: #30283e;
   --card-light: #f1eafa;
   --facet-top: #e3d5ff;
@@ -58,6 +58,12 @@
   --facet-left: #8ac9ed;
   --facet-right: #4d8eb9;
   --facet-ink: #27495e;
+}
+
+.dorack-node-card > .dorack-node-icon[data-palette="mcp"] {
+  --facet-top: inherit;
+  --facet-left: inherit;
+  --facet-right: inherit;
 }
 
 .dorack-node-icon { display: block; flex: none; }

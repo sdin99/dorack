@@ -54,7 +54,7 @@ const bag = (value: unknown): Bag =>
 const addressKeys = ["type", "host", "port", "database", "url", "expect", "node", "namespace"];
 function address(value: unknown) {
   const p = bag(value);
-  if (!programApi(p.type) && !["tcp", "http", "postgresql", "proxmox", "k8s", "system"].includes(String(p.type))) return;
+  if (!programApi(p.type) && !["tcp", "http", "mcp", "postgresql", "proxmox", "k8s", "system"].includes(String(p.type))) return;
   if (/[@/\\\s?#]/.test(String(p.host ?? "")) || String(p.database ?? "").includes("://")) return;
   if (p.url) {
     try {

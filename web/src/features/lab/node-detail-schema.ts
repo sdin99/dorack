@@ -664,7 +664,7 @@ export function checkName(type: string): string {
 
 export function program(node: { meta?: Record<string, unknown> } | undefined, id: string): SoftwareTemplate | undefined {
   const custom = customOf(node?.meta, id);
-  return custom ? { name: custom.name, category: "Custom", entries: [], probe: "http", allowedProbeTypes: ["http", "tcp"] }
+  return custom ? { name: custom.name, category: "Custom", entries: [], probe: custom.mcp ? "mcp" : "http", allowedProbeTypes: serviceProtocols(id, custom) }
     : SOFTWARE[id];
 }
 
@@ -722,8 +722,8 @@ export const INFRA_META: Record<string, { name: string; category: string; probe:
   // external service an alive check is often a check of the provider's edge
   // rather than of the thing (an identity proxy in front answers 200 either
   // way) — which is what meta.probeSkipped is for.
-  external_service: { name: "External Service", category: "External", probe: "http", allowedProbeTypes: ["http", "tcp"],        description: "Something you depend on and do not run." },
-  hosted_app:    { name: "Hosted App",    category: "External",   probe: "http",   allowedProbeTypes: ["http", "tcp"],            description: "Yours, deployed by you, running on someone else's platform." },
+  external_service: { name: "External Service", category: "External", probe: "http", allowedProbeTypes: ["http", "tcp", "mcp"], description: "Something you depend on and do not run." },
+  hosted_app:    { name: "Hosted App",    category: "External",   probe: "http",   allowedProbeTypes: ["http", "tcp"],            description: "An app you deploy yourself, on a hosting platform or straight on your own server." },
   share:         { name: "Share",         category: "Storage",    probe: "tcp",    allowedProbeTypes: ["tcp"],                    description: "A network file share (NFS, SMB)." },
 };
 
@@ -740,7 +740,7 @@ export function allowedProbeTypesFor(node: any, aspect: string): string[] {
   if (aspect === "infra") {
     return INFRA_META[canonicalType(node?.type) ?? ""]?.allowedProbeTypes ?? PROBE_TYPES;
   }
-  if (customId(aspect) || serviceType(node?.type)) return serviceProtocols(aspect);
+  if (customId(aspect) || serviceType(node?.type)) return serviceProtocols(aspect, customOf(node?.meta, aspect));
   return SOFTWARE[aspect]?.allowedProbeTypes ?? PROBE_TYPES;
 }
 

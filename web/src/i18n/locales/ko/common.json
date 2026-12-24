@@ -602,6 +602,33 @@
       "App": "애플리케이션"
     }
   },
+  "mcpServer": {
+    "name": "MCP 서버",
+    "card": "MCP · 도구 {{count}}",
+    "toolsCount": "도구 {{count}}개",
+    "tools": "도구 수",
+    "toolsShort": "도구",
+    "toolsUnit": "{{count}}개",
+    "transport": "전송 방식",
+    "several": "한 노드에 MCP 서버를 여러 개 등록하면 이름으로 구분합니다.",
+    "made": "구현",
+    "madePh": "예: Python · FastMCP",
+    "repo": "소스 저장소",
+    "repoPh": "예: https://github.com/example/docs-mcp",
+    "repoLogin": "소스 저장소 주소에서 계정 정보를 지워 주세요.",
+    "client": "실행하는 AI 프로그램",
+    "spec": "규격",
+    "auth": "인증",
+    "authNone": "없음",
+    "login": "도락은 토큰을 저장하지 않으므로 서버가 응답하는지만 검사합니다. 도구 수는 직접 입력합니다.",
+    "stdio": "AI 프로그램이 같은 컴퓨터에서 직접 실행하는 방식입니다. 네트워크 주소가 없어 상태를 검사하지 않고 정보만 기록합니다.",
+    "reads": "서버가 응답하는지 확인하고 도구 수, 규격, 버전을 수집합니다. 도구를 실행하지 않습니다.",
+    "runtime": "실행 환경",
+    "direct": "서버에서 직접 실행",
+    "addressOptional": "MCP 주소 (선택)",
+    "addressPh": "예: https://mcp.example.com/mcp",
+    "next": "추가한 뒤 전송 방식과 상태 검사를 설정할 수 있습니다."
+  },
   "infraChange": {
     "title": "인프라 유형 변경",
     "review": "변경 내용 확인",
@@ -658,7 +685,7 @@
       "k8s_pvc": "퍼시스턴트 볼륨(PV) 스토리지를 요청하는 PersistentVolumeClaim 리소스입니다.",
       "k8s_cronjob": "정해진 일정에 따라 작업을 실행합니다.",
       "external_service": "외부에서 운영하며 내 시스템이 사용하는 서비스입니다.",
-      "hosted_app": "외부 플랫폼에 직접 배포하고 관리하는 애플리케이션입니다.",
+      "hosted_app": "직접 배포하고 관리하는 애플리케이션입니다. 외부 플랫폼이나 내 서버에서 실행하는 앱을 등록합니다.",
       "share": "NFS, SMB 등으로 네트워크에서 공유하는 저장 공간입니다."
     }
   },
@@ -716,6 +743,11 @@
     "connected": "연결됨",
     "version": "버전 {{value}}",
     "stranger": "다른 프로그램이 응답함",
+    "login": "응답함, 인증 필요",
+    "noMcp": "이 주소에 MCP 서버가 없음",
+    "moved": "다른 주소로 이동함 (HTTP {{value}})",
+    "noTools": "도구 목록을 받지 못함",
+    "mcpError": "MCP 오류 {{value}}",
     "scraped": "지표 수집됨",
     "agentOk": "정상 수신 중",
     "agentLate": "수신 지연",
@@ -1522,7 +1554,8 @@
     "groups": {
       "servers": "서버",
       "kubernetes": "Kubernetes",
-      "others": "네트워크·스토리지·외부"
+      "others": "네트워크·스토리지·외부",
+      "ai": "AI"
     },
     "auto": "자동 생성으로 전환",
     "ip": "IP 주소 (선택)",

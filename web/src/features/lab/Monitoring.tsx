@@ -13,6 +13,7 @@ import { CheckSettings } from "./CheckSettings";
 import { HealthAge } from "./HealthAge";
 import { isAgentProbe, isContainerProbe, isReported } from "../../../../api/src/agents/policy";
 import { serviceType } from "../../../../api/src/lib/service-software";
+import { mcpInfo, transportNames } from "./mcp";
 import "./Monitoring.css";
 
 type Props = { node: SoftwareNode; onOpen: (id: string) => void };
@@ -67,9 +68,11 @@ export function CheckRow({ node, target, onOpen, children }: Props & { target: T
   const place = probe?.type === "tcp" && probe.port ? " " + probe.port : probe?.type === "http" ? pathOf(probe.url) : "";
   const live = reason === "result";
   const message = checkMessage(t, reading?.message);
-  const detail = !live ? reading && t("health.last", { state: t("status." + reading.status) }) : status !== "ok" && message ? message :
+  const mcp = mcpInfo(node, id);
+  const tools = mcp?.tools !== undefined && t("mcpServer.toolsCount", { count: mcp.tools });
+  const detail = mcp && (!probe || live && status === "ok") ? mcp.read?.auth && !tools ? message : tools : !live ? reading && t("health.last", { state: t("status." + reading.status) }) : status !== "ok" && message ? message :
     reading?.latencyMs != null ? reading.latencyMs + " ms" : message;
-  const parts = [method && method + place, detail,
+  const parts = [method ? method + place : mcp?.transport && transportNames[mcp.transport], detail,
     reading?.lastCheckedAt && <HealthAge iso={reading.lastCheckedAt} />].filter(Boolean);
   return <div className="node-monitor-line" data-state={status}>
     <button type="button" className="node-monitor-row" data-state={status} data-check={id}
@@ -78,7 +81,7 @@ export function CheckRow({ node, target, onOpen, children }: Props & { target: T
         <CardIcon mode="software" softwareNode={node} id={id} size={24} />}
       <span className="node-monitor-name">
         <strong>{infra ? t(infraLabel(node)) : name}</strong>
-        {probe ? <span>{parts.map((part, i) => <Fragment key={i}>{i > 0 && " · "}{part}</Fragment>)}</span>
+        {probe || mcp ? <span>{parts.map((part, i) => <Fragment key={i}>{i > 0 && " · "}{part}</Fragment>)}</span>
           : !children && <span>{t("monitor.add")}</span>}
       </span>
       <span className="node-monitor-state">{t(live || status === "unmonitored" ? "status." + status : "health." + reason)}</span>

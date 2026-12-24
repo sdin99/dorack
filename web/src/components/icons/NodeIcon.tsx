@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { iconForNode, type IconKind, type IconNode } from "@/lib/icon-map";
+import { iconForNode, iconForType, type IconKind, type IconNode } from "@/lib/icon-map";
 import "./NodeIcon.css";
 
 // All equipment shares the same 2:1 projection and light source.
@@ -126,6 +126,13 @@ const glyphs: Record<IconKind, ReactNode> = {
       <path className="node-icon-fine" d="M8 12h3m2 0h3" stroke="var(--facet-ink)" strokeWidth="2.5" />
     </>
   ),
+  mcp: (
+    <>
+      <path d="M17 5v11M31 5v11M24 36v8" stroke="var(--facet-left)" strokeWidth="4.5" />
+      <path fill="var(--facet-top)" d="M9 16h30v6a15 14 0 0 1-30 0Z" />
+      <path fill="var(--facet-right)" d="M24 16h15v6a15 14 0 0 1-15 14Z" />
+    </>
+  ),
 };
 
 // A resolved icon always carries its own colour, including picker previews.
@@ -137,11 +144,13 @@ type NodeIconProps = { size?: number } & (
 export function NodeIcon(props: NodeIconProps) {
   const { size = 18 } = props;
   const kind = "node" in props ? iconForNode(props.node) : props.kind;
+  // An MCP server has the colour of what runs it, as on the map.
+  const palette = kind === "mcp" && "node" in props ? iconForType(props.node?.type || props.node?.kind) : kind;
 
   return (
     <svg
       className="dorack-node-icon"
-      data-palette={kind}
+      data-palette={palette}
       data-icon-kind={kind}
       data-compact={size <= 20 || undefined}
       width={size}

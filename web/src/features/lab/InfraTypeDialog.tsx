@@ -245,7 +245,8 @@ export function InfraTypeDialog({ node, onClose, showMonitoring = false, childre
             </details>}
             <div className="ic-preview">
               <DorackNode preview selected={false} data={{
-                kind: pick, name: node.name, software: kept, meta: node.meta, iconKind: same ? iconForNode(node) : undefined,
+                kind: pick, name: node.name, software: kept, meta: { ...node.meta, software: kept },
+                iconKind: iconForNode({ type: pick, meta: { ...node.meta, software: kept, ...(!same && { iconKind: null }) } }),
                 currentHealth: same ? node.currentHealth : undefined,
                 tags: node.tags, status: node.status, monitored: node.monitored, maintenance: !!node.meta.maintenance,
               }} />

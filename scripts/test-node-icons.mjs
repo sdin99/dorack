@@ -130,7 +130,8 @@ export function checkNodeIcons({
 
   // Icons keep their preview colour. Only the card surface follows the node type.
   if (!nodeIconTsx.includes("iconForNode(props.node)") ||
-      !nodeIconTsx.includes("data-palette={kind}")) {
+      !nodeIconTsx.includes('const palette = kind === "mcp" && "node" in props ?') ||
+      !nodeIconTsx.includes(": kind;\n") || !nodeIconTsx.includes("data-palette={palette}")) {
     errors.push("NodeIcon.tsx: use the resolved icon colour in all views");
   }
   if (!dorackNodeTsx.includes("const palette = iconForType(kind)") ||
@@ -224,7 +225,7 @@ if (process.argv.includes("--self-test")) {
     },
     {
       name: "custom icon loses its preview colour",
-      input: { ...files, nodeIconTsx: files.nodeIconTsx.replace("data-palette={kind}", "data-palette={palette}") },
+      input: { ...files, nodeIconTsx: files.nodeIconTsx.replace("data-palette={palette}", "data-palette={cardPalette}") },
     },
     {
       name: "picker forces all previews to the current node colour",

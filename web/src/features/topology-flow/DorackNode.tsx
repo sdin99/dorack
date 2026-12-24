@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import type { ApiNode } from "@/lib/data-source/api";
 import { program } from "@/features/lab/node-detail-schema";
 import { ProgramIcon } from "@/features/lab/CardGallery";
-import { customOf } from "../../../../api/src/lib/custom-software";
+import { customOf, mcpNode } from "../../../../api/src/lib/custom-software";
 import { effectiveNamespaceTier } from "@/lib/topology-collapse";
 import { tagHue } from "@/lib/tag-color";
 import { failureKeys, nodeTone } from "@/lib/node-status";
@@ -84,7 +84,8 @@ export function DorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
   const statusText = t(`status.${tone}`);
   const issue = tone === "err" || tone === "warn";
   const softwareNames = software.map((id) => program({ meta }, id)?.name || id);
-  const single = software.length === 1 && customOf(meta, software[0]);
+  const mcp = mcpNode(meta);
+  const single = !mcp && software.length === 1 && customOf(meta, software[0]);
   // The mark is for hosts with a card, not for every processor with graphics.
   const typed = (meta?.manual as { gpu?: unknown } | undefined)?.gpu;
   const found = meta?.observed as { gpu?: string; gpus?: { integrated?: boolean }[] } | undefined;
@@ -150,10 +151,11 @@ export function DorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
             </div>, document.body)}
           </span>}
           {!failures.length && !!gpu && <span className="dorack-node-gpu" title={gpu}>GPU</span>}
-          {!failures.length && software.length > 0 && (
-            <span className="dorack-node-software" title={softwareNames.join(", ")}>
+          {!failures.length && (mcp || software.length > 0) && (
+            <span className="dorack-node-software" title={softwareNames.join(", ") || undefined}>
               {single && <ProgramIcon icon={single.icon} size={13} />}
-              <span className="dorack-node-truncate">{software.length === 1 ? softwareNames[0]
+              <span className="dorack-node-truncate">{mcp ? mcp.tools === undefined ? "MCP" : t("mcpServer.card", { count: mcp.tools })
+                : software.length === 1 ? softwareNames[0]
                 : t("health.installed", { count: software.length })}</span>
             </span>
           )}
