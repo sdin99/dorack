@@ -14,6 +14,7 @@ systemd를 사용하는 Linux 호스트, VM, 컨테이너(예: LXC)와 항상 �
 | 정보 | 시점 |
 | --- | --- |
 | CPU·메모리·디스크 사용량, 가동 시간 | 5초마다 |
+| [GPU](#gpu-정보-수집)의 이름, 사용률, VRAM, 온도, 전력 | 5초마다. GPU가 있는 서버에서만 |
 | 서버 이름, 운영체제, 커널, CPU 종류와 개수, 가상화 방식, IP·MAC 주소, Dorack이 아는 설치 프로그램의 버전 | 시작할 때, 이후 10분마다 |
 | Docker 컨테이너의 이름, 이미지, 상태, 버전 라벨(Linux) | 수집을 켠 경우에만 |
 
@@ -42,7 +43,10 @@ sudo dorack-agent show
   - **Linux:** 패키지로 설치한 containerd, Docker, Grafana, Jellyfin, kubelet, nginx, PostgreSQL,
     Prometheus, Redis를 찾습니다. Docker 수집을 켜면 공식 이미지로 실행한 프로그램의 버전도 찾습니다.
   - **Windows:** 설치된 앱 목록에서 Grafana, Jellyfin, PostgreSQL을 찾습니다.
+  - **실행 중인 Ollama와 Magnitude:** 서버 안에서 `127.0.0.1`의 11434, 10100 포트에 버전을 묻습니다. 그래서
+    네트워크에 공개하지 않은 프로그램도 버전이 나옵니다.
   - 한 프로그램이 여러 버전으로 설치되어 있으면 표시하지 않습니다.
+- **GPU, VRAM:** 수집한 GPU의 이름과 전체 메모리 용량을 표시합니다.
 
 ## 요구 사항
 
@@ -84,6 +88,36 @@ Windows에서는 `NT SERVICE\dorack-agent`입니다. 모든 데이터에 서명�
 - PC가 절전 모드에 들어가면 데이터가 끊겨 연결 끊김 알림이 발생합니다. 항상 켜 두는 PC에
   사용합니다.
 - Docker Desktop의 컨테이너는 수집하지 않습니다.
+
+## GPU 정보 수집
+
+에이전트 0.3.0부터 GPU를 자동으로 찾습니다. 사용률, VRAM, 온도, 전력은 노드 개요의 **리소스**에 나옵니다.
+
+| GPU | 운영체제 | 읽는 방법 |
+| --- | --- | --- |
+| NVIDIA | Linux, Windows | 드라이버에 포함된 `nvidia-smi` |
+| AMD | Linux | 커널의 `amdgpu` 드라이버가 제공하는 파일 |
+
+- Intel GPU와 Windows의 AMD GPU는 수집하지 않습니다. 이름과 용량은 직접 적을 수 있습니다.
+- CPU와 메모리를 함께 쓰는 GPU(예: DGX Spark, AMD 내장 GPU)에는 VRAM이 표시되지 않습니다. 메모리 사용량으로
+  확인합니다. AMD 내장 GPU는 전력도 표시하지 않습니다.
+- LXC 같은 컨테이너에서는 AMD GPU를 수집하지 않습니다. 컨테이너에 할당하지 않은 호스트의 GPU까지 보이기
+  때문입니다. 호스트에 에이전트를 설치합니다.
+- NVIDIA 드라이버를 에이전트보다 나중에 설치했다면 Linux에서 `sudo dorack-agent install`을 한 번 실행합니다.
+  에이전트는 드라이버가 있는 서버에서만 NVIDIA 장치 접근을 허용합니다.
+- Linux에서 NVIDIA GPU의 값이 나오지 않으면 `journalctl -u dorack-agent`로 이유를 확인합니다.
+
+GPU를 계속 읽으면 노트북의 외장 GPU가 절전 상태로 들어가지 못할 수 있습니다. 배터리로 쓰는 노트북이라면
+수집을 끕니다. 설정은 업데이트한 뒤에도 유지됩니다.
+
+```bash
+sudo dorack-agent install --gpu off   # 다시 켤 때는 --gpu on
+```
+
+```powershell
+# 관리자 권한으로 연 PowerShell
+& "$env:ProgramFiles\dorack-agent\dorack-agent.exe" install --gpu off
+```
 
 ## Docker 컨테이너 수집
 
@@ -146,7 +180,7 @@ Get-WinEvent -ProviderName dorack-agent -MaxEvents 50
 
 ## 에이전트 업데이트와 제거
 
-업데이트할 때는 설치 스크립트를 옵션 없이 실행합니다. 연결과 Docker 수집 설정은 유지됩니다.
+업데이트할 때는 설치 스크립트를 옵션 없이 실행합니다. 연결과 Docker, GPU 수집 설정은 유지됩니다.
 Windows에서는 새 버전이 시작되지 않으면 이전 버전으로 되돌립니다.
 
 ```bash
