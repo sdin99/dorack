@@ -185,12 +185,12 @@ Windows에서는 새 버전이 시작되지 않으면 이전 버전으로 되돌
 
 ```bash
 # Linux
-curl -fsSL https://github.com/sdin99/dorack/releases/download/agent-v0.2.0/install.sh | sudo sh
+curl -fsSL https://github.com/sdin99/dorack/releases/download/agent-v0.3.0/install.sh | sudo sh
 ```
 
 ```powershell
 # Windows, 관리자 권한으로 연 PowerShell
-& ([scriptblock]::Create((irm https://github.com/sdin99/dorack/releases/download/agent-v0.2.0/install.ps1)))
+& ([scriptblock]::Create((irm https://github.com/sdin99/dorack/releases/download/agent-v0.3.0/install.ps1)))
 ```
 
 다음 명령은 에이전트와 서명 키, 전용 계정을 제거합니다.
@@ -202,7 +202,7 @@ sudo dorack-agent uninstall
 
 ```powershell
 # Windows, 관리자 권한으로 연 PowerShell
-& ([scriptblock]::Create((irm https://github.com/sdin99/dorack/releases/download/agent-v0.2.0/install.ps1))) -Uninstall
+& ([scriptblock]::Create((irm https://github.com/sdin99/dorack/releases/download/agent-v0.3.0/install.ps1))) -Uninstall
 ```
 
 그런 다음 노드의 모니터링 설정에서 **연결 해제**를 누릅니다. 해제하지 않으면 연결 끊김으로

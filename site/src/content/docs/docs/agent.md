@@ -205,12 +205,12 @@ previous one is restored.
 
 ```bash
 # Linux
-curl -fsSL https://github.com/sdin99/dorack/releases/download/agent-v0.2.0/install.sh | sudo sh
+curl -fsSL https://github.com/sdin99/dorack/releases/download/agent-v0.3.0/install.sh | sudo sh
 ```
 
 ```powershell
 # Windows, in PowerShell as administrator
-& ([scriptblock]::Create((irm https://github.com/sdin99/dorack/releases/download/agent-v0.2.0/install.ps1)))
+& ([scriptblock]::Create((irm https://github.com/sdin99/dorack/releases/download/agent-v0.3.0/install.ps1)))
 ```
 
 To remove the agent, its key, and its account:
@@ -222,7 +222,7 @@ sudo dorack-agent uninstall
 
 ```powershell
 # Windows, in PowerShell as administrator
-& ([scriptblock]::Create((irm https://github.com/sdin99/dorack/releases/download/agent-v0.2.0/install.ps1))) -Uninstall
+& ([scriptblock]::Create((irm https://github.com/sdin99/dorack/releases/download/agent-v0.3.0/install.ps1))) -Uninstall
 ```
 
 Then select **Disconnect** in the monitoring settings of the node. Otherwise
