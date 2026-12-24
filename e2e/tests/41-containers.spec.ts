@@ -53,7 +53,10 @@ test("containers are listed with their versions, and only a picked one becomes a
     await expect(software("docker").getByRole("img", { name: "자동으로 수집한 값" })).toBeVisible();
     await expect(software("nginx")).toContainText("1.20");
     await expect(software("nginx")).toContainText("수집값 1.27.3");
+    // The map takes no new node while an edit is being saved.
+    const saved = page.waitForResponse(res => res.request().method() === "PATCH");
     await software("nginx").getByRole("button", { name: "버전 자동으로 복원" }).click();
+    await saved;
     await expect(software("nginx")).not.toContainText("수집값");
     await expect(software("nginx")).toContainText("1.27.3");
     await expect(software("nginx").getByRole("img", { name: "자동으로 수집한 값" })).toBeVisible();
