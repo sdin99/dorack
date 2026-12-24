@@ -1116,6 +1116,20 @@
     "moreNodes": "Show more nodes",
     "moreRunbooks": "Show more runbooks"
   },
+  "impact": {
+    "title": "Impact",
+    "hint": "Nodes that are affected if this one stops.",
+    "child": "Child node",
+    "childOf": "Child of {{name}}",
+    "runs_on": "Runs on this node",
+    "runs_onOf": "Runs on {{name}}",
+    "depends": "Depends on this node",
+    "dependsOf": "Depends on {{name}}",
+    "mounts": "Mounts this node",
+    "mountsOf": "Mounts {{name}}",
+    "places": "{{lost}} of {{all}} hosts",
+    "more": "Show {{count}} more"
+  },
   "bulk": {
     "title": "Selected node actions",
     "selected": "{{count}} selected",
@@ -1131,11 +1145,15 @@
     "clear": "Clear"
   },
   "alerts": {
-    "event": "{{aspect}} · {{event}}",
+    "row": {
+      "opened": "{{target}} failed",
+      "recovered": "{{target}} recovered",
+      "ended": "{{target}}: monitoring ended",
+      "paused": "{{target}}: pending"
+    },
+    "together_one": "{{count}} check failed along with it",
+    "together_other": "{{count}} checks failed along with it",
     "title": "alerts",
-    "opened": "Failure",
-    "recovered": "Recovered",
-    "ended": "Monitoring ended",
     "open": "Action required",
     "paused": "Pending",
     "history": "Recent history",

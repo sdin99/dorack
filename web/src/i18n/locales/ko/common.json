@@ -1147,6 +1147,20 @@
     "moreNodes": "노드 더 보기",
     "moreRunbooks": "런북 더 보기"
   },
+  "impact": {
+    "title": "영향 범위",
+    "hint": "이 노드가 멈추면 영향을 받는 노드입니다.",
+    "child": "하위 노드",
+    "childOf": "{{name}}의 하위 노드",
+    "runs_on": "이 노드에서 실행",
+    "runs_onOf": "{{name}}에서 실행",
+    "depends": "이 노드에 의존",
+    "dependsOf": "{{name}}에 의존",
+    "mounts": "이 노드를 마운트",
+    "mountsOf": "{{name}} 마운트",
+    "places": "실행 위치 {{all}}곳 중 {{lost}}곳",
+    "more": "노드 {{count}}개 더 보기"
+  },
   "bulk": {
     "title": "선택한 노드 작업",
     "selected": "{{count}}개 선택",
@@ -1162,11 +1176,14 @@
     "clear": "모두 해제"
   },
   "alerts": {
-    "event": "{{aspect}} {{event}}",
+    "row": {
+      "opened": "{{target}} 장애",
+      "recovered": "{{target}} 복구",
+      "ended": "{{target}} 모니터링 종료",
+      "paused": "{{target}} 확인 대기"
+    },
+    "together": "함께 실패한 검사 {{count}}개",
     "title": "알림",
-    "opened": "장애 발생",
-    "recovered": "복구",
-    "ended": "모니터링 종료",
     "open": "조치 필요",
     "paused": "확인 대기",
     "history": "최근 기록",

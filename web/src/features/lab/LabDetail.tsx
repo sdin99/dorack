@@ -29,6 +29,7 @@ import { CheckRow, Monitoring, infraLabel, useCheckEditor, checkInfo } from "./M
 import { useLiveNode } from "./agent";
 import { k8sObject } from "./software-settings";
 import { Containers } from "./Containers";
+import { Impact } from "./Impact";
 import { isReported } from "../../../../api/src/agents/policy";
 import { CardIcon } from "./CardGallery";
 import { SoftwareDialog } from "./SoftwareDialog";
@@ -1558,7 +1559,10 @@ export function NodeDetail({ guard, activeTags, onToggleFilter, branch, onBranch
           </section>
         )}
         <Containers key={"containers:" + noteId} node={node} onJump={onJumpNode} />
-        {children.length > 0 && (
+        {/* A namespace does not stop by itself. Any other node lists its
+            children among what stops with it. */}
+        {tab === 'summary' && !namespace && <Impact key={"impact:" + noteId} node={node} onJump={onJumpNode} />}
+        {(tab === 'links' || namespace) && children.length > 0 && (
           <section className="nd-section">
             <div className="nd-section-h">
               <span>{t('nd.contains')} <span className="nd-section-c">{children.length}</span></span>

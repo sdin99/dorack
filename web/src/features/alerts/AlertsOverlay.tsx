@@ -1,16 +1,19 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiAlert } from "@/lib/data-source/api";
 import { ReadNotice } from "@/components/ReadNotice";
 import { useDorack } from "@/lib/data-source/DorackData";
 import type { BellNotice } from "@/lib/data-source/summary-keys";
 import { timeLeft } from "@/lib/tls-time";
+import { checkMessage } from "@/lib/check-message";
 import { program } from "@/features/lab/node-detail-schema";
+import { dockerDown } from "../../../../api/src/agents/policy";
 import { customId } from "../../../../api/src/lib/custom-software";
 
 type Tone = "err" | "warn" | "ok" | "muted";
 type Incident = ApiAlert & { active: boolean; paused: boolean; target: string | null };
-type Item = { id: string; at: number; tone: Tone; title: string; detail: string; tls?: boolean; pick?: () => void };
+type Item = { id: string; at: number; tone: Tone; title: string; detail?: string; tls?: boolean; pick?: () => void;
+  others?: { id: string; name: string; pick: () => void }[] };
 
 export function noticeSeverity(notice?: BellNotice | null): Tone {
   switch (notice?.kind) {
@@ -38,7 +41,8 @@ export function AlertsOverlay({ notice, failed, checking, retry, onPick, onSetti
   onSettings: () => void; onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const { ALERTS, NODES, alertsRead } = useDorack();
+  const { ALERTS, OUTAGES, NODES, alertsRead } = useDorack();
+  const [unfolded, setUnfolded] = useState<string[]>([]);
   const panel = useRef<HTMLDivElement>(null);
   const focusClose = () => panel.current?.querySelector<HTMLButtonElement>("header button")?.focus();
   useEffect(focusClose, []);
@@ -55,18 +59,30 @@ export function AlertsOverlay({ notice, failed, checking, retry, onPick, onSetti
     return () => document.removeEventListener("pointerdown", outside);
   }, [onClose]);
 
+  // A node, or a program on it. The log keeps the name a custom program had.
+  function nameOf(id: string | null | undefined, key: string, kept?: string | null) {
+    const node = id ? NODES[id] : undefined;
+    const app = key === "infra" ? "" : customId(key) ? kept || program(node, key)?.name || t("sw.custom") : program(node, key)?.name ?? key;
+    return [node?.name || t("alerts.deleted"), app].filter(Boolean).join(" · ");
+  }
+
   const groups: Record<"open" | "paused" | "history", Item[]> = { open: [], paused: [], history: [] };
+  for (const { cause, others } of OUTAGES) {
+    const { nodeId, checkKey, row } = cause, observed = NODES[nodeId].meta?.observed;
+    const reading = checkKey === "infra" ? observed?.health : observed?.software?.[checkKey]?.health;
+    groups.open.push({ id: nodeId + "/" + checkKey, at: cause.since, tone: "err", pick: () => onPick(nodeId),
+      title: t("alerts.row.opened", { target: nameOf(nodeId, checkKey, row?.detail) }),
+      detail: checkMessage(t, row ? reading?.message : dockerDown.message),
+      others: others.map(a => ({ id: a.id, name: nameOf(a.nodeId, a.checkKey, a.detail), pick: () => onPick(a.nodeId) })) });
+  }
   for (const a of ALERTS as Incident[]) {
-    const node = a.target ? NODES[a.target] : undefined;
-    const key = a.checkKey ?? "";
-    const aspect = key === "infra" ? t("nd.aspectInfra") :
-      customId(key) ? a.detail || program(node, key)?.name || t("sw.custom") : program(node, key)?.name ?? key;
-    const group = a.active ? "open" : a.paused ? "paused" : "history";
     const kind = a.paused ? "paused" : a.eventKind;
-    const title = kind ? t("alerts.event", { aspect, event: t("alerts." + kind) }) : a.title;
-    const target = node?.name || (a.nodeId && !NODES[a.nodeId] && a.nodeId) || t("alerts.deleted");
-    groups[group].push({ id: a.id, at: Date.parse(a.createdAt), title,
-      detail: kind ? target : [a.detail, a.nodeId && target].filter(Boolean).join(" · "),
+    if (a.active && kind) continue;
+    const group = a.active ? "open" : a.paused ? "paused" : "history";
+    const gone = a.nodeId && !NODES[a.nodeId] ? a.nodeId : null;
+    groups[group].push({ id: a.id, at: Date.parse(a.createdAt),
+      title: kind ? t("alerts.row." + kind, { target: nameOf(a.target, a.checkKey ?? "", a.detail) }) : a.title,
+      detail: kind ? gone ?? undefined : [a.detail, a.nodeId && (a.target ? NODES[a.target].name : gone ?? t("alerts.deleted"))].filter(Boolean).join(" · "),
       tone: a.closedAt || a.paused || kind === "ended" ? "muted" : a.severity,
       pick: a.target ? () => onPick(a.target!) : undefined });
   }
@@ -117,7 +133,8 @@ export function AlertsOverlay({ notice, failed, checking, retry, onPick, onSetti
           {groups[group].map(row => {
             const when = new Date(row.at);
             const time = when.toLocaleTimeString(i18n.language, { hourCycle: "h23", hour: "2-digit", minute: "2-digit" });
-            return <button key={row.id} className="alert-row" disabled={!row.pick} onClick={row.pick}
+            const open = unfolded.includes(row.id);
+            return <div key={row.id} className="alert-item"><button className="alert-row" disabled={!row.pick} onClick={row.pick}
               data-testid={row.tls ? "tls-notice" : undefined}>
               <Signal tone={row.tone} />
               <span className="alert-content"><span className="alert-title">{row.title}</span>
@@ -129,7 +146,15 @@ export function AlertsOverlay({ notice, failed, checking, retry, onPick, onSetti
                   when.toLocaleDateString(i18n.language, { month: "numeric", day: "numeric" })}</span>}
                 {time}
               </time>
-            </button>;
+            </button>
+              {!!row.others?.length && <div className="alert-others">
+                <button aria-expanded={open} onClick={() => setUnfolded(open ? unfolded.filter(id => id !== row.id) : [...unfolded, row.id])}>
+                  {t("alerts.together", { count: row.others.length })}
+                  <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                </button>
+                {open && <ul>{row.others.map(other => <li key={other.id}><button onClick={other.pick}>{other.name}</button></li>)}</ul>}
+              </div>}
+            </div>;
           })}
         </section>)}
     </div>
