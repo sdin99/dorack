@@ -128,6 +128,9 @@ test("GPUs that an agent reads fill the overview, until somebody types something
   try {
     const agent = new Agent(request);
     expect(await agent.enroll(await target.code())).toMatchObject({ status: 200 });
+    // The first report comes before the GPU has answered.
+    expect(await agent.report({ metrics: base })).toBe(200);
+    if (collector.enabled) await expect.poll(async () => (await target.node()).meta.observed?.health?.status, { timeout: 15_000 }).toBe("ok");
     expect(await agent.report({ metrics: { ...base, gpus: [card, { ...card, percent: 0, memoryUsed: 0 }] } })).toBe(200);
     await page.goto("/?node=" + target.id);
     if (isMobile) await page.locator(".sheet-expand").tap();
@@ -140,7 +143,7 @@ test("GPUs that an agent reads fill the overview, until somebody types something
     // Busy and full is what a GPU is for. It is no warning.
     await expect(page.locator(".nd-gauge--err, .nd-gauge--warn")).toHaveCount(0);
     expect(await page.locator(".nd-gauges").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
-    if (collector.enabled) await expect(mark).toHaveText("GPU", { timeout: 40_000 });
+    if (collector.enabled) await expect(mark).toHaveText("GPU", { timeout: 15_000 });
 
     await page.request.patch("/api/nodes/" + target.id, { data: { meta: { manual: { gpu: "RTX 4090 FE" } } } });
     await expect(spec("GPU")).toContainText("RTX 4090 FE", { timeout: 40_000 });
