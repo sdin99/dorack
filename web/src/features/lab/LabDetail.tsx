@@ -1361,7 +1361,7 @@ export function NodeDetail({ guard, activeTags, onToggleFilter, branch, onBranch
   const liveInfra = !node.meta?.maintenance && (!node.currentHealth || infra?.reason === "result");
   if (liveInfra && obsHealth?.status === 'err') issues.push(checkMessage(t, obsHealth.message) || 'probe failed');
   for (const w of (liveInfra && node.meta?.observed?.k8s?.workloads || [])) {
-    if (w.status === 'err' || w.status === 'warn') issues.push(`${w.name} · ${w.status}`);
+    if (w.status === 'err' || w.status === 'warn') issues.push(`${w.name} · ${t("status." + w.status)}`);
   }
 
   const linkCount = relOut.length + relIn.length;
