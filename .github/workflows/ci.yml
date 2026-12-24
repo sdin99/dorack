@@ -49,6 +49,10 @@ jobs:
       - name: agent report rules
         run: node scripts/test-agent-reports.mjs
 
+      # What the check says about each state of a database cluster.
+      - name: database cluster rules
+        run: node scripts/test-database-clusters.mjs
+
       # Who a request is counted against, authenticator codes and recovery codes.
       - name: sign-in rules
         run: node scripts/test-sign-in.mjs

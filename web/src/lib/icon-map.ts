@@ -20,6 +20,7 @@ export const ALL_ICON_KINDS = [
   "ext",
   "app",
   "mcp",
+  "db",
 ] as const;
 export type IconKind = (typeof ALL_ICON_KINDS)[number];
 
@@ -40,6 +41,7 @@ export const TYPE_TO_ICON: Record<string, IconKind> = {
   k8s_pvc: "pvc",
   pvc: "pvc",
   k8s_cronjob: "cron",
+  k8s_database: "db",
   external_service: "ext",
   hosted_app: "app",
   share: "share",
@@ -62,6 +64,7 @@ export const KIND_LABEL: Record<string, string> = {
   k8s_pvc: "PVC",
   pvc: "PVC",
   k8s_cronjob: "CRON",
+  k8s_database: "DB",
   external_service: "EXT",
   hosted_app: "APP",
   share: "SHARE",

@@ -131,6 +131,7 @@ accepts("a short-form type", () => validateNode({ id: "a", type: "svc", name: "x
     [{ namespace: "portal", kind: "cronjob", name: "portal-backup" }, "portal/cronjob/portal-backup"],
     [{ namespace: "pace", kind: "cronjob", name: "db-backup" }, "pace/cronjob/db-backup"],
     [{ namespace: "kube-system", kind: "service", name: "kube-dns" }, "kube-system/service/kube-dns"],
+    [{ namespace: "shop", kind: "cnpg", name: "orders-db" }, "shop/cnpg/orders-db"],
   ];
   for (const [coord, want] of cases) {
     const got = coordinateId(coord);
@@ -149,6 +150,8 @@ accepts("a short-form type", () => validateNode({ id: "a", type: "svc", name: "x
       { namespace: "portal", kind: "cronjob", name: "portal-backup" }, true],
     ["differing names", { probe: { type: "k8s", namespace: "pace", cronjob: "db-backup" } }, "pace backup",
       { namespace: "pace", kind: "cronjob", name: "db-backup" }, true],
+    ["a database cluster", { probe: { type: "k8s", namespace: "shop", cnpg: "orders-db" } }, "Orders",
+      { namespace: "shop", kind: "cnpg", name: "orders-db" }, true],
     ["right name, wrong namespace", { probe: { type: "k8s", namespace: "other", cronjob: "db-backup" } }, "x",
       { namespace: "pace", kind: "cronjob", name: "db-backup" }, false],
     ["right name, wrong kind", { probe: { type: "k8s", namespace: "pace", service: "db-backup" } }, "x",

@@ -25,6 +25,7 @@ export const NODE_TYPES: readonly string[] = [
   "k8s_service",
   "k8s_pvc",
   "k8s_cronjob",
+  "k8s_database",
   "external_service",
   "hosted_app",
   "share",

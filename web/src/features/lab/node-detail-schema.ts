@@ -53,6 +53,9 @@ export interface FieldDef {
   // every host has it, so an empty field does not promise to fill itself.
   agent?: boolean | "maybe";
   hint?: Localized; // one-line description shown in the gallery picker
+  ko?: string; // a label that is a plain word rather than an identifier
+  koValues?: Record<string, string>; // Korean for what a reading can say
+  time?: boolean; // a reading that is a point in time
 }
 
 export type WidgetName = "gauges" | "childList" | "countGrid" | "workloadList";
@@ -240,6 +243,26 @@ export const TYPE_DETAIL: Record<string, DetailEntry[]> = {
     { key: "lastStatus", label: "last status", source: "k8s", hint: { en: "Outcome of the most recent run", ko: "가장 최근 실행의 결과" } },
     { key: "suspend", label: "suspended", source: "k8s", hint: { en: "Whether the schedule is paused", ko: "스케줄이 일시 중지됐는지" } },
     { key: "target", label: "target", source: "manual", hint: { en: "What this job acts on (e.g. which database)", ko: "이 작업의 대상 (예: 어느 데이터베이스)" } },
+  ],
+  // A database an operator runs as one unit: several instances, their disks and
+  // their Services. Named for what it is, not for the operator, so that another
+  // one needs a reader in the api and nothing here. A database in a container
+  // or on a server stays software of that node.
+  //
+  // The backup rows are only there when the operator does the backups. See
+  // api/src/health/adapters/cnpg.ts for why that matters.
+  k8s_database: [
+    { key: "engine", label: "engine", ko: "엔진", source: "k8s", hint: { en: "Database and its version", ko: "데이터베이스와 버전" } },
+    { key: "operator", label: "operator", ko: "오퍼레이터", source: "k8s", hint: { en: "What runs the cluster", ko: "클러스터를 관리하는 오퍼레이터" } },
+    { key: "instances", label: "instances", ko: "인스턴스", source: "k8s", hint: { en: "Ready and wanted instances", ko: "준비된 인스턴스 수와 설정한 수" } },
+    { key: "primary", label: "primary", ko: "프라이머리", source: "k8s", hint: { en: "The instance that takes writes", ko: "쓰기를 처리하는 인스턴스" } },
+    { key: "storage", label: "storage", ko: "스토리지", source: "k8s", hint: { en: "Requested size of each instance", ko: "인스턴스마다 요청한 용량" } },
+    { key: "backup", label: "backup", ko: "백업 방식", source: "k8s", hint: { en: "How the operator backs it up", ko: "오퍼레이터가 백업하는 방식" },
+      koValues: { "Barman Cloud plugin": "Barman Cloud 플러그인", "Built-in Barman Cloud": "내장 Barman Cloud", "Volume snapshot": "볼륨 스냅샷" } },
+    { key: "lastBackup", label: "last backup", ko: "최근 백업 성공", source: "k8s", time: true, hint: { en: "Last successful backup", ko: "마지막으로 성공한 백업" }, koValues: { "none yet": "아직 기록 없음" } },
+    { key: "failedBackup", label: "failed backup", ko: "최근 백업 실패", source: "k8s", time: true, hint: { en: "Last failed backup", ko: "마지막으로 실패한 백업" } },
+    { key: "archiving", label: "WAL archiving", ko: "WAL 아카이빙", source: "k8s", hint: { en: "Whether changes are archived continuously", ko: "변경 기록을 계속 보관하는지" },
+      koValues: { working: "정상", failing: "실패", "not started": "아직 기록 없음" } },
   ],
   // Something we depend on and do not run. A registrar, a CDN, an identity
   // provider. Typing one as `host` puts it among our own machines and leaves
@@ -702,6 +725,7 @@ export function softwareFitsInfra(softwareId: string | undefined | null, infraTy
 //     for an alive check. proxmox is NOT here — proxmox API talks per-PVE-node,
 //     belongs to the proxmox-ve software card, not the bare host.
 //   - router: tcp/http only — no host-axis adapter expected, no k8s/proxmox.
+//   - k8s_database: k8s, or tcp where Dorack runs outside that cluster.
 //   - k8s_namespace / k8s_pvc: k8s only — these only have meaning via the k8s
 //     adapter's namespace/pvc queries; tcp/http on a namespace abstraction
 //     doesn't reach anything.
@@ -718,6 +742,7 @@ export const INFRA_META: Record<string, { name: string; category: string; probe:
   k8s_service:   { name: "K8s Service",   category: "Kubernetes", probe: "k8s",    allowedProbeTypes: ["k8s", "tcp", "http"],     description: "A service exposing pods within a cluster." },
   k8s_pvc:       { name: "K8s PVC",       category: "Kubernetes", probe: "k8s",    allowedProbeTypes: ["k8s"],                    description: "A persistent volume claim for stateful storage." },
   k8s_cronjob:   { name: "K8s CronJob",   category: "Kubernetes", probe: "k8s",    allowedProbeTypes: ["k8s"],                    description: "A job that runs on a schedule." },
+  k8s_database:  { name: "Database Cluster", category: "Kubernetes", probe: "k8s", allowedProbeTypes: ["k8s", "tcp"],             description: "A database that a Kubernetes operator runs." },
   // Reachable over the network, and that is all the probe can say. For an
   // external service an alive check is often a check of the provider's edge
   // rather than of the thing (an identity proxy in front answers 200 either

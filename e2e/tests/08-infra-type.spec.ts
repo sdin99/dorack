@@ -40,7 +40,7 @@ test("preview infrastructure changes before saving or unregistering software", a
   const back = async () => {
     if (mobile) await panel.getByRole("button", { name: "뒤로", exact: true }).click();
   };
-  await expect(panel.locator(".ic-options button")).toHaveCount(12);
+  await expect(panel.locator(".ic-options button")).toHaveCount(13);
   await expect(option("vm")).toHaveAttribute("aria-pressed", "true");
   await expect(apply).toBeDisabled();
   await option("vm").click();

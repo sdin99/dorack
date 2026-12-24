@@ -3,7 +3,7 @@ import { customId, customOf, type CustomSoftware } from "../../../../api/src/lib
 import { mcpUrl, type McpReading } from "../../../../api/src/lib/mcp-servers";
 import { programApi, programUrl } from "../../../../api/src/lib/program-apis";
 import { DEFAULT_LOST_AFTER_MS, isAgentProbe, isContainerProbe } from "../../../../api/src/agents/policy";
-import { SOFTWARE, defaultProbeType, isWidget, softwareIds, softwareProbeType, type FieldDef, type FieldMode } from "./node-detail-schema";
+import { SOFTWARE, canonicalType, defaultProbeType, isWidget, softwareIds, softwareProbeType, type FieldDef, type FieldMode } from "./node-detail-schema";
 
 export type Probe = Record<string, unknown> & {
   type: string;
@@ -14,6 +14,9 @@ export type Probe = Record<string, unknown> & {
   expect?: number | number[];
   node?: string;
   namespace?: string;
+  service?: string;
+  cronjob?: string;
+  cnpg?: string;
   intervalMs?: number;
   timeoutMs?: number;
   freshnessMultiplier?: number;
@@ -24,6 +27,8 @@ export type Probe = Record<string, unknown> & {
   hostUid?: string;
   container?: string;
 };
+// A database cluster the check of its namespace found.
+export interface DatabaseView { name: string; operator: "cnpg"; engine: string; ready: number; instances: number }
 interface Profile {
   custom?: CustomSoftware;
   fieldModes?: Record<string, FieldMode>;
@@ -46,6 +51,7 @@ export type SoftwareNode = ApiNode & {
     softwareProbes?: Record<string, Probe>;
     softwareSettings?: Record<string, Profile>;
     observed?: { ip?: string; os?: string; versions?: Record<string, string>; health?: Health; mcp?: McpReading;
+      k8s?: { databases?: { observed: boolean; items?: DatabaseView[] } };
       software?: Record<string, Partial<PostgresInfo> & { health?: Health; mcp?: McpReading }> };
   };
 };
@@ -69,8 +75,25 @@ export function dockerHostOf(node: SoftwareNode, nodes: Record<string, ApiNode>)
   return parent && isAgentProbe(parent.meta.probe) && parent.meta.observed?.versions?.docker ? parent.uid : undefined;
 }
 
-// A new program starts with the name and icon in `start`, if any.
-export function makeDraft(node: SoftwareNode, id: string, dockerHost?: string, start?: CustomSoftware) {
+// The one object a K8S check asks about, by the type of its node. Without a
+// name the check covers the whole namespace, as it does for every other type.
+const K8S_OBJECT = { k8s_service: "service", k8s_cronjob: "cronjob", k8s_database: "cnpg" } as const;
+export const k8sObject = (type: string) => K8S_OBJECT[canonicalType(type) as keyof typeof K8S_OBJECT] as (typeof K8S_OBJECT)[keyof typeof K8S_OBJECT] | undefined;
+
+// The name of the namespace a node sits in, as the check of that one has it.
+export function namespaceOf(node: SoftwareNode, nodes: Record<string, ApiNode>) {
+  const seen = new Set<string>();
+  let up: SoftwareNode | undefined = node;
+  while (up && !seen.has(up.id) && canonicalType(up.type) !== "k8s_namespace") {
+    seen.add(up.id);
+    up = up.parentId ? nodes[up.parentId] as SoftwareNode | undefined : undefined;
+  }
+  return up && canonicalType(up.type) === "k8s_namespace" ? up.meta.probe?.namespace || up.name : undefined;
+}
+
+// What is around a node fills in a new check of it. A new program starts with
+// the name and icon in `start`, if any.
+export function makeDraft(node: SoftwareNode, id: string, { dockerHost, namespace }: { dockerHost?: string; namespace?: string } = {}, start?: CustomSoftware) {
   const infra = id === "infra";
   const custom = customId(id) ? customOf(node.meta, id) ?? start ?? { name: "", version: "", icon: "code" as const } : undefined;
   const profile = infra ? undefined : node.meta.softwareSettings?.[id];
@@ -79,6 +102,7 @@ export function makeDraft(node: SoftwareNode, id: string, dockerHost?: string, s
   const type = methodOf(p) ?? (infra ? firstMethod(node, dockerHost) : custom?.mcp ? "mcp" : softwareProbeType(id));
   const ports: Record<string, number> = { postgresql: 5432, redis: 6379 };
   const manual = node.meta.manual ?? {};
+  const objectKey = infra ? k8sObject(node.type) : undefined;
   const fields: Record<string, string> = {};
   for (const def of fieldsFor(id)) fields[def.key] = String(manual[def.key] ?? "");
   return {
@@ -87,7 +111,8 @@ export function makeDraft(node: SoftwareNode, id: string, dockerHost?: string, s
     fieldModes: profile?.fieldModes ?? {},
     database: p?.database ?? "",
     host: String(p?.host ?? ""), port: String(p?.port ?? (p ? "" : ports[id] ?? "")),
-    url: p?.url ?? "", expect: String(p?.expect ?? ""), namespace: p?.namespace ?? node.name,
+    url: p?.url ?? "", expect: String(p?.expect ?? ""), namespace: p?.namespace ?? (!p && namespace || node.name),
+    objectKey, object: objectKey ? p?.type === "k8s" ? p[objectKey] ?? "" : node.name : "",
     pve: String(p?.node ?? manual.hostname ?? ""), monitor: !!active,
     timeout: p?.timeoutMs ?? 0, freshness: p?.freshnessMultiplier ?? 0,
     // A busy AI server is often late with one answer.
@@ -147,7 +172,10 @@ export function endpoint(d: Draft): Probe {
     }
   }
   if (d.type === "proxmox") target.node = d.pve.trim();
-  if (d.type === "k8s") target.namespace = d.namespace.trim();
+  if (d.type === "k8s") {
+    target.namespace = d.namespace.trim();
+    if (d.objectKey && d.object.trim()) target[d.objectKey] = d.object.trim();
+  }
   return target;
 }
 
@@ -161,7 +189,8 @@ export function validTarget(d: Draft, ip: string) {
         (!d.expect.trim() || d.expect.split(",").every(c => /^[1-5]\d\d$/.test(c.trim())));
     } catch { return false; }
   }
-  if (d.type === "k8s") return !!d.namespace.trim();
+  // A database cluster is nothing but itself. The others may cover their namespace.
+  if (d.type === "k8s") return !!d.namespace.trim() && (d.object.trim() ? K8S_NAME.test(d.object.trim()) : d.objectKey !== "cnpg");
   if (d.type === "proxmox") return !!d.pve.trim();
   // The port is optional, but trying one needs an address.
   if (d.type === "agent") return !d.checkPort ||
@@ -171,6 +200,7 @@ export function validTarget(d: Draft, ip: string) {
   return !!(d.host.trim() || ip) && ((d.type === "system" && !d.port) ||
     validPort(d.port));
 }
+const K8S_NAME = /^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$/;
 const validPort = (value: string) => /^\d+$/.test(value) && Number(value) > 0 && Number(value) <= 65535;
 
 // Both settings surfaces must preserve unedited protocol options and policy.
@@ -179,7 +209,7 @@ export function checkProbe(d: Draft, initial: Draft, previous?: Probe) {
   const changed = JSON.stringify(endpoint(d)) !== JSON.stringify(endpoint(initial));
   const probe: Probe = previous && methodOf(previous) === d.type ? { ...previous } : { type: d.type };
   if (changed || !previous) {
-    for (const k of ["host", "port", "node", "namespace", "url", "expect", "database"]) delete probe[k];
+    for (const k of ["host", "port", "node", "namespace", ...Object.values(K8S_OBJECT), "url", "expect", "database"]) delete probe[k];
     Object.assign(probe, endpoint(d));
   }
   if (d.timeout) probe.timeoutMs = d.timeout;

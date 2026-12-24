@@ -14,6 +14,18 @@ function block(x: number, y: number, r: number, depth: number) {
   );
 }
 
+// x,y is the centre of the lid. rx and ry are its radii.
+function drum(x: number, y: number, rx: number, ry: number, depth: number) {
+  const seam = rx * 0.35, rise = ry * 0.93;
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <path fill="var(--facet-left)" d={`M${-rx} 0v${depth}a${rx} ${ry} 0 0 0 ${2 * rx} 0v${-depth}Z`} />
+      <path fill="var(--facet-right)" d={`M${seam} 0v${depth + rise}Q${rx} ${depth + rise * 0.78} ${rx} ${depth}v${-depth}Z`} />
+      <ellipse rx={rx} ry={ry} fill="var(--facet-top)" />
+    </g>
+  );
+}
+
 function rack(y: number) {
   return (
     <g transform={`translate(0 ${y})`}>
@@ -124,6 +136,14 @@ const glyphs: Record<IconKind, ReactNode> = {
       <rect x="6" y="16" width="36" height="22" rx="2" fill="var(--facet-ink)" />
       <path d="M9 28h7l4-7 6 12 4-7h9" stroke="var(--facet-top)" strokeWidth="2.5" />
       <path className="node-icon-fine" d="M8 12h3m2 0h3" stroke="var(--facet-ink)" strokeWidth="2.5" />
+    </>
+  ),
+  // Several of them working as one.
+  db: (
+    <>
+      {drum(35, 10, 10, 4, 17)}
+      {drum(18, 16, 14, 5.5, 21)}
+      <path d="M4 23a14 5.5 0 0 0 28 0M4 30a14 5.5 0 0 0 28 0" stroke="var(--facet-ink)" strokeWidth="2" />
     </>
   ),
   mcp: (

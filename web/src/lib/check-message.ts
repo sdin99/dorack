@@ -41,9 +41,28 @@ const reasons: [RegExp, string][] = [
   [/^containers are not listed$/, "containerUnlisted"],
   [/^Docker does not answer$/, "dockerDown"],
   [/^the agent on its host is silent$/, "hostSilent"],
+  [/^hibernated$/, "dbHibernated"],
+  [/^database cluster not found$/, "dbGone"],
+  [/^not allowed to read database clusters$/, "dbForbidden"],
+  [/^CloudNativePG is not installed$/, "dbNoOperator"],
+  [/^last backup failed$/, "dbBackup"],
+  [/^WAL archiving failed$/, "dbArchiving"],
+  // The operator's own words for what it is doing.
+  [/^Setting up primary$/, "dbCreating"],
+  [/^Creating a new replica$/, "dbReplica"],
+  [/^Waiting for the instances to become active$/, "dbStarting"],
+  [/^Switchover in progress$/, "dbSwitchover"],
+  [/^Failing over$/, "dbFailover"],
+  [/^(Upgrading |Online upgrade )/, "dbUpgrade"],
+  [/^Waiting for user action$/, "dbUser"],
+  [/^Cluster is unrecoverable/, "dbUnrecoverable"],
 ];
 
-export function checkMessage(t: TFunction, message?: string) {
+export function checkMessage(t: TFunction, message?: string): string | undefined {
+  // How many instances are ready, and then what else is going on.
+  const [count, ...rest] = message?.split(" · ") ?? [];
+  const ready = count?.match(/^(\d+\/\d+) instances ready$/);
+  if (ready) return [t("checkMessage.dbReady", { value: ready[1] }), ...rest.map(part => checkMessage(t, part))].join(" · ");
   for (const [pattern, reason] of message ? reasons : []) {
     const found = message!.match(pattern);
     if (found) return t("checkMessage." + reason, { value: found[1] });

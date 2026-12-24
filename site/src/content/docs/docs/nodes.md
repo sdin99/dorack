@@ -24,6 +24,7 @@ can choose.
 | **K8s Namespace** | A namespace of a cluster | **K8S** |
 | **K8s Service** | A fixed address in front of pods | **K8S**, TCP, HTTP |
 | **K8s PVC** | Persistent storage that is attached to pods | **K8S** |
+| **Database Cluster** | A database that a Kubernetes operator runs | **K8S**, TCP |
 | **K8s CronJob** | A job that runs on a schedule | **K8S** |
 
 ### Network, storage and external
@@ -38,7 +39,8 @@ can choose.
 The method in bold is the default. For a **Container** whose parent has an agent that collects Docker containers, the
 default is **Container state**.
 
-The K8S method checks the whole namespace you enter. It does not check a single Service or CronJob.
+For a Service, a database cluster, or a CronJob, enter its name and the K8S method checks only that one. For the
+other types, it checks the whole namespace you enter.
 
 ## Choose a type
 
@@ -54,6 +56,9 @@ container, when you want to see it separately on the map.
 Do not add a node for a database or a web server that is installed on a server. [Register it as
 software](/docs/map/#register-software) on the node where it runs. If it runs in a virtual machine or a container
 with its own IP address, add that machine or container as a node.
+
+Use a **Database Cluster** only for a database that a Kubernetes operator, such as CloudNativePG, runs as several
+instances. See [Database clusters](/docs/adapters/#database-clusters).
 
 An MCP server is software too. To see one separately on the map, choose **MCP server** when you add a node. See
 [MCP servers](/docs/ai-servers/#mcp-servers).

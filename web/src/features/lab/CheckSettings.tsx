@@ -15,7 +15,7 @@ import { agentKey, isWindows, removeCommand, useAgentSetup } from "./agent";
 import { FreshnessField } from "./FreshnessField";
 import { ProgramHint } from "./ProgramHint";
 import { allowedProbeTypesFor, checkName, program, softwareIds } from "./node-detail-schema";
-import { dockerHostOf, makeDraft, editDraft, endpoint, checkProbe, usualUrl, validTarget, type Draft, type SoftwareNode } from "./software-settings";
+import { dockerHostOf, makeDraft, namespaceOf, editDraft, endpoint, checkProbe, usualUrl, validTarget, type Draft, type SoftwareNode } from "./software-settings";
 import type { Target } from "./Monitoring";
 import { newDuplicate, serviceType } from "../../../../api/src/lib/service-software";
 import { customId } from "../../../../api/src/lib/custom-software";
@@ -31,8 +31,9 @@ export function CheckSettings({ node, target, connect }: { node: SoftwareNode; t
   const { NODES, collector, updateNode, refreshNodes } = useDorack();
   const navigate = useNavigate();
   const { id, name, infra, status, check, reading, reason } = target;
-  const [dockerHost] = useState(() => infra ? dockerHostOf(node, NODES) : undefined);
-  const [initial, setInitial] = useState(() => makeDraft(node, id, dockerHost));
+  const [around] = useState(() => infra ? { dockerHost: dockerHostOf(node, NODES), namespace: namespaceOf(node, NODES) } : {});
+  const { dockerHost } = around;
+  const [initial, setInitial] = useState(() => makeDraft(node, id, around));
   const [draft, setDraft] = useState(connect && infra && !initial.monitor ? { ...initial, monitor: true, type: "agent" } : initial);
   const [confirm, setConfirm] = useState<Confirmation | null>(null);
   const [saving, setSaving] = useState(false);
@@ -57,7 +58,7 @@ export function CheckSettings({ node, target, connect }: { node: SoftwareNode; t
   const usesAgent = infra && isAgentProbe(node.meta.probe);
   const onWindows = isWindows(setup.agent?.host?.os);
   if (byAgent && usesAgent && !(initial.monitor && initial.type === "agent")) {
-    const connected = makeDraft(node, id, dockerHost);
+    const connected = makeDraft(node, id, around);
     setInitial(connected);
     setDraft(connected);
   }
@@ -70,7 +71,7 @@ export function CheckSettings({ node, target, connect }: { node: SoftwareNode; t
     binding.database === draft.database : validTarget(draft, ip);
   const installed = softwareIds(node);
   const stale = !saving && ((!infra && !installed.includes(id)) ||
-    JSON.stringify(makeDraft(node, id, dockerHost)) !== JSON.stringify(initial));
+    JSON.stringify(makeDraft(node, id, around)) !== JSON.stringify(initial));
   const changed = !waiting && (initial.monitor !== monitor || (monitor && JSON.stringify(initial) !== JSON.stringify(draft)));
   // The API drops the old reading on a target or timeout change, but retains
   // it across cadence, freshness and threshold changes, and for one agent.
@@ -176,7 +177,7 @@ export function CheckSettings({ node, target, connect }: { node: SoftwareNode; t
       setFailed(true);
     }
   }
-  const field = (key: "host" | "port" | "url" | "expect" | "namespace" | "pve" | "checkPort", label: string) =>
+  const field = (key: "host" | "port" | "url" | "expect" | "namespace" | "object" | "pve" | "checkPort", label: string) =>
     <label>{label}<input className="nf-input" autoComplete="off" spellCheck={false}
       value={draft[key]} inputMode={key === "port" || key === "checkPort" ? "numeric" : undefined}
       placeholder={key === "host" ? ip : key === "expect" ? "2xx" : key === "url" && type === "mcp" ? t("mcpServer.addressPh") : key === "port" && type === "system" ? "9100" : key === "url" && programApi(type) ? usualUrl(node, type) : ""}
@@ -202,7 +203,7 @@ export function CheckSettings({ node, target, connect }: { node: SoftwareNode; t
       <header>
         <button className="check-settings-back" aria-label={t("action.back")} onClick={close} disabled={saving}>←</button>
         <h2 id={title}>{t("nd.openMonitoringSettings")}</h2>
-        <GuideLink page={type === "mcp" || programApi(type) ? "ai-servers/" : "monitoring/"} />
+        <GuideLink page={type === "mcp" || programApi(type) ? "ai-servers/" : draft.objectKey === "cnpg" ? "adapters/" : "monitoring/"} />
         <button aria-label={t("action.close")} onClick={close} disabled={saving}>×</button>
       </header>
       <div className="check-settings-body" inert={saving}>
@@ -265,7 +266,9 @@ export function CheckSettings({ node, target, connect }: { node: SoftwareNode; t
                   {binding && <button className="nf-btn" onClick={() => protocolChange(type)}>{t("pg.rebind")}</button>}
                 </>}
               </div> : type === "mcp" || programApi(type) ? <>{field("url", t("sw.address"))}<ProgramHint type={type} /></> : type === "http" ? <>{field("url", "URL")}{field("expect", t("sw.expect"))}</> :
-                type === "k8s" ? field("namespace", t("infraChange.names.k8s_namespace")) :
+                type === "k8s" ? !draft.objectKey ? field("namespace", t("infraChange.names.k8s_namespace")) : <>
+                  <div className="check-settings-pair">{field("namespace", t("infraChange.names.k8s_namespace"))}{field("object", t("monitor.object." + draft.objectKey))}</div>
+                  <p>{t(draft.objectKey === "cnpg" ? "monitor.objectCnpg" : "monitor.objectHint")}</p></> :
                 type === "proxmox" ? <>{field("pve", t("sw.pve"))}{field("host", t("sw.host"))}</> :
                 <div className="check-settings-pair">{field("host", t("sw.host"))}{field("port", t("sw.port"))}</div>}
               {type === "system" && <p>{t("monitor.systemHint")}</p>}

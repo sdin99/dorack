@@ -35,7 +35,7 @@
   --card-bg: #2c3049;
   --card-border: #49525e;
 }
-:is(.dorack-node-card, .dorack-node-icon):is([data-palette="svc"], [data-palette="cron"], [data-palette="mcp"]) {
+:is(.dorack-node-card, .dorack-node-icon):is([data-palette="svc"], [data-palette="cron"], [data-palette="db"], [data-palette="mcp"]) {
   --card-bg: #30283e;
   --card-light: #f1eafa;
   --facet-top: #e3d5ff;
