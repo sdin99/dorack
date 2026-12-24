@@ -18,14 +18,20 @@ node-linked runbooks alongside it — in one open-source dashboard.
   k8s_namespace, router, …) and zero or more _software_ attachments (Proxmox VE,
   PostgreSQL, Jellyfin, …). Detail fields and monitoring slots merge from both.
 - **Per-axis monitoring** — one probe per axis. Run an infra reachability check
-  and a software API check at the same time; the StatusLine picks a primary
-  aspect and offers a pill row to switch.
+  and a software API check at the same time, and choose which one decides the
+  status on the map.
+- **[Agent](https://dorack.dev/docs/agent/)** — `dorack-agent` reports CPU, memory and disk use, package
+  versions and, if you turn it on, Docker containers from Linux hosts with
+  systemd. It opens no port and accepts no remote commands.
 - **Built-in adapters** — `tcp`, `http`, `k8s` (in-cluster), `proxmox` (PVE API),
-  `system` (node_exporter). Adding a source is one file plus one register call.
+  `postgresql` (read-only account), `system` (node_exporter). Adding a source is
+  one file plus one register call.
 - **Runbooks** — markdown runbooks linked to nodes, with an in-app editor,
   `[[node:…]]` links, Git sync, attachments and saved versions.
 - **[AI connections](https://dorack.dev/docs/ai/)** — remote MCP for status counts and, with separate permission,
   runbook search, reading, proposals and direct saves.
+- **[Sign-in](https://dorack.dev/docs/sign-in/)** — optional two-factor authentication with recovery codes, and
+  a limit on failed sign-ins.
 - **EN / KO** throughout.
 
 ## Architecture
@@ -33,6 +39,7 @@ node-linked runbooks alongside it — in one open-source dashboard.
 - `web/` — Vite + React + TS. React Flow + dagre for the topology canvas.
 - `api/` — Hono + drizzle on Postgres. Schemas: `inventory` (nodes/edges),
   `docs` (runbooks), `monitoring` (alerts), `auth` (users/sessions).
+- `agent/` — `dorack-agent`, a Go service for Linux hosts.
 - `deploy/` — Kubernetes manifests.
 - `site/` — this project's website + docs ([dorack.dev](https://dorack.dev), Astro + Starlight).
 
