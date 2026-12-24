@@ -45,6 +45,17 @@ rules:
     resources:
       - ingresses
     verbs: ["get", "list"]
+  # Database clusters of CloudNativePG, and where its backup plugin keeps the
+  # times of the backups. Neither holds a password. Without the operator these
+  # rules match nothing, and without the rules only this node type goes unread.
+  - apiGroups: ["postgresql.cnpg.io"]
+    resources:
+      - clusters
+    verbs: ["get", "list"]
+  - apiGroups: ["barmancloud.cnpg.io"]
+    resources:
+      - objectstores
+    verbs: ["get"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
