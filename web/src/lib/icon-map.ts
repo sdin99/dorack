@@ -1,3 +1,5 @@
+import { mcpNode } from "../../../api/src/lib/custom-software";
+
 // Single source of truth for choosing which NodeIcon kind and short badge
 // label to render for a given node. The topology graph, sidebar tree, search
 // modal, breadcrumbs, and detail panel all read from here so node visuals and
@@ -17,6 +19,7 @@ export const ALL_ICON_KINDS = [
   "cron",
   "ext",
   "app",
+  "mcp",
 ] as const;
 export type IconKind = (typeof ALL_ICON_KINDS)[number];
 
@@ -77,11 +80,11 @@ export function kindLabelForType(type?: string): string {
 // Use the operator's explicit icon choice if they made one, else fall
 // back to the type-derived default. `meta.iconKind` is the override
 // surface (stored on the node row).
-export type IconNode = { type?: string; kind?: string; meta?: { iconKind?: string | null } | null };
+export type IconNode = { type?: string; kind?: string; meta?: { iconKind?: string | null } & Record<string, unknown> | null };
 
 export function iconForNode(node: IconNode | null | undefined): IconKind {
   if (!node) return "svc";
   const override = node.meta?.iconKind as IconKind | undefined;
   if (override && (ALL_ICON_KINDS as readonly string[]).includes(override)) return override;
-  return iconForType(node.type || node.kind);
+  return mcpNode(node.meta) ? "mcp" : iconForType(node.type || node.kind);
 }

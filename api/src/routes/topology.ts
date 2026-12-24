@@ -78,9 +78,11 @@ async function append(tx: Tx, plan: Append, payload: unknown, prior?: ChangeRece
   const undo = prior?.undoNext === true;
   const input = prior ? undefined : validateNode(payload);
   // Duplicating a node may carry custom definitions, never links or targets.
+  // Only a new MCP server may bring its address, which nothing checks yet.
   const definitions = input?.meta?.softwareSettings;
   if (input && (input.id !== id || (input.parentId ?? null) !== parentId ||
-      definitions != null && Object.values(definitions).some(p => !p?.custom || Object.keys(p).length !== 1))) {
+      definitions != null && Object.values(definitions).some(p => !p?.custom ||
+        Object.keys(p).some(key => key !== "custom" && !(key === "endpoint" && p.custom.mcp))))) {
     invalid("node does not match append plan");
   }
   await tx.execute(sql`LOCK TABLE inventory.edges, inventory.nodes IN EXCLUSIVE MODE`);

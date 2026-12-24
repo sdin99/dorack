@@ -437,7 +437,9 @@ function TreeStatus({ node }) {
   const label = t("status." + tone);
   const failures = failureKeys(node.currentHealth).map(id => id === 'infra' ? t('nd.aspectInfra') : program(node, id)?.name ?? id);
   const ids = softwareIds(node);
-  const single = ids.length === 1 && customOf(node.meta, ids[0]);
+  const only = ids.length === 1 && customOf(node.meta, ids[0]);
+  // The node's own icon already shows an MCP server.
+  const single = only && !only.mcp && only;
   const extra = failures.length > 0 && t("health.extra", { count: failures.length, names: failures.join(", ") });
   return tone === 'maintenance'
     ? <span className="tree-dot tree-dot--maint" title={label} aria-label={label}>⏸</span>

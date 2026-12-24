@@ -2,6 +2,7 @@
 // Errors bubble to React Query; callers don't need try/catch.
 
 import type { ContainerView, DockerFacts } from "../../../../api/src/agents/containers";
+import type { McpReading } from "../../../../api/src/lib/mcp-servers";
 
 export type CurrentState = "ok" | "warn" | "err" | "unknown" | "maintenance" | "unmonitored";
 type Assessment = {
@@ -280,7 +281,7 @@ export interface PostgresInfo {
 }
 
 export interface ProbeTestResult {
-  observed?: PostgresInfo;
+  observed?: Partial<PostgresInfo> & { mcp?: McpReading };
   status: "ok" | "warn" | "err" | "unknown";
   latencyMs?: number;
   message?: string;

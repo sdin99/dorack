@@ -133,8 +133,9 @@ async function probeNode(node: NodeRow): Promise<void> {
     const record = softwareReading(probe, previous?.health, result.record, startedAt);
     // Keep the last successful snapshot (and its original timestamp) during an outage.
     // A program that is down has no models in memory, but still its version.
+    // An MCP server still has its tools.
     const version = programApi(probe.type) && (previous as Record<string, unknown> | undefined)?.[versionKey(swId)];
-    const extra = result.extra ?? (probe.type === "postgresql" ? previous : version ? { [versionKey(swId)]: version } : undefined);
+    const extra = result.extra ?? (["postgresql", "mcp"].includes(probe.type) ? previous : version ? { [versionKey(swId)]: version } : undefined);
     return [swId, { extra, record }] as const;
   });
 

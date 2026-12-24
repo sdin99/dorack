@@ -714,6 +714,7 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 .spec-v { font-family: var(--mono); font-size: 12.5px; color: var(--fg-1); word-break: break-word; }
 .spec-tag { display: flex; justify-content: center; align-items: center; }
 .spec--auto .spec-k { color: var(--fg-4); }
+.spec-v a { color: var(--accent); }
 .spec--auto .spec-v { color: var(--fg-2); }
 /* Adapter field with no value yet — greyed "(auto)" hint. */
 .spec-v--auto { color: var(--fg-4); font-style: italic; }

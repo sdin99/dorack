@@ -1,5 +1,6 @@
 import type { ApiNode, PostgresInfo, ProbeTestResult } from "@/lib/data-source/api";
 import { customId, customOf, type CustomSoftware } from "../../../../api/src/lib/custom-software";
+import { mcpUrl, type McpReading } from "../../../../api/src/lib/mcp-servers";
 import { programApi, programUrl } from "../../../../api/src/lib/program-apis";
 import { DEFAULT_LOST_AFTER_MS, isAgentProbe, isContainerProbe } from "../../../../api/src/agents/policy";
 import { SOFTWARE, defaultProbeType, isWidget, softwareIds, softwareProbeType, type FieldDef, type FieldMode } from "./node-detail-schema";
@@ -44,7 +45,8 @@ export type SoftwareNode = ApiNode & {
     manual?: Record<string, string | number>;
     softwareProbes?: Record<string, Probe>;
     softwareSettings?: Record<string, Profile>;
-    observed?: { ip?: string; os?: string; versions?: Record<string, string>; health?: Health; software?: Record<string, Partial<PostgresInfo> & { health?: Health }> };
+    observed?: { ip?: string; os?: string; versions?: Record<string, string>; health?: Health; mcp?: McpReading;
+      software?: Record<string, Partial<PostgresInfo> & { health?: Health; mcp?: McpReading }> };
   };
 };
 
@@ -67,18 +69,20 @@ export function dockerHostOf(node: SoftwareNode, nodes: Record<string, ApiNode>)
   return parent && isAgentProbe(parent.meta.probe) && parent.meta.observed?.versions?.docker ? parent.uid : undefined;
 }
 
-export function makeDraft(node: SoftwareNode, id: string, dockerHost?: string) {
+// A new program starts with the name and icon in `start`, if any.
+export function makeDraft(node: SoftwareNode, id: string, dockerHost?: string, start?: CustomSoftware) {
   const infra = id === "infra";
+  const custom = customId(id) ? customOf(node.meta, id) ?? start ?? { name: "", version: "", icon: "code" as const } : undefined;
   const profile = infra ? undefined : node.meta.softwareSettings?.[id];
   const active = infra ? node.meta.probe : node.meta.softwareProbes?.[id];
   const p = active ?? profile?.endpoint;
-  const type = methodOf(p) ?? (infra ? firstMethod(node, dockerHost) : softwareProbeType(id));
+  const type = methodOf(p) ?? (infra ? firstMethod(node, dockerHost) : custom?.mcp ? "mcp" : softwareProbeType(id));
   const ports: Record<string, number> = { postgresql: 5432, redis: 6379 };
   const manual = node.meta.manual ?? {};
   const fields: Record<string, string> = {};
   for (const def of fieldsFor(id)) fields[def.key] = String(manual[def.key] ?? "");
   return {
-    custom: customId(id) ? customOf(node.meta, id) ?? { name: "", version: "", icon: "code" as const } : undefined,
+    custom: custom as CustomSoftware | undefined,
     id, fields, type, memo: profile?.memo ?? "", edgeIds: profile?.edgeIds ?? [],
     fieldModes: profile?.fieldModes ?? {},
     database: p?.database ?? "",
@@ -93,6 +97,13 @@ export function makeDraft(node: SoftwareNode, id: string, dockerHost?: string) {
   };
 }
 export type Draft = ReturnType<typeof makeDraft>;
+
+// As it is saved: without spaces around it, and without what was left empty.
+export function cleanCustom({ name, version, icon, mcp }: CustomSoftware): CustomSoftware {
+  const text = (value?: string) => value?.trim() || undefined;
+  return { name: name.trim(), version: version.trim(), icon, ...(mcp && { mcp: {
+    ...mcp, made: text(mcp.made), repo: text(mcp.repo), client: text(mcp.client) } }) };
+}
 
 // Checks use the address somebody typed on the node, never one a host reports
 // about itself. A new check starts with the reported one, to be saved with it.
@@ -125,7 +136,7 @@ export function endpoint(d: Draft): Probe {
   };
   if (d.type === "container") return { type: "system", transport: "container", hostUid: d.hostUid, container: d.container };
   const target: Probe = { type: d.type };
-  if (programApi(d.type)) return { ...target, url: d.url.trim() };
+  if (d.type === "mcp" || programApi(d.type)) return { ...target, url: d.url.trim() };
   if (["tcp", "system", "proxmox"].includes(d.type) && host) target.host = host;
   if (["tcp", "system"].includes(d.type) && d.port) target.port = Number(d.port);
   if (d.type === "http") {
@@ -141,6 +152,7 @@ export function endpoint(d: Draft): Probe {
 }
 
 export function validTarget(d: Draft, ip: string) {
+  if (d.type === "mcp") return !!mcpUrl(d.url);
   if (programApi(d.type)) return !!programUrl(d.url);
   if (d.type === "http") {
     try {
@@ -195,7 +207,7 @@ export function softwarePatch(node: SoftwareNode, d: Draft, initial: Draft) {
   }
   const changed = JSON.stringify(endpoint(d)) !== JSON.stringify(endpoint(initial));
   const profile: Profile = { ...settings, memo: d.memo.trim(), edgeIds: d.edgeIds };
-  if (d.custom) profile.custom = { ...d.custom, name: d.custom.name.trim(), version: d.custom.version.trim() };
+  if (d.custom) profile.custom = cleanCustom(d.custom);
   if (Object.keys(d.fieldModes).length) profile.fieldModes = d.fieldModes;
   const meta: Record<string, unknown> = { softwareSettings: { [d.id]: profile } };
   if (!installed.includes(d.id)) meta.software = [...installed, d.id];
@@ -209,7 +221,8 @@ export function softwarePatch(node: SoftwareNode, d: Draft, initial: Draft) {
     }
   } else {
     // Keep the address available independently of the collector.
-    if ((d.custom || programApi(d.type)) && !validTarget(d, String(node.meta.manual?.ip ?? ""))) delete profile.endpoint;
+    if (d.custom?.mcp?.transport === "stdio") delete profile.endpoint;
+    else if ((d.custom || programApi(d.type)) && !validTarget(d, String(node.meta.manual?.ip ?? ""))) delete profile.endpoint;
     else profile.endpoint = probe;
     if (saved) meta.softwareProbes = { [d.id]: null };
   }

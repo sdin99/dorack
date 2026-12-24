@@ -6,14 +6,17 @@ import { DismissOnBack } from "@/lib/DismissOnBack";
 import { fetchNodeAgent } from "@/lib/data-source/api";
 import { useDorack } from "@/lib/data-source/DorackData";
 import { slugify, uniqueSlug } from "@/lib/slug";
+import { iconForType } from "@/lib/icon-map";
 import { isAgentProbe } from "../../../../api/src/agents/policy";
+import { mcpUrl } from "../../../../api/src/lib/mcp-servers";
 import { agentKey } from "../lab/agent";
 import { asSoftware, containerNode, containerSlug, imageName, placedNode } from "../lab/collected";
+import { MCP, newMcp } from "../lab/mcp";
 import { Modal } from "../lab/RunbookControls";
-import { INFRA_META, program } from "../lab/node-detail-schema";
+import { INFRA_META, newProgramId, program } from "../lab/node-detail-schema";
 import type { SoftwareNode } from "../lab/software-settings";
 import { PlacePicker } from "./PlacePicker";
-import { suggestedTypes, TYPE_GROUPS } from "./placement";
+import { mcpRuntimes, suggestedTypes, TYPE_GROUPS } from "./placement";
 import "./CreateNode.css";
 
 export interface NewNode {
@@ -30,6 +33,8 @@ export function CreateNode({ initial, onCancel, onCreated }: {
   const { NODES, archivedNodes, createNode, getPath, inventoryRead } = useDorack();
   const [name, setName] = useState("");
   const [ip, setIp] = useState("");
+  const [address, setAddress] = useState("");
+  const [pickedRuntime, setRuntime] = useState<string | null>(null);
   const [manualId, setManualId] = useState<string | null>(null);
   // Until somebody picks one, the type follows the place.
   const [pickedType, setType] = useState<string | null>(null);
@@ -52,6 +57,10 @@ export function CreateNode({ initial, onCancel, onCreated }: {
   const moved = (parent?.id ?? null) !== initial.parentId;
   const suggested = suggestedTypes(parent);
   const type = pickedType ?? (!moved && initial.type || suggested[0]);
+  const mcp = type === MCP;
+  const runtimes = mcpRuntimes(parent);
+  const runtime = runtimes.find(key => key === pickedRuntime) ?? runtimes[0];
+  const badAddress = mcp && !!address.trim() && !mcpUrl(address);
   const nodes = Object.values(NODES) as SoftwareNode[];
   const host = parent as SoftwareNode | null;
 
@@ -74,8 +83,8 @@ export function CreateNode({ initial, onCancel, onCreated }: {
   const collision = taken.has(id);
   const invalid = !/^[a-z0-9][a-z0-9-]*$/.test(id);
   const missingParent = parent && (!NODES[parent.id] || NODES[parent.id].uid !== parent.uid);
-  const dirty = !!name || !!ip || manualId !== null || pickedType !== null || picked !== null || moved;
-  const ready = !!realName && !invalid && !collision && !missingParent && !inventoryRead.failed && !inventoryRead.pending;
+  const dirty = !!name || !!ip || !!address || pickedRuntime !== null || manualId !== null || pickedType !== null || picked !== null || moved;
+  const ready = !!realName && !invalid && !badAddress && !collision && !missingParent && !inventoryRead.failed && !inventoryRead.pending;
 
   function cancel() {
     if (saving.current) return;
@@ -92,12 +101,16 @@ export function CreateNode({ initial, onCancel, onCreated }: {
     saving.current = true;
     setBusy(true);
     setFailed(false);
+    // Its settings, such as whether it is checked, come after this.
+    const server = newProgramId();
+    const software = { software: [server], softwareSettings: { [server]: { custom: newMcp(t("mcpServer.name")),
+      ...(address.trim() && { endpoint: { type: MCP, url: address.trim() } }) } } };
     const manual = { ...(!moved && type === initial.type && initial.manual), ...(hasIp && ip.trim() && { ip: ip.trim() }) };
     try {
       if (container) setPicked(container.name);
       await createNode(host && container ? containerNode(host, container, id)
-        : { id, name: name.trim(), type, parentId: parent?.id ?? null, status: "unknown",
-          meta: Object.keys(manual).length ? { manual } : {} });
+        : { id, name: name.trim(), type: mcp ? runtime : type, parentId: parent?.id ?? null, status: "unknown",
+          meta: mcp ? software : Object.keys(manual).length ? { manual } : {} });
       onCreated(id, byAgent && connect);
     } catch {
       // An acknowledgement can be lost after the append. Don't silently
@@ -109,10 +122,10 @@ export function CreateNode({ initial, onCancel, onCreated }: {
     }
   }
 
-  const typeName = (key: string) => t("infraChange.names." + key, { defaultValue: INFRA_META[key]?.name });
+  const typeName = (key: string) => key === MCP ? t("mcpServer.name") : t("infraChange.names." + key, { defaultValue: INFRA_META[key]?.name });
   const cards = (types: string[]) => <div className="create-types">{types.map(key => <label key={key}>
     <input type="radio" name="create-type" value={key} checked={key === type} disabled={busy} onChange={() => setType(key)} />
-    <NodeIcon node={{ type: key }} size={30} /><span>{typeName(key)}</span>
+    <NodeIcon kind={key === MCP ? "mcp" : iconForType(key)} size={30} /><span>{typeName(key)}</span>
   </label>)}</div>;
   const swap = !!found.length && <button type="button" className="create-link" disabled={busy}
     onClick={() => { setByHand(collected); setRefocus(refocus + 1); }}>{t(collected ? "createNode.byHand" : "createNode.fromCollected")}</button>;
@@ -140,6 +153,15 @@ export function CreateNode({ initial, onCancel, onCreated }: {
           <button type="button" className="create-link" aria-expanded={all} disabled={busy} onClick={() => setAll(!all)}>
             {t(all ? "createNode.fewer" : "createNode.more")}</button>
         </fieldset>
+        {mcp && runtimes.length > 1 && <fieldset data-testid="create-runtime">
+          <legend>{t("mcpServer.runtime")}</legend>
+          <div className="create-types create-runtimes">{runtimes.map(key => <label key={key}>
+            <input type="radio" name="create-runtime" value={key} checked={key === runtime} disabled={busy} onChange={() => setRuntime(key)} />
+            <NodeIcon kind={iconForType(key)} size={30} /><span>{key === "hosted_app" ? t("mcpServer.direct") : typeName(key)}</span>
+          </label>)}</div>
+        </fieldset>}
+        {/* It stands among the types without being one. */}
+        {mcp && <p className="create-note" data-testid="create-note" aria-live="polite">{t("mcpServer.becomes", { type: typeName(runtime) })}</p>}
         {collected ? <div className="create-field">
           <div className="create-label"><span>{t("createNode.collected")}</span>{swap}</div>
           <div className="create-found" role="radiogroup" aria-label={t("createNode.collected")}>{found.map(c => <label key={c.name}>
@@ -169,10 +191,15 @@ export function CreateNode({ initial, onCancel, onCreated }: {
           <input data-testid="create-ip" disabled={busy} value={ip} placeholder={t("createNode.ipPh")} autoCapitalize="none"
             autoComplete="off" spellCheck={false} onChange={e => setIp(e.target.value)} />
         </label>}
+        {mcp && <label>{t("mcpServer.addressOptional")}
+          <input data-testid="create-address" disabled={busy} value={address} placeholder={t("mcpServer.addressPh")} autoCapitalize="none"
+            inputMode="url" autoComplete="off" spellCheck={false} aria-invalid={badAddress} onChange={e => setAddress(e.target.value)} />
+          {badAddress && <small role="alert">{t("sw.invalidAddress")}</small>}
+        </label>}
         {byAgent ? <label className="create-next">
           <input type="checkbox" checked={connect} disabled={busy} onChange={e => setConnect(e.target.checked)} />
           <span>{t("createNode.connect")}<small>{t("createNode.connectHint")}</small></span>
-        </label> : <p className="create-next">{collected ? t("createNode.byHost", { name: host?.name }) : t("createNode.later")}</p>}
+        </label> : <p className="create-next">{collected ? t("createNode.byHost", { name: host?.name }) : t(mcp ? "mcpServer.next" : "createNode.later")}</p>}
         {inventoryRead.failed ? <div role="alert">{t("readState.inventoryFailed")}
           <button type="button" className="rw-btn" onClick={inventoryRead.retry}>{t("readState.retry")}</button>
         </div> : failed && <p role="alert">{t("createNode.failed")}</p>}

@@ -20,6 +20,7 @@ import { inventoryTone, toneColor } from "@/lib/node-status";
 import { canonicalType, program } from "./node-detail-schema";
 import type { LoadedModel } from "../../../../api/src/lib/program-apis";
 import { customId, customOf } from "../../../../api/src/lib/custom-software";
+import { mcpInfo, transportNames } from "./mcp";
 import { newDuplicate, serviceType } from "../../../../api/src/lib/service-software";
 import { Dropdown } from "@/components/Dropdown";
 import { TagsEditor } from "./TagsEditor";
@@ -181,7 +182,7 @@ export function HeaderIcon({ node }) {
   const [open, setOpen] = useStateD(false);
   const wrapRef = useRefD(null);
   const current = iconForNode(node);
-  const typeDefault = iconForType(node.type || node.kind);
+  const typeDefault = iconForNode({ ...node, meta: { ...node.meta, iconKind: null } });
   const hasOverride = !!node.meta?.iconKind;
 
   useEffectD(() => {
@@ -848,6 +849,22 @@ function LoadedModels({ node, id, working }: { node: any; id: string; working: b
     </div>)}</CollectedRow>;
 }
 
+// What an MCP server says about itself, and what only its owner knows.
+function McpRows({ node, id, typed }: { node: any; id: string; typed: string }) {
+  const { t } = useTranslation();
+  const { url, read, made, repo, client, transport } = mcpInfo(node, id)!;
+  const row = (label: string, value?: React.ReactNode) => !!value && <div className="spec">
+    <span className="spec-k">{label}</span><span className="spec-v">{value}</span></div>;
+  return <>
+    {row(t('mcpServer.transport'), transport && transportNames[transport])}
+    {transport === 'stdio' ? row(t('mcpServer.client'), client) : row(t('sw.address'), url)}
+    {read?.spec && <CollectedRow k={t('mcpServer.spec')} value={read.spec} />}
+    {typed ? row(t('sw.version'), typed) : read?.version && <CollectedRow k={t('sw.version')} value={read.version} />}
+    {row(t('mcpServer.made'), made)}
+    {row(t('mcpServer.repo'), repo && (/^https?:\/\//.test(repo) ? <a href={repo} target="_blank" rel="noreferrer">{repo.replace(/^https?:\/\//, '')}</a> : repo))}
+  </>;
+}
+
 function SoftwareSections({ node, updateNode, showAll, onConfigureSoftware }) {
   const checks = node.currentHealth?.checks;
   const ids = softwareIds(node);
@@ -887,7 +904,7 @@ function SoftwareSections({ node, updateNode, showAll, onConfigureSoftware }) {
               />
             </CheckRow>
             <div className="specs">
-              {custom?.version && <div className="spec"><span className="spec-k">{t("sw.version")}</span>
+              {custom?.mcp ? <McpRows node={node} id={id} typed={custom.version} /> : custom?.version && <div className="spec"><span className="spec-k">{t("sw.version")}</span>
                 <span className="spec-v">{custom.version}</span></div>}
               <FieldRows node={node} fieldDefs={defs} setManual={setManual} showAll={showAll} swId={id} />
               <LoadedModels node={node} id={id} working={checks?.[id]?.status === 'ok'} />

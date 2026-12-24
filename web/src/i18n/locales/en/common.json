@@ -599,6 +599,36 @@
       "registered": "Registered"
     }
   },
+  "mcpServer": {
+    "name": "MCP server",
+    "card_one": "MCP · {{count}} tool",
+    "card_other": "MCP · {{count}} tools",
+    "toolsCount_one": "{{count}} tool",
+    "toolsCount_other": "{{count}} tools",
+    "tools": "Number of tools",
+    "toolsShort": "Tools",
+    "toolsUnit": "{{count}}",
+    "transport": "Transport",
+    "several": "One node can have several MCP servers. Their names tell them apart.",
+    "made": "Built with",
+    "madePh": "e.g. Python · FastMCP",
+    "repo": "Source repository",
+    "repoPh": "e.g. https://github.com/example/docs-mcp",
+    "repoLogin": "Remove the login from the source repository address.",
+    "client": "AI program that runs it",
+    "spec": "Protocol",
+    "auth": "Login",
+    "authNone": "None",
+    "login": "Dorack does not store tokens, so it only checks that the server answers. Enter the number of tools yourself.",
+    "stdio": "An AI program runs this server itself, on the same computer. It has no network address, so Dorack keeps its details without checking it.",
+    "reads": "Checks that the server answers, and reads its number of tools, protocol and version. It never calls a tool.",
+    "runtime": "Runs in",
+    "direct": "Directly on a server",
+    "becomes": "This adds a {{type}} node and registers the MCP server on it as software. To register one on a node you already have, use the software settings of that node.",
+    "addressOptional": "MCP address (optional)",
+    "addressPh": "e.g. https://mcp.example.com/mcp",
+    "next": "After adding it, you can set its transport and status check."
+  },
   "infraChange": {
     "title": "Change infrastructure type",
     "review": "Review changes",
@@ -681,6 +711,11 @@
     "connected": "Connected",
     "version": "Version {{value}}",
     "stranger": "Another program answers there",
+    "login": "Answers, login required",
+    "noMcp": "No MCP server at this address",
+    "moved": "Redirects to another address (HTTP {{value}})",
+    "noTools": "Could not list the tools",
+    "mcpError": "MCP error {{value}}",
     "scraped": "Metrics collected",
     "agentOk": "Reporting",
     "agentLate": "Signal late",
@@ -1490,7 +1525,8 @@
     "groups": {
       "servers": "Servers",
       "kubernetes": "Kubernetes",
-      "others": "Network, storage and external"
+      "others": "Network, storage and external",
+      "ai": "AI"
     },
     "auto": "Generate automatically",
     "ip": "IP address (optional)",

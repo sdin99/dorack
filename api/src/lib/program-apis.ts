@@ -34,15 +34,20 @@ export function programApi(type: unknown): ProgramApi | undefined {
 // The field its version is shown in, whether it is typed or read.
 export const versionKey = (id: string) => id + "Version";
 
-// The address the paths above are added to. A proxy may serve the program
-// below a path of its own, so one is allowed.
-export function programUrl(value: unknown): string | undefined {
+// An address and nothing else: a login or a key does not belong in it.
+export function plainUrl(value: unknown): URL | undefined {
   if (typeof value !== "string") return;
   try {
     const url = new URL(value.trim());
-    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) return;
-    return url.origin + url.pathname.replace(/\/+$/, "");
-  } catch { return undefined; }
+    if (["http:", "https:"].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash) return url;
+  } catch { /* not an address */ }
+}
+
+// The address the paths above are added to. A proxy may serve the program
+// below a path of its own, so one is allowed.
+export function programUrl(value: unknown): string | undefined {
+  const url = plainUrl(value);
+  return url && url.origin + url.pathname.replace(/\/+$/, "");
 }
 
 // What a check keeps about a model in memory: its size in bytes, and how much

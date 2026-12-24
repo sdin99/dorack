@@ -1,6 +1,6 @@
 ---
 title: AI servers
-description: How to register AI programs such as Ollama and vLLM and read their status, version, and loaded models.
+description: How to register AI programs such as Ollama and vLLM, and MCP servers, and check their status.
 ---
 
 A server that runs AI models is registered like any other server. Add the server as a [node](/docs/nodes/) and
@@ -82,3 +82,44 @@ open the port to the internet.
 | Another program answers there | Whether the address and port belong to the program. A proxy that shows a sign-in page in front of it also gives this result. |
 | HTTP 401, HTTP 403 | A proxy or the program wants a key even for the status. With **TCP** as the check method you can check whether the port responds. |
 | HTTP 503 | The program is starting or loading a model. |
+
+## MCP servers
+
+Register the MCP servers that give tools to your AI apps, and check their status. To let an AI app read
+information from Dorack, see [AI connections](/docs/ai/).
+
+### Register one
+
+| MCP server | How to register it |
+| --- | --- |
+| One you want to see separately on the map | Choose the type **MCP server** when you add a node. Dorack adds a node for the place it runs in and registers the MCP server on it. |
+| One that runs next to other programs on a server | Choose **MCP server** in the software settings of the node. You can register several and tell them apart by name. |
+| One that another company runs | Add an **External Service** node and choose **MCP** as the check method of the node. |
+
+To also record [connections](/docs/map/), such as the database an MCP server uses, show it separately on the map.
+When an MCP server is the only software on a node, its card on the map has the MCP icon and the number of tools.
+
+### Check it
+
+1. Choose the MCP server in the software settings and open the **Connection** tab.
+2. Enter the **Address** with its path, such as `https://mcp.example.com/mcp`.
+3. Select **Test MCP connection**.
+4. Turn on the status check in the **Monitoring** tab and save.
+
+Dorack checks that the server answers and reads its number of tools, protocol version, and own version. It never calls a
+tool. It connects with the latest protocol, 2026-07-28, first and uses an older one if the server does not
+support it.
+
+- If a server requires a login, Dorack only checks that it answers. It does not store tokens, so enter the number of
+  tools yourself.
+- A server whose author did not set a version may report the version of the SDK it was made with. Correct it in the
+  **General** tab.
+- A server with the transport **stdio** is run by an AI app on its own computer. It has no network address, so Dorack
+  keeps its details without checking it.
+
+| Result of the test | What to check |
+| --- | --- |
+| No MCP server at this address | Whether the address includes the path. It is usually `/mcp`, or `/sse` for servers of the older kind. |
+| Redirects to another address | Often the `/` at the end differs from what the server expects. Try `/mcp/` instead of `/mcp`, or the other way around. |
+| Could not list the tools | The server answered but did not return its tools. Look at the log of the MCP server. |
+| HTTP 403, HTTP 421 | The server may only accept host names it knows. Add the host of this address to its list of allowed hosts. |

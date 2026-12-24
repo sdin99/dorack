@@ -11,6 +11,7 @@ const shapes = {
   cpu: "M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3M19 9h3m-3 6h3",
   database: "M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0",
   cloud: "M6 19a5 5 0 0 1-1-9.9A7 7 0 0 1 18.5 10 4.5 4.5 0 0 1 18 19z",
+  plug: "M9 2v6M15 2v6M5 8h14v3a7 7 0 0 1-14 0zM12 18v4",
   globe: "M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0h18M12 3c-5 4-5 14 0 18 5-4 5-14 0-18z",
 };
 export function ProgramIcon({ icon, size }: { icon: CustomSoftware["icon"]; size: number }) {

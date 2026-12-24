@@ -31,4 +31,22 @@ for (const type of ["host", "vm", "ct", "container", "k8s_service", "svc", "host
 for (const type of ["k8s_namespace", "ns", "k8s_pvc", "external_service", "k8s_cluster"]) {
   assert.throws(() => create(type, meta), ValidationError);
 }
-console.log("ok: custom registrations, name collisions, supported targets, invalid probes and unregistration");
+// An MCP server is an entry of its own kind: only its own check fits, and one
+// without a network address has none.
+const server = (mcp, probe, changes) => ({ software: [id], softwareSettings: { [id]: { custom: { name: "MCP 서버", version: "", icon: "plug", mcp, ...changes } } },
+  ...(probe && { softwareProbes: { [id]: probe } }) });
+const ask = { type: "mcp", url: "https://mcp.example.com/mcp" }, full = { transport: "http", made: "Python · FastMCP", repo: "https://git.example.com/docs", tools: 12 };
+for (const type of ["host", "container", "k8s_service", "hosted_app"]) {
+  create(type, server(full, ask));
+  create(type, server({ transport: "sse" }, { ...ask, intervalMs: 60_000 }));
+  create(type, server({ transport: "stdio", client: "Claude Desktop", tools: 0 }));
+  for (const invalid of [
+    server(full, tcp), server(full, http), monitor(ask), server({ transport: "stdio" }, ask),
+    server({ ...full, url: ask.url }), server({ ...full, transport: "udp" }), server({ ...full, tools: -1 }), server({}),
+    server({ ...full, repo: "https://me:key@git.example.com/docs" }), server(full, { ...ask, url: "https://me:key@mcp.example.com/mcp" }),
+    server(full, { ...ask, url: "https://mcp.example.com/mcp?key=1" }), server(full, { ...ask, token: "x" }), server(full, null, { icon: "code" }),
+    server(undefined),
+  ]) assert.throws(() => create(type, invalid), ValidationError);
+}
+create("external_service", { probe: ask });
+console.log("ok: custom registrations, MCP servers, name collisions, supported targets, invalid probes and unregistration");

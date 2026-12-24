@@ -243,6 +243,31 @@ for Ollama, the models in memory as `loadedModels` (`name`, `size` in bytes, `gp
 percent). A failed check keeps the version and removes the models. Without
 `failureThreshold`, one failure is an error. The web app suggests 3.
 
+## MCP servers
+
+An MCP server is registered like a program somebody typed in: its id is `custom-` and 32
+hexadecimal digits of your choice, and `mcp` beside its name says what it is. One node can
+have several.
+
+```json
+{ "meta": {
+  "software": ["custom-0123456789abcdef0123456789abcdef"],
+  "softwareSettings": { "custom-0123456789abcdef0123456789abcdef": { "custom": {
+    "name": "Docs", "version": "", "icon": "plug", "mcp": { "transport": "http", "made": "Python · FastMCP" } } } },
+  "softwareProbes": { "custom-0123456789abcdef0123456789abcdef": { "type": "mcp", "url": "https://mcp.example.com/mcp" } }
+} }
+```
+
+`transport` is `http`, `sse` or `stdio`. With `stdio` there is no address and no check.
+`made`, `repo`, `client` (the AI program that starts it) and `tools` are optional. Set `tools`
+only where the check cannot count them.
+
+The `mcp` check takes the full address with its path, without a query or credentials. It can
+also be the own check (`meta.probe`) of a node, such as an external service. The collector stores
+`transport`, `spec`, `version` and `tools` as `mcp` in `meta.observed.software.<id>`, or in
+`meta.observed` for a node's own check. A server that wants a login counts as up and only has
+`auth: true` there. A failed check keeps the last values.
+
 ## Node identity and archive
 
 Use the server-assigned UUID (`uid`) to follow a node across ID changes.

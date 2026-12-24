@@ -28,11 +28,13 @@
 .create-place strong { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
 .create-place small { width: 100%; padding-bottom: 4px; }
 .create-place button, .create-id button, .create-link { padding: 6px 8px; color: var(--accent); font-size: 13px; font-weight: 500; }
+.create-node .create-note { margin-top: -6px; word-break: keep-all; }
 .create-link { justify-self: start; margin: 0 -8px -6px; }
 .create-label { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .create-label button { margin: -6px -8px; }
 
 .create-types { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.create-node .create-runtimes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .create-types label {
   position: relative; display: grid; justify-items: center; align-content: center; gap: 5px; min-height: 78px; padding: 9px 4px;
   color: var(--fg-2); font-size: 13px; line-height: 1.35; text-align: center; word-break: keep-all; cursor: pointer;

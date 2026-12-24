@@ -72,14 +72,14 @@ test("a node is added where the selection says, starting from the types that fit
     await search.press("Enter");
     await expect(place).toHaveText("zeta" + u);
     await expect(name).toBeFocused();
-    await expect(types(page)).toHaveText(["가상 머신", "컨테이너", "클러스터", "공유 폴더"]);
+    await expect(types(page)).toHaveText(["가상 머신", "컨테이너", "클러스터", "공유 폴더", "MCP 서버"]);
 
     // Nothing is out of reach, and a picked type stays when the place changes.
     await page.getByRole("button", { name: "다른 유형" }).click();
-    await expect(types(page)).toHaveCount(12);
+    await expect(types(page)).toHaveCount(13);
     await form(page).getByRole("radio", { name: "라우터" }).check();
     await page.getByRole("button", { name: "추천 유형만 보기" }).click();
-    await expect(types(page)).toHaveText(["가상 머신", "컨테이너", "클러스터", "공유 폴더", "라우터"]);
+    await expect(types(page)).toHaveText(["가상 머신", "컨테이너", "클러스터", "공유 폴더", "MCP 서버", "라우터"]);
     await page.getByRole("button", { name: "위치 변경" }).click();
     await page.locator(`[data-place="beta${u}"]`).click();
     await expect(form(page).getByRole("radio", { name: "라우터" })).toBeChecked();
