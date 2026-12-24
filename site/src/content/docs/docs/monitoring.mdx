@@ -28,6 +28,7 @@ If you typed an IP address on the node, leave **Host** empty. An address collect
 | K8S | Readiness of the workloads in a namespace | [Dorack installed in the cluster](/docs/adapters/#kubernetes) |
 | PROXMOX | Whether the Proxmox VE node is up, its version, number of VMs and containers | An [API token](/docs/adapters/#proxmox-ve) |
 | PostgreSQL | Whether sign-in works, version, size, number of connections | A [read-only account](/docs/adapters/#postgresql) |
+| Named after a program, such as Ollama API | Whether the AI program works, its version, loaded models | The [address of the program](/docs/ai-servers/) |
 | Container state | The state of a Docker container | [Docker collection](/docs/agent/#list-docker-containers) in the agent of the parent node |
 
 The list shows only the methods that fit the type of the node or the software. For physical hosts, virtual
@@ -61,7 +62,7 @@ By default, a single failure is an error. For a target with short interruptions,
 | Setting | Default | Description |
 | --- | --- | --- |
 | Timeout | 5 seconds | The check fails if the target does not answer in this time. |
-| Consecutive failures | 1 | The number of failures in a row that make an error. Until then, the status is a warning. |
+| Consecutive failures | 1. AI programs: 3 | The number of failures in a row that make an error. Until then, the status is a warning. |
 | Result validity | 2 times the check interval | If no new result arrives in this time, the status becomes unknown. |
 | Check interval | 30 seconds | You can make it longer for software checks only. |
 

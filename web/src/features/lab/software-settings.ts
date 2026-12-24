@@ -1,5 +1,6 @@
 import type { ApiNode, PostgresInfo, ProbeTestResult } from "@/lib/data-source/api";
 import { customId, customOf, type CustomSoftware } from "../../../../api/src/lib/custom-software";
+import { programApi, programUrl } from "../../../../api/src/lib/program-apis";
 import { DEFAULT_LOST_AFTER_MS, isAgentProbe, isContainerProbe } from "../../../../api/src/agents/policy";
 import { SOFTWARE, defaultProbeType, isWidget, softwareIds, softwareProbeType, type FieldDef, type FieldMode } from "./node-detail-schema";
 
@@ -85,7 +86,8 @@ export function makeDraft(node: SoftwareNode, id: string, dockerHost?: string) {
     url: p?.url ?? "", expect: String(p?.expect ?? ""), namespace: p?.namespace ?? node.name,
     pve: String(p?.node ?? manual.hostname ?? ""), monitor: !!active,
     timeout: p?.timeoutMs ?? 0, freshness: p?.freshnessMultiplier ?? 0,
-    interval: p?.intervalMs ?? 0, threshold: p?.failureThreshold ?? 1,
+    // A busy AI server is often late with one answer.
+    interval: p?.intervalMs ?? 0, threshold: p?.failureThreshold ?? (!p && programApi(type) ? 3 : 1),
     lostAfter: p?.lostAfterMs ?? DEFAULT_LOST_AFTER_MS, checkPort: String(p?.checkPort ?? ""),
     hostUid: p?.hostUid ?? dockerHost ?? "", container: p?.container ?? "",
   };
@@ -99,7 +101,19 @@ export function editDraft(node: SoftwareNode, draft: Draft, partial: Partial<Dra
   const asks = "type" in partial || partial.monitor || (partial.checkPort && !draft.checkPort);
   const needs = next.type === "agent" ? next.checkPort : ["tcp", "system"].includes(next.type);
   const ip = node.meta.manual?.ip ? undefined : node.meta.observed?.ip;
+  if (asks && programApi(next.type)) {
+    // An HTTP check asks for one page of the program, this one for its address.
+    const url = partial.type && draft.type === "http" && URL.canParse(next.url) ? new URL(next.url).origin : next.url;
+    return { ...next, url: url || usualUrl(node, next.type) };
+  }
   return asks && needs && ip && !next.host ? { ...next, host: ip } : next;
+}
+
+// Where the program is likely to answer, or nothing without an address.
+export function usualUrl(node: SoftwareNode, type: string) {
+  const ip = String(node.meta.manual?.ip || node.meta.observed?.ip || "").trim().split("/")[0];
+  const url = ip && programUrl(`http://${ip.includes(":") ? "[" + ip + "]" : ip}:${programApi(type)?.port}`);
+  return url || "";
 }
 
 export function endpoint(d: Draft): Probe {
@@ -111,6 +125,7 @@ export function endpoint(d: Draft): Probe {
   };
   if (d.type === "container") return { type: "system", transport: "container", hostUid: d.hostUid, container: d.container };
   const target: Probe = { type: d.type };
+  if (programApi(d.type)) return { ...target, url: d.url.trim() };
   if (["tcp", "system", "proxmox"].includes(d.type) && host) target.host = host;
   if (["tcp", "system"].includes(d.type) && d.port) target.port = Number(d.port);
   if (d.type === "http") {
@@ -126,6 +141,7 @@ export function endpoint(d: Draft): Probe {
 }
 
 export function validTarget(d: Draft, ip: string) {
+  if (programApi(d.type)) return !!programUrl(d.url);
   if (d.type === "http") {
     try {
       const u = new URL(d.url);
@@ -193,7 +209,7 @@ export function softwarePatch(node: SoftwareNode, d: Draft, initial: Draft) {
     }
   } else {
     // Keep the address available independently of the collector.
-    if (d.custom && !validTarget(d, String(node.meta.manual?.ip ?? ""))) delete profile.endpoint;
+    if ((d.custom || programApi(d.type)) && !validTarget(d, String(node.meta.manual?.ip ?? ""))) delete profile.endpoint;
     else profile.endpoint = probe;
     if (saved) meta.softwareProbes = { [d.id]: null };
   }

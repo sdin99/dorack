@@ -85,12 +85,15 @@ assert.equal("docker" in readReport({ ...good, docker: { state: "rooted" } }), f
 
 for (const [image, program] of [["nginx:1.27", "nginx"], ["docker.io/library/redis", "redis"], ["lscr.io/linuxserver/jellyfin:stable", "jellyfin"],
   ["ghcr.io/home-assistant/home-assistant:2026.1", "homeassistant"], ["quay.io/prometheus/prometheus:v3.1.0", "prometheus"],
+  ["ollama/ollama:0.40.24-rocm", "ollama"], ["ghcr.io/open-webui/open-webui:main", "openwebui"], ["docker.n8n.io/n8nio/n8n:3.7.6", "n8n"],
+  ["ghcr.io/ggml-org/llama.cpp:server-cuda-b4876", "llamacpp"], ["vllm/vllm-openai:v0.9.1", "vllm"], ["ghcr.io/niko1221/strata:0.2.20-cuda13", "strata"],
   ["example/nginx:7", undefined], ["registry.example.com:5000/nginx", undefined], [undefined, undefined]]) {
   assert.equal(programOf(image), program, image);
 }
 for (const [image, label, version] of [
   ["nginx:1.27.3-alpine", undefined, "1.27.3"], ["traefik:v3.2", "v3.2.1", "3.2.1"], ["traefik:v3.2", "24.04", "3.2"], ["redis:7", undefined, "7"],
   ["jellyfin/jellyfin:stable", "10.10.3", "10.10.3"], ["linuxserver/jellyfin", "10.10.3ubu2404-ls45", "10.10.3"],
+  ["berriai/litellm:main-v1.40.5-stable", undefined, "1.40.5"], ["ggml-org/llama.cpp:server-cuda-b4876", undefined, undefined], ["qdrant/qdrant:v1.21.0-gpu-nvidia", undefined, "1.21.0"],
   ["grafana/grafana:main", undefined, undefined], ["app:20260101", undefined, undefined], ["localhost:5000/app", undefined, undefined], ["app:stable", "stable", undefined],
 ]) assert.equal(versionOf(image, label), version, image + " " + label);
 const run = (...images) => ({ state: "on", engine: "28.4.0", containers: images.map((image, i) => ({ name: "c" + i, image, state: "running" })) });

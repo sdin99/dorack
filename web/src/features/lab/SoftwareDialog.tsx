@@ -12,12 +12,14 @@ import { FreshnessField } from "./FreshnessField";
 import { useLiveNode } from "./agent";
 import { CardIcon, ProgramIcon } from "./CardGallery";
 import { Glyph } from "./InfraTypeDialog";
-import { program, newProgramId, allowedProbeTypesFor, canonicalType, isWidget, loc, collectedValue, fieldValue, foundVersion, fieldModes, resolveFieldMode,
+import { ProgramHint } from "./ProgramHint";
+import { program, newProgramId, allowedProbeTypesFor, canonicalType, checkName, isWidget, loc, collectedValue, fieldValue, foundVersion, fieldModes, resolveFieldMode,
   softwareForInfra, softwareIds, type FieldMode } from "./node-detail-schema";
-import { editDraft, endpoint, fieldsFor, makeDraft, softwarePatch, validTarget, type Draft, type SoftwareNode } from "./software-settings";
+import { editDraft, endpoint, fieldsFor, makeDraft, softwarePatch, usualUrl, validTarget, type Draft, type SoftwareNode } from "./software-settings";
 import "./SoftwareDialog.css";
 import { newDuplicate, serviceType } from "../../../../api/src/lib/service-software";
 import { customAllowed, customId, customIcons, nameKey, validCustom } from "../../../../api/src/lib/custom-software";
+import { programApi } from "../../../../api/src/lib/program-apis";
 
 const tabs = ["basic", "connection", "monitor"] as const;
 type Tab = typeof tabs[number];
@@ -86,7 +88,8 @@ export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose
   const exact = query.trim() && [...installed, ...catalog].find(k => nameKey(byName(k)) === nameKey(query));
   const ip = String(node.meta.manual?.ip ?? "");
   const pg = id === "postgresql" && type === "postgresql";
-  const protocol = pg ? "PostgreSQL" : type.toUpperCase();
+  const ownApi = !!programApi(type);
+  const protocol = checkName(type);
   const target = collector?.postgresTargets?.find(p => p.nodeId === node.id);
   const valid = pg ? !!target && draft.host === target.host && Number(draft.port) === target.port &&
     draft.database === target.database : validTarget(draft, ip);
@@ -100,7 +103,7 @@ export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose
   const conflict = duplicates?.find(key => key !== id);
   const historyHint = settingsHint(node, patch, id);
   const changedTarget = JSON.stringify(endpoint(initial)) !== JSON.stringify(endpoint(draft));
-  const hasTarget = type === "http" ? draft.url.trim() || draft.expect.trim() : draft.port || draft.host.trim();
+  const hasTarget = ownApi ? draft.url.trim() : type === "http" ? draft.url.trim() || draft.expect.trim() : draft.port || draft.host.trim();
   const needsFix = !valid && (monitor || (changedTarget && !!(pg || hasTarget)));
   const stale = !busy && (installed.includes(id) !== registered || !catalog.includes(id) && !registered && !(creating && customAllowed(node.type)) ||
     JSON.stringify(makeDraft(node, id)) !== JSON.stringify(initial));
@@ -120,7 +123,7 @@ export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose
   const resultLabel = (r: ProbeTestResult) => t("status." + r.status) +
     (r.latencyMs != null ? " · " + r.latencyMs + " ms" : "");
   const address = pg ? (draft.host ? draft.host + ":" + draft.port + " / " + draft.database : "") :
-    type === "http" ? draft.url : type === "k8s" ? draft.namespace : type === "proxmox"
+    ownApi || type === "http" ? draft.url : type === "k8s" ? draft.namespace : type === "proxmox"
     ? draft.pve : [draft.host || ip, draft.port || (type === "system" ? "9100" : "")].filter(Boolean).join(":");
   const incoming = EDGES.filter(e => e.targetId === node.id && e.type !== "contains" && NODES[e.sourceId]);
   const linked = incoming.filter(e => draft.edgeIds.includes(e.id));
@@ -224,7 +227,7 @@ export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose
   const field = (label: string, key: "host" | "port" | "url" | "expect" | "namespace" | "pve") =>
     <label className="sw-field">{label}
       <input className="nf-input" value={draft[key]} inputMode={key === "port" ? "numeric" : undefined}
-        placeholder={key === "host" ? ip : key === "expect" ? "2xx" : undefined}
+        placeholder={key === "host" ? ip : key === "expect" ? "2xx" : key === "url" && ownApi ? usualUrl(node, type) : undefined}
         onChange={e => edit({ [key]: e.target.value }, true)} />
     </label>;
   const icon = (key: string, size = 20) => key === id && custom
@@ -410,27 +413,27 @@ export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose
   const connection = <>
     {protocols.length > 1 && <div className="sw-field">{t("sw.protocol")}
       <Dropdown value={type} ariaLabel={t("sw.protocol")} options={protocols.map(value =>
-        ({ value, label: value === "postgresql" ? "PostgreSQL" : value.toUpperCase() }))}
+        ({ value, label: checkName(value) }))}
         onChange={selectProtocol} />
     </div>}
     {pg ? <>
       {address && <div className="sw-row sw-address"><code>{address}</code></div>}
       {runtime}
       {!valid && target && <button className="sw-link sw-open" onClick={() => selectProtocol("postgresql")}>{t("pg.rebind")}</button>}
-    </> : type === "http" ? <>{field("URL", "url")}{field(t("sw.expect"), "expect")}</> :
+    </> : ownApi ? <>{field(t("sw.address"), "url")}<ProgramHint type={type} /></> : type === "http" ? <>{field("URL", "url")}{field(t("sw.expect"), "expect")}</> :
       type === "k8s" ? field(t("infraChange.names.k8s_namespace", { defaultValue: "Namespace" }), "namespace") :
       type === "proxmox" ? <>{field(t("sw.pve"), "pve")}{field(t("sw.host"), "host")}</> :
       <div className="sw-host">{field(t("sw.host"), "host")}{field(t("sw.port"), "port")}</div>}
     {!pg && <div className="sw-test">
       <button type="button" className="nf-btn" disabled={!valid || test === "running"} onClick={tryConnection}>
         <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M4 2l9 6-9 6Z"/></svg>
-        {t("sw.test", { type: type.toUpperCase() })}
+        {t("sw.test", { type: protocol })}
       </button>
       <span role="status" data-status={test && test !== "running" ? test.status : ""}>
         {test === "running" ? t("sw.running") : test ? resultLabel(test) + (test.message ? " · " + checkMessage(t, test.message) : "") : ""}
       </span>
     </div>}
-    {!pg && !valid && (monitor || changedTarget) && <p className="sw-hint">{t("sw.invalid")}</p>}
+    {!pg && !valid && (monitor || changedTarget) && <p className="sw-hint">{t(ownApi ? "sw.invalidAddress" : "sw.invalid")}</p>}
     <section className="sw-section">
       <div className="sw-row">
         <h3>{t(id === "postgresql" ? "sw.clientsDb" : "sw.clients")}</h3>

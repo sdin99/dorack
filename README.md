@@ -26,6 +26,8 @@ node-linked runbooks alongside it — in one open-source dashboard.
 - **Built-in adapters** — `tcp`, `http`, `k8s` (in-cluster), `proxmox` (PVE API),
   `postgresql` (read-only account), `system` (node_exporter). Adding a source is
   one file plus one register call.
+- **[AI servers](https://dorack.dev/docs/ai-servers/)** — status and version of Ollama, vLLM, llama.cpp,
+  ComfyUI and seven more from only their address. It runs no model and needs no key.
 - **Runbooks** — markdown runbooks linked to nodes, with an in-app editor,
   `[[node:…]]` links, Git sync, attachments and saved versions.
 - **[AI connections](https://dorack.dev/docs/ai/)** — remote MCP for status counts and, with separate permission,

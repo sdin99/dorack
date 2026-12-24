@@ -21,6 +21,7 @@ export class ValidationError extends Error {
 import { agentProbeError, containerProbeError, isAgentProbe, isContainerProbe } from "../agents/policy.js";
 import { validMultiplier } from "../health/current.js";
 import { NODE_TYPES } from "./node-types.js";
+import { programApi, programUrl } from "./program-apis.js";
 import { serviceSoftwareError } from "./service-software.js";
 
 const NODE_ID = /^[a-z0-9][a-z0-9/_-]{0,127}$/;
@@ -82,6 +83,10 @@ export interface NodeInput {
 }
 
 // Only a public endpoint and scheduling options belong in inventory.
+const policyKeys = ["intervalMs", "failureThreshold", "timeoutMs", "freshnessMultiplier"];
+const badPolicy = (probe: Record<string, unknown>) =>
+  policyKeys.some(k => k in probe && (!Number.isSafeInteger(probe[k]) || Number(probe[k]) < 1));
+
 function checkProbePolicy(value: unknown, key?: string) {
   const probe = value as Record<string, unknown> | undefined;
   if (probe?.freshnessMultiplier !== undefined && !validMultiplier(probe.freshnessMultiplier)) {
@@ -95,13 +100,17 @@ function checkProbePolicy(value: unknown, key?: string) {
     const error = key || !isContainerProbe(probe) ? "only a node's own check can follow a container" : containerProbeError(probe);
     if (error) throw new ValidationError(error);
   }
+  if (probe && programApi(probe.type) && (key !== probe.type || !programUrl(probe.url) || badPolicy(probe) ||
+    Object.keys(probe).some(k => !["type", "url", ...policyKeys].includes(k)))) {
+    throw new ValidationError(`Invalid ${probe.type} check. It takes only that program's own address, without a login.`);
+  }
   if (probe?.type !== "postgresql") return;
-  const allowed = ["type", "host", "port", "database", "intervalMs", "failureThreshold", "timeoutMs", "freshnessMultiplier"];
+  const allowed = ["type", "host", "port", "database", ...policyKeys];
   if (key !== "postgresql" || Object.keys(probe).some(k => !allowed.includes(k)) ||
     typeof probe.host !== "string" || !probe.host || /[@/,\s]/.test(probe.host) ||
     typeof probe.database !== "string" || !probe.database || probe.database.includes("://") ||
     typeof probe.port !== "number" || !Number.isInteger(probe.port) || probe.port < 1 || probe.port > 65535 ||
-    allowed.slice(4).some(k => k in probe && (!Number.isSafeInteger(probe[k]) || Number(probe[k]) < 1))) {
+    badPolicy(probe)) {
     throw new ValidationError("Invalid PostgreSQL endpoint. Configure credentials on the server only.");
   }
 }

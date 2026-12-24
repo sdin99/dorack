@@ -56,6 +56,15 @@
   line-height: 14px;
   letter-spacing: 0.08em;
 }
+.dorack-node-gpu {
+  flex: none;
+  margin-left: 2px;
+  padding: 0 3px;
+  color: var(--accent);
+  border: 1px solid color-mix(in oklab, var(--accent) 55%, transparent);
+  border-radius: 3px;
+  font: 600 9px/11px var(--mono);
+}
 .dorack-node-software {
   min-width: 0;
   overflow: hidden;

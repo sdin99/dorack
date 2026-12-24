@@ -20,6 +20,7 @@ import { collectorPolicy } from "../lib/node-write.js";
 import { currentHealth, primaryCheck } from "./current.js";
 import { isProbeConfig } from "../lib/monitored.js";
 import { isReported } from "../agents/policy.js";
+import { programApi, versionKey } from "../lib/program-apis.js";
 import { countFailures, due, softwareReading } from "./software-policy.js";
 import { db } from "../db/index.js";
 import { nodes } from "../db/schema.js";
@@ -131,7 +132,9 @@ async function probeNode(node: NodeRow): Promise<void> {
     const result = await runProbe(node, probe);
     const record = softwareReading(probe, previous?.health, result.record, startedAt);
     // Keep the last successful snapshot (and its original timestamp) during an outage.
-    const extra = result.extra ?? (probe.type === "postgresql" ? previous : undefined);
+    // A program that is down has no models in memory, but still its version.
+    const version = programApi(probe.type) && (previous as Record<string, unknown> | undefined)?.[versionKey(swId)];
+    const extra = result.extra ?? (probe.type === "postgresql" ? previous : version ? { [versionKey(swId)]: version } : undefined);
     return [swId, { extra, record }] as const;
   });
 

@@ -7,7 +7,7 @@ import { NodeIcon } from "@/components/icons/NodeIcon";
 import { useDorack } from "@/lib/data-source/DorackData";
 import type { CurrentState } from "@/lib/data-source/api";
 import { CardIcon } from "./CardGallery";
-import { canonicalType, program, softwareIds } from "./node-detail-schema";
+import { canonicalType, checkName, program, softwareIds } from "./node-detail-schema";
 import type { SoftwareNode } from "./software-settings";
 import { CheckSettings } from "./CheckSettings";
 import { HealthAge } from "./HealthAge";
@@ -63,8 +63,7 @@ function pathOf(url: unknown) {
 export function CheckRow({ node, target, onOpen, children }: Props & { target: Target; children?: ReactNode }) {
   const { t } = useTranslation();
   const { id, infra, name, probe, reading, status, reason } = target;
-  const method = isAgentProbe(probe) ? t("monitor.agent") : isContainerProbe(probe) ? t("monitor.container") : probe?.type === "system" ? t("monitor.system") : probe?.type === "postgresql"
-    ? "PostgreSQL" : probe?.type?.toUpperCase();
+  const method = isAgentProbe(probe) ? t("monitor.agent") : isContainerProbe(probe) ? t("monitor.container") : probe?.type === "system" ? t("monitor.system") : probe && checkName(probe.type);
   const place = probe?.type === "tcp" && probe.port ? " " + probe.port : probe?.type === "http" ? pathOf(probe.url) : "";
   const live = reason === "result";
   const message = checkMessage(t, reading?.message);

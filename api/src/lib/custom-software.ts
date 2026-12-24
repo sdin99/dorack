@@ -24,6 +24,7 @@ export function customOf(meta: Record<string, unknown> | undefined, id: string) 
 const labels = new Map([
   ["proxmox-ve", "Proxmox VE"], ["adguard", "AdGuard Home"], ["cnpg", "CloudNativePG"],
   ["claude-rc", "Claude runtime"], ["argocd", "Argo CD"], ["homeassistant", "Home Assistant"],
+  ["llamacpp", "llama.cpp"], ["openwebui", "Open WebUI"],
 ]);
 export const nameKey = (name: string) => name.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
 export function softwareLabel(meta: Record<string, unknown>, id: string) {
