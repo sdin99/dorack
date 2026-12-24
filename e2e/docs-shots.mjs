@@ -124,8 +124,8 @@ for (const lang of Object.keys(words)) {
   await context.close();
 }
 
-// The example network of docs-shots.yaml. backup-01 does not exist, and nothing
-// listens on the port of Jellyfin.
+// The example network of docs-shots.yaml. backup-01 does not exist, and neither
+// does restic on it. Nothing listens on the port of Jellyfin.
 const tcp = (port, host) => ({ type: "tcp", port, ...(host && { host }) });
 const nodes = [
   { id: "router", type: "router", tags: ["network"], ip: "192.0.2.1", probe: tcp(443) },
@@ -135,7 +135,8 @@ const nodes = [
   { id: "db-01", type: "vm", parentId: "pve-01", tags: ["env:prod"], ip: "192.0.2.21", probe: tcp(22), softwareProbes: { postgresql: tcp(5432) } },
   { id: "web-01", type: "vm", parentId: "pve-01", tags: ["env:prod"], ip: "192.0.2.22", probe: tcp(22),
     softwareProbes: { nginx: { type: "http", url: "http://192.0.2.22/" }, grafana: tcp(3000), jellyfin: tcp(8096) } },
-  { id: "backup-01", type: "container", parentId: "pve-01", tags: ["env:prod"], ip: "192.0.2.23", probe: tcp(22) },
+  { id: "backup-01", type: "vm", parentId: "pve-01", tags: ["env:prod"], ip: "192.0.2.23", probe: tcp(22) },
+  { id: "restic", type: "container", parentId: "backup-01", tags: ["env:prod"], ip: "192.0.2.23", probe: tcp(8000) },
 ];
 const edges = [["web-01", "db-01", "depends"], ["web-01", "media", "mounts"], ["router", "web-01", "routes"], ["backup-01", "nas", "depends"]];
 const listen = port => createServer((_, response) => response.end()).listen(port);
@@ -160,7 +161,7 @@ const until = async (kind, count) => {
   }
   throw new Error(`No alert: ${kind}`);
 };
-await until("opened", 3);
+await until("opened", 4);
 listen(3000);
 await until("recovered", 1);
 await setup.close();
@@ -174,6 +175,8 @@ for (const lang of Object.keys(words)) {
 
   await page.locator("#alert-bell").click();
   await page.locator('[data-alert-group="history"]').waitFor();
+  await page.locator(".alert-others > button").click();
+  await page.mouse.move(0, 0);
   await each("alerts", () => page.locator(".fs-overlay--alerts").screenshot());
   await page.keyboard.press("Escape");
 
@@ -181,6 +184,12 @@ for (const lang of Object.keys(words)) {
   await page.keyboard.type("#");
   await page.getByText("env:prod", { exact: true }).last().waitFor();
   await each("search", () => page.screenshot({ clip: { x: 0, y: 0, width: 1024, height: 420 } }));
+
+  await page.goto("/?node=nas");
+  await page.locator(".nd-impact .nd-child").last().scrollIntoViewIfNeeded();
+  await page.waitForTimeout(1000);
+  const list = await page.locator(".nd-impact").boundingBox(); // below its line
+  await each("impact", () => page.screenshot({ clip: { x: list.x - 14, y: list.y + 4, width: list.width + 28, height: list.height } }));
 
   await page.goto("/?node=web-01");
   await page.locator("[data-tab=monitor]").click();
