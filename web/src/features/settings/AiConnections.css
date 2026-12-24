@@ -1,0 +1,61 @@
+.ai-settings { overflow-wrap: anywhere; }
+.ai-settings .sk-block { align-content: start; gap: 16px; }
+.ai-settings .sk-top { gap: 12px; }
+.ai-settings code, .ai-text {
+  display: block; word-break: normal; overflow-wrap: anywhere; user-select: text;
+  border: 1px solid var(--border); background: var(--surface-1); padding: 14px;
+  border-radius: var(--radius-md); font-size: var(--text-sm); line-height: 1.65;
+}
+.ai-settings .sk-info code { margin: 12px 0; }
+.ai-buttons, .ai-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.ai-copy small, .ai-row small { color: var(--fg-2); font-size: var(--text-sm); }
+.ai-row { display: flex; align-items: center; gap: 16px; padding: 16px; border-bottom: 1px solid var(--border); }
+.ai-row > :first-child:not(svg), .ai-apps .ai-row > span:first-of-type { flex: 1; min-width: 0; }
+.ai-apps { border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+.ai-apps .ai-row { width: 100%; background: var(--surface-1); color: inherit; text-align: left; cursor: pointer; }
+.ai-apps .ai-row:last-child { border-bottom: 0; }
+.ai-apps .ai-row:hover { background: var(--hover-bg); }
+.ai-apps .ai-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.ai-apps .ai-row small { display: block; margin-top: 4px; line-height: 1.55; }
+.ai-apps .ai-row svg { color: var(--accent); background: var(--accent-soft); border-radius: 8px; flex-shrink: 0; }
+.ai-apps .ai-row:not(.ai-codex) svg { color: #d18459; background: #d1885a20; }
+.ai-apps .ai-row > :last-child { color: var(--accent); font-size: var(--text-sm); }
+.ai-filters { display:grid; gap:10px; grid-template-columns: repeat(2,minmax(0,1fr)); }
+.ai-filters > * { min-width: 0; width: 100%; }
+.ai-list { max-height: 210px; overflow: auto; }
+.ai-settings .sk-choices { max-height: 340px; }
+.ai-settings .sk-option { min-height: 52px; }
+.ai-settings .ai-status { margin: 0; }
+.ai-status.sk-info strong { color: var(--fg-1); }
+.ai-status ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.ai-status li { border-top: 1px solid var(--border); }
+.ai-status li p { margin: 0 0 8px 20px; color: var(--fg-2); line-height: 1.6; word-break: keep-all; }
+.ai-status li code { margin: 0 0 12px 20px; padding: 8px 12px; white-space: pre-wrap; }
+.ai-status .settings-btn { margin-top: 12px; }
+:is(.ai-guide, .ai-status details) > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 10px; font-weight: 600; }
+:is(.ai-guide, .ai-status details) > summary::before { content: "›"; color: var(--fg-3); font-size: 20px; font-weight: 400; }
+:is(.ai-guide, .ai-status details)[open] > summary::before { transform: rotate(90deg); }
+:is(.ai-guide, .ai-status details) > summary::-webkit-details-marker { display: none; }
+.ai-setup { display: inline-flex; align-items: center; gap: 12px; white-space: nowrap; }
+.ai-setup b { font-size: 20px; font-weight: 400; }
+.ai-emergency { border-top: 1px solid var(--border); padding-top: 16px; }
+@media (max-width: 759px) {
+  .ai-navigation > button:first-child, .ai-navigation:not(:has(button:nth-child(2))) { display: none; }
+}
+.ai-settings .mc-stack, .ai-settings .sk-top, .ai-settings .sk-pick { min-width: 0; }
+@container (width < 700px) {
+  .ai-settings > .ai-row { flex-direction: column; align-items: stretch; }
+  .ai-settings .ai-row { padding: 14px 12px; gap: 10px; }
+  .ai-settings.sk { gap: 16px; }
+  .ai-settings .sk-top { flex-wrap: wrap; gap: 8px; }
+  .ai-settings .ai-title .settings-btn { padding-inline: 10px; }
+  .ai-settings .ai-status { padding: 12px 14px; }
+  .ai-settings .ai-setup span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ai-choices { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .ai-choices .settings-btn:first-child { grid-column: 1 / -1; }
+  .ai-choices .settings-btn { height: 100%; word-break: keep-all; }
+  .ai-emergency button { width: 100%; }
+  .ai-settings .settings-btn { min-height: 42px; white-space: normal; }
+  .ai-buttons .settings-btn { flex: 1 1 auto; }
+  .ai-settings .sk-choices { max-height: 34dvh; }
+}

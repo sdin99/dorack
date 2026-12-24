@@ -1,14 +1,16 @@
-import { BrowserRouter } from "react-router-dom";
+import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import { useAuth } from "@/lib/auth/AuthProvider";
-import { SorackDataProvider } from "@/lib/data-source/SorackData";
+import { DorackDataProvider } from "@/lib/data-source/DorackData";
 import { App } from "@/App";
+import { FailedSignIns } from "./FailedSignIns";
 import { LoginOverlay } from "./LoginOverlay";
 
 // Decides what the app shows based on auth status. Data providers/queries
 // only mount once authenticated, so an anonymous visitor never fires the
-// inventory/runbooks/alerts calls (no 401 flood, no flicker). The router
-// also lives under the gate — deep-link URLs are only routable for signed-in
-// users, and the anon LoginOverlay never sees a router context.
+// inventory/runbooks/alerts calls (no 401 flood, no flicker).
+// A single browser history lets settings block Back while a draft is open.
+const router = createBrowserRouter([{ path: "*", element: <App /> }]);
+
 export function AuthGate() {
   const { status } = useAuth();
   if (status === "loading") return (
@@ -18,10 +20,9 @@ export function AuthGate() {
   );
   if (status === "anon") return <LoginOverlay />;
   return (
-    <SorackDataProvider>
-      <BrowserRouter>
-        <App />
-      </BrowserRouter>
-    </SorackDataProvider>
+    <DorackDataProvider>
+      <RouterProvider router={router} />
+      <FailedSignIns onChangePassword={() => void router.navigate("/settings/account")} />
+    </DorackDataProvider>
   );
 }

@@ -1,3 +1,7 @@
+import { servicePrograms, serviceProtocols, serviceType } from "../../../../api/src/lib/service-software";
+import { customAllowed, customId, customOf } from "../../../../api/src/lib/custom-software";
+import { isAgentProbe } from "../../../../api/src/agents/policy";
+
 // Per-type detail body schema.
 //
 // The single renderer (TypeBody in LabDetail.tsx) walks TYPE_DETAIL[type] and
@@ -23,7 +27,7 @@
 // Kept separate from "proxmox" on purpose: proxmox is a SOFTWARE that happens
 // to know the host, but host identity (os/kernel/uptime/metrics) belongs on
 // the infra axis so it doesn't disappear when you swap software around.
-export type FieldSource = "manual" | "system" | "k8s" | "proxmox" | "prom" | "router";
+export type FieldSource = "manual" | "system" | "k8s" | "proxmox" | "prom" | "router" | "postgresql";
 
 // Localized text — either a bare string (same for all langs, e.g. tech terms)
 // or an inline { en, ko } object. Kept inline in this schema (rather than i18n
@@ -43,6 +47,8 @@ export interface FieldDef {
   label: string; // shown verbatim
   unit?: string;
   source: FieldSource;
+  selectable?: boolean;
+  agent?: boolean; // typed by hand, unless an agent reports meta.observed.<key>
   hint?: Localized; // one-line description shown in the gallery picker
 }
 
@@ -63,26 +69,58 @@ export function isWidget(e: DetailEntry): e is WidgetDef {
   return (e as WidgetDef).widget !== undefined;
 }
 
-// Read a field's current value. Lookup order, regardless of source:
-//   1. meta.manual.<key>           — user-set override always wins. Lets the
-//      operator hand-type a value into an auto field (e.g. OS on a host
-//      without a system adapter yet, or correct a wrong vendor reading).
-//   2. axis-specific observed bag  — auto-sourced reading from the adapter.
-// Axis is chosen by the caller via `swId`:
-//   - omit swId (infra spec)       → meta.observed.<key>  (host-axis bag)
-//   - pass swId (software section) → meta.observed.software[swId].<key>
-// fieldValue does NOT cross axes (software bag must not pretend to fill a
-// host-axis field, and vice versa). "Manual override" is per-node, not
-// per-software — manual lives on the node and beats every observed bag.
-// Manual-source fields skip step 2 entirely (there's no observed counterpart
-// to fall back to), so an unset manual field reads as undefined.
+// A selectable field can hide a manual value without erasing it. Older
+// profiles have no modes, so preserve existing manual entries by default.
+export const fieldModes = ["auto", "manual", "unset"] as const;
+export type FieldMode = typeof fieldModes[number];
+
+export function resolveFieldMode(mode: FieldMode | undefined, manual: unknown, configured: boolean): FieldMode {
+  if (mode && fieldModes.includes(mode)) return mode;
+  return String(manual ?? "").trim() ? "manual" : configured ? "auto" : "unset";
+}
+
+// An agent finds the version of a program in its package or in the image of its
+// container. It belongs to the one field that holds the version.
+export function foundVersion(node: any, id: string, key: string): string | undefined {
+  const def = SOFTWARE[id]?.entries.find(e => !isWidget(e) && e.label === "version" && e.key === key);
+  return def && node?.meta?.observed?.versions?.[id];
+}
+
+export function softwareField(node: any, id: string, key: string) {
+  const meta = node?.meta ?? {};
+  const profile = meta.softwareSettings?.[id];
+  const probe = meta.softwareProbes?.[id] ?? profile?.endpoint;
+  const manual = meta.manual?.[key];
+  const found = foundVersion(node, id, key);
+  const mode = resolveFieldMode(profile?.fieldModes?.[key], manual, probe?.type === id || !!found);
+  const reading = meta.observed?.software?.[id];
+  // The database is pinned to the successful check's target. A version the
+  // program told itself goes before one that was found.
+  const observed = key === "pgDatabase" && reading?.pgCheckedAt ? probe?.database : reading?.[key] ?? found;
+  const value = mode === "manual" ? manual : mode === "auto" ? observed : undefined;
+  return { mode, value, observed };
+}
+
+// Fields without a mode still prefer manual overrides, then look up the
+// relevant host or software reading without crossing between those scopes.
 export function fieldValue(node: any, def: FieldDef, swId?: string): unknown {
+  if (def.selectable && swId) return softwareField(node, swId, def.key).value;
   const meta = node?.meta ?? {};
   const manualVal = meta.manual?.[def.key];
   if (manualVal !== undefined && manualVal !== null && manualVal !== '') return manualVal;
-  if (def.source === "manual") return undefined;
-  if (swId) return meta.observed?.software?.[swId]?.[def.key];
-  return meta.observed?.[def.key];
+  if (def.source !== "manual" && swId) return meta.observed?.software?.[swId]?.[def.key];
+  return collectedValue(node, def, swId);
+}
+
+// What was read, whether or not somebody typed something else.
+export function collectedValue(node: any, def: FieldDef, swId?: string): unknown {
+  if (swId) return foundVersion(node, swId, def.key);
+  return def.source === "manual" && !def.agent ? undefined : node?.meta?.observed?.[def.key];
+}
+
+// Whether an empty field can still fill itself, or waits for somebody to type.
+export function fillsItself(node: any, def: FieldDef, swId?: string): boolean {
+  return def.source !== "manual" || (!swId && !!def.agent && isAgentProbe(node?.meta?.probe));
 }
 
 // ── Axis 1: infra type → ordered detail entries ─────────────────────
@@ -92,13 +130,12 @@ export function fieldValue(node: any, def: FieldDef, swId?: string): unknown {
 export const TYPE_DETAIL: Record<string, DetailEntry[]> = {
   host: [
     { key: "role", label: "role", source: "manual", hint: { en: "What this host does (e.g. hypervisor, storage)", ko: "이 호스트의 역할 (예: 하이퍼바이저, 스토리지)" } },
-    { key: "hostname", label: "hostname", source: "manual", hint: { en: "Local network hostname", ko: "로컬 네트워크 호스트명" } },
-    { key: "ip", label: "IP", source: "manual", hint: { en: "Primary IP on the LAN", ko: "LAN 상의 주 IP" } },
+    { key: "hostname", label: "hostname", source: "manual", agent: true, hint: { en: "Local network hostname", ko: "로컬 네트워크 호스트명" } },
+    { key: "ip", label: "IP", source: "manual", agent: true, hint: { en: "Primary IP on the LAN", ko: "LAN 상의 주 IP" } },
     { key: "vendor", label: "vendor", source: "manual", hint: { en: "Hardware vendor or platform", ko: "하드웨어 벤더 / 플랫폼" } },
-    // host-axis identity + metrics. source: "system" = host-axis adapter
-    // (ssh/snmp/agent), not yet implemented — fields stay (auto) until that
-    // adapter lands. Deliberately NOT sourced from "proxmox" — proxmox is a
-    // software, and host info must survive swapping software in and out.
+    // host-axis identity + metrics, from the agent or node_exporter.
+    // Deliberately NOT sourced from "proxmox" — proxmox is a software, and
+    // host info must survive swapping software in and out.
     { key: "os", label: "OS", source: "system", hint: { en: "Operating system distribution", ko: "운영체제 배포판" } },
     { key: "kernel", label: "kernel", source: "system", hint: { en: "Running kernel version", ko: "실행 중인 커널 버전" } },
     { key: "uptime", label: "uptime", source: "system", hint: { en: "Time since last boot", ko: "마지막 부팅 이후 경과 시간" } },
@@ -107,17 +144,14 @@ export const TYPE_DETAIL: Record<string, DetailEntry[]> = {
   vm: [
     { key: "role", label: "role", source: "manual", hint: { en: "What this VM does (e.g. k8s node, db)", ko: "이 VM의 역할 (예: k8s 노드, DB)" } },
     { key: "vmId", label: "VMID", source: "manual", hint: { en: "Proxmox VM ID", ko: "Proxmox VM ID" } },
-    { key: "ip", label: "IP", source: "manual", hint: { en: "Primary IP on the LAN", ko: "LAN 상의 주 IP" } },
+    { key: "ip", label: "IP", source: "manual", agent: true, hint: { en: "Primary IP on the LAN", ko: "LAN 상의 주 IP" } },
     { key: "k8s_version", label: "k8s version", source: "manual", hint: { en: "Kubernetes version on this VM", ko: "이 VM의 쿠버네티스 버전" } },
     { key: "pool", label: "pool", source: "manual", hint: { en: "Proxmox resource pool", ko: "Proxmox 리소스 풀" } },
-    // host-axis (system adapter) auto-fills os/kernel/uptime/mem/disk/cpu from
-    // a node_exporter running INSIDE the guest. vcpu/mac/guest_os live on the
-    // same axis (any host-axis adapter can supply them) but the current
-    // node_exporter mapping doesn't extract them yet — those fields stay
-    // (auto) until the system adapter is extended.
+    // The agent, or a node_exporter running INSIDE the guest, fills these. Only
+    // the agent knows vcpu and mac. Nothing asks the host for guest_os.
     { key: "os", label: "OS", source: "system", hint: { en: "Guest operating system", ko: "게스트 운영체제" } },
     { key: "kernel", label: "kernel", source: "system", hint: { en: "Guest kernel version", ko: "게스트 커널 버전" } },
-    { key: "guest_os", label: "guest OS", source: "system", hint: { en: "Guest OS reported by the host", ko: "호스트가 보고한 게스트 OS" } },
+    { key: "guest_os", label: "guest OS", source: "manual", hint: { en: "Guest OS reported by the host", ko: "호스트가 보고한 게스트 OS" } },
     { key: "vcpu", label: "vCPU", source: "system", hint: { en: "Allocated vCPU count", ko: "할당된 vCPU 수" } },
     { key: "uptime", label: "uptime", source: "system", hint: { en: "Time since last boot", ko: "마지막 부팅 이후 경과 시간" } },
     { key: "mac", label: "MAC", source: "system", hint: { en: "Primary NIC MAC address", ko: "주 NIC의 MAC 주소" } },
@@ -126,8 +160,9 @@ export const TYPE_DETAIL: Record<string, DetailEntry[]> = {
   container: [
     { key: "role", label: "role", source: "manual", hint: { en: "What this container does", ko: "이 컨테이너의 역할" } },
     { key: "ctId", label: "CTID", source: "manual", hint: { en: "Proxmox container ID", ko: "Proxmox 컨테이너 ID" } },
-    { key: "ip", label: "IP", source: "manual", hint: { en: "Primary IP on the LAN", ko: "LAN 상의 주 IP" } },
+    { key: "ip", label: "IP", source: "manual", agent: true, hint: { en: "Primary IP on the LAN", ko: "LAN 상의 주 IP" } },
     { key: "port", label: "port", source: "manual", hint: { en: "Primary service port", ko: "주 서비스 포트" } },
+    { key: "image", label: "image", source: "system", hint: { en: "Docker image it was started from", ko: "컨테이너를 만든 Docker 이미지" } },
     { key: "os", label: "OS", source: "system", hint: { en: "Container OS template", ko: "컨테이너 OS 템플릿" } },
     { key: "kernel", label: "kernel", source: "system", hint: { en: "Shared host kernel", ko: "공유 호스트 커널" } },
     { key: "vcpu", label: "vCPU", source: "system", hint: { en: "Allocated vCPU count", ko: "할당된 vCPU 수" } },
@@ -251,8 +286,7 @@ export interface SoftwareTemplate {
   // Probe types the operator may pick for this software in the monitoring
   // dropdown. Restricts ProbeControl's options to transports that make sense
   // for the card — e.g. proxmox-ve allows proxmox/tcp/http but not k8s or
-  // system; postgresql allows only tcp (a TCP-port check is the right alive
-  // signal). Omitted = all PROBE_TYPES allowed (no restriction).
+  // system. Omitted = all PROBE_TYPES allowed (no restriction).
   allowedProbeTypes?: string[];
 }
 // Software runs on a "compute-ish" substrate. (pod will join when added.)
@@ -277,11 +311,12 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
     description: "Relational database server.",
     appliesTo: COMPUTE,
     probe: "tcp",
-    allowedProbeTypes: ["tcp"],
+    allowedProbeTypes: ["tcp", "postgresql"],
     entries: [
-      { key: "pgVersion", label: "version", source: "manual", hint: { en: "PostgreSQL version", ko: "PostgreSQL 버전" } },
-      { key: "dbSize", label: "DB size", source: "prom", hint: { en: "Total database size", ko: "전체 데이터베이스 크기" } },
-      { key: "connections", label: "connections", source: "prom", hint: { en: "Active client connections", ko: "활성 클라이언트 연결 수" } },
+      { key: "pgVersion", label: "version", source: "postgresql", selectable: true, hint: { en: "Version", ko: "버전" } },
+      { key: "pgDatabase", label: "database", source: "postgresql", selectable: true, hint: { en: "Database name", ko: "데이터베이스 이름" } },
+      { key: "dbSize", label: "DB size", source: "postgresql", selectable: true, hint: { en: "Database size", ko: "DB 용량" } },
+      { key: "connections", label: "connections", source: "postgresql", selectable: true, hint: { en: "Current connections", ko: "현재 연결 수" } },
     ],
   },
   jellyfin: {
@@ -481,21 +516,37 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
 // card, mirror of defaultProbeType() for infra). Returns 'tcp' as a safe fallback
 // for unknown / unprobed software so the form still renders.
 export function softwareProbeType(swId: string): string {
+  if (customId(swId)) return "http";
   return SOFTWARE[swId]?.probe || 'tcp';
+}
+
+export function program(node: { meta?: Record<string, unknown> } | undefined, id: string): SoftwareTemplate | undefined {
+  const custom = customOf(node?.meta, id);
+  return custom ? { name: custom.name, category: "Custom", entries: [], probe: "http", allowedProbeTypes: ["http", "tcp"] }
+    : SOFTWARE[id];
+}
+
+export function newProgramId() {
+  // getRandomValues also works when a local installation uses plain HTTP.
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return "custom-" + Array.from(bytes, n => n.toString(16).padStart(2, "0")).join("");
 }
 
 // Software offered for a given infra type (empty for router/storage/etc.).
 export function softwareForInfra(infraType: string): Array<{ id: string; tpl: SoftwareTemplate }> {
   return Object.entries(SOFTWARE)
-    .filter(([, s]) => !s.appliesTo || s.appliesTo.includes(infraType))
+    .filter(([id]) => softwareFitsInfra(id, infraType))
     .map(([id, tpl]) => ({ id, tpl }));
 }
 // Is a given software id valid on an infra type? (used to drop incompatible
 // software when the infra changes — e.g. host→router shouldn't keep postgres)
 export function softwareFitsInfra(softwareId: string | undefined | null, infraType: string): boolean {
   if (!softwareId) return true;
+  const type = canonicalType(infraType) ?? infraType;
+  if (customId(softwareId)) return customAllowed(type);
+  if (serviceType(type)) return servicePrograms.has(softwareId);
   const s = SOFTWARE[softwareId];
-  return !s || !s.appliesTo || s.appliesTo.includes(infraType);
+  return !s || !s.appliesTo || s.appliesTo.includes(type);
 }
 
 // Infra metadata (display name + category for the picker, default probe type,
@@ -524,7 +575,7 @@ export const INFRA_META: Record<string, { name: string; category: string; probe:
   k8s_namespace: { name: "K8s Namespace", category: "Kubernetes", probe: "k8s",    allowedProbeTypes: ["k8s"],                    description: "A namespace grouping workloads within a cluster." },
   k8s_service:   { name: "K8s Service",   category: "Kubernetes", probe: "k8s",    allowedProbeTypes: ["k8s", "tcp", "http"],     description: "A service exposing pods within a cluster." },
   k8s_pvc:       { name: "K8s PVC",       category: "Kubernetes", probe: "k8s",    allowedProbeTypes: ["k8s"],                    description: "A persistent volume claim for stateful storage." },
-  k8s_cronjob:   { name: "K8s CronJob",   category: "Kubernetes", probe: "k8s",    allowedProbeTypes: ["k8s"],                    description: "A scheduled batch job. Reported, not graded — see the note on TYPE_DETAIL." },
+  k8s_cronjob:   { name: "K8s CronJob",   category: "Kubernetes", probe: "k8s",    allowedProbeTypes: ["k8s"],                    description: "A job that runs on a schedule." },
   // Reachable over the network, and that is all the probe can say. For an
   // external service an alive check is often a check of the provider's edge
   // rather than of the thing (an identity proxy in front answers 200 either
@@ -545,8 +596,9 @@ export const PROBE_TYPES = ["tcp", "http", "k8s", "proxmox", "system"];
 // saved-but-out-of-list type visible so legacy probes can still be edited.
 export function allowedProbeTypesFor(node: any, aspect: string): string[] {
   if (aspect === "infra") {
-    return INFRA_META[node?.type]?.allowedProbeTypes ?? PROBE_TYPES;
+    return INFRA_META[canonicalType(node?.type) ?? ""]?.allowedProbeTypes ?? PROBE_TYPES;
   }
+  if (customId(aspect) || serviceType(node?.type)) return serviceProtocols(aspect);
   return SOFTWARE[aspect]?.allowedProbeTypes ?? PROBE_TYPES;
 }
 
@@ -598,7 +650,7 @@ export function keepCompatibleSoftware(node: any, newType: string): string[] {
 }
 // Default probe type for a node's infra (the probe form's preset).
 export function defaultProbeType(node: any): string {
-  return INFRA_META[node?.type]?.probe ?? "tcp";
+  return INFRA_META[canonicalType(node?.type) ?? ""]?.probe ?? "tcp";
 }
 
 // Humanize a leftover manual key the schema didn't declare, so user data is

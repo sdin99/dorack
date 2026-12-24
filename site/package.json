@@ -1,5 +1,6 @@
 {
   "name": "site",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "version": "0.0.1",
   "scripts": {
@@ -11,7 +12,13 @@
   },
   "dependencies": {
     "@astrojs/starlight": "^0.42.6",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource-variable/pretendard": "^5.2.2",
     "astro": "^7.3.8",
     "sharp": "^0.35.5"
+  },
+  "overrides": {
+    "css-select": "^7.0.0",
+    "domutils": "^4.1.0"
   }
 }

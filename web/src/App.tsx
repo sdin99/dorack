@@ -6,31 +6,49 @@ import * as React from "react";
 import { useState as useStateA, useEffect as useEffectA, useRef as useRefA, useMemo as useMemoA, useCallback as useCallbackA } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { useQuery } from "@tanstack/react-query";
+import { ReadNotice } from "@/components/ReadNotice";
+import { AlertsOverlay, noticeSeverity } from "@/features/alerts/AlertsOverlay";
+import { fetchTlsNotice, tlsNoticeKey } from "@/lib/data-source/summary-keys";
 import { Routes, Route, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { useSorack } from "@/lib/data-source/SorackData";
-// Edge types the operator can pick from the connect/edit menus. Keep in
-// sync with TopologyFlow's EDGE_STYLES; new keys here automatically get
-// a fallback dashed style if they don't have one yet.
-const EDGE_TYPE_CHOICES = ["depends", "mounts", "routes"] as const;
+import { useDorack } from "@/lib/data-source/DorackData";
+import { SearchBox } from "@/features/search/SearchBox";
+import { RunbookScreen } from "@/features/lab/RunbookScreen";
+import { DorackLogo } from "@/components/DorackLogo";
+import { assigned, connectionPlan, relationTypes as EDGE_TYPE_CHOICES, type EditSession } from "@/lib/connection";
+import type { DetailGuard } from "@/features/lab/useDetailGuard";
+import { BindingLoss } from "@/features/lab/ConnectionEditor";
 import { useIsDesktop } from "@/lib/use-is-desktop";
-import { nodeToneColor } from "@/lib/node-status";
+import { useTheme } from "@/lib/use-theme";
+import { failureKeys, inventoryTone, nodeTone, nodeToneColor } from "@/lib/node-status";
+import { CreateNode, type NewNode } from "@/features/node-form/CreateNode";
+import { placeFor } from "@/features/node-form/placement";
+import { NodeArchive } from "@/features/node-form/NodeArchive";
 import { ActionMenu, ConfirmDialog, type ActionMenuItem } from "@/features/node-form/NodeActions";
 import { history } from "@/lib/history";
 import { TopologyFlow } from "@/features/topology-flow/TopologyFlow";
-import { NodeDetail, RunbookScreen, EditableHeaderName, EditableHeaderType, HeaderIcon, MonitoringSlot, buildInfraGalleryItems, commitInfraType } from "@/features/lab/LabDetail";
-import { softwareForInfra, softwareIds } from "@/features/lab/node-detail-schema";
-import { CardGallery, type CardItem } from "@/features/lab/CardGallery";
+import { BulkBar } from "@/features/topology-flow/BulkBar";
+import { gitErrorText } from "@/features/git/git-error";
+import { descendantRows, subtreeState, clusterIdFromVirtualPlatformGroupId, effectiveNamespaceTier, isNamespaceNode, nextManualTierForToggle } from "@/lib/topology-collapse";
+import { NodeDetail, EditableHeaderName, EditableHeaderType, HeaderIcon, MonitoringSlot } from "@/features/lab/LabDetail";
+import { softwareForInfra, program, newProgramId, softwareIds } from "@/features/lab/node-detail-schema";
+import { customOf, customId } from "../../api/src/lib/custom-software";
+import { ProgramIcon } from "@/features/lab/CardGallery";
+import { InfraTypeDialog } from "@/features/lab/InfraTypeDialog";
+import { SoftwareDialog } from "@/features/lab/SoftwareDialog";
 import { SettingsView } from "@/features/settings/SettingsView";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { tagHue } from "@/lib/tag-color";
 import { TagChip } from "@/components/TagChip";
-import { Dropdown } from "@/components/Dropdown";
+import { BackScope } from "@/lib/DismissOnBack";
 import { useKeyboardShortcuts, isTypingEl } from "@/lib/use-keyboard-shortcuts";
 import { slugify, uniqueSlug } from "@/lib/slug";
 import { siblingSort, appendToSiblings } from "@/lib/sort";
 
 // ─── Icons ─────────────────────────────────────────────────────────
 const Ic = {
+  sidebar: <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M8 3v14"/></svg>,
+  wide: <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5"/></svg>,
   menu: (
     <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
       <path d="M4 7h14M4 11h14M4 15h14" />
@@ -86,6 +104,7 @@ const Ic = {
       <path d="M12 5.5l1.5-1.5 1.5 1.5L13.5 7" />
     </svg>
   ),
+  archive: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="M3 4h18v5H3zM5 9v11h14V9M9 13h6"/></svg>,
   trash: (
     <svg width="14" height="14" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
       <path d="M4 5h10M7 5V3.5h4V5M5.5 5l.6 9a1 1 0 0 0 1 .9h3.8a1 1 0 0 0 1-.9l.6-9" />
@@ -152,7 +171,7 @@ function GitBadge({ status, onClick }: { status: any; onClick: () => void }) {
     'clean';
   const title =
     !status.repo ? t('git.notRepo') :
-    hasError ? status.error :
+    hasError ? gitErrorText(t, { reason: status.error, code: status.errorCode }) :
     isClean ? t('git.clean') :
     [
       dirty > 0 && t('git.dirtyN', { count: dirty }),
@@ -179,10 +198,10 @@ function GitBadge({ status, onClick }: { status: any; onClick: () => void }) {
 }
 
 // ─── TopBar ────────────────────────────────────────────────────────
-function TopBar({ onMenu, onSearch, onAlerts, alertsCount, breadcrumb, onCrumb, onRunbooks, mode }) {
+function TopBar({ onMenu, onSearch, search, tags, onClearTags, onAlerts, alertsCount, alertsOpen, breadcrumb, onCrumb, onRunbooks, onGitSettings, mode, collapsed, theme, setTheme }) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
-  const { gitStatus } = useSorack();
+  const isDesktop = useIsDesktop();
+  const { gitStatus } = useDorack();
   const crumbsRef = useRefA(null);
   const dragRef = useRefA(null);
   const movedRef = useRefA(false);
@@ -222,14 +241,11 @@ function TopBar({ onMenu, onSearch, onAlerts, alertsCount, breadcrumb, onCrumb, 
   };
 
   return (
-    <header className="topbar">
+    <header className={`topbar ${collapsed ? 'topbar--rail' : ''}`}>
       <button className="topbar-menu" onClick={onMenu} aria-label={t('action.menu')}>{Ic.menu}</button>
       <div className="topbar-brand">
-        <div className="topbar-mark" />
-        <div className="topbar-brand-text">
-          <div className="topbar-brand-name">sorack</div>
-          <div className="topbar-brand-sub">control plane</div>
-        </div>
+        <DorackLogo />
+        {!collapsed && <SidebarToggle onClick={onMenu} />}
       </div>
       {/* Desktop-only crumbs (own column, sits right of the brand border) */}
       <nav
@@ -239,211 +255,108 @@ function TopBar({ onMenu, onSearch, onAlerts, alertsCount, breadcrumb, onCrumb, 
         onClickCapture={onCrumbsClickCapture}
       >
         {breadcrumb.length === 0 ? (
-          <button className="crumb crumb--cur"><span className="crumb-kind">view</span><span className="crumb-name">map</span></button>
+          mode !== 'map' && <span className="crumb-name">{t('runbook.title')}</span>
         ) : breadcrumb.map((n, i) => (
           <React.Fragment key={n.id}>
-            {i > 0 && <span className="crumb-sep">/</span>}
+            {i > 0 && <span className="crumb-sep">{Ic.chevR}</span>}
             <button className={`crumb ${i === breadcrumb.length - 1 ? 'crumb--cur' : ''}`} onClick={() => onCrumb(n.id)}>
-              <span className="crumb-kind">{n.kind}</span>
-              <span className="crumb-name">{n.name}</span>
+              <span className="crumb-name" title={n.name}>{n.name}</span>
             </button>
           </React.Fragment>
         ))}
       </nav>
       <div className="topbar-actions">
-        <button
-          className="topbar-icon-btn"
-          onClick={onSearch}
-          aria-label={t('search.title')}
-          title={`${t('search.title')} (⌘K)`}
-        >{Ic.search}</button>
-        <button className="topbar-icon-btn" data-testid="topbar-runbooks" onClick={onRunbooks} aria-label={t('runbook.title')}>{Ic.book}</button>
-        <button className="topbar-icon-btn" onClick={onAlerts} aria-label={t('alerts.title')}>
+        {/* The closed field shows the tag filter, so a faded map explains itself. */}
+        <div className="topbar-search-slot">
+          <button
+            className="topbar-icon-btn topbar-search"
+            onClick={onSearch}
+            tabIndex={search ? -1 : undefined}
+            aria-expanded={!!search}
+            aria-label={[t('search.title'), ...tags].join(' · ')}
+            title={tags.length ? tags.join(' · ') : `${t('search.title')} (⌘K)`}
+          >{Ic.search}{tags.length
+            ? <span className="topbar-tags"><TagChip value={tags[0]} />{tags.length > 1 && <b>+{tags.length - 1}</b>}</span>
+            : <><span>{t('topology.search')}</span><kbd>Ctrl K</kbd></>}</button>
+          {tags.length > 0 && !search && <button type="button" className="topbar-tags-clear" aria-label={t('filter.clear')} title={t('filter.clear')}
+            onClick={e => { (e.currentTarget.previousElementSibling as HTMLElement).focus(); onClearTags(); }}>×</button>}
+          {search}
+        </div>
+        {/* On a desktop this is in the sidebar, which is always in view there. */}
+        {!isDesktop && <button className="topbar-icon-btn" data-testid="open-runbooks" onClick={onRunbooks} aria-label={t('runbook.title')}>{Ic.book}</button>}
+        <button className="topbar-icon-btn" id="alert-bell" aria-expanded={alertsOpen} aria-haspopup="dialog"
+          onClick={onAlerts} aria-label={t('alerts.title') + (alertsCount.failed ? ' · ' + t('readState.incomplete') : alertsCount.total ? ' · ' + alertsCount.total : '')}>
           {Ic.bell}
-          {alertsCount.err > 0 && <span className="alert-badge">{alertsCount.err}</span>}
-          {alertsCount.err === 0 && alertsCount.warn > 0 && <span className="alert-badge alert-badge--warn">{alertsCount.warn}</span>}
+          {alertsCount.failed ? <span className="alert-badge">{alertsCount.total || ""}!</span> :
+            alertsCount.total > 0 && <span className={"alert-badge" + (alertsCount.err ? "" : " alert-badge--warn")}>{alertsCount.total}</span>}
         </button>
-        <GitBadge status={gitStatus} onClick={() => navigate('/settings/runbook')} />
+        <button className="topbar-icon-btn" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}
+          aria-label={t(theme === 'light' ? 'settings.themeDark' : 'settings.themeLight')}>
+          {theme === 'light' ? Ic.moon : Ic.sun}
+        </button>
+        <GitBadge status={gitStatus} onClick={onGitSettings} />
       </div>
     </header>
   );
 }
 
-// ─── Filter bar (desktop) ──────────────────────────────────────────
-// Inline search + filter surface that replaces the old top-bar filter strip
-// AND the desktop SearchOverlay modal. Two states:
-//   - collapsed: just the active filter chips (when any) — small, unobtrusive
-//   - expanded: search input + chips + facet picker + runbook results inline
-// The expansion animates down + fades in; sidebar tree narrows live as the
-// user types. Mobile keeps the existing SearchOverlay modal.
-function FilterBar({
-  open, onOpenChange,
-  searchQuery, onSearchQueryChange,
-  activeTags, availableTags, onAddTag, onRemoveTag,
-  onClearAll, hasActiveFilters,
-  runbookResults, onPickRunbook,
-}: {
-  open: boolean;
-  onOpenChange: (v: boolean) => void;
-  searchQuery: string;
-  onSearchQueryChange: (v: string) => void;
-  activeTags: string[];
-  availableTags: string[];
-  onAddTag: (tag: string) => void;
-  onRemoveTag: (tag: string) => void;
-  onClearAll: () => void;
-  hasActiveFilters: boolean;
-  runbookResults: Array<{ id: string; label: string; sub: string }>;
-  onPickRunbook: (id: string) => void;
-}) {
+// ─── Search (desktop) ──────────────────────────────────────────────
+// Lies over the top bar button and widens to the left, so typing happens
+// where the button was pressed. Results drop over the map without moving it.
+function TopSearch({ onOpenChange, filters, onPickNode, onPickRunbook }) {
   const { t } = useTranslation();
-  const inputRef = useRefA<HTMLInputElement>(null);
-  // Focus the input as soon as the bar expands.
+  const root = useRefA<HTMLDivElement>(null);
+  const outside = (el: Element) => !root.current?.contains(el);
   useEffectA(() => {
-    if (open) setTimeout(() => inputRef.current?.focus(), 50);
-  }, [open]);
-  // Bar is hidden entirely only when collapsed AND no active filters AND no
-  // tags in the system at all — nothing to show.
-  if (!open && !hasActiveFilters) return null;
-  const pickable = availableTags.filter((tg) => !activeTags.includes(tg));
+    const press = (e: PointerEvent) => { if (outside(e.target as Element)) onOpenChange(false); };
+    document.addEventListener('pointerdown', press, true);
+    return () => document.removeEventListener('pointerdown', press, true);
+  }, []);
+  const close = () => {
+    onOpenChange(false);
+    document.querySelector<HTMLElement>('.topbar-search')?.focus({ preventScroll: true });
+  };
   return (
-    <div className={`filter-bar ${open ? 'filter-bar--open' : 'filter-bar--collapsed'}`}>
-      {/* Always-on chip row + picker — visible whether collapsed or expanded. */}
-      <div className="filter-bar-chips">
-        <span className="filter-bar-lbl">{t('filter.tagsLabel', { defaultValue: 'filter' })}</span>
-        {activeTags.map((tag) => (
-          <TagChip key={tag} value={tag} onRemove={() => onRemoveTag(tag)} active />
-        ))}
-        {pickable.length > 0 && (
-          <Dropdown
-            value=""
-            placeholder={t('filter.addTag', { defaultValue: '+ filter' })}
-            options={pickable.map((tg) => ({ value: tg, label: tg }))}
-            onChange={(v) => v && onAddTag(v)}
-            className="filter-picker"
-            ariaLabel={t('filter.addTag', { defaultValue: '+ filter' })}
-          />
-        )}
-        {hasActiveFilters && (
-          <button type="button" className="filter-row-clear" onClick={onClearAll}>
-            {t('filter.clear', { defaultValue: 'clear' })}
-          </button>
-        )}
-        {open && (
-          <button
-            type="button"
-            className="filter-bar-close"
-            onClick={() => onOpenChange(false)}
-            aria-label={t('action.close', { defaultValue: 'close' })}
-          >
-            ✕
-          </button>
-        )}
-      </div>
-
-      {/* Search input + runbook results — expanded only. Search icon prefix
-          matches the mobile modal's search-input-wrap pattern. */}
-      {open && (
-        <>
-          <div className="filter-bar-input-wrap">
-            <span className="filter-bar-input-icon" aria-hidden="true">{Ic.search}</span>
-            <input
-              ref={inputRef}
-              className="filter-bar-input"
-              placeholder={t('search.placeholder', { defaultValue: 'search nodes, runbooks…' })}
-              value={searchQuery}
-              onChange={(e) => onSearchQueryChange(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Escape') onOpenChange(false); }}
-            />
-          </div>
-          {runbookResults.length > 0 && (
-            <div className="filter-bar-runbooks">
-              <div className="filter-bar-runbooks-h">
-                {t('search.runbookHits', { defaultValue: 'Runbooks' })}
-              </div>
-              {runbookResults.map((r) => (
-                <button
-                  key={r.id}
-                  type="button"
-                  className="filter-bar-runbook"
-                  onClick={() => { onPickRunbook(r.id); onOpenChange(false); }}
-                >
-                  <span className="filter-bar-runbook-label">{r.label}</span>
-                  <span className="filter-bar-runbook-sub">{r.sub}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </>
-      )}
+    <div className="search-pop" role="search" ref={root}
+      onBlur={e => { if (e.relatedTarget && outside(e.relatedTarget as Element)) onOpenChange(false); }}
+      onKeyDown={e => {
+        if (e.key !== 'Escape' && !((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+      }}>
+      <SearchBox filters={filters} onPickNode={onPickNode} onPickRunbook={onPickRunbook} onClose={close}
+        action={<button type="button" className="search-close" onClick={close} aria-label={t('action.close')}>{Ic.close}</button>} />
     </div>
   );
 }
 
-// ─── Bulk action bar ──────────────────────────────────────────────
-// Floating toast at the bottom of the map. Visible when ≥2 nodes are
-// selected via Cmd/Shift+click or Cmd+drag (rubber band) on the graph.
-// Actions loop per-node PATCH calls — no dedicated bulk API endpoint in v1
-// (small selections, optimistic cache handles UI updates per call).
-function BulkBar({
-  count,
-  availableTags,
-  reparentTargets,
-  onClear,
-  onAddTag,
-  onReparent,
-  onDelete,
-}: {
-  count: number;
-  availableTags: string[];
-  reparentTargets: Array<{ id: string; name: string }>;
-  onClear: () => void;
-  onAddTag: (tag: string) => void;
-  onReparent: (parentId: string | null) => void;
-  onDelete: () => void;
-}) {
+// ─── Sidebar places ────────────────────────────────────────────────
+// Runbooks, the archive and settings open something other than the map. They
+// close the sidebar, and stay where they are as icons when it is folded.
+interface Place { id: string; icon: React.ReactNode; label: string; onOpen: () => void; current?: boolean }
+
+function SidebarToggle({ folded = false, onClick }: { folded?: boolean; onClick: () => void }) {
   const { t } = useTranslation();
-  return (
-    <div className="bulk-bar" role="region" aria-label={t('bulk.title', { defaultValue: 'bulk actions' })}>
-      <span className="bulk-bar-count">
-        {t('bulk.selected', { count, defaultValue: `${count} selected` })}
-      </span>
-      <button
-        type="button"
-        className="bulk-bar-clear"
-        onClick={onClear}
-        title={t('bulk.clear', { defaultValue: 'clear selection' })}
-        aria-label={t('bulk.clear', { defaultValue: 'clear selection' })}
-      >✕</button>
-      <span className="bulk-bar-sep" />
-      <Dropdown
-        value=""
-        placeholder={t('bulk.addTag', { defaultValue: '+ tag' })}
-        options={availableTags.map((tg) => ({ value: tg, label: tg }))}
-        onChange={(v) => v && onAddTag(v)}
-        className="bulk-bar-picker"
-        ariaLabel={t('bulk.addTag', { defaultValue: '+ tag' })}
-      />
-      <Dropdown
-        value=""
-        placeholder={t('bulk.reparent', { defaultValue: 'reparent' })}
-        options={[
-          { value: '__root__', label: t('bulk.reparentToRoot', { defaultValue: '(make root)' }) },
-          ...reparentTargets.map((n) => ({ value: n.id, label: n.name })),
-        ]}
-        onChange={(v) => v && onReparent(v === '__root__' ? null : v)}
-        className="bulk-bar-picker"
-        ariaLabel={t('bulk.reparent', { defaultValue: 'reparent' })}
-      />
-      <button
-        type="button"
-        className="bulk-bar-btn bulk-bar-btn--danger"
-        onClick={onDelete}
-      >
-        {t('bulk.delete', { defaultValue: 'delete' })}
-      </button>
-    </div>
-  );
+  const label = t(folded ? 'action.expandSidebar' : 'action.collapseSidebar');
+  return <button type="button" className="topbar-icon-btn sidebar-toggle" onClick={onClick}
+    aria-expanded={!folded} aria-label={label} title={label}>{Ic.sidebar}</button>;
+}
+
+function PlaceButton({ place, iconOnly }: { place: Place; iconOnly?: boolean }) {
+  return <button type="button" className={`drawer-settings ${place.current ? 'drawer-settings--on' : ''}`}
+    data-testid={`open-${place.id}`} onClick={place.onOpen}
+    aria-label={iconOnly ? place.label : undefined} title={iconOnly ? place.label : undefined}>
+    <span className="drawer-settings-icon">{place.icon}</span>{!iconOnly && <span>{place.label}</span>}
+  </button>;
+}
+
+function SidebarRail({ places, onExpand }: { places: Place[]; onExpand: () => void }) {
+  const { t } = useTranslation();
+  return <nav className="sidebar-rail" aria-label={t('action.menu')}>
+    <SidebarToggle folded onClick={onExpand} />
+    {places.map(place => <PlaceButton key={place.id} place={place} iconOnly />)}
+  </nav>;
 }
 
 // ─── Drawer (left) ─────────────────────────────────────────────────
@@ -501,14 +414,50 @@ function useHoverTip(text: string) {
   return { handlers, portal };
 }
 
+function TreeIssues({ rows }) {
+  const { t } = useTranslation();
+  const err = rows.filter(row => subtreeState(row) === "err").length;
+  const warn = rows.filter(row => subtreeState(row) === "warn").length;
+  if (!err && !warn) return null;
+  const key = err && warn ? "issues" : err ? "err" : "warn";
+  return <span className="tree-issues" data-severity={err ? "err" : "warn"}
+    title={t("branch.fault", { err, warn })}>{t("branch." + key)} {err + warn}</span>;
+}
+
+function NamespaceMark({ node, compact = false }) {
+  const { t } = useTranslation();
+  const tier = effectiveNamespaceTier(node);
+  if (!tier || tier === "workload" || (compact && tier === "platform")) return null;
+  return <span className="tree-tier" title={t("nsTier." + tier)}>{t("nsTier." + tier)}</span>;
+}
+
+function TreeStatus({ node }) {
+  const { t } = useTranslation();
+  const tone = nodeTone(node);
+  const label = t("status." + tone);
+  const failures = failureKeys(node.currentHealth).map(id => id === 'infra' ? t('nd.aspectInfra') : program(node, id)?.name ?? id);
+  const ids = softwareIds(node);
+  const single = ids.length === 1 && customOf(node.meta, ids[0]);
+  const extra = failures.length > 0 && t("health.extra", { count: failures.length, names: failures.join(", ") });
+  return tone === 'maintenance'
+    ? <span className="tree-dot tree-dot--maint" title={label} aria-label={label}>⏸</span>
+    : <>
+        {single && <span className="tree-program" title={single.name}><ProgramIcon icon={single.icon} size={14} /></span>}
+        {extra && <span className="tree-failure" title={extra} aria-label={extra}>{t('health.count', { count: failures.length })}</span>}
+        <span className="tree-dot" data-tone={tone} title={label} aria-label={label} style={{ background: nodeToneColor(node) }} />
+      </>;
+}
+
 function TreeItem({ id, depth, lastChain = [], NODES, getChildren, currentId, isCollapsed, onToggle, onJump, onNodeContextMenu, isDimmed, selectedIds, onSelectedIdsChange, dragInfo, onDragStartRow, onDragOverRow, onDragEndRow, onDropRow }) {
+  const { t } = useTranslation();
   const node = NODES[id];
   const tip = useHoverTip(node?.name ?? '');
   if (!node) return null;
   const children = getChildren(id).slice().sort(siblingSort);
   const hasChildren = children.length > 0;
   const expanded = !isCollapsed(id);
-  const statusColor = nodeToneColor(node);
+  const hidden = hasChildren && !expanded ? descendantRows(NODES, id) : [];
+  const hiddenIssue = hidden.some(row => ["err", "warn"].includes(subtreeState(row)));
   // Right-click anywhere on the row opens the same node actions menu the
   // graph uses (rename / new child / move / delete / etc.). preventDefault
   // suppresses the native browser menu.
@@ -638,21 +587,22 @@ function TreeItem({ id, depth, lastChain = [], NODES, getChildren, currentId, is
           <button
             className="tree-iconbtn"
             onClick={(e) => { e.stopPropagation(); onToggle(id); }}
-            aria-label={expanded ? 'collapse' : 'expand'}
+            aria-expanded={expanded}
+            aria-label={t(expanded ? "map.collapse.fold" : "map.collapse.expand", { count: hidden.length })}
           >
-            <span className="tree-iconbtn-icon"><NodeIcon kind={node.kind || 'svc'} size={13} /></span>
+            <span className="tree-iconbtn-icon"><NodeIcon node={node} /></span>
             <span className={`tree-iconbtn-caret ${expanded ? 'tree-iconbtn-caret--open' : ''}`}>▸</span>
           </button>
         ) : (
-          <span className="tree-iconbtn tree-iconbtn--leaf"><NodeIcon kind={node.kind || 'svc'} size={13} /></span>
+          <span className="tree-iconbtn tree-iconbtn--leaf"><NodeIcon node={node} /></span>
         )}
         <button className="tree-label" onClick={(e) => { e.stopPropagation(); handleRowClick(e); }}>
-          <span className="tree-name">{node.name}</span>
+          <span className="tree-name" title={node.name}>{node.name}</span>
           {/* Tag indicators — outlined ring dots in the tag's hash color, up
               to 2 per row. Outlined ring (not filled) so they read clearly
               apart from the solid status dot. Tooltip = tag value; full set
               + edit live in the detail panel. */}
-          {(node.tags ?? []).slice(0, 2).map((tag: string) => (
+          {!hiddenIssue && (node.tags ?? []).slice(0, 2).map((tag: string) => (
             <span
               key={tag}
               className="tag-dot"
@@ -660,11 +610,9 @@ function TreeItem({ id, depth, lastChain = [], NODES, getChildren, currentId, is
               title={tag}
             />
           ))}
-          {node.meta?.maintenance ? (
-            <span className="tree-dot tree-dot--maint" title="in maintenance" aria-label="in maintenance">⏸</span>
-          ) : (
-            <span className="tree-dot" style={{ background: statusColor }} />
-          )}
+          <NamespaceMark node={node} compact={hiddenIssue} />
+          {hiddenIssue && <TreeIssues rows={hidden} />}
+          <TreeStatus node={node} />
         </button>
         {tip.portal}
       </div>
@@ -688,7 +636,6 @@ function TreeItem({ id, depth, lastChain = [], NODES, getChildren, currentId, is
 // hierarchy returns as soon as the query is cleared.
 function FlatTreeRow({ node, currentId, onJump, onNodeContextMenu, selectedIds, onSelectedIdsChange }) {
   const tip = useHoverTip(node?.name ?? '');
-  const statusColor = nodeToneColor(node);
   const handleContextMenu = onNodeContextMenu
     ? (e: React.MouseEvent) => {
         e.preventDefault();
@@ -717,24 +664,24 @@ function FlatTreeRow({ node, currentId, onJump, onNodeContextMenu, selectedIds, 
       {...tip.handlers}
     >
       <span className="tree-iconbtn tree-iconbtn--leaf">
-        <NodeIcon kind={node.kind || 'svc'} size={13} />
+        <NodeIcon node={node} />
       </span>
       <button className="tree-label" onClick={(e) => { e.stopPropagation(); handleRowClick(e); }}>
-        <span className="tree-name">{node.name}</span>
+        <span className="tree-name" title={node.name}>{node.name}</span>
         {(node.tags ?? []).slice(0, 2).map((tag: string) => (
           <span key={tag} className="tag-dot"
             style={{ "--tg-h": tagHue(tag) } as React.CSSProperties} title={tag} />
         ))}
-        <span className="tree-dot" style={{ background: statusColor }} />
+        <NamespaceMark node={node} /><TreeStatus node={node} />
       </button>
       {tip.portal}
     </div>
   );
 }
 
-function Drawer({ open, onClose, onJumpNode, currentId, settingsActive, onOpenSettings, onCollapse, onNodeContextMenu, isDimmed, searchQuery, queryMatchesNode, selectedIds, onSelectedIdsChange, onCreateNode }) {
+function Drawer({ places, open, onClose, onJumpNode, currentId, onNodeContextMenu, isDimmed, selectedIds, onSelectedIdsChange, onCreateNode }) {
   const { t } = useTranslation();
-  const { NODES, getChildren, bulkUpdate } = useSorack();
+  const { NODES, getChildren, bulkUpdate, inventoryRead } = useDorack();
   const isDesktop = useIsDesktop();
 
   // Drag-to-reorder state. Drop zone classifies what kind of drop:
@@ -793,45 +740,79 @@ function Drawer({ open, onClose, onJumpNode, currentId, settingsActive, onOpenSe
     catch (e) { console.error('reorder failed:', e); }
   };
 
+  const [statusFilter, setStatusFilter] = useStateA<string | null>(null);
   // Health roll-up across all nodes.
-  const counts = { ok: 0, warn: 0, err: 0, unknown: 0 };
-  for (const n of Object.values(NODES) as any[]) {
-    if (n.status === 'err') counts.err++;
-    else if (n.status === 'warn') counts.warn++;
-    else if (n.status === 'ok') counts.ok++;
-    else counts.unknown++;
-  }
+  const counts = { ok: 0, warn: 0, err: 0, unknown: 0, unmonitored: 0, maintenance: 0 };
+  for (const n of Object.values(NODES) as any[]) counts[inventoryTone(n)]++;
 
+  const [onlyUnclassified, setOnlyUnclassified] = useStateA(false);
+  const unclassified = Object.values(NODES).filter(n => effectiveNamespaceTier(n) === 'unclassified').length;
   const roots = (Object.values(NODES) as any[])
     .filter((n) => !n.parentId)
     .sort(siblingSort);
 
-  // Track collapsed nodes (default = everything expanded, so new nodes
-  // appear without a toggle). Module-free local state — resets on remount.
-  const [collapsed, setCollapsed] = useStateA(() => new Set<string>());
-  const isCollapsed = (id: string) => collapsed.has(id);
-  const onToggle = (id: string) => setCollapsed((prev) => {
-    const next = new Set(prev);
-    next.has(id) ? next.delete(id) : next.add(id);
-    return next;
-  });
-
-  // When a node is selected, reveal it in the tree: expand every collapsed
-  // ancestor on its path, then scroll the highlighted row into view.
+  // The inventory keeps all real nodes. Start namespaces folded, even
+  // when they arrive after mount, and remember explicit choices per drawer.
+  const [collapsed, setCollapsed] = useStateA<Record<string, boolean>>({});
+  // Selection reveals its ancestors temporarily, without writing to the
+  // operator's explicit expansion choices or reopening them on every poll.
+  const ancestors = useMemoA(() => {
+    const ids = new Set<string>();
+    let cur = NODES[currentId];
+    while (cur?.parentId && !ids.has(cur.parentId)) {
+      ids.add(cur.parentId);
+      cur = NODES[cur.parentId];
+    }
+    return ids;
+  }, [currentId, NODES]);
+  const [foldedPath, setFoldedPath] = useStateA(new Set<string>());
+  const isCollapsed = (id: string) => ancestors.has(id) ? foldedPath.has(id) :
+    (collapsed[id] ?? isNamespaceNode(NODES[id]));
+  const onToggle = (id: string) => {
+    const fold = !isCollapsed(id);
+    setCollapsed(prev => ({ ...prev, [id]: fold }));
+    if (ancestors.has(id)) setFoldedPath(prev => {
+      const next = new Set(prev);
+      if (fold) next.add(id); else next.delete(id);
+      return next;
+    });
+  };
   const treeRef = useRefA<HTMLDivElement>(null);
+  const mobileOpen = !isDesktop && open;
+  const closeButton = useRefA<HTMLButtonElement>(null);
+  useEffectA(() => {
+    if (!mobileOpen) return;
+    const opener = document.querySelector<HTMLButtonElement>(".topbar-menu");
+    closeButton.current?.focus({ preventScroll: true });
+    return () => {
+      if (document.activeElement === document.body || document.activeElement?.closest(".drawer")) {
+        opener?.focus({ preventScroll: true });
+      }
+    };
+  }, [mobileOpen]);
+
+  function drawerKey(event: React.KeyboardEvent<HTMLElement>) {
+    if (event.defaultPrevented || event.nativeEvent.isComposing || !event.currentTarget.contains(event.target as Node)) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
+    } else if (event.key === "Tab") {
+      const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
+        "button:enabled, a[href], input:enabled, [tabindex]"
+      )).filter(el => el.tabIndex >= 0 && el.getClientRects().length);
+      const first = controls[0], last = controls[controls.length - 1];
+      if (event.target === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
+    }
+  }
+  useEffectA(() => {
+    setFoldedPath(new Set());
+  }, [currentId]);
   useEffectA(() => {
     if (!currentId) return;
-    const ancestors: string[] = [];
-    let cur = NODES[currentId];
-    while (cur && cur.parentId) { ancestors.push(cur.parentId); cur = NODES[cur.parentId]; }
-    if (ancestors.length) {
-      setCollapsed((prev) => {
-        const next = new Set(prev);
-        let changed = false;
-        for (const a of ancestors) if (next.has(a)) { next.delete(a); changed = true; }
-        return changed ? next : prev;
-      });
-    }
     // Scroll after the expand re-render paints the row.
     requestAnimationFrame(() => {
       treeRef.current?.querySelector('.tree-row--cur')?.scrollIntoView({ block: 'nearest' });
@@ -843,56 +824,60 @@ function Drawer({ open, onClose, onJumpNode, currentId, settingsActive, onOpenSe
   return (
     <>
       <div className={`drawer-backdrop ${open && !isDesktop ? 'drawer-backdrop--open' : ''}`} onClick={onClose} />
-      <aside className={`drawer ${open || isDesktop ? 'drawer--open' : ''}`}>
+      <aside className={`drawer ${open || isDesktop ? 'drawer--open' : ''}`}
+        inert={!isDesktop && !open ? true : undefined}
+        role={mobileOpen ? "dialog" : undefined} aria-modal={mobileOpen || undefined}
+        aria-label={t("topology.inventory")} onKeyDown={mobileOpen ? drawerKey : undefined}>
         <header className="drawer-head">
-          <div className="drawer-head-title"><strong>{t('drawer.title')}</strong><span>{t('drawer.subtitle')}</span></div>
+          <div className="drawer-head-title"><strong>{t('topology.inventory')}</strong><span>{inventoryRead.updated ? Object.keys(NODES).length : '—'}</span></div>
           {/* Grouped: .drawer-head is space-between, so a third direct child
               lands dead centre instead of beside the close button. */}
           <div className="drawer-head-actions">
-            {/* The only pointer path to a new ROOT node. The pane context menu
-                needs a right-click and the `n` shortcut needs a keyboard, so on
-                a touch device both are unreachable — once one node exists you
-                could add children forever but never another root. */}
-            {onCreateNode && (
-              <button className="topbar-icon-btn" onClick={() => onCreateNode()}
-                aria-label={t('nodeActions.addRoot')} title={t('nodeActions.addRoot')}>{Ic.plus}</button>
+            {/* The same as the `n` key: below the selected node, else at the
+                top level. On a touch device this is the only way to a new root,
+                by changing the location in the window it opens. */}
+            {onCreateNode && !inventoryRead.failed && !inventoryRead.pending && (
+              <button className="topbar-icon-btn" onClick={() => { onCreateNode(); if (!isDesktop) onClose(); }}
+                aria-label={t('createNode.title')} title={t('createNode.title')}>{Ic.plus}</button>
             )}
-            <button className="topbar-icon-btn" onClick={onClose} aria-label={t('action.close')}>{Ic.close}</button>
+            {!isDesktop && <button ref={closeButton} className="topbar-icon-btn" onClick={onClose} aria-label={t('action.close')}>{Ic.close}</button>}
           </div>
         </header>
 
-        {/* Health summary — counts by status. Collapse button (desktop) sits
-            at the right edge of this bar. */}
-        <div className="drawer-statusbar">
-          <span className="drawer-stat-chip drawer-stat-chip--ok"><span className="drawer-stat-chip-dot" />{counts.ok}</span>
-          <span className="drawer-stat-chip drawer-stat-chip--warn"><span className="drawer-stat-chip-dot" />{counts.warn}</span>
-          <span className="drawer-stat-chip drawer-stat-chip--err"><span className="drawer-stat-chip-dot" />{counts.err}</span>
-          {counts.unknown > 0 && <span className="drawer-stat-chip drawer-stat-chip--unknown"><span className="drawer-stat-chip-dot" />{counts.unknown}</span>}
-          {isDesktop && (
-            <button className="drawer-collapse-btn" onClick={onCollapse} aria-label={t('action.collapseSidebar', { defaultValue: 'Collapse sidebar' })} title={t('action.collapseSidebar', { defaultValue: 'Collapse sidebar' })}>{Ic.chevL}</button>
-          )}
-        </div>
+        {inventoryRead.failed || inventoryRead.pending
+          ? (!isDesktop && <ReadNotice state={inventoryRead} source="inventory" />)
+          : <div className="drawer-statusbar">
+          {Object.entries(counts).map(([key, count]) => {
+            if (!count && key !== 'ok' && key !== statusFilter) return null;
+            const label = t(key === 'err' || key === 'unknown' ? `topology.${key}` : `status.${key}`);
+            return (
+              <button key={key} className={`drawer-stat-chip drawer-stat-chip--${key}`}
+                aria-pressed={statusFilter === key} title={label}
+                onClick={() => setStatusFilter(statusFilter === key ? null : key)}>
+                <span className="drawer-stat-chip-dot" />{label} {count}
+              </button>
+            );
+          })}
+        </div>}
 
         {/* Node tree navigator. Two modes:
-              - searchQuery empty → hierarchical tree (TreeItem recursion).
-                isDimmed (from the filter facets) fades non-matching rows.
-              - searchQuery non-empty → flat list of just the matching nodes.
-                The tree structure is hidden so query-narrowed results read
-                as a simple result list, no indent guides. */}
+              - no status filter → hierarchical tree (TreeItem recursion).
+                isDimmed (from the tag filter) fades non-matching rows.
+              - status or unclassified filter → flat list of just the
+                matching nodes, no indent guides.
+            Search never narrows this list. It has its own results. */}
         <div className="drawer-body drawer-tree" ref={treeRef}>
           {(() => {
-            const q = (searchQuery ?? '').trim();
-            if (q) {
-              // Flat list = nodes matching the query AND the active filter
-              // (intersection). isDimmed is the filter predicate from App —
-              // when it returns true the node fails the filter and should
-              // not show in the result list. AND logic with query.
+            if (!roots.length && (inventoryRead.failed || inventoryRead.pending)) return null;
+            if (statusFilter || onlyUnclassified) {
+              // isDimmed is the tag filter from App. A node has to pass both.
               const matches = (Object.values(NODES) as any[])
-                .filter((n) => queryMatchesNode?.(n.id))
+                .filter((n) => !statusFilter || inventoryTone(n) === statusFilter)
+                .filter(n => !onlyUnclassified || effectiveNamespaceTier(n) === 'unclassified')
                 .filter((n) => !isDimmed || !isDimmed(n.id))
                 .sort((a, b) => (a.name || a.id).localeCompare(b.name || b.id));
               if (matches.length === 0) {
-                return <div className="drawer-tree-empty">{t('search.empty', { q, defaultValue: 'no matches' })}</div>;
+                return <div className="drawer-tree-empty">{t('topology.noMatches')}</div>;
               }
               return matches.map((n) => (
                 <FlatTreeRow key={n.id} node={n} currentId={currentId}
@@ -901,7 +886,7 @@ function Drawer({ open, onClose, onJumpNode, currentId, settingsActive, onOpenSe
               ));
             }
             if (roots.length === 0) {
-              return <div className="drawer-tree-empty">{t('drawer.treeEmpty', { defaultValue: 'no nodes yet' })}</div>;
+              return <div className="drawer-tree-empty">{t('map.empty.title')}</div>;
             }
             return roots.map((r) => (
               <TreeItem key={r.id} id={r.id} depth={0}
@@ -916,13 +901,13 @@ function Drawer({ open, onClose, onJumpNode, currentId, settingsActive, onOpenSe
           })()}
         </div>
 
-        <button
-          className={`drawer-settings ${settingsActive ? 'drawer-settings--on' : ''}`}
-          onClick={onOpenSettings}
-        >
-          <span className="drawer-settings-icon">{Ic.gear}</span>
-          <span>{t('settings.title')}</span>
-        </button>
+        {(unclassified > 0 || onlyUnclassified) && (
+          <button className="drawer-settings ns-filter" aria-pressed={onlyUnclassified}
+            onClick={() => setOnlyUnclassified(value => !value)}>
+            <span>{t("nsTier.filter")}</span><b>{unclassified}</b>
+          </button>
+        )}
+        {places.map(place => <PlaceButton key={place.id} place={place} />)}
       </aside>
     </>
   );
@@ -932,24 +917,38 @@ function Drawer({ open, onClose, onJumpNode, currentId, settingsActive, onOpenSe
 const TAP_THRESHOLD = 8;   // px — below this, treat as tap (toggle), not drag
 const SNAP_THRESHOLD = 50; // px — over this, snap to next state
 
-function BottomSheet({ nodeId, onClose, onJumpNode, onOpenRunbook, onOpenActions, onIdChange, onOpenInfraGallery, onOpenSoftwareGallery }) {
+function BottomSheet({ rename, onRenameStart, guard, leave, created, activeTags, onToggleFilter, branch, onBranchChange, onBranchPick, editor, closeEditor, onRemoveEdge, onLink, nodeId, onClose, onJumpNode, onOpenRunbook, onOpenActions, onIdChange, onOpenInfraGallery, onOpenSoftwareGallery }) {
   const { t } = useTranslation();
-  const { NODES } = useSorack();
+  const { NODES } = useDorack();
   const isDesktop = useIsDesktop();
+  const [tab, setTab] = useStateA('summary');
   const [snap, setSnap] = useStateA('peek'); // peek | expand | full
   const dragState = useRefA(null);
   const sheetRef = useRefA(null);
   const bodyRef = useRefA(null);
 
-  useEffectA(() => { setSnap('peek'); }, [nodeId]);
+  useEffectA(() => {
+    setSnap(branch || created ? 'expand' : 'peek');
+    setTab(branch?.root === nodeId ? 'children' : 'summary');
+  }, [nodeId, branch?.root, created]);
+  useEffectA(() => {
+    if (editor) { setTab("links"); setSnap("expand"); }
+  }, [editor]);
+  // The folded sheet sits where a phone keyboard opens. Lift the name above it.
+  useEffectA(() => {
+    if (rename) setSnap(s => s === 'peek' ? 'expand' : s);
+  }, [rename, nodeId]);
+  useEffectA(() => {
+    bodyRef.current?.scrollTo(0, tab === 'children' ? branch?.scroll ?? 0 : 0);
+  }, [nodeId, tab, editor]);
   useEffectA(() => {
     if (!nodeId) return;
     // Esc closes the sheet — but when editing a field, Esc should cancel the
     // edit (the input handles it), not close the panel. Skip if typing.
-    const h = (e) => { if (isTypingEl(e.target)) return; if (e.key === 'Escape') onClose(); };
+    const h = (e) => { if (document.querySelector('.rb-fs') || editor || isTypingEl(e.target) || e.defaultPrevented || document.querySelector('dialog[open], [role="dialog"], [role="menu"], [role="listbox"]')) return; if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
-  }, [nodeId, onClose]);
+  }, [nodeId, onClose, editor]);
 
   const node = nodeId ? NODES[nodeId] : null;
   if (!node) return null;
@@ -966,7 +965,7 @@ function BottomSheet({ nodeId, onClose, onJumpNode, onOpenRunbook, onOpenActions
   const onPointerDown = (e) => {
     if (isDesktop) return;
     const target = e.target;
-    if (target.closest && target.closest('button.sheet-close')) return;
+    if (target.closest?.('button, input, .sheet-tabs, .sheet-head-text')) return;
     // Body is scroll-only: a drag started inside it never moves the sheet
     // (so a long detail list scrolls naturally). The sheet is dragged by
     // the handle, header, or peek row — all of which sit outside .sheet-body.
@@ -1020,10 +1019,10 @@ function BottomSheet({ nodeId, onClose, onJumpNode, onOpenRunbook, onOpenActions
     const currentTranslateY = st.startTranslateY + dy;
     const vh = window.innerHeight;
     const safeB = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-b')) || 0;
-    const sheetPeek = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sheet-peek')) || 96;
+    const sheetPeek = parseFloat(getComputedStyle(sheet).getPropertyValue('--sheet-peek')) || 86;
     const targets: [string, number][] = [
       ['peek', vh - sheetPeek - safeB],
-      ['expand', 0.4 * vh],
+      ['expand', Math.max(80, vh - 676)],
       ['full', 0],
     ];
     let next = st.startSnap;
@@ -1054,10 +1053,15 @@ function BottomSheet({ nodeId, onClose, onJumpNode, onOpenRunbook, onOpenActions
           <HeaderIcon node={node} />
           <div className="sheet-head-text">
             <EditableHeaderType node={node} onOpenGallery={() => onOpenInfraGallery?.()} />
-            <EditableHeaderName node={node} onIdChange={onIdChange} />
+            <EditableHeaderName node={node} onIdChange={onIdChange} rename={rename} onRenameStart={onRenameStart} />
           </div>
           <div className="sheet-head-actions">
-            <button className="sheet-kebab" onClick={(e) => {
+            {!isDesktop && <button className="sheet-expand" aria-expanded={snap !== 'peek'}
+              aria-label={t(snap === 'peek' ? 'topology.peek' : 'topology.fold')}
+              onClick={() => setSnap(snap === 'peek' ? 'expand' : 'peek')}>{Ic.chevR}</button>}
+            <button className="sheet-kebab" aria-haspopup="menu" onClick={(e) => {
+              // Safari does not focus a clicked button. The menu returns here.
+              e.currentTarget.focus({ preventScroll: true });
               const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
               // Anchor the menu just below the kebab, right-aligned to it.
               onOpenActions?.(nodeId, { x: r.right - 180, y: r.bottom + 4 });
@@ -1065,209 +1069,56 @@ function BottomSheet({ nodeId, onClose, onJumpNode, onOpenRunbook, onOpenActions
             <button className="sheet-close" onClick={onClose} aria-label={t('action.close')}>{Ic.close}</button>
           </div>
         </header>
-        {/* Mobile peek row removed: status used to render here in a redundant
-            band above the NodeDetail's own StatusLine. Status now lives only
-            in StatusLine (same as desktop). The collector is the source of
-            truth — unprobed nodes stay 'unknown', no manual status edit. */}
-        <div className="sheet-body" ref={bodyRef}>
-          <NodeDetail nodeId={nodeId} onJumpNode={onJumpNode} onOpenRunbook={onOpenRunbook} onIdChange={onIdChange} onOpenInfraGallery={onOpenInfraGallery} onOpenSoftwareGallery={onOpenSoftwareGallery} />
+        <div className="sheet-body" ref={bodyRef} inert={!isDesktop && snap === 'peek' ? true : undefined}>
+          <NodeDetail guard={guard} tab={tab} branch={branch} onBranchChange={onBranchChange}
+            activeTags={activeTags} onToggleFilter={onToggleFilter}
+            onBranchPick={id => onBranchPick(id, bodyRef.current?.scrollTop ?? 0)}
+            onTab={key => {
+              if (key === tab) return;
+              leave(() => {
+                if (key === "children" && !branch) onBranchChange({ filter: "all" });
+                setTab(key);
+              });
+            }}
+            editor={editor} closeEditor={closeEditor} onRemoveEdge={onRemoveEdge} onLink={onLink} nodeId={nodeId} onJumpNode={onJumpNode} onOpenRunbook={onOpenRunbook} onIdChange={onIdChange} onOpenInfraGallery={onOpenInfraGallery} onOpenSoftwareGallery={onOpenSoftwareGallery} />
         </div>
       </aside>
     </>
   );
 }
 
-// ─── Full-screen Search (mobile path) ──────────────────────────────
-// Mobile path of the unified search+filter surface. Desktop uses the inline
-// FilterBar instead. The filter props let the same active-tags state drive
-// both surfaces; the modal renders a chip strip above its results so users
-// can refine without leaving the search overlay.
-function SearchOverlay({
-  open, onClose, onPickNode, onPickRunbook,
-  activeTags = [], availableTags = [], onAddTag, onRemoveTag,
-  onClearAll, hasActiveFilters,
-}: {
-  open: boolean;
-  onClose: () => void;
-  onPickNode: (id: string) => void;
-  onPickRunbook: (id: string) => void;
-  activeTags?: string[];
-  availableTags?: string[];
-  onAddTag?: (tag: string) => void;
-  onRemoveTag?: (tag: string) => void;
-  onClearAll?: () => void;
-  hasActiveFilters?: boolean;
-}) {
+// ─── Full-screen search (phones and tablets) ───────────────────────
+function SearchOverlay({ onClose, filters, onPickNode, onPickRunbook }) {
   const { t } = useTranslation();
-  const { NODES, searchAll } = useSorack();
-  const isDesktop = useIsDesktop();
-  const [q, setQ] = useStateA('');
-  const [cursor, setCursor] = useStateA(0);
-  const inputRef = useRefA(null);
-  const rawResults = useMemoA(() => searchAll(q), [q]);
-  // Compose query results with the active tag filter (AND). Runbooks pass
-  // through untouched — they don't carry tags (yet), so applying the filter
-  // would drop them entirely. Only node-type rows are gated.
-  const results = useMemoA(() => {
-    if (activeTags.length === 0) return rawResults;
-    return (rawResults as any[]).filter((r: any) => {
-      if (r.type !== 'node') return true;
-      const tags = (r.tags ?? []) as string[];
-      return activeTags.every((t) => tags.includes(t));
-    });
-  }, [rawResults, activeTags]);
-
-  useEffectA(() => { if (open) setTimeout(() => inputRef.current?.focus(), 50); }, [open]);
-  useEffectA(() => { setCursor(0); }, [q]);
-
   useEffectA(() => {
-    const h = (e) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); onClose ? (open ? onClose() : null) : null; }
-      if (e.key === 'Escape' && open) onClose();
-    };
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.isComposing) onClose(); };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
-  }, [open, onClose]);
-
-  if (!open) return null;
-  const pick = (r) => { r.type === 'node' ? onPickNode(r.id) : onPickRunbook(r.id); onClose(); setQ(''); };
-
+  }, [onClose]);
   return (
-    <div className={`fs-overlay fs-overlay--search`} onClick={(e) => { if (isDesktop && e.target === e.currentTarget) onClose(); }}>
-      {!isDesktop && (
-        <header className="fs-head">
-          <button className="fs-back" onClick={onClose} aria-label={t('action.close')}>{Ic.close}</button>
-          <div className="fs-title">{t('search.title')}</div>
-          <span style={{ width: 44 }} />
-        </header>
-      )}
-      <div className="search-input-wrap">
-        <span className="search-icon">{Ic.search}</span>
-        <input
-          ref={inputRef}
-          className="search-input"
-          placeholder={t('search.placeholder')}
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowDown') { e.preventDefault(); setCursor(c => Math.min(results.length - 1, c + 1)); }
-            if (e.key === 'ArrowUp')   { e.preventDefault(); setCursor(c => Math.max(0, c - 1)); }
-            if (e.key === 'Enter' && results[cursor]) pick(results[cursor]);
-          }}
-        />
-      </div>
-      {/* Filter chips inline above the result list — same shape as the
-          desktop FilterBar so the active-tags state is editable from either
-          surface. Rendered only when there are tags in the system or
-          active filters to show. */}
-      {(availableTags.length > 0 || activeTags.length > 0) && onAddTag && onRemoveTag && (
-        <div className="filter-bar-chips fs-filter">
-          <span className="filter-bar-lbl">{t('filter.tagsLabel', { defaultValue: 'filter' })}</span>
-          {activeTags.map((tag) => (
-            <TagChip key={tag} value={tag} onRemove={() => onRemoveTag(tag)} active />
-          ))}
-          {availableTags.filter((tg) => !activeTags.includes(tg)).length > 0 && (
-            <Dropdown
-              value=""
-              placeholder={t('filter.addTag', { defaultValue: '+ filter' })}
-              options={availableTags
-                .filter((tg) => !activeTags.includes(tg))
-                .map((tg) => ({ value: tg, label: tg }))}
-              onChange={(v) => v && onAddTag(v)}
-              className="filter-picker"
-              ariaLabel={t('filter.addTag', { defaultValue: '+ filter' })}
-            />
-          )}
-          {hasActiveFilters && onClearAll && (
-            <button type="button" className="filter-row-clear" onClick={onClearAll}>
-              {t('filter.clear', { defaultValue: 'clear' })}
-            </button>
-          )}
-        </div>
-      )}
-      <div className="fs-body search-results">
-        {!q && <div className="search-hint">{isDesktop ? <><span><kbd>↑↓</kbd> {t('search.hintNav')}</span><span><kbd>↵</kbd> {t('search.hintOpen')}</span></> : t('search.typeToSearch')}</div>}
-        {q && results.length === 0 && <div className="search-empty">{t('search.empty', { q })}</div>}
-        {results.map((r, i) => (
-          <button
-            key={`${r.type}-${r.id}`}
-            className={`search-row ${i === cursor ? 'search-row--cur' : ''}`}
-            onClick={() => pick(r)}
-            onMouseEnter={() => setCursor(i)}
-          >
-            <span className="search-row-icon">
-              {r.type === 'node' ? <NodeIcon kind={NODES[r.id]?.kind || 'svc'} size={14} /> : <span style={{ color: 'var(--accent)' }}>{Ic.book}</span>}
-            </span>
-            <span className={`search-row-type search-row-type--${r.type}`}>{t(`searchResultType.${r.type}`)}</span>
-            <span className="search-row-label">{r.label}</span>
-            <span className="search-row-sub">{r.sub}</span>
-            {/* Node result tags — outlined ring dots, same shape as the
-                sidebar tree. matchedTag (the one that satisfied the query,
-                if any) goes first; the rest follow so the user sees the
-                "why" up front. */}
-            {r.type === 'node' && (r.tags?.length ?? 0) > 0 && (
-              <span className="search-row-tags">
-                {[r.matchedTag, ...(r.tags || []).filter((tg: string) => tg !== r.matchedTag)]
-                  .filter(Boolean)
-                  .slice(0, 3)
-                  .map((tg: string) => {
-                    return (
-                      <span
-                        key={tg}
-                        className="tag-dot"
-                        style={{ "--tg-h": tagHue(tg) } as React.CSSProperties}
-                        title={tg}
-                      />
-                    );
-                  })}
-              </span>
-            )}
-            {r.type === 'node' && r.status && <span className={`search-row-dot search-row-dot--${r.status}`} />}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-// ─── Full-screen Alerts ────────────────────────────────────────────
-function AlertsOverlay({ open, onClose, onPick }) {
-  const { t } = useTranslation();
-  const { ALERTS, NODES } = useSorack();
-  if (!open) return null;
-  return (
-    <div className="fs-overlay fs-overlay--alerts">
+    <div className="fs-overlay fs-overlay--search">
       <header className="fs-head">
-        <button className="fs-back" onClick={onClose} aria-label={t('action.back')}>{Ic.close}</button>
-        <div className="fs-title">{t('alerts.title')} <span style={{ fontFamily: 'var(--mono)', fontSize: 12, color: 'var(--fg-3)', marginLeft: 6 }}>{ALERTS.length}</span></div>
+        <button className="fs-back" onClick={onClose} aria-label={t('action.close')}>{Ic.close}</button>
+        <div className="fs-title">{t('search.title')}</div>
         <span style={{ width: 44 }} />
       </header>
-      <div className="fs-body alerts-list">
-        {ALERTS.map(a => (
-          <button key={a.id} className="alert-row" onClick={() => onPick(a)}>
-            <span className={`alert-sev alert-sev--${a.severity}`}>{t(a.severity === 'err' ? 'alerts.sevErr' : 'alerts.sevWarn')}</span>
-            <div>
-              <div className="alert-title">{a.title}</div>
-              <div className="alert-detail">{a.detail}</div>
-            </div>
-            <div className="alert-meta">
-              <span className="alert-age">{a.age}</span>
-              <span className="alert-target">→ {NODES[a.nodeId]?.name || a.nodeId}</span>
-            </div>
-          </button>
-        ))}
-      </div>
+      <SearchBox filters={filters} onPickNode={onPickNode} onPickRunbook={onPickRunbook} onClose={onClose} />
     </div>
   );
 }
 
 // ─── Splitter (desktop column resizer) ────────────────────────────
 const COL_L_MIN = 180;
+const RAIL_W = 60; // the folded sidebar: 20px of icon, --panel-inset either side
 const COL_L_MAX = 400;
 const COL_R_MIN = 320;
 const COL_R_MAX = 720;
 
 function clamp(n, min, max) { return Math.max(min, Math.min(max, n)); }
+
+function savedWidth(side: 'l' | 'r') {
+  return Number(localStorage.getItem(`dorack-col-${side}`)) || 0;
+}
 
 function Splitter({ side, value, onChange }) {
   const startRef = useRefA(null);
@@ -1306,94 +1157,97 @@ function Splitter({ side, value, onChange }) {
   );
 }
 
-// ─── Routed page wrappers ─────────────────────────────────────────
-// Small helpers that exist so the page-level URL params (settings
-// category, runbook id) can be read via useParams() from inside a
-// Route element. Keeps App.tsx itself routing-aware without forcing
-// the big shared state in App to be split into pieces.
-
-function SettingsRoute({ theme, setTheme }: { theme: 'dark'|'light'; setTheme: (t: 'dark'|'light') => void }) {
-  const { category } = useParams();
-  const navigate = useNavigate();
-  return (
-    <SettingsView
-      theme={theme}
-      setTheme={setTheme}
-      category={(category as any) || 'appearance'}
-      onCategoryChange={(c) => navigate(`/settings/${c}`)}
-      onClose={() => navigate('/')}
-    />
-  );
-}
-
-// /runbooks with no id.
-//
-// Desktop jumps straight to the first runbook: the list is a permanent
-// sidebar there, so landing on content loses nothing.
-//
-// ‼ Mobile shows the list. The runbook screen is master-detail and the list
-// is the master; jumping past it on a viewport where the two cannot both be
-// on screen meant the toolbar button opened one runbook and offered no way to
-// reach any other. With fifteen runbooks on the instance, fourteen of them
-// were unreachable from a phone.
-//
-// It also used to `<Navigate to="/" />` when the list was empty, which —
-// together with the no-op on the toolbar button — made the empty state
-// unreachable by either route. It was written, styled and translated, and no
-// installation could display it.
-function RunbookIndexRoute({ onJumpNode, onClose }: { onJumpNode: (id: string) => void; onClose: () => void }) {
-  const { RUNBOOKS } = useSorack();
-  const isDesktop = useIsDesktop();
-  const first = Object.keys(RUNBOOKS)[0];
-  if (first && isDesktop) return <Navigate to={`/runbooks/${encodeURIComponent(first)}`} replace />;
-  return <RunbookRoute onJumpNode={onJumpNode} onClose={onClose} />;
-}
-
 function RunbookRoute({ onJumpNode, onClose }: { onJumpNode: (id: string) => void; onClose: () => void }) {
   const { id } = useParams();
   const navigate = useNavigate();
+  const background = useLocation();
+  const { t } = useTranslation();
   return (
     <RunbookScreen
+      settingsAction={<button className="fs-back" data-testid="runbook-settings"
+        aria-label={t("settings.window.storage")} title={t("settings.window.storage")}
+        onClick={() => navigate("/settings/runbook", { state: { background } })}>{Ic.gear}</button>}
       runbookId={id || null}
       onClose={onClose}
       onJumpNode={onJumpNode}
-      onJumpRunbook={(rid: string) => navigate(`/runbooks/${encodeURIComponent(rid)}`)}
     />
   );
 }
+
+// No selected nodes means the list of archived nodes. Keep one identity so
+// a render never reloads it.
+const archiveList: string[] = [];
+const noTags: string[] = [];
 
 // ─── Main App ──────────────────────────────────────────────────────
 export function App() {
   const { t } = useTranslation();
-  const { NODES, EDGES, RUNBOOKS, ALERTS, getPath, deleteNode, createNode, updateNode,
-          createEdge, updateEdge, deleteEdge, searchAll, bulkUpdate, bulkDelete } = useSorack();
+  const { NODES, EDGES, RUNBOOKS, ALERTS, getPath, createNode, updateNode, archivedNodes, refreshNodes,
+          saveConnection, bulkUpdate, inventoryRead, alertsRead } = useDorack();
   const isDesktop = useIsDesktop();
   const navigate = useNavigate();
-  const location = useLocation();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const route = useLocation();
+  const isSettings = /^\/settings(?:\/|$)/.test(route.pathname);
+  // Keep the same Routes tree mounted, including its node selection, branch
+  // scroll position, map viewport and runbook editor, under the modal.
+  const background = isSettings ? route.state?.background : undefined;
+  const location = isSettings ? background ?? { pathname: "/", search: "" } : route;
+  const [, setSearchParams] = useSearchParams();
+  const isRunbook = /^\/runbooks(?:\/|$)/.test(location.pathname);
+  // Keep the live map and node sheet mounted behind the reader. Only carry
+  // the map's query and branch, never a chain of prior history entries.
+  const mapFrom = isRunbook ? location.state?.mapFrom : undefined;
+  const mapLocation = isRunbook ? { pathname: "/", search: mapFrom?.search ?? "", state: mapFrom } : location;
+  const searchParams = useMemoA(() => new URLSearchParams(mapLocation.search), [mapLocation.search]);
+  const lastSettings = useRefA("appearance");
+  const category = route.pathname.split("/")[2];
+  useEffectA(() => {
+    if (isSettings && category) lastSettings.current = category;
+  }, [isSettings, category]);
+  const openSettings = (target = lastSettings.current, focusTls = false) => {
+    setDrawerOpen(false);
+    navigate("/settings/" + target, { state: { background: location, focusTls } });
+  };
 
-  const [theme, setTheme] = useStateA(() => localStorage.getItem('sorack-theme') || 'dark');
+  const [theme, setTheme] = useTheme();
   const [drawerOpen, setDrawerOpen] = useStateA(false);
+  const [connections, setConnections] = useStateA(false);
+  const [wide, setWide] = useStateA(false);
+  const [viewportWidth, setViewportWidth] = useStateA(window.innerWidth);
+  useEffectA(() => {
+    const resize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, []);
+  useEffectA(() => { setWide(false); setDrawerOpen(false); }, [mapLocation.pathname, isDesktop]);
   // Desktop-only: collapse the left sidebar to give the map more room.
   // (Mobile already overlays the drawer, so collapsing isn't relevant there.)
-  const [drawerCollapsed, setDrawerCollapsed] = useStateA(() => localStorage.getItem('sorack-drawer-collapsed') === '1');
-  useEffectA(() => { localStorage.setItem('sorack-drawer-collapsed', drawerCollapsed ? '1' : '0'); }, [drawerCollapsed]);
+  const [drawerCollapsed, setDrawerCollapsed] = useStateA(() => localStorage.getItem('dorack-drawer-collapsed') === '1');
+  useEffectA(() => { localStorage.setItem('dorack-drawer-collapsed', drawerCollapsed ? '1' : '0'); }, [drawerCollapsed]);
   const [searchOpen, setSearchOpen] = useStateA(false);
   // Multi-select for bulk operations. Independent of `selectedId` (the URL-
   // bound "primary" that drives the detail panel) so multi-mode doesn't keep
   // navigating: single click sets selectedId, cmd/shift+click toggles
   // membership in selectedIds, cmd+drag = selection box. BulkBar appears
   // when selectedIds.size >= 2.
-  const [selectedIds, setSelectedIds] = useStateA<Set<string>>(() => new Set());
-  // Lifted from SearchOverlay so the desktop FilterBar can drive sidebar
-  // narrowing live as the user types. On the mobile path the existing
-  // SearchOverlay still owns its own input state (see SearchOverlay below)
-  // — they share `searchOpen` toggle but not the query string. The query
-  // resets to '' when the bar collapses so a stale query doesn't keep
-  // narrowing the sidebar invisibly.
-  const [searchQuery, setSearchQuery] = useStateA('');
-  useEffectA(() => { if (!searchOpen) setSearchQuery(''); }, [searchOpen]);
+  const [selectedIds, keepSelectedIds] = useStateA<Set<string>>(() => new Set());
+  const [goneCount, setGoneCount] = useStateA(0);
+  const setSelectedIds = useCallbackA((next: Set<string>) => { setGoneCount(0); keepSelectedIds(next); }, []);
+  // A node archived elsewhere must not stay selected. One missing node would
+  // make the archive reject all of them while adding a tag skipped it. A node
+  // that was just created may not be listed yet, so only drop known ones.
+  const lastNodes = useRefA(NODES);
+  useEffectA(() => {
+    const gone = Array.from(selectedIds).filter(id => lastNodes.current[id] && !NODES[id]);
+    lastNodes.current = NODES;
+    if (!gone.length) return;
+    setGoneCount(count => count + gone.length);
+    keepSelectedIds(new Set(Array.from(selectedIds).filter(id => !gone.includes(id))));
+  }, [NODES]);
   const [alertsOpen, setAlertsOpen] = useStateA(false);
+  const tlsQuery = useQuery({ queryKey: tlsNoticeKey, queryFn: fetchTlsNotice,
+    refetchInterval: 60_000, retry: false, gcTime: 0 });
+  const tlsNotice = tlsQuery.isError ? null : tlsQuery.data;
   // Active filter, ephemeral (resets on reload). Generic facet shape so
   // future facets (types / software / runbook category) can join without a
   // schema change: { tags: ['env:prod'], types: ['host'], ... }. v1 = tags
@@ -1422,25 +1276,62 @@ export function App() {
   // Single source of truth = the URL. mainView, runbook id, and the
   // selected node are all read off location/searchParams so deep
   // links, refresh, and back-nav all do the right thing.
-  const isSettings = location.pathname.startsWith('/settings');
-  const isRunbook = location.pathname.startsWith('/runbooks');
-  const onMap = !isSettings && !isRunbook;
-  const selectedId = onMap ? (searchParams.get('node') || null) : null;
+  const onMap = !isRunbook;
+  const selectedId = searchParams.get('node') || null;
 
-  const setSelectedId = (id: string | null) => {
+  // Keep list filters and scroll in this history entry, including on browser Back.
+  const branch = selectedId && mapLocation.state?.branch;
+  useEffectA(() => {
+    if (branch && selectedId) setSelectedIds(new Set([selectedId]));
+  }, [selectedId, branch?.root]);
+  const branchState = (patch = {}) => ({ branch: {
+    root: selectedId, filter: "all", query: "", ...branch, ...patch,
+  } });
+  const changeBranch = patch => navigate(location.pathname + location.search, {
+    state: branchState({ ...patch, scroll: 0 }), replace: true,
+  });
+  const pickBranch = (id, scroll) => {
+    const state = branchState({ scroll });
+    navigate(location.pathname + location.search, { state, replace: true });
+    setSelectedIds(new Set([id]));
+    navigate("/?node=" + encodeURIComponent(id), { state });
+  };
+  const openBranch = (id, filter) => {
+    const platform = clusterIdFromVirtualPlatformGroupId(id);
+    const root = platform || id;
+    setEditor(null);
+    setDrawerOpen(false);
+    setWide(false);
+    setSelectedIds(new Set([root]));
+    navigate("/?node=" + encodeURIComponent(root), {
+      state: { branch: { root, filter, platform: !!platform, query: "" } },
+    });
+  };
+
+  const setSelectedId = (id: string | null, fromMap = false) => {
     if (!onMap) {
       navigate(id ? `/?node=${encodeURIComponent(id)}` : '/');
       return;
     }
     const sp = new URLSearchParams(searchParams);
     if (id) sp.set('node', id); else sp.delete('node');
-    setSearchParams(sp, { replace: true });
+    setSearchParams(sp, { replace: true, state: fromMap ? { fromMap: true } : null });
   };
 
-  // Selecting a node auto-expands a collapsed sidebar so the node shows up
-  // highlighted in the tree. Done at the call sites (openView / onJumpNode)
-  // rather than an effect.
-  const expandIfCollapsed = () => { if (isDesktop && drawerCollapsed) setDrawerCollapsed(false); };
+  const mapWide = wide && isDesktop;
+  const compact = isDesktop && viewportWidth < 1280 && !!selectedId;
+  const hideDrawer = isDesktop && (mapWide || drawerCollapsed || (compact && !drawerOpen));
+  const showDetail = !!selectedId && !!NODES[selectedId] && !mapWide;
+  const toggleDrawer = () => {
+    if (!isDesktop) { setDrawerOpen(!drawerOpen); return; }
+    setWide(false);
+    if (compact) {
+      setDrawerCollapsed(false);
+      setDrawerOpen(hideDrawer);
+    } else setDrawerCollapsed(!hideDrawer);
+    // The button moves between the top bar and the rail. Focus goes with it.
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('.sidebar-toggle')?.focus({ preventScroll: true }));
+  };
 
   // Tag filter derived state. `availableTags` = every tag currently on at
   // least one node, sorted — feeds the filter picker. `isDimmed` = the
@@ -1467,49 +1358,62 @@ export function App() {
     return false;
   }, [NODES, activeFilters, hasActiveFilters]);
 
-  // Query → node match (sidebar narrowing in query mode). Substring on
-  // name/id/tags. Empty query means "no narrowing by query".
-  const queryMatchesNode = useCallbackA((id: string) => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return true;
-    const n = NODES[id];
-    if (!n) return false;
-    if ((n.name ?? '').toLowerCase().includes(q)) return true;
-    if (n.id.toLowerCase().includes(q)) return true;
-    const tags = (n.tags ?? []) as string[];
-    return tags.some((tg) => tg.toLowerCase().includes(q));
-  }, [NODES, searchQuery]);
-
-  // Runbook hits — small inline section in FilterBar. Empty query = no hits.
-  const runbookResults = useMemoA(() => {
-    const q = searchQuery.trim();
-    if (!q) return [];
-    return (searchAll(q) as any[])
-      .filter((r) => r.type === 'runbook')
-      .slice(0, 8)
-      .map((r) => ({ id: r.id, label: r.label, sub: r.sub }));
-  }, [searchQuery, searchAll]);
+  const filters = {
+    activeTags: activeFilters.tags ?? noTags, availableTags,
+    onAddTag: (tag: string) => addFilter('tags', tag),
+    onRemoveTag: (tag: string) => removeFilter('tags', tag),
+    onClearAll: clearAllFilters,
+  };
 
   // actionsCtx kinds: 'node' | 'pane' | 'edge' (existing edge ctx menu)
   //                 | 'edge_picker' (post-drag type chooser)
   const [actionsCtx, setActionsCtx] = useStateA(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useStateA(null);   // node id pending confirm
-  const [confirmDeleteEdgeId, setConfirmDeleteEdgeId] = useStateA(null); // db edge id pending confirm
-  // Software gallery (P1b-2) — kebab "configure software" opens this in
-  // grid mode (detailId = null). B-3: StatusLine ⚙ on a software-primary
-  // node opens it straight into that software's detail (detailId = swId)
-  // so monitoring settings are one click away.
-  const [softwareGalleryNodeId, setSoftwareGalleryNodeId] = useStateA<string | null>(null);
-  const [softwareGalleryDetailId, setSoftwareGalleryDetailId] = useStateA<string | null>(null);
-  const openSoftwareGallery = useCallbackA((nodeId: string, detailId?: string | null) => {
-    setSoftwareGalleryNodeId(nodeId);
-    setSoftwareGalleryDetailId(detailId ?? null);
+  const [archiveIds, setArchiveIds] = useStateA<string[] | null>(null);
+  // The history entry keeps the archived node, so both Back and "To map"
+  // return to the same row after a runbook was opened from the archive.
+  const archiveUid: string | undefined = isRunbook || isSettings ? undefined : location.state?.archive;
+  const archiveOpen = !!archiveIds || !!archiveUid;
+  const closeArchive = () => {
+    setArchiveIds(null);
+    if (!archiveUid) return;
+    const { archive: _, ...state } = location.state;
+    navigate(location.pathname + location.search, { replace: true, state });
+  };
+  const detailGuard: DetailGuard = useRefA(null);
+  const leave = (next: () => void) => {
+    if (detailGuard.current) detailGuard.current.leave(next);
+    else next();
+  };
+  const [editor, setEditor] = useStateA<EditSession | null>(null);
+  // Router navigation can commit after the editor request. Only clear the
+  // previous session when the selected node actually changes.
+  useEffectA(() => {
+    setEditor(current => current?.nodeId === selectedId ? current : null);
+  }, [selectedId]);
+  const editLink = (nodeId, edge = undefined, targetId = undefined, type = undefined) => leave(() => {
+    if (nodeId !== selectedId || mapWide) openView(nodeId);
+    setEditor({ nodeId, nodes: NODES, edge, targetId, type });
+  });
+  const editMapEdge = (id: string) => {
+    const edge = EDGES.find(e => e.id === id);
+    if (edge && edge.type !== "contains") editLink(selectedId === edge.targetId ? selectedId : edge.sourceId, edge);
+  };
+  // Keep the inventory reviewed when the dialog opened. A poll must not
+  // replace the expected bindings with someone else's edit before confirmation.
+  const [pendingRemoval, setPendingRemoval] = useStateA(null);
+  const pendingEdge = pendingRemoval?.edge;
+  const requestEdgeRemoval = (edge, nodes = NODES) => {
+    if (!edge) return;
+    const ids = assigned(nodes[edge.targetId], edge.id);
+    const plan = connectionPlan(nodes, edge, null);
+    setPendingRemoval({ edge, nodes, ids, apply: () => saveConnection(plan) });
+  };
+  const [softwareDialog, setSoftwareDialog] = useStateA(null);
+  const openSoftwareGallery = useCallbackA((nodeId, id = null, view = "basic") => {
+    setSoftwareDialog({ nodeId, id, view });
   }, []);
-  // Infra gallery (B-2 v2) — owner is here so the header type label, kebab
-  // "Configure type…", and NodeDetail's monitoring entries ALL trigger the
-  // SAME gallery. detailId=null = grid view (type picker), detailId=type
-  // jumps straight to that card's detail view (monitoring settings live in
-  // the MonitoringSlot renderDetailExtra of the current type's card).
+  // Open the same type dialog from the header, action menu and monitoring row.
+  // Only the monitoring row opens the current type with probe controls expanded.
   const [infraGalleryNodeId, setInfraGalleryNodeId] = useStateA<string | null>(null);
   const [infraGalleryDetailId, setInfraGalleryDetailId] = useStateA<string | null>(null);
   const openInfraGallery = useCallbackA((nodeId: string, detailId?: string | null) => {
@@ -1517,95 +1421,67 @@ export function App() {
     setInfraGalleryDetailId(detailId ?? null);
   }, []);
 
-  const [colL, setColL] = useStateA(() => {
-    const v = parseInt(localStorage.getItem('sorack-col-l') || '', 10);
-    return Number.isFinite(v) ? clamp(v, COL_L_MIN, COL_L_MAX) : 240;
-  });
-  const [colR, setColR] = useStateA(() => {
-    const v = parseInt(localStorage.getItem('sorack-col-r') || '', 10);
-    return Number.isFinite(v) ? clamp(v, COL_R_MIN, COL_R_MAX) : 400;
-  });
-  useEffectA(() => { localStorage.setItem('sorack-col-l', String(colL)); }, [colL]);
-  useEffectA(() => { localStorage.setItem('sorack-col-r', String(colR)); }, [colR]);
+  // Older clients also wrote their defaults on first load. Only explicit
+  // resize choices should override the responsive defaults.
+  const [leftWidth, setLeftWidth] = useStateA(() => savedWidth('l', 240));
+  const [rightWidth, setRightWidth] = useStateA(() => savedWidth('r', 400));
+  const colL = clamp(leftWidth || (viewportWidth >= 1640 ? 272 : viewportWidth >= 1440 ? 240 : 224), COL_L_MIN, COL_L_MAX);
+  const defaultRight = viewportWidth >= 1640 ? 400 : viewportWidth >= 1440 ? 368 : 344;
+  const sidebarW = hideDrawer ? RAIL_W : colL;
+  const colR = clamp(rightWidth || defaultRight, COL_R_MIN, Math.min(COL_R_MAX, viewportWidth - sidebarW - 400));
+  const setColL = (v) => { setLeftWidth(v); localStorage.setItem('dorack-col-l', String(v)); };
+  const setColR = (v) => { setRightWidth(v); localStorage.setItem('dorack-col-r', String(v)); };
 
-  useEffectA(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('sorack-theme', theme);
-  }, [theme]);
 
-  // Undo/redo, defined at component scope so both the keyboard shortcut
-  // (in useKeyboardShortcuts below) and the on-screen buttons (mobile has
-  // no Cmd+Z) can call them.
-  // Apply the inverse of one atomic op. Used for plain undo, and as the
-  // per-sub-op step inside a batch undo.
-  const undoAtomic = async (op: any) => {
-    if (op.type === 'update') await updateNode(op.id, op.before);
-    else if (op.type === 'create') await deleteNode(op.payload.id);
-    else if (op.type === 'delete') await createNode({
-      id: op.node.id, type: op.node.type, name: op.node.name,
-      parentId: op.node.parentId, status: op.node.status, meta: op.node.meta,
-    });
+  // A keyboard repeat or a rapid second click must not consume a second entry.
+  const [histAvail, setHistAvail] = useStateA(history.state);
+  useEffectA(() => history.subscribe(() => setHistAvail(history.state())), []);
+  const runHistory = async (direction: 'undo' | 'redo') => {
+    if (!onMap || archiveOpen || document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) return;
+    const result = await history.run(direction, refreshNodes);
+    if (!result) return;
+    const { previous, current } = result;
+    if (previous.type === 'edit' && current.type === 'edit') {
+      const index = previous.edits.findIndex(edit => edit.id === selectedId);
+      if (index >= 0 && current.edits[index].id !== selectedId) setSelectedId(current.edits[index].id);
+    } else if (previous.type === 'topology' && previous.plan.kind === 'append' &&
+               direction === 'undo' && previous.plan.id === selectedId) {
+      setSelectedId(null);
+      setSelectedIds(new Set());
+    }
   };
-  const redoAtomic = async (op: any) => {
-    if (op.type === 'update') await updateNode(op.id, op.after);
-    else if (op.type === 'create') await createNode(op.payload);
-    else if (op.type === 'delete') await deleteNode(op.node.id);
-  };
+  const doUndo = () => leave(() => { void runHistory('undo'); });
+  const doRedo = () => leave(() => { void runHistory('redo'); });
 
-  const doUndo = useCallbackA(async () => {
-    const op = history.popUndo();
-    if (!op) return;
-    await history.suppress(async () => {
-      try {
-        if (op.type === 'batch') {
-          // Reverse order so sub-ops unwind in the opposite of how they
-          // were applied (matters when later ops depend on earlier ones).
-          for (const sub of [...op.ops].reverse()) await undoAtomic(sub);
-        } else {
-          await undoAtomic(op);
-        }
-      } catch (err) { console.error('undo failed:', err); return; }
-    });
-    history.pushRedo(op);
-  }, [updateNode, createNode, deleteNode]);
+  const breadcrumb = useMemoA(() => selectedId ? getPath(selectedId) : [], [selectedId, NODES]);
 
-  const doRedo = useCallbackA(async () => {
-    const op = history.popRedo();
-    if (!op) return;
-    await history.suppress(async () => {
-      try {
-        if (op.type === 'batch') {
-          for (const sub of op.ops) await redoAtomic(sub);
-        } else {
-          await redoAtomic(op);
-        }
-      } catch (err) { console.error('redo failed:', err); return; }
-    });
-    history.pushUndo(op);
-  }, [updateNode, createNode, deleteNode]);
-
-  // Live undo/redo availability for the buttons' disabled state.
-  const [histAvail, setHistAvail] = useStateA(() => ({ undo: history.canUndo(), redo: history.canRedo() }));
-  useEffectA(() => history.subscribe(() => setHistAvail({ undo: history.canUndo(), redo: history.canRedo() })), []);
-
-  const breadcrumb = useMemoA(() => selectedId ? getPath(selectedId) : [], [selectedId]);
-
-  const onJumpNode = (id) => {
+  const onJumpNode = (id) => leave(() => {
     setSearchOpen(false);
     setAlertsOpen(false);
-    expandIfCollapsed();
+    setSelectedIds(new Set(id ? [id] : []));
+    setWide(false);
+    setDrawerOpen(false);
     navigate(id ? `/?node=${encodeURIComponent(id)}` : '/');
-  };
-  const onOpenRunbook = (id) => {
+  });
+  const onOpenRunbook = (id?: string, createFor?: string) => leave(() => {
     setSearchOpen(false);
     setAlertsOpen(false);
-    navigate(`/runbooks/${encodeURIComponent(id)}`);
-  };
-  const onCloseRunbook = () => navigate('/');
+    const mapFrom = { search: mapLocation.search, branch: mapLocation.state?.branch };
+    navigate(id ? "/runbooks/" + encodeURIComponent(id) : "/runbooks", { state: { mapFrom, createFor } });
+  });
+  const onOpenArchivedRunbook = (id: string, uid: string) => leave(() => {
+    const mapFrom = { search: location.search, branch: location.state?.branch, archive: uid };
+    navigate(location.pathname + location.search, { replace: true, state: { ...location.state, archive: uid } });
+    setArchiveIds(null);
+    navigate("/runbooks/" + encodeURIComponent(id), { state: { mapFrom } });
+  });
+  const onCloseRunbook = () => navigate({ pathname: "/", search: mapFrom?.search ?? "" }, {
+    state: { branch: mapFrom?.branch, archive: mapFrom?.archive },
+  });
 
   const alertsCount = {
-    err: ALERTS.filter(a => a.severity === 'err').length,
-    warn: ALERTS.filter(a => a.severity === 'warn').length,
+    err: ALERTS.some(a => a.active && a.severity === 'err') || noticeSeverity(tlsNotice) === "err",
+    total: ALERTS.filter(a => a.active).length + (tlsNotice && tlsNotice.kind !== "recovered" ? 1 : 0),
   };
 
   // ── Phase 3B handlers ──────────────────────────────────────────────
@@ -1613,47 +1489,41 @@ export function App() {
   // node — without this, a leftover multi-set (e.g. after a duplicate or a
   // breadcrumb jump) keeps showing the old members as still-selected on the
   // graph and sidebar.
-  const openView = (id) => {
-    setSelectedId(id);
+  const openView = (id, fromMap = false) => {
+    setSelectedId(id, fromMap);
     setSelectedIds(new Set([id]));
-    expandIfCollapsed();
+    setWide(false);
+    setDrawerOpen(false);
   };
-  const closeSheet = () => setSelectedId(null);
+  const closeSheet = () => leave(() => {
+    setSelectedId(null);
+    setSelectedIds(new Set());
+  });
 
-  // Create immediately with an auto-incremented "New" name, then select
-  // it so the operator can rename / re-type / re-icon inline. The
-  // `meta.idAuto` flag tells renameNode that the next user-typed name
-  // should also re-slug the id (so the row stops being "new" once it
-  // has a real name).
-  const openCreate = async (parentId = null) => {
-    let i = 0;
-    let name, id;
-    while (true) {
-      name = i === 0 ? 'New' : `New ${i}`;
-      id   = i === 0 ? 'new'  : `new-${i}`;
-      if (!NODES[id]) break;
-      i++;
-    }
-    // Append below existing siblings. If any sibling lacks orderIdx, reflow
-    // them first to multiples of 1000 in their current sorted order so the
-    // new node (max + 1000) cleanly lands at the bottom of the visible list.
-    const siblings = (Object.values(NODES) as any[])
-      .filter((n) => (n.parentId ?? null) === (parentId ?? null));
-    const { reflowItems, newOrderIdx } = appendToSiblings(siblings);
-    try {
-      if (reflowItems.length > 0) await bulkUpdate(reflowItems);
-      await createNode({
-        id, type: 'host', name,
-        parentId: parentId || null,
-        status: 'unknown',
-        meta: { idAuto: true, ...(newOrderIdx !== undefined ? { orderIdx: newOrderIdx } : {}) },
-      });
-      openView(id);
-    } catch (e) { console.error('create failed:', e); }
+  const [creating, setCreating] = useStateA<NewNode | null>(null);
+  const openCreate = (parentId: string | null = null, opts?: { type?: string; manual?: Record<string, unknown> }) => {
+    if (inventoryRead.failed || inventoryRead.pending) return;
+    leave(() => setCreating({ parentId, type: opts?.type, manual: opts?.manual }));
   };
+  const createHere = () => openCreate(placeFor(NODES[selectedId]));
+  // A second history entry, so that closing the window leads to the new node.
+  const [connecting, setConnecting] = useStateA<string | null>(null);
+  useEffectA(() => {
+    const node = connecting && selectedId === connecting ? NODES[connecting] : null;
+    if (!node) return;
+    setConnecting(null);
+    navigate(location.pathname + location.search, { state: {
+      created: true, monitorTarget: { node: node.uid, id: "infra", connect: true },
+    } });
+  }, [connecting, selectedId, NODES]);
 
   const openActions = (kind, opts) => setActionsCtx({ kind, ...opts });
   const closeActions = () => setActionsCtx(null);
+  const [renameId, setRenameId] = useStateA<string | null>(null);
+  const requestRename = (id: string) => {
+    if (id === selectedId && showDetail) setRenameId(id);
+    else leave(() => { openView(id); setRenameId(id); });
+  };
 
   // Duplicate a single node — copies identity-ish fields (type, name, parent,
   // manual meta, tags) but strips per-instance state: probe configs would
@@ -1673,18 +1543,20 @@ export function App() {
       : srcMeta.software;
     if (srcMeta.iconKind) meta.iconKind = srcMeta.iconKind;
     if (srcMeta.statusPrimary) meta.statusPrimary = srcMeta.statusPrimary;
-    // Append the copy after existing siblings; auto-reflow if mixed state.
-    const siblings = (Object.values(NODES) as any[])
-      .filter((n: any) => (n.parentId ?? null) === (src.parentId ?? null));
-    const dupResult = appendToSiblings(siblings);
-    if (dupResult.reflowItems.length > 0) {
-      try { await bulkUpdate(dupResult.reflowItems); }
-      catch (e) { console.error('reflow before duplicate failed:', e); }
+    const definitions = {};
+    if (softwareIds(src).some(customId)) {
+      meta.software = softwareIds(src).map(id => {
+        const custom = customOf(srcMeta, id);
+        if (!custom) return id;
+        const copy = newProgramId();
+        definitions[copy] = { custom };
+        if (meta.statusPrimary === id) meta.statusPrimary = copy;
+        return copy;
+      });
+      meta.softwareSettings = definitions;
     }
-    if (dupResult.newOrderIdx !== undefined) meta.orderIdx = dupResult.newOrderIdx;
-
     const newName = `${src.name} (copy)`;
-    const taken = new Set(Object.keys(NODES));
+    const taken = new Set([...Object.keys(NODES), ...archivedNodes.map(n => n.id)]);
     const slug = slugify(newName) || `${src.id}-copy`;
     const newId = uniqueSlug(slug, taken);
 
@@ -1702,48 +1574,31 @@ export function App() {
     } catch (e) { console.error('duplicate failed:', e); }
   };
 
-  const requestDelete = (nodeId) => { setConfirmDeleteId(nodeId); };
-  const doDelete = async () => {
-    const id = confirmDeleteId; if (!id) return;
-    try { await deleteNode(id); } catch (e) { console.error(e); }
-    setConfirmDeleteId(null);
-    if (selectedId === id) closeSheet();
-  };
-
-  // Bulk actions for the multi-selected set. Each delegates to SorackData's
-  // bulkUpdate / bulkDelete, which wraps the per-node loop in a single
-  // history.pushBatch — so one ⌘Z undoes the whole bulk action atomically.
+  const requestDelete = (id: string) => leave(() => setArchiveIds([id]));
+  const bulkTargets = Array.from(selectedIds).filter(id => NODES[id]).map(id => ({
+    id, name: NODES[id].name, node: NODES[id], dimmed: isDimmed(id),
+    path: getPath(id).slice(0, -1).map(n => n.name).join(' › '),
+  }));
   const bulkClear = () => setSelectedIds(new Set());
   const bulkAddTag = async (tag: string) => {
     const items: Array<{ id: string; patch: any }> = [];
-    for (const id of Array.from(selectedIds)) {
-      const n = NODES[id];
-      if (!n) continue;
+    for (const { id, node: n } of bulkTargets) {
       const have = (n.tags ?? []) as string[];
       if (have.includes(tag)) continue;
       items.push({ id, patch: { tags: [...have, tag] } });
     }
-    if (items.length > 0) await bulkUpdate(items);
+    if (items.length > 0) await bulkUpdate(items).catch(() => { /* history notice */ });
   };
   const bulkReparent = async (parentId: string | null) => {
-    const items = Array.from(selectedIds).map((id) => ({ id, patch: { parentId } }));
-    if (items.length > 0) await bulkUpdate(items);
+    const items = bulkTargets.map(({ id }) => ({ id, patch: { parentId } }));
+    if (items.length > 0) await bulkUpdate(items).catch(() => { /* history notice */ });
   };
-  const [confirmBulkDelete, setConfirmBulkDelete] = useStateA(false);
-  const doBulkDelete = async () => {
-    const ids = Array.from(selectedIds);
-    setConfirmBulkDelete(false);
-    await bulkDelete(ids);
-    setSelectedIds(new Set());
-    if (selectedId && ids.includes(selectedId)) closeSheet();
-  };
-
   // Reparent picker targets — every node minus the selected set and any
   // descendant of a selected node (would create a cycle). The "(make root)"
   // option is appended by BulkBar. Short-circuit when BulkBar isn't visible
   // (size < 2) so single-click flows don't trigger the BFS each time.
   const reparentTargets = useMemoA(() => {
-    if (selectedIds.size < 2) return [];
+    if (selectedIds.size < 2 && !goneCount) return [];
     const forbidden = new Set<string>(selectedIds);
     // BFS descendants of each selected node — mark all reachable as forbidden.
     const queue = Array.from(selectedIds);
@@ -1760,35 +1615,37 @@ export function App() {
       .filter((n) => !forbidden.has(n.id))
       .map((n) => ({ id: n.id, name: n.name }))
       .sort((a, b) => a.name.localeCompare(b.name));
-  }, [selectedIds, NODES]);
+  }, [selectedIds, goneCount, NODES]);
 
   // App-level keyboard shortcuts. Component-local handlers (NodeDetail's Esc,
   // search overlay's own Cmd+K close) stay where they are — they own the
   // state they cancel. Everything here is global to the app shell.
-  useKeyboardShortcuts([
+  const overlayOpen = isSettings || isRunbook || alertsOpen || (!isDesktop && drawerOpen)
+    || creating || actionsCtx || archiveOpen || softwareDialog || infraGalleryNodeId || pendingEdge;
+  useKeyboardShortcuts(overlayOpen ? [] : [
     // Search overlay toggle
     { key: 'k', cmd: true, handler: () => setSearchOpen((o) => !o) },
     // Undo / redo. Cmd+Z = undo, Shift+Cmd+Z or Cmd+Y = redo. Skipped while
     // typing so the browser's native field-level undo wins.
-    { key: 'z', cmd: true, shift: false, handler: () => doUndo() },
-    { key: 'z', cmd: true, shift: true,  handler: () => doRedo() },
-    { key: 'y', cmd: true,               handler: () => doRedo() },
+    { key: 'z', cmd: true, shift: false, handler: e => { if (!e.repeat) doUndo(); } },
+    { key: 'z', cmd: true, shift: true,  handler: e => { if (!e.repeat) doRedo(); } },
+    { key: 'y', cmd: true,               handler: e => { if (!e.repeat) doRedo(); } },
     // Delete selected node (with the same confirm dialog as the right-click
     // 'delete' item). Backspace intentionally skipped — too easy to hit by
     // accident on macOS where it's also the back-nav key.
-    { key: 'Delete', when: () => !!selectedId,
-      handler: () => setConfirmDeleteId(selectedId) },
-    // New node — child of the current selection if any, otherwise root.
-    { key: 'n', cmd: false,
-      handler: () => openCreate(selectedId ?? null) },
+    { key: 'Delete', when: () => !!selectedId && !editor && !searchOpen,
+      handler: () => requestDelete(selectedId) },
+    // New node, placed as with the + button in the sidebar.
+    { key: 'n', cmd: false, when: () => !editor && !searchOpen,
+      handler: createHere },
     // Toggle the left drawer on desktop. Cheap escape hatch when the
     // sidebar gets in the way.
     { key: '[', cmd: false,
-      handler: () => setDrawerCollapsed((c) => !c) },
+      handler: toggleDrawer },
     // Clear selection — closes the detail sheet without touching the rest
     // of the URL.
     { key: ']', cmd: false, when: () => !!selectedId,
-      handler: () => setSelectedId(null) },
+      handler: closeSheet },
   ]);
 
   // Node ctx menu: 'edit' is intentionally gone — editing happens in
@@ -1797,7 +1654,53 @@ export function App() {
   const buildActionItems = (): ActionMenuItem[] => {
     if (!actionsCtx) return [];
     if (actionsCtx.kind === 'node') {
+      const virtualClusterId = clusterIdFromVirtualPlatformGroupId(actionsCtx.nodeId);
+      if (virtualClusterId) {
+        const vItems: ActionMenuItem[] = [
+          {
+            key: 'add-platform-ns',
+            label: t('nodeActions.addPlatformNamespace', { defaultValue: 'add Platform namespace' }),
+            icon: Ic.plus,
+            onClick: () => {
+              closeActions();
+              openCreate(virtualClusterId, { type: 'k8s_namespace', manual: { tier: 'platform' } });
+            },
+          },
+        ];
+        if (NODES[virtualClusterId]) {
+          vItems.push({
+            key: 'open-parent-cluster',
+            label: t('nodeActions.openParentCluster', { defaultValue: 'open parent cluster' }),
+            icon: Ic.up,
+            onClick: () => {
+              closeActions();
+              leave(() => openView(virtualClusterId));
+            },
+          });
+        }
+        const groupedNs = (Object.values(NODES) as any[]).filter(
+          (n) => n?.parentId === virtualClusterId && effectiveNamespaceTier(n) === 'platform',
+        );
+        if (groupedNs.length > 0) {
+          vItems.push({
+            key: 'ungroup-all-platform',
+            label: t('nodeActions.ungroupPlatformAll', { defaultValue: 'ungroup all Platform namespaces' }),
+            divider: true,
+            onClick: () => {
+              closeActions();
+              const patches = groupedNs.map((n) => ({
+                id: n.id,
+                patch: { meta: { manual: { tier: nextManualTierForToggle(n) } } },
+              }));
+              bulkUpdate(patches).catch((e: any) => console.error(e));
+            },
+          });
+        }
+        return vItems;
+      }
       const items: ActionMenuItem[] = [
+        { key: 'rename', label: t('nodeActions.rename'), icon: Ic.pencil,
+          onClick: () => { const id = actionsCtx.nodeId; closeActions(); requestRename(id); } },
         { key: 'addchild', label: t('nodeActions.addChild'), icon: Ic.plus,
           onClick: () => { closeActions(); openCreate(actionsCtx.nodeId); } },
       ];
@@ -1827,14 +1730,31 @@ export function App() {
           onClick: () => { const nid = actionsCtx.nodeId; closeActions(); openSoftwareGallery(nid, null); },
         });
       }
+      if (isNamespaceNode(swNode)) {
+        const isPlatform = effectiveNamespaceTier(swNode) === 'platform';
+        items.push({
+          key: 'toggle-platform-tier',
+          label: isPlatform
+            ? t('nodeActions.unmarkPlatformTier', { defaultValue: 'Remove from Platform tier' })
+            : t('nodeActions.markPlatformTier', { defaultValue: 'Group under Platform tier' }),
+          onClick: () => {
+            const nid = actionsCtx.nodeId;
+            const cur = NODES[nid];
+            closeActions();
+            if (!cur) return;
+            const nextTier = nextManualTierForToggle(cur);
+            updateNode(nid, { meta: { manual: { tier: nextTier } } }).catch((e: any) => console.error(e));
+          },
+        });
+      }
       items.push({
         key: 'duplicate',
         label: t('nodeActions.duplicate', { defaultValue: 'Duplicate' }),
         icon: Ic.copy,
         divider: true,
-        onClick: () => { const id = actionsCtx.nodeId; closeActions(); duplicateNode(id); },
+        onClick: () => { const id = actionsCtx.nodeId; closeActions(); leave(() => duplicateNode(id)); },
       });
-      items.push({ key: 'delete', label: t('nodeActions.delete'), icon: Ic.trash, danger: true, divider: true,
+      items.push({ key: 'delete', label: t('archive.action'), icon: Ic.archive, divider: true,
         onClick: () => { const id = actionsCtx.nodeId; closeActions(); requestDelete(id); } });
       return items;
     }
@@ -1850,19 +1770,12 @@ export function App() {
     if (actionsCtx.kind === 'edge_picker') {
       const { source, target } = actionsCtx;
       const items: ActionMenuItem[] = EDGE_TYPE_CHOICES.map(type => {
-        // Don't let the same relationship be drawn twice. A (source,
-        // target, type) that already exists is shown disabled so the
-        // operator sees why nothing happened, rather than silently no-op.
-        const exists = EDGES.some((e: any) => e.sourceId === source && e.targetId === target && e.type === type);
         return {
           key: `connect-${type}`,
           label: t(`edgeActions.create.${type}`, { defaultValue: type }),
-          hint: exists ? '✓' : undefined,
-          disabled: exists,
           onClick: () => {
             closeActions();
-            if (exists) return;
-            createEdge({ sourceId: source, targetId: target, type }).catch((e: any) => console.error('createEdge failed:', e));
+            editLink(source, undefined, target, type);
           },
         };
       });
@@ -1880,9 +1793,9 @@ export function App() {
       });
       return items;
     }
-    // Existing edge ctx menu: change type or delete.
+    // Open the same editor used by the connections tab.
     if (actionsCtx.kind === 'edge') {
-      const { dbId, type, targetId } = actionsCtx;
+      const { dbId, targetId } = actionsCtx;
       // Tree edges (dbId=null) are derived from the child's parentId — they
       // have no row to retype/delete. Instead of an empty menu, offer to
       // detach the connection (make the child a root).
@@ -1893,19 +1806,14 @@ export function App() {
           onClick: () => { closeActions(); updateNode(targetId, { parentId: null }).catch((e: any) => console.error(e)); },
         }];
       }
-      const items: ActionMenuItem[] = [];
-      for (const t2 of EDGE_TYPE_CHOICES) {
-        if (t2 === type) continue;
-        items.push({
-          key: `retype-${t2}`,
-          label: t(`edgeActions.changeTo.${t2}`, { defaultValue: `change to ${t2}` }),
-          onClick: () => { closeActions(); updateEdge(dbId, { type: t2 }).catch((e: any) => console.error(e)); },
-        });
-      }
+      const items: ActionMenuItem[] = [{
+        key: "edit-edge", label: t("connection.edit"),
+        onClick: () => { closeActions(); editMapEdge(dbId); },
+      }];
       items.push({
         key: 'edge-delete', label: t('edgeActions.delete', { defaultValue: 'delete edge' }),
         icon: Ic.trash, danger: true, divider: true,
-        onClick: () => { closeActions(); setConfirmDeleteEdgeId(dbId); },
+        onClick: () => { closeActions(); requestEdgeRemoval(EDGES.find(e => e.id === dbId)); },
       });
       return items;
     }
@@ -1913,7 +1821,19 @@ export function App() {
   };
   const actionItems: ActionMenuItem[] = buildActionItems();
 
-  const appStyle = isDesktop ? ({ '--col-l': `${colL}px`, '--col-r': `${colR}px` } as React.CSSProperties) : undefined;
+  const linkedIds = useMemoA(() => {
+    const ids = new Set<string>();
+    for (const edge of EDGES) {
+      if (edge.type === 'contains' || !NODES[edge.sourceId] || !NODES[edge.targetId]) continue;
+      ids.add(edge.sourceId);
+      ids.add(edge.targetId);
+    }
+    return ids;
+  }, [EDGES, NODES]);
+  const nodeCount = connections && linkedIds.size
+    ? linkedIds.size + (selectedId && NODES[selectedId] && !linkedIds.has(selectedId) ? 1 : 0)
+    : Object.keys(NODES).length;
+  const appStyle = isDesktop ? ({ '--brand-width': hideDrawer ? '140px' : `${colL}px`, '--col-l': `${sidebarW}px`, '--col-r': `${colR}px` } as React.CSSProperties) : undefined;
 
   // Map pane element — defined here (not split into a separate file)
   // so it can close over the contextual handlers (openActions,
@@ -1921,55 +1841,94 @@ export function App() {
   // below as the "/" route element.
   const mapPane = (
     <>
-      <TopologyFlow
-        selectedId={selectedId}
-        onSelect={(id) => id ? openView(id) : closeSheet()}
-        onNodeContextMenu={(e, nodeId) => {
-          e.preventDefault();
-          openActions('node', { nodeId, position: { x: e.clientX, y: e.clientY } });
-        }}
-        onPaneContextMenu={(e) => {
-          e.preventDefault();
-          openActions('pane', { position: { x: e.clientX, y: e.clientY } });
-        }}
-        onCreateFirstNode={() => openCreate()}
-        onConnect={(conn, position) => {
-          openActions('edge_picker', { source: conn.source, target: conn.target, position });
-        }}
-        onEdgeContextMenu={(e, edge) => {
-          openActions('edge', {
-            edgeId: edge.id,
-            dbId: edge.id.startsWith('db-') ? edge.id.slice(3) : null,
-            sourceId: edge.sourceId,
-            targetId: edge.targetId,
-            type: edge.type,
-            position: { x: e.clientX, y: e.clientY },
-          });
-        }}
-        isDimmed={hasActiveFilters ? isDimmed : undefined}
-        selectedIds={selectedIds}
-        onSelectedIdsChange={setSelectedIds}
-        onUndo={doUndo}
-        onRedo={doRedo}
-        canUndo={histAvail.undo}
-        canRedo={histAvail.redo}
-        undoIcon={Ic.undo}
-        redoIcon={Ic.redo}
-      />
-      {selectedIds.size >= 2 && (
-        <BulkBar
-          count={selectedIds.size}
-          availableTags={availableTags}
-          reparentTargets={reparentTargets}
-          onClear={bulkClear}
-          onAddTag={bulkAddTag}
-          onReparent={bulkReparent}
-          onDelete={() => setConfirmBulkDelete(true)}
-        />
+      <main className="map-workspace">
+        <div className="map-toolbar">
+          <strong>{t('topology.title')}</strong>
+          {inventoryRead.updated > 0 && <span className="map-count">{t('topology.count', { count: nodeCount })}</span>}
+          <div className="map-switch" role="group" aria-label={t('topology.view')}>
+            <button aria-pressed={!connections} onClick={() => setConnections(false)}>{t('topology.structure')}</button>
+            <button aria-pressed={connections} onClick={() => setConnections(true)}>{t('topology.connections')}</button>
+          </div>
+          {isDesktop && <button className="topbar-icon-btn" aria-pressed={mapWide}
+            aria-label={t(mapWide ? 'topology.restore' : 'topology.wide')}
+            onClick={() => leave(() => setWide(!mapWide))}>{Ic.wide}</button>}
+        </div>
+        {nodeCount > 0 && <ReadNotice state={inventoryRead} source="inventory" />}
+        <div className="map-canvas">
+          {nodeCount === 0 && <ReadNotice state={inventoryRead} source="inventory" />}
+          {connections && !linkedIds.size && nodeCount > 0 && <div className="map-hint">{t('topology.noEdges')}</div>}
+          <TopologyFlow
+            key={connections ? 'connections' : 'structure'}
+            connections={connections}
+            left={isDesktop ? sidebarW : 0}
+            linkedIds={linkedIds}
+            selectedId={selectedId}
+            onOpenBranch={(id, filter) => leave(() => openBranch(id, filter))}
+            fromMap={!!mapLocation.state?.fromMap}
+            onSelect={(id) => id ? leave(() => openView(id, true)) : closeSheet()}
+            onNodeContextMenu={(e, nodeId) => {
+              e.preventDefault();
+              openActions('node', { nodeId, position: { x: e.clientX, y: e.clientY } });
+            }}
+            onPaneContextMenu={(e) => {
+              e.preventDefault();
+              openActions('pane', { position: { x: e.clientX, y: e.clientY } });
+            }}
+            onCreateFirstNode={() => openCreate()}
+            onConnect={(conn, position) => {
+              openActions('edge_picker', { source: conn.source, target: conn.target, position });
+            }}
+            onEditEdge={editMapEdge}
+            editingEdge={editor?.edge?.id}
+            onEdgeContextMenu={(e, edge) => {
+              openActions('edge', {
+                edgeId: edge.id,
+                dbId: edge.id,
+                sourceId: edge.sourceId,
+                targetId: edge.targetId,
+                type: edge.type,
+                position: { x: e.clientX, y: e.clientY },
+              });
+            }}
+            isDimmed={hasActiveFilters ? isDimmed : undefined}
+            selectedIds={selectedIds}
+            onSelectedIdsChange={setSelectedIds}
+            onUndo={doUndo}
+            onRedo={doRedo}
+            canUndo={histAvail.undo}
+            canRedo={histAvail.redo}
+            undoIcon={Ic.undo}
+            redoIcon={Ic.redo}
+          />
+        </div>
+      </main>
+      {histAvail.notice && <div role="alert" className="node-write-notice">
+        <span>{t("nodeWrite." + histAvail.notice)}</span>
+        <button type="button" onClick={() => { void refreshNodes(); history.dismiss(); }}>{t("nodeWrite.refresh")}</button>
+        <button type="button" aria-label={t("action.close")} onClick={history.dismiss}>×</button>
+      </div>}
+      {/* Keep the notice when only one of the selected nodes is left. */}
+      {(bulkTargets.length >= 2 || (goneCount > 0 && bulkTargets.length > 0)) && (
+        <BulkBar targets={bulkTargets} gone={goneCount} availableTags={availableTags} parents={reparentTargets}
+          onClear={bulkClear} onAddTag={bulkAddTag} onReparent={bulkReparent}
+          onRemove={id => setSelectedIds(new Set(Array.from(selectedIds).filter(key => key !== id)))}
+          onArchive={() => leave(() => setArchiveIds(bulkTargets.map(n => n.id)))} />
       )}
-      {selectedId && isDesktop && <Splitter side="right" value={colR} onChange={setColR} />}
-      {selectedId && (
-        <BottomSheet
+      {showDetail && isDesktop && <Splitter side="right" value={colR} onChange={setColR} />}
+      {showDetail && (
+        <BottomSheet rename={renameId === selectedId} onRenameStart={() => setRenameId(null)} guard={detailGuard} leave={leave} created={mapLocation.state?.created}
+          activeTags={activeFilters.tags ?? []}
+          onToggleFilter={tag => activeFilters.tags?.includes(tag) ? removeFilter("tags", tag) : addFilter("tags", tag)}
+          branch={branch} onBranchChange={changeBranch} onBranchPick={pickBranch}
+          editor={editor?.nodeId === selectedId ? editor : null}
+          closeEditor={() => setEditor(null)}
+          onRemoveEdge={edge => requestEdgeRemoval(edge, editor?.nodes)}
+          onLink={edge => {
+            // Choosing "Open existing connection" resolves a new, duplicate
+            // pair explicitly. No connection update is being abandoned.
+            if (edge && editor && !editor.edge) setEditor({ nodeId: selectedId, nodes: NODES, edge });
+            else editLink(selectedId, edge);
+          }}
           nodeId={selectedId}
           onClose={closeSheet}
           onJumpNode={onJumpNode}
@@ -1977,116 +1936,102 @@ export function App() {
           onOpenActions={(id, position) => openActions('node', { nodeId: id, position })}
           onIdChange={(newId) => setSelectedId(newId)}
           onOpenInfraGallery={(detailId) => openInfraGallery(selectedId, detailId)}
-          onOpenSoftwareGallery={(detailId) => openSoftwareGallery(selectedId, detailId)}
+          onOpenSoftwareGallery={(id, view) => openSoftwareGallery(selectedId, id, view)}
         />
       )}
     </>
   );
 
+  const places: Place[] = [
+    // The mobile top bar has this one, a tap closer.
+    ...(isDesktop ? [{ id: 'runbooks', icon: Ic.book, label: t('runbook.title'), onOpen: () => onOpenRunbook() }] : []),
+    { id: 'archive', icon: Ic.archive, label: t('archive.title'),
+      onOpen: () => { setArchiveIds([]); if (!isDesktop) setDrawerOpen(false); } },
+    { id: 'settings', icon: Ic.gear, label: t('settings.title'), current: isSettings,
+      onOpen: () => openSettings(isDesktop ? lastSettings.current : "") },
+  ];
+
   return (
-    <div className="app" style={appStyle}>
+    <BackScope fallback={isRunbook || pendingEdge ? undefined : detailGuard} enabled={!isSettings && !(isRunbook && location.state?.editing)}>
+    <div className="app" style={appStyle} inert={isRunbook || undefined}>
       <TopBar
-        onMenu={() => setDrawerOpen(true)}
-        onSearch={() => setSearchOpen(true)}
-        onAlerts={() => setAlertsOpen(true)}
-        // Always navigate; the route decides what to show. This used to be
-        // `if (firstId) navigate(...)` with no else, so on an install with no
-        // runbooks the button did nothing at all — not an empty screen, no
-        // feedback, nothing. A control that is missing and a control that is
-        // broken look the same from the outside, and the second is worse.
-        onRunbooks={() => navigate('/runbooks')}
-        alertsCount={alertsCount}
+        onGitSettings={() => openSettings("runbook")}
+        onMenu={toggleDrawer}
+        collapsed={hideDrawer}
+        theme={theme}
+        setTheme={setTheme}
+        onSearch={() => setSearchOpen(open => !open)}
+        tags={onMap && isDesktop ? filters.activeTags : noTags}
+        onClearTags={filters.onClearAll}
+        search={onMap && isDesktop && searchOpen && <TopSearch onOpenChange={setSearchOpen}
+          filters={filters} onPickNode={onJumpNode} onPickRunbook={onOpenRunbook} />}
+        alertsOpen={alertsOpen}
+        onAlerts={() => {
+          if (!alertsOpen) void tlsQuery.refetch();
+          setAlertsOpen(!alertsOpen);
+        }}
+        onRunbooks={() => onOpenRunbook()}
+        alertsCount={{ ...alertsCount, failed: alertsRead.failed || tlsQuery.isError }}
         breadcrumb={breadcrumb}
-        onCrumb={(id) => setSelectedId(id)}
+        onCrumb={id => leave(() => openView(id))}
         mode={isRunbook ? 'runbook' : 'map'}
       />
 
-      {onMap && isDesktop && (
-        <FilterBar
-          open={searchOpen}
-          onOpenChange={setSearchOpen}
-          searchQuery={searchQuery}
-          onSearchQueryChange={setSearchQuery}
-          activeTags={activeFilters.tags ?? []}
-          availableTags={availableTags}
-          onAddTag={(tag) => addFilter('tags', tag)}
-          onRemoveTag={(tag) => removeFilter('tags', tag)}
-          onClearAll={clearAllFilters}
-          hasActiveFilters={hasActiveFilters}
-          runbookResults={runbookResults}
-          onPickRunbook={(id) => navigate(`/runbooks/${encodeURIComponent(id)}`)}
-        />
+      {onMap && !isDesktop && !!activeFilters.tags?.length && (
+        <div className="nt-active">
+          <button type="button" onClick={() => setSearchOpen(true)}>
+            <strong>{t("nd.activeTagCount", { count: activeFilters.tags.length })}</strong>
+            <span>{activeFilters.tags.join(" · ")}</span>
+          </button>
+          <button type="button" onClick={clearAllFilters}>{t("filter.clear")}</button>
+        </div>
       )}
-
-      <div className={`shell ${selectedId ? 'shell--has-detail' : ''} ${isDesktop && drawerCollapsed ? 'shell--drawer-collapsed' : ''}`}>
-        {/* When collapsed on desktop, the drawer AND its splitter are not
-            rendered at all (not display:none — that would still leave a
-            phantom grid slot and shove the map into a 0-width track). The
-            grid-template then matches exactly the items present. */}
-        {(!isDesktop || !drawerCollapsed) && (
+      <div className={`shell ${showDetail ? 'shell--has-detail' : ''} ${hideDrawer ? 'shell--drawer-collapsed' : ''}`}>
+        {/* When collapsed on desktop, a rail takes the place of the drawer AND
+            its splitter. Neither is hidden with display:none: that would leave
+            a phantom grid slot and shove the map into a 0-width track. The
+            grid-template matches exactly the items present. */}
+        {hideDrawer ? <SidebarRail places={places} onExpand={toggleDrawer} /> : (
           <Drawer
+            places={places}
             open={drawerOpen}
             onClose={() => setDrawerOpen(false)}
             onJumpNode={onJumpNode}
             currentId={selectedId}
-            settingsActive={isSettings}
-            onOpenSettings={() => { navigate('/settings/appearance'); if (!isDesktop) setDrawerOpen(false); }}
-            onCollapse={() => setDrawerCollapsed(true)}
-            onCreateNode={() => openCreate()}
+            onCreateNode={createHere}
             onNodeContextMenu={(nodeId, position) => openActions('node', { nodeId, position })}
             isDimmed={hasActiveFilters ? isDimmed : undefined}
-            searchQuery={searchQuery}
-            queryMatchesNode={queryMatchesNode}
             selectedIds={selectedIds}
             onSelectedIdsChange={setSelectedIds}
           />
         )}
-        {isDesktop && !drawerCollapsed && <Splitter side="left" value={colL} onChange={setColL} />}
-        {isDesktop && drawerCollapsed && (
-          <button
-            className="sidebar-expand"
-            onClick={() => setDrawerCollapsed(false)}
-            aria-label={t('action.expandSidebar', { defaultValue: 'Expand sidebar' })}
-            title={t('action.expandSidebar', { defaultValue: 'Expand sidebar' })}
-          >{Ic.chevR}</button>
-        )}
-        <Routes>
+        {isDesktop && !hideDrawer && <Splitter side="left" value={colL} onChange={setColL} />}
+        <Routes location={mapLocation}>
           <Route path="/" element={mapPane} />
-          <Route path="/settings" element={<Navigate to="/settings/appearance" replace />} />
-          <Route path="/settings/:category" element={<SettingsRoute theme={theme} setTheme={setTheme} />} />
-          <Route path="/runbooks" element={<RunbookIndexRoute onJumpNode={onJumpNode} onClose={onCloseRunbook} />} />
-          <Route path="/runbooks/:id" element={<RunbookRoute onJumpNode={onJumpNode} onClose={onCloseRunbook} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </div>
 
-      {/* Mobile keeps the modal SearchOverlay; desktop uses the inline
-          FilterBar above so the sidebar can narrow live. The filter props
-          mirror those passed to FilterBar so the mobile modal has the same
-          chip strip + picker UX. */}
-      {!isDesktop && (
-        <SearchOverlay
-          open={searchOpen}
-          onClose={() => setSearchOpen(false)}
-          onPickNode={onJumpNode}
-          onPickRunbook={onOpenRunbook}
-          activeTags={activeFilters.tags ?? []}
-          availableTags={availableTags}
-          onAddTag={(tag) => addFilter('tags', tag)}
-          onRemoveTag={(tag) => removeFilter('tags', tag)}
-          onClearAll={clearAllFilters}
-          hasActiveFilters={hasActiveFilters}
-        />
-      )}
 
-      <AlertsOverlay
-        open={alertsOpen}
-        onClose={() => setAlertsOpen(false)}
-        onPick={(a) => {
+      {!isDesktop && searchOpen && (
+        <SearchOverlay onClose={() => setSearchOpen(false)} filters={filters}
+          onPickNode={onJumpNode} onPickRunbook={onOpenRunbook} />
+      )}
+      {alertsOpen && <AlertsOverlay notice={tlsNotice} failed={tlsQuery.isError}
+        checking={tlsQuery.isFetching || tlsQuery.isPending} retry={() => void tlsQuery.refetch()}
+        onClose={() => {
           setAlertsOpen(false);
-          if (a.nodeId) onJumpNode(a.nodeId);
+          document.getElementById("alert-bell")?.focus();
         }}
-      />
+        onPick={nodeId => {
+          setAlertsOpen(false);
+          onJumpNode(nodeId);
+        }}
+        onSettings={() => {
+          setAlertsOpen(false);
+          openSettings("api-keys", true);
+        }}
+      />}
 
       <ActionMenu
         open={actionsCtx !== null}
@@ -2096,101 +2041,87 @@ export function App() {
         title={actionsCtx?.kind === 'node' ? NODES[actionsCtx.nodeId]?.name : undefined}
       />
 
-      <ConfirmDialog
-        open={confirmDeleteId !== null}
-        title={t('nodeActions.deleteTitle')}
-        message={t('nodeActions.deleteMessage', { name: NODES[confirmDeleteId]?.name || confirmDeleteId })}
-        confirmLabel={t('nodeActions.delete')}
-        danger
-        onCancel={() => setConfirmDeleteId(null)}
-        onConfirm={doDelete}
-      />
+      {creating && <CreateNode initial={creating} onCancel={() => setCreating(null)} onCreated={(id, connect) => {
+        setCreating(null);
+        setConnecting(connect ? id : null);
+        setWide(false);
+        setSelectedIds(new Set([id]));
+        const sp = new URLSearchParams(searchParams);
+        sp.set("node", id);
+        setSearchParams(sp, { state: { created: true } });
+      }} />}
+      {archiveOpen && <NodeArchive ids={archiveIds ?? archiveList} focusUid={archiveUid} onClose={closeArchive}
+        onOpenRunbook={onOpenArchivedRunbook}
+        onArchived={ids => {
+          setArchiveIds(null);
+          setSelectedIds(new Set());
+          if (ids.includes(selectedId)) closeSheet();
+        }} />}
+
+      {softwareDialog && NODES[softwareDialog.nodeId] && (
+        <SoftwareDialog
+          node={NODES[softwareDialog.nodeId]}
+          initialId={softwareDialog.id}
+          view={softwareDialog.view}
+          onClose={() => setSoftwareDialog(null)}
+        />
+      )}
+
+      {infraGalleryNodeId && NODES[infraGalleryNodeId] && (
+        <InfraTypeDialog
+          key={infraGalleryNodeId}
+          node={NODES[infraGalleryNodeId]}
+          showMonitoring={!!infraGalleryDetailId}
+          onClose={() => { setInfraGalleryNodeId(null); setInfraGalleryDetailId(null); }}
+        >
+          <MonitoringSlot node={NODES[infraGalleryNodeId]} updateNode={updateNode} />
+        </InfraTypeDialog>
+      )}
 
       <ConfirmDialog
-        open={confirmBulkDelete}
-        title={t('bulk.deleteTitle', { defaultValue: 'Delete selected nodes?' })}
-        message={t('bulk.deleteMessage', { count: selectedIds.size, defaultValue: `Delete ${selectedIds.size} selected nodes? This cannot be undone here (use undo).` })}
-        confirmLabel={t('bulk.delete', { defaultValue: 'delete' })}
-        danger
-        onCancel={() => setConfirmBulkDelete(false)}
-        onConfirm={doBulkDelete}
-      />
-
-      <CardGallery
-        open={softwareGalleryNodeId !== null}
-        mode="software"
-        title={t('nd.galleryPickSoftware', { defaultValue: 'Pick software' })}
-        items={softwareGalleryNodeId
-          ? softwareForInfra(NODES[softwareGalleryNodeId]?.type).map(({ id, tpl }) => ({
-              id, name: tpl.name, category: tpl.category, description: tpl.description, entries: tpl.entries,
-            } satisfies CardItem))
-          : []}
-        selectedIds={softwareGalleryNodeId ? softwareIds(NODES[softwareGalleryNodeId]) : []}
-        onSelect={(swId) => {
-          const nid = softwareGalleryNodeId; if (!nid) return;
-          const cur = softwareIds(NODES[nid]);
-          const next = cur.includes(swId) ? cur.filter((x) => x !== swId) : [...cur, swId];
-          updateNode(nid, { meta: { software: next.length ? next : null } }).catch((e: any) => console.error(e));
-        }}
-        onClose={() => { setSoftwareGalleryNodeId(null); setSoftwareGalleryDetailId(null); }}
-        openDetailId={softwareGalleryDetailId ?? undefined}
-        renderDetailExtra={(swId) => {
-          // B-3: each software card's detail shows its own MonitoringSlot —
-          // probe target lives in meta.softwareProbes[swId], observed under
-          // meta.observed.software[swId]. Only render when the software is
-          // actually attached to the node (drilling into a card you haven't
-          // added shouldn't offer to monitor it yet).
-          const n = softwareGalleryNodeId ? NODES[softwareGalleryNodeId] : null;
-          if (!n) return null;
-          if (!softwareIds(n).includes(swId)) return null;
-          return <MonitoringSlot node={n} updateNode={updateNode} aspect={swId} />;
-        }}
-      />
-
-      {/* B-2 (v2): single infra gallery shared by header type label, kebab
-          "Configure type…", and NodeDetail monitoring entries. detailId !==
-          null skips straight to that card's detail (monitoring settings). */}
-      <CardGallery
-        open={infraGalleryNodeId !== null}
-        mode="infra"
-        title={t('nd.galleryPickType', { defaultValue: 'Pick a type' })}
-        items={(() => {
-          const n = infraGalleryNodeId ? NODES[infraGalleryNodeId] : null;
-          return n ? buildInfraGalleryItems(n.kind || n.type) : [];
-        })()}
-        selectedIds={(() => {
-          const n = infraGalleryNodeId ? NODES[infraGalleryNodeId] : null;
-          return n && (n.kind || n.type) ? [n.kind || n.type] : [];
-        })()}
-        onSelect={(next) => {
-          const nid = infraGalleryNodeId; if (!nid) return;
-          commitInfraType(NODES[nid], next, updateNode);
-        }}
-        onClose={() => { setInfraGalleryNodeId(null); setInfraGalleryDetailId(null); }}
-        openDetailId={infraGalleryDetailId ?? undefined}
-        renderDetailExtra={(itemId) => {
-          const n = infraGalleryNodeId ? NODES[infraGalleryNodeId] : null;
-          if (!n) return null;
-          return itemId === (n.kind || n.type)
-            ? <MonitoringSlot node={n} updateNode={updateNode} />
-            : null;
-        }}
-      />
-
-      <ConfirmDialog
-        open={confirmDeleteEdgeId !== null}
+        open={!!pendingEdge}
         title={t('edgeActions.deleteTitle', { defaultValue: 'Delete edge?' })}
-        message={t('edgeActions.deleteMessage', { defaultValue: 'This edge will be removed from the topology.' })}
+        message={t(pendingRemoval?.ids.length ? 'edgeActions.deleteBound' : 'edgeActions.deleteMessage', {
+          count: pendingRemoval?.ids.length ?? 0,
+          relation: pendingEdge ? t(`edgeActions.relation.${pendingEdge.type}`, { defaultValue: pendingEdge.type }) : '',
+        })}
         confirmLabel={t('edgeActions.delete', { defaultValue: 'delete edge' })}
         danger
-        onCancel={() => setConfirmDeleteEdgeId(null)}
+        onCancel={() => setPendingRemoval(null)}
         onConfirm={async () => {
-          const id = confirmDeleteEdgeId; if (!id) return;
-          try { await deleteEdge(id); } catch (e) { console.error(e); }
-          setConfirmDeleteEdgeId(null);
+          try { await pendingRemoval?.apply(); setEditor(null); } catch { /* shared history notice */ }
+          setPendingRemoval(null);
         }}
-      />
+      >
+        {pendingEdge && (
+          <>
+            <div className="confirm-relation">
+              <span className="confirm-endpoint">
+                <NodeIcon node={pendingRemoval.nodes[pendingEdge.sourceId]} size={22} />
+                <span>{pendingRemoval.nodes[pendingEdge.sourceId]?.name || pendingEdge.sourceId}</span>
+              </span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4 12h16m-6-6 6 6-6 6" />
+              </svg>
+              <span className="confirm-endpoint">
+                <NodeIcon node={pendingRemoval.nodes[pendingEdge.targetId]} size={22} />
+                <span>{pendingRemoval.nodes[pendingEdge.targetId]?.name || pendingEdge.targetId}</span>
+              </span>
+            </div>
+            <BindingLoss ids={pendingRemoval.ids} target={pendingRemoval.nodes[pendingEdge.targetId]} />
+          </>
+        )}
+      </ConfirmDialog>
     </div>
+      {isRunbook && <Routes location={location}>
+        <Route path="/runbooks/:id?" element={<RunbookRoute onJumpNode={onJumpNode} onClose={onCloseRunbook} />} />
+      </Routes>}
+      {isSettings && <SettingsView theme={theme} setTheme={setTheme}
+        category={category || lastSettings.current} initialList={!category}
+        onCategoryChange={next => navigate("/settings/" + next, { replace: true, state: { background } })}
+        onClose={() => background ? navigate(-1) : navigate("/", { replace: true })} />}
+    </BackScope>
   );
 }
 

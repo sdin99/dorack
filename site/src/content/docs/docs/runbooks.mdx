@@ -1,0 +1,94 @@
+---
+title: Runbooks
+description: How to write runbooks, link them to nodes, attach files, and save versions.
+---
+
+import Shot from "../../../components/Shot.astro";
+
+A **runbook** is a Markdown document for procedures, incidents, and work logs. Link it to a node, and you can
+open it from that node on the map.
+
+<Shot name="editor" alt="The runbook editor with Markdown on the left and a preview on the right" />
+
+## Write a runbook
+
+1. Open **Runbooks** in the sidebar and select **New runbook**. If you start from the **Runbooks** tab of a
+   node, that node is already linked.
+2. Enter a title and choose a template: incident response, postmortem, operating procedure, architecture
+   decision record, or a blank document.
+3. Select **Create and edit**.
+
+Dorack saves the runbook when you stop typing. To save right away, press `Ctrl`+`S` (`⌘`+`S` on macOS). Change
+the type, task status, summary, linked nodes, and related runbooks under **Document details** in the editor.
+
+## What you can write
+
+Runbooks support GitHub Flavored Markdown, including tables and task lists. Code blocks have a copy button.
+
+| To add | Write |
+| --- | --- |
+| A link to a node | `[[node:nas]]`. Type `[[` to choose from a list. |
+| A link to another runbook | `[[runbook:restore-db]]` |
+| A callout | Start with `:::warning[Before you start]` and end with `:::`. You can use `note`, `info`, `tip`, `warning`, and `danger`. |
+| A diagram | A code block with the language `mermaid` |
+| An image width | `![label\|400](…)`, in pixels |
+
+## Attach files
+
+Paste an image into the editor, drop a file on it, or select the **attach file** button. A file can be up to
+25 MB.
+
+## Find runbooks
+
+Search the list by title, summary, tag, or node name, and filter it by type, task status, node, or tag. The
+[search box](/docs/map/#tags-and-search) on the map finds runbooks too.
+
+## Save versions
+
+The document you edit is the **working copy**. Save a version to keep the text that you have reviewed.
+
+1. While you read the runbook, select **Version history**. If you are editing, select **Read** first.
+2. Check the working copy and select **Save version**.
+
+A saved version does not change. You can open earlier versions in the same window. Versions are stored in the
+database and are not sent to the [Git repository](/docs/git-sync/).
+
+## When several people edit
+
+If two people change different fields, such as the text and the title, Dorack merges the changes. If they
+change the same field, Dorack does not save and tells you.
+
+| Choice | Result |
+| --- | --- |
+| **view diff** | Compares the two. |
+| **reload external** | Drops your changes and opens the saved text. |
+| **Save my changes** | Replaces the saved text with yours. |
+
+## Manage runbooks as files
+
+Each runbook is one file named `<runbook ID>.md`. With Docker Compose, the files are in the `runbooks` volume.
+On Kubernetes, they are in the PVC for runbooks. You can edit or add files with other tools, and Dorack picks up
+the changes right away.
+
+The title, linked nodes, and other details are stored as YAML at the top of the file. Tags can be changed only
+here.
+
+```markdown
+---
+title: Restore the database
+category: sop
+tags:
+  - database
+nodeRefs:
+  - db-01
+---
+## Purpose
+```
+
+`category` is `task`, `sop`, `incident`, `postmortem`, or `design_doc`. A file with text and no YAML also works. Dorack does not read `.md` files in subfolders or files whose names
+start with `.`.
+
+## Delete a runbook
+
+While you read the runbook, select the trash button. This deletes the file and all saved versions, and cannot be
+undone. Attached files stay in the `<runbook ID>/` folder.

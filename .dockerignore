@@ -15,8 +15,7 @@ web/dist
 site/dist
 site/.astro
 
-# Local state / secrets. api/.env.example is fine to ship but the real one
-# must never enter an image layer.
+# Local state / secrets. Never let a real .env enter an image layer.
 .env
 */.env
 .env.*
@@ -29,10 +28,13 @@ runbooks
 runbooks-test
 design
 
-# Not part of the app image.
+# Not part of the app image (also prevents compose/script edits from busting build cache).
+agent
 site
 examples
 deploy
+scripts
+compose*.yaml
 
 # pnpm deploy scratch dir (created inside the build stage).
 .deploy

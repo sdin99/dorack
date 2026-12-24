@@ -1,360 +1,56 @@
 // @ts-nocheck — Phase 4 marker (lab mockup migration).
 
-// lab-detail.jsx — NodeDetail (sheet body / panel body), full-screen Runbook viewer.
+// lab-detail.jsx — NodeDetail (sheet body / panel body).
 
 import * as React from "react";
-import { useState as useStateD, useEffect as useEffectD, useMemo as useMemoD, useRef as useRefD } from "react";
+import { useState as useStateD, useEffect as useEffectD, useLayoutEffect as useLayoutEffectD, useMemo as useMemoD, useRef as useRefD } from "react";
 import { useTranslation } from "react-i18next";
-import { useSorack } from "@/lib/data-source/SorackData";
-import { useNow } from "@/lib/use-now";
-import { useIsDesktop } from "@/lib/use-is-desktop";
+import { useDorack } from "@/lib/data-source/DorackData";
+import { LineInput } from "@/components/LineInput";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { GearIcon } from "@/components/icons/GearIcon";
-import { ALL_ICON_KINDS, iconForNode, iconForType } from "@/lib/icon-map";
-import { INFRA_META, SOFTWARE, TYPE_DETAIL, isWidget, fieldValue, humanizeKey, defaultProbeType as infraProbeType, softwareProbeType, infraEntries, softwareIds, softwareForInfra, keepCompatibleSoftware, PROBE_TYPES, allowedProbeTypesFor } from "./node-detail-schema";
+import { ALL_ICON_KINDS, iconForNode, iconForType, kindLabelForType } from "@/lib/icon-map";
+import { SOFTWARE, collectedValue, isWidget, fieldValue, fillsItself, loc, softwareField, humanizeKey, defaultProbeType as infraProbeType, softwareProbeType, infraEntries, softwareIds, softwareForInfra, PROBE_TYPES, allowedProbeTypesFor } from "./node-detail-schema";
+import { descendantRows, subtreeState } from "@/lib/topology-collapse";
+import { NamespaceTier } from "./NamespaceTier";
+import { NodeNote } from "./NodeNote";
+import { ConnectionEditor, ConnectionList } from "./ConnectionEditor";
+import { FreshnessField } from "./FreshnessField";
+import { inventoryTone, toneColor } from "@/lib/node-status";
+import { canonicalType, program } from "./node-detail-schema";
+import { customId, customOf } from "../../../../api/src/lib/custom-software";
+import { newDuplicate, serviceType } from "../../../../api/src/lib/service-software";
 import { Dropdown } from "@/components/Dropdown";
 import { TagsEditor } from "./TagsEditor";
-import { CardGallery, type CardItem } from "./CardGallery";
-import { RunbookEditor } from "./RunbookEditor";
-import { RunbookList, CategoryIcon } from "./RunbookList";
-import { GitInline } from "@/features/git/GitInline";
+import { Glyph, InfraTypeDialog } from "./InfraTypeDialog";
+import { CheckRow, Monitoring, infraLabel, useCheckEditor, checkInfo } from "./Monitoring";
+import { useLiveNode } from "./agent";
+import { Containers } from "./Containers";
+import { isReported } from "../../../../api/src/agents/policy";
+import { CardIcon } from "./CardGallery";
+import { SoftwareDialog } from "./SoftwareDialog";
+
 import { ConfirmDialog } from "@/features/node-form/NodeActions";
-import { fetchRunbookTemplates, type ApiRunbookTemplate } from "@/lib/data-source/api";
-import { useQuery as useQueryD } from "@tanstack/react-query";
+
+import { checkMessage } from "@/lib/check-message";
 import { testProbe } from "@/lib/data-source/api";
 import { slugify, uniqueSlug } from "@/lib/slug";
 
-// ─── markdown renderer (react-markdown + GFM + syntax highlight) ────
-// Mentions: pre-process `[[node:xxx]]` / `[[runbook:xxx]]` (and legacy
-// `[[xxx]]`) into markdown links with a custom scheme; the components.a
-// override below detects the scheme and renders a jumpable chip. Real
-// markdown links pass through unchanged.
-import ReactMarkdownLib from "react-markdown";
-import remarkGfmLib from "remark-gfm";
-import remarkDirectiveLib from "remark-directive";
-import rehypeHighlightLib from "rehype-highlight";
-import rehypeRawLib from "rehype-raw";
-import { MermaidBlock } from "@/components/MermaidBlock";
-
-function preprocessMentions(md: string): string {
-  return md.replace(/\[\[(?:(node|runbook):)?([\w-]+)\]\]/g, (_, kind: string, id: string) => {
-    const k = kind || (id.startsWith("rb-") ? "runbook" : "node"); // legacy inference
-    return `[${id}](sorack-${k}:${id})`;
-  });
-}
-
-// Docusaurus-style admonitions: `:::name ... :::` where name ∈ ADMONITIONS.
-// remark-directive parses `:::name` into a containerDirective AST node; this
-// transform paints that node so it renders as a labelled div in HTML.
-//
-// Label = optional `:::name[Custom Title]` (directive-label child paragraph)
-// or the type name uppercased. The label is prepended as the first child so
-// it shows above the body when react-markdown renders.
-//
-// No dep on unist-util-visit — a 3-line walker is enough.
-const ADMONITIONS = new Set(["note", "info", "tip", "warning", "danger"]);
-function walk(node: any, fn: (n: any) => void) {
-  fn(node);
-  if (node.children) for (const c of node.children) walk(c, fn);
-}
-function remarkAdmonitions() {
-  return (tree: any) => {
-    walk(tree, (node) => {
-      // 5종 container admonition은 styled div로 변환.
-      if (node.type === "containerDirective" && ADMONITIONS.has(node.name)) {
-        const data = node.data || (node.data = {});
-        data.hName = "div";
-        data.hProperties = {
-          className: ["md-admonition", `md-admonition--${node.name}`],
-        };
-        // Extract user-provided label (`:::tip[Watch out]`) if any. remark-
-        // directive flags it on the first paragraph child with
-        // `data.directiveLabel === true`. Fall back to the type name uppercased.
-        let labelChildren: any[] | null = null;
-        const first = node.children?.[0];
-        if (first?.type === "paragraph" && first.data?.directiveLabel) {
-          labelChildren = first.children;
-          node.children.shift();
-        }
-        // Prepend a styled label so the admonition has a visible title.
-        node.children.unshift({
-          type: "paragraph",
-          data: {
-            hName: "div",
-            hProperties: { className: ["md-admonition-label"] },
-          },
-          children: labelChildren ?? [{ type: "text", value: node.name.toUpperCase() }],
-        });
-        return;
-      }
-      // `:name` text directives and `::name` leaf directives are almost
-      // never user-intended in our content — they get matched whenever
-      // a colon appears in the body (`HH:MM`, `key:value`, URL schemes,
-      // etc.) and render as empty <div>s that visibly eat the surrounding
-      // text. Roll them back to plain text so the source round-trips.
-      // (Container `:::name` directives are left alone — those are
-      // intentional even when the name isn't an admonition.)
-      if (node.type === "textDirective" || node.type === "leafDirective") {
-        const marker = node.type === "leafDirective" ? "::" : ":";
-        node.type = "text";
-        node.value = `${marker}${node.name ?? ""}`;
-        delete node.name;
-        delete node.attributes;
-        delete node.children;
-        delete node.data;
-      }
-    });
-  };
-}
-
-// Attachment URLs in markdown are stored as relative paths (`./<id>/<name>`
-// or `<id>/<name>`) so the same source works in any viewer / git
-// browser. The preview swaps them for the api route that serves the
-// file. Everything with a real scheme or absolute path is left alone.
-function resolveAttachmentUrl(url: string | undefined): string | undefined {
-  if (!url) return url;
-  if (/^[a-z][a-z0-9+\-.]*:/i.test(url)) return url;       // scheme
-  if (url.startsWith("//") || url.startsWith("#")) return url;
-  if (url.startsWith("/")) return url;
-  const clean = url.startsWith("./") ? url.slice(2) : url;
-  const m = clean.match(/^([^/]+)\/(.+)$/);
-  if (!m) return url;
-  const [, id, name] = m;
-  return `/api/runbooks/${encodeURIComponent(id)}/attachments/${name}`;
-}
-
-// Module-level plugin arrays so renderMarkdown can't accidentally
-// hand react-markdown new references each call — that would force a
-// reparse on every parent rerender (inventory poll, SSE ping, …) and
-// blink every `<img>` while it re-fetches.
-const REMARK_PLUGINS: any[] = [remarkGfmLib, remarkDirectiveLib, remarkAdmonitions];
-// `rehype-raw` lets the user drop in raw `<img src width>` (or any
-// other HTML) for fine-grained control. Markdown source is
-// authenticated-user content, so the XSS surface is low — same call
-// we already made for `urlTransform`. Order matters: `rehype-raw`
-// must run before `rehype-highlight` so code blocks aren't double-
-// parsed.
-const REHYPE_PLUGINS: any[] = [rehypeRawLib, [rehypeHighlightLib, { detect: true, ignoreMissing: true }]];
-
-function renderMarkdown(
-  md: string,
-  onNodeJump: (id: string) => void,
-  onRunbookJump: (id: string) => void,
-  NODES: any,
-  RUNBOOKS: any,
-  onToggleTask?: (lineNumber: number, nextChecked: boolean) => void,
-) {
-  return (
-    <ReactMarkdownLib
-      remarkPlugins={REMARK_PLUGINS}
-      rehypePlugins={REHYPE_PLUGINS}
-      // Default url-sanitizer rejects custom schemes, so `sorack-node:foo`
-      // never reaches our components.a (the chip becomes a bare hyperlink).
-      // Pass through unchanged — markdown source is authenticated-user
-      // content, low XSS surface.
-      urlTransform={(url) => url}
-      components={{
-        h1: ({ children }) => <h1 className="md-h md-h1">{children}</h1>,
-        h2: ({ children }) => <h2 className="md-h md-h2">{children}</h2>,
-        h3: ({ children }) => <h3 className="md-h md-h3">{children}</h3>,
-        h4: ({ children }) => <h4 className="md-h md-h4">{children}</h4>,
-        p: ({ children }) => <p className="md-p">{children}</p>,
-        ul: ({ children }) => <ul className="md-ul">{children}</ul>,
-        ol: ({ children }) => <ol className="md-ol">{children}</ol>,
-        li: ({ node, children, className: incomingClass, ...props }: any) => {
-          // remark-gfm renders GFM task items as a <li> containing a
-          // disabled <input type="checkbox" checked={...}/>. Where that
-          // input lives in the children tree depends on whether the
-          // list is tight (input at top level) or loose (wrapped in a
-          // <p>). Walking to find it covers both shapes; we don't rely
-          // on any other signal (mdast's `checked` flag is dropped when
-          // mdast → hast → React props happens).
-          function findInput(kids: any): any | null {
-            const arr = Array.isArray(kids) ? kids : [kids];
-            for (const c of arr) {
-              if (!c || typeof c !== "object") continue;
-              if (c.type === "input") return c;
-              const inner = c.props?.children;
-              if (inner !== undefined) {
-                const hit = findInput(inner);
-                if (hit) return hit;
-              }
-            }
-            return null;
-          }
-          const cb = findInput(children);
-          if (cb) {
-            const checked = Boolean(cb.props?.checked);
-            const line: number | undefined = node?.position?.start?.line;
-            const canToggle = Boolean(onToggleTask && line);
-            // Drop the input wherever it sits (the rest of the tree —
-            // <p>, inline marks, etc. — is preserved).
-            function stripInput(kids: any): any {
-              if (Array.isArray(kids)) return kids.map(stripInput).filter((c) => c !== null);
-              if (kids && typeof kids === "object") {
-                if (kids.type === "input") return null;
-                if (kids.props?.children !== undefined) {
-                  return { ...kids, props: { ...kids.props, children: stripInput(kids.props.children) } };
-                }
-              }
-              return kids;
-            }
-            return (
-              <li {...props} className="md-li-check">
-                <button
-                  type="button"
-                  className={`md-check ${checked ? "md-check--on" : ""}`}
-                  onClick={canToggle ? () => onToggleTask!(line!, !checked) : undefined}
-                  disabled={!canToggle}
-                  aria-checked={checked}
-                  role="checkbox"
-                >{checked ? "✓" : ""}</button>
-                <span className="md-li-check-text">{stripInput(children)}</span>
-              </li>
-            );
-          }
-          return <li {...props} className="md-li">{children}</li>;
-        },
-        blockquote: ({ children }) => <blockquote className="md-quote">{children}</blockquote>,
-        // rehype-highlight tags <code class="language-foo hljs"> inside <pre>;
-        // we wrap with .md-pre so existing styling applies. ```mermaid blocks
-        // route to MermaidBlock instead (lazy-loaded ~500KB runtime).
-        pre: ({ children }: any) => {
-          // Check if the inner code is a mermaid block — if so, hoist out of
-          // the <pre> so MermaidBlock can render the diagram directly.
-          const inner = Array.isArray(children) ? children[0] : children;
-          const cls = inner?.props?.className ?? "";
-          if (typeof cls === "string" && cls.split(/\s+/).includes("language-mermaid")) {
-            const raw = inner?.props?.children;
-            const text = Array.isArray(raw) ? raw.join("") : String(raw ?? "");
-            return <MermaidBlock content={text} />;
-          }
-          // Pull out the `language-foo` token so the corner label reads the
-          // language name (skip the noisy hljs/auto detection class).
-          const langMatch = typeof cls === "string" ? cls.match(/language-([\w+#-]+)/) : null;
-          const lang = langMatch ? langMatch[1] : "";
-          return (
-            <pre className="md-pre">
-              {lang && <span className="md-pre-lang">{lang}</span>}
-              {children}
-            </pre>
-          );
-        },
-        code: ({ children, className }: any) => {
-          // Fenced blocks get `language-foo` / `hljs` from rehype-highlight;
-          // inline code has neither. .md-code (border + bg) would double-box
-          // a fenced block (already inside .md-pre), so only apply inline
-          // styling to true inline code.
-          const isBlock = typeof className === "string" && (className.startsWith("language-") || className.includes("hljs"));
-          if (isBlock) return <code className={className}>{children}</code>;
-          return <code className="md-code">{children}</code>;
-        },
-        table: ({ children }) => <table className="md-table">{children}</table>,
-        img: ({ src, alt, width, height, ...rest }: any) => {
-          // Two sizing paths, both via this override:
-          //   1. HTML inline: `<img src="…" width="400">` — width comes
-          //      through `rehype-raw` as a prop on this node directly.
-          //   2. Markdown alt-extension: `![label|400](…)` — we peel a
-          //      trailing `|<number>` off the alt and use it as width.
-          //      The textual label still reads cleanly in editors that
-          //      don't know the convention (they just see "label|400").
-          let parsedAlt = alt ?? "";
-          let parsedWidth: number | string | undefined = width;
-          if (typeof parsedAlt === "string" && parsedWidth === undefined) {
-            const m = parsedAlt.match(/^(.*)\|(\d+)$/);
-            if (m) { parsedAlt = m[1]; parsedWidth = Number(m[2]); }
-          }
-          return (
-            <img
-              {...rest}
-              src={resolveAttachmentUrl(src)}
-              alt={parsedAlt}
-              width={parsedWidth}
-              height={height}
-              className="md-img"
-              loading="lazy"
-            />
-          );
-        },
-        a: ({ href, children }) => {
-          if (typeof href === "string" && href.startsWith("sorack-node:")) {
-            const id = href.slice("sorack-node:".length);
-            const target = NODES[id];
-            if (!target) return <span className="md-mention">[[node:{id}]]</span>;
-            return (
-              <button className="md-mention md-mention--node" onClick={() => onNodeJump(id)} type="button">
-                <span className="md-mention-kind">{target.kind}</span>
-                <span className="md-mention-name">{target.name}</span>
-              </button>
-            );
-          }
-          if (typeof href === "string" && href.startsWith("sorack-runbook:")) {
-            const id = href.slice("sorack-runbook:".length);
-            const target = RUNBOOKS[id];
-            if (!target) return <span className="md-mention">[[runbook:{id}]]</span>;
-            return (
-              <button className="md-mention md-mention--rb" onClick={() => onRunbookJump(id)} type="button">
-                <span className="md-mention-kind">runbook</span>
-                <span className="md-mention-name">{target.title}</span>
-              </button>
-            );
-          }
-          // Attachment links (relative `./<id>/<name>`) resolve to the
-          // api route; external links keep their original href.
-          const resolved = resolveAttachmentUrl(href);
-          // External link — Notion-flavored inline pill: colored, lightly
-          // underlined, with a trailing ↗ glyph + hostname hint on hover.
-          let host = "";
-          try { host = new URL(resolved || "").hostname.replace(/^www\./, ""); } catch {/* ignore */}
-          return (
-            <a className="md-link" href={resolved} target="_blank" rel="noreferrer noopener" title={host || undefined}>
-              {children}
-              <svg className="md-link-ext" width="11" height="11" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M5 2H2v10h10V9" />
-                <path d="M8 2h4v4M12 2L7 7" />
-              </svg>
-            </a>
-          );
-        },
-      }}
-    >
-      {preprocessMentions(md)}
-    </ReactMarkdownLib>
-  );
-}
-
 // ─── NodeDetail body ───────────────────────────────────────────────
-function StatusDot({ status }) { return <span className="sheet-peek-dot" style={{ background: status === 'err' ? 'var(--err)' : status === 'warn' ? 'var(--warn)' : 'var(--ok)' }} />; }
-
-// "12s ago" / "5m ago" / "2h ago" — relative time against a passed-in
-// `now` so it ticks live (see HealthAge / useNow).
-function relTime(iso, now) {
-  const s = (now - new Date(iso).getTime()) / 1000;
-  if (!Number.isFinite(s) || s < 0) return '';
-  if (s < 60) return `${Math.round(s)}s ago`;
-  if (s < 3600) return `${Math.round(s / 60)}m ago`;
-  if (s < 86400) return `${Math.round(s / 3600)}h ago`;
-  return `${Math.round(s / 86400)}d ago`;
-}
-
-// Live-ticking age label. Isolated so only this span re-renders each second,
-// not the whole detail panel.
-function HealthAge({ iso }) {
-  const now = useNow();
-  return <span className="nd-health-age">{relTime(iso, now)}</span>;
+function StatusDot({ status }) {
+  const { t } = useTranslation();
+  return <span className="sheet-peek-dot" title={t("status." + status)} style={{ background: toneColor(status) }} />;
 }
 
 const STATUSES = ['unknown','ok','warn','err'];
 
-// Small monoline padlock — replaces the 🔒 emoji on locked spec rows so
-// the icon scales/colours with the surrounding text instead of looking
-// like an unsized inline glyph.
-const LockIcon = ({ size = 12 }: { size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    <rect x="2.5" y="6.5" width="9" height="6" rx="1.2" />
-    <path d="M4.5 6.5V4.5a2.5 2.5 0 0 1 5 0v2" />
-  </svg>
-);
+// Stands beside what a check or an agent filled in, and beside an empty field
+// that one of them can fill.
+function AutoMark({ waiting = false }: { waiting?: boolean }) {
+  const { t } = useTranslation();
+  const label = t(waiting ? 'nd.autoWaiting' : 'nd.autoValue');
+  return <span className="spec-auto" role="img" aria-label={label} title={label}><Glyph name="auto" /></span>;
+}
 
 // Editable spec-style row — mirrors the design's SpecRow but with a
 // real inline edit mode. Click ✎ to start editing; Enter saves, Escape
@@ -364,10 +60,11 @@ function EditableSpecRow({
   k,
   value,
   display,
+  mark,
   onSave,
   renderEditor,
   onDelete,
-}) {
+}: any) {
   const [editing, setEditing] = useStateD(false);
   const [draft, setDraft] = useStateD(value);
   const [busy, setBusy] = useStateD(false);
@@ -433,7 +130,7 @@ function EditableSpecRow({
           value={draft ?? ''}
           autoFocus
           onChange={(e) => setDraft(e.target.value)}
-          onBlur={commit}
+          onBlur={() => commit()}
           onKeyDown={(e) => {
             if (e.key === 'Enter')  { e.preventDefault(); commit(); }
             if (e.key === 'Escape') { e.preventDefault(); cancel(); }
@@ -455,23 +152,22 @@ function EditableSpecRow({
   return (
     <div className="spec spec--curated spec--editable" onDoubleClick={() => setEditing(true)} title="double-click to edit">
       <div className="spec-k">{k}</div>
-      <div className="spec-v">{display ?? (value || '—')}</div>
+      <div className="spec-v">{display ?? (value || <span className="spec-none">—</span>)}</div>
       <div className="spec-tag">
+        {mark}
         {onDelete && <button className="spec-del" title="remove" aria-label="remove" onClick={(e) => { e.stopPropagation(); onDelete(); }}>✕</button>}
       </div>
     </div>
   );
 }
 
-// Read-only row for immutable fields like id. Same row layout as the
-// auto-synced spec rows so it's visually grouped with "the system owns
-// this".
-function LockedSpecRow({ k, value }) {
+// Read-only row for what a check read.
+function CollectedRow({ k, value }) {
   return (
     <div className="spec spec--auto">
       <div className="spec-k">{k}</div>
       <div className="spec-v">{String(value)}</div>
-      <div className="spec-tag"><span className="spec-lock" title="immutable"><LockIcon /></span></div>
+      <div className="spec-tag"><AutoMark /></div>
     </div>
   );
 }
@@ -480,7 +176,7 @@ function LockedSpecRow({ k, value }) {
 // Suggestion order: the type's default icon first, then the rest.
 // User can also "reset to default" to clear any custom override.
 export function HeaderIcon({ node }) {
-  const { updateNode } = useSorack();
+  const { updateNode } = useDorack();
   const [open, setOpen] = useStateD(false);
   const wrapRef = useRefD(null);
   const current = iconForNode(node);
@@ -514,7 +210,7 @@ export function HeaderIcon({ node }) {
   return (
     <div className="header-icon-wrap" ref={wrapRef}>
       <button className="sheet-head-icon header-icon-btn" onClick={() => setOpen((o) => !o)} title="change icon">
-        <NodeIcon kind={current} size={20} />
+        <NodeIcon node={node} size={28} />
       </button>
       {open && (
         <div className="icon-picker-pop">
@@ -524,9 +220,10 @@ export function HeaderIcon({ node }) {
                 key={k}
                 className={`icon-picker-cell ${k === current ? 'icon-picker-cell--on' : ''}`}
                 onClick={() => pick(k)}
+                aria-pressed={k === current}
                 title={k === typeDefault ? `${k} (default for ${node.type})` : k}
               >
-                <NodeIcon kind={k} size={20} />
+                <NodeIcon kind={k} size={24} />
               </button>
             ))}
           </div>
@@ -542,100 +239,96 @@ export function HeaderIcon({ node }) {
 }
 
 // Header name editor — name lives at the top of the sheet, so we don't
-// duplicate it in spec rows. Double-click swaps the text for an input.
+// duplicate it in spec rows. Double-click or `rename` (the node menu, which
+// also works by touch and keyboard) swaps the text for an input.
 // `onIdChange` is fired when the rename triggered an id re-slug (only
 // happens once, on the first rename of an auto-named placeholder).
-export function EditableHeaderName({ node, onIdChange }: { node: any; onIdChange?: (id: string) => void }) {
-  const { renameNode } = useSorack();
+export function EditableHeaderName({ node, onIdChange, rename, onRenameStart }: {
+  node: any; onIdChange?: (id: string) => void; rename?: boolean; onRenameStart?: () => void;
+}) {
+  const { t } = useTranslation();
+  const { renameNode } = useDorack();
   const [editing, setEditing] = useStateD(false);
   const [draft, setDraft] = useStateD(node.name);
-  useEffectD(() => { setDraft(node.name); }, [node.id, node.name]);
-
-  const commit = async () => {
-    if (draft === node.name || !draft.trim()) { setEditing(false); setDraft(node.name); return; }
-    try {
-      const newId = await renameNode(node.id, draft.trim());
-      if (newId && newId !== node.id) onIdChange?.(newId);
-    } finally { setEditing(false); }
+  // Keep the original edit precondition while the inventory polls. Enter and
+  // blur can both commit the same draft before the first request returns.
+  const editStart = useRefD({ id: node.id, name: node.name, renameNode });
+  const saving = useRefD(false);
+  const opener = useRefD<HTMLElement | null>(null);
+  const begin = () => {
+    opener.current = document.activeElement as HTMLElement | null;
+    editStart.current = { id: node.id, name: node.name, renameNode };
+    setDraft(node.name);
+    setEditing(true);
   };
-  const cancel = () => { setDraft(node.name); setEditing(false); };
+  // In this order: moving to another node ends its edit, then a menu request
+  // for the node now shown starts one.
+  useLayoutEffectD(() => { setEditing(false); }, [node.id, node.uid]);
+  useLayoutEffectD(() => {
+    if (!rename) return;
+    begin();
+    onRenameStart?.();
+  }, [rename, node.id]);
+  // Enter and Escape return focus. Leaving the field by pointer does not.
+  // Wait for the field to be gone: after a save that is a later render.
+  const returnFocus = useRefD(false);
+  const finish = (byKey: boolean) => { returnFocus.current = byKey; setEditing(false); };
+  useLayoutEffectD(() => {
+    if (editing || !returnFocus.current) return;
+    returnFocus.current = false;
+    if (document.activeElement === document.body && opener.current?.isConnected) opener.current.focus({ preventScroll: true });
+  }, [editing]);
+
+  const commit = async (byKey: boolean) => {
+    if (saving.current) return;
+    const start = editStart.current;
+    if (draft === start.name || !draft.trim() || start.id !== node.id) { finish(byKey); return; }
+    saving.current = true;
+    try {
+      const newId = await start.renameNode(start.id, draft.trim());
+      if (newId && newId !== start.id) onIdChange?.(newId);
+      finish(byKey);
+    } catch {
+      // The shared notice reports the failure. Keep the draft for review.
+    } finally { saving.current = false; }
+  };
+  const cancel = () => { setDraft(node.name); finish(true); };
 
   if (editing) {
     return (
-      <input
+      <LineInput
         className="sheet-head-name-input"
+        aria-label={t('nodeActions.rename')}
         value={draft}
         autoFocus
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
+        onValue={setDraft}
+        onBlur={() => commit(false)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter')  { e.preventDefault(); commit(); }
-          if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); commit(true); }
+          if (e.key === 'Escape' && !e.nativeEvent.isComposing) { e.preventDefault(); cancel(); }
         }}
       />
     );
   }
   return (
-    <div className="sheet-head-name" onDoubleClick={() => setEditing(true)} title="double-click to rename">
+    <div className="sheet-head-name" onDoubleClick={begin} title={node.name}>
       {node.name}
     </div>
   );
 }
 
-// Infra card gallery items, sorted by the canonical category order. Used by
-// the header type picker (EditableHeaderType) and the new-node setup banner
-// (NewNodeSetupBanner). Picking from either runs the same commit logic
-// (commitInfraType): clear iconKind override + drop incompatible software.
-// ‼ A category missing from this list does not fail — it sinks to the end,
-// which reads as an ordering choice rather than an omission.
-const CATEGORY_ORDER = ["Compute", "Kubernetes", "Network", "Storage", "External"];
-
-export function buildInfraGalleryItems(currentType: string): CardItem[] {
-  const items: CardItem[] = Object.entries(INFRA_META).map(([id, m]) => ({
-    id, name: m.name, category: m.category, description: m.description, entries: TYPE_DETAIL[id],
-  }));
-  // Sort by the canonical category order, falling back to source order within
-  // a category. Unknown categories sink to the end.
-  items.sort((a, b) => {
-    const ai = CATEGORY_ORDER.indexOf(a.category);
-    const bi = CATEGORY_ORDER.indexOf(b.category);
-    const aOrd = ai < 0 ? CATEGORY_ORDER.length : ai;
-    const bOrd = bi < 0 ? CATEGORY_ORDER.length : bi;
-    return aOrd - bOrd;
-  });
-  // Preserve a legacy/free-text type that's not in the curated list so the
-  // user can at least see and re-pick from it.
-  if (currentType && !INFRA_META[currentType]) {
-    items.push({ id: currentType, name: currentType, category: "Other" });
-  }
-  return items;
-}
-
-// Partial meta PATCH; server strips null root keys (iconKind) and merges the
-// rest. software:null = remove key, software:[…] = replace array. Shared by
-// the header type picker and the new-node setup banner so both apply the
-// same side effects (icon snap + drop incompatible software).
-export async function commitInfraType(node: any, next: string, updateNode: any) {
-  if (!next || next === (node.kind || node.type)) return;
-  try {
-    const sw = keepCompatibleSoftware(node, next);
-    await updateNode(node.id, { type: next, meta: { iconKind: null, software: sw.length ? sw : null } });
-  } catch (e) { console.error(e); }
-}
-
-// Sheet head label. Click hands off to the parent (App.tsx Sheet) to open the
-// shared infra gallery in grid mode — owner lift lets the kebab "Configure
-// type…" action and NodeDetail's settings entries hit the same gallery.
 export function EditableHeaderType({ node, onOpenGallery }) {
-  const current = node.kind || node.type;
+  const { t } = useTranslation();
   return (
-    <div
+    <button
+      type="button"
       className="sheet-head-kind sheet-head-kind--pick"
       onClick={() => onOpenGallery?.()}
-      title="change type"
+      title={t('infraChange.title')}
+      aria-haspopup="dialog"
     >
-      {current}
-    </div>
+      {node.kind || node.type}
+    </button>
   );
 }
 
@@ -676,11 +369,7 @@ function NewNodeSetup({ node, updateNode, renameNode, allNodes, onIdChange }) {
   const [infraGalleryOpen, setInfraGalleryOpen] = useStateD(false);
   const [swGalleryOpen, setSwGalleryOpen] = useStateD(false);
 
-  const items = useMemoD(() => buildInfraGalleryItems(node.type), [node.type]);
-  const swItems = useMemoD(
-    () => softwareForInfra(node.type).map(({ id, tpl }) => ({ id, name: tpl.name, category: tpl.category, description: tpl.description, entries: tpl.entries } satisfies CardItem)),
-    [node.type]
-  );
+  const swItems = softwareForInfra(node.type);
   const selectedSwIds = softwareIds(node);
 
   // Validation. Done is enabled only when name is non-empty, an infra type
@@ -695,19 +384,18 @@ function NewNodeSetup({ node, updateNode, renameNode, allNodes, onIdChange }) {
   const idShapeOk = idClean.length > 0 && /^[a-z0-9][a-z0-9-]*$/.test(idClean);
   const idCollision = takenIds.has(idClean);
   const canFinish = nameOk && typeOk && idShapeOk && !idCollision;
+  const [saveFailed, setSaveFailed] = useStateD(false);
 
   const onFinish = async () => {
     if (!canFinish) return;
+    setSaveFailed(false);
     try {
-      // nextId override only when the user picked a non-default id; otherwise
-      // let renameNode do its normal slug-from-name path.
-      const nextId = idClean && idClean !== slugify(name) ? idClean : undefined;
-      const newId = await renameNode(node.id, name.trim(), nextId ? { nextId } : undefined);
+      const newId = await renameNode(node.id, name.trim(), { nextId: idClean });
       // Rekey changed the id; tell the parent so its selectedId follows.
       // Otherwise the detail panel would point at the now-deleted old id and
       // briefly blank out (NODES[oldId] = undefined → NodeDetail returns null).
       if (onIdChange && newId !== node.id) onIdChange(newId);
-    } catch (e) { console.error(e); }
+    } catch { setSaveFailed(true); }
   };
 
   return (
@@ -737,6 +425,7 @@ function NewNodeSetup({ node, updateNode, renameNode, allNodes, onIdChange }) {
             {!idManual && <span className="nd-setup-tag">{t('nd.autoField', { defaultValue: '(auto)' })}</span>}
           </span>
         </label>
+        {saveFailed && <div role="alert" className="nd-setup-err">{t("archive.idError")}</div>}
         {idCollision && <div className="nd-setup-err">{t('nd.setupIdTaken', { defaultValue: 'id already in use' })}</div>}
         {!idCollision && idClean && !idShapeOk && (
           <div className="nd-setup-err">{t('nd.setupIdInvalid', { defaultValue: 'use a-z, 0-9, and -' })}</div>
@@ -763,7 +452,7 @@ function NewNodeSetup({ node, updateNode, renameNode, allNodes, onIdChange }) {
             {selectedSwIds.length > 0 && (
               <div className="nd-setup-chips">
                 {selectedSwIds.map((swId) => (
-                  <span key={swId} className="nd-setup-chip">{SOFTWARE[swId]?.name || swId}</span>
+                  <span key={swId} className="nd-setup-chip">{program(node, swId)?.name || swId}</span>
                 ))}
               </div>
             )}
@@ -780,28 +469,10 @@ function NewNodeSetup({ node, updateNode, renameNode, allNodes, onIdChange }) {
         </button>
       </div>
 
-      <CardGallery
-        open={infraGalleryOpen}
-        mode="infra"
-        title={t('nd.galleryPickType', { defaultValue: 'Pick a type' })}
-        items={items}
-        selectedIds={node.type ? [node.type] : []}
-        onSelect={(next) => commitInfraType(node, next, updateNode)}
-        onClose={() => setInfraGalleryOpen(false)}
-      />
-      <CardGallery
-        open={swGalleryOpen}
-        mode="software"
-        title={t('nd.galleryPickSoftware', { defaultValue: 'Pick software' })}
-        items={swItems}
-        selectedIds={selectedSwIds}
-        onSelect={(swId) => {
-          const cur = softwareIds(node);
-          const next = cur.includes(swId) ? cur.filter((x) => x !== swId) : [...cur, swId];
-          updateNode(node.id, { meta: { software: next.length ? next : null } }).catch((e: any) => console.error(e));
-        }}
-        onClose={() => setSwGalleryOpen(false)}
-      />
+      {infraGalleryOpen && (
+        <InfraTypeDialog node={node} onClose={() => setInfraGalleryOpen(false)} />
+      )}
+      {swGalleryOpen && <SoftwareDialog node={node} onClose={() => setSwGalleryOpen(false)} />}
     </>
   );
 }
@@ -914,9 +585,9 @@ function WorkloadListWidget({ node, def, t }) {
 }
 
 // Shared field-row renderer for a given list of FieldDefs. Manual fields are
-// editable (✕ to clear); adapter fields are read-only and show a greyed
-// "(auto)" when empty. `showAll` false hides empty rows. Used by the infra
-// spec AND each software section.
+// editable (✕ to clear). A mark tells what was collected, and which empty field
+// can still be. `showAll` false hides empty rows. Used by the infra spec AND
+// each software section.
 const isFieldSet = (v) => v !== undefined && v !== null && v !== '';
 function FieldRows({ node, fieldDefs, setManual, showAll, swId }: { node: any; fieldDefs: any[]; setManual: any; showAll: boolean; swId?: string }) {
   const { t } = useTranslation();
@@ -927,23 +598,25 @@ function FieldRows({ node, fieldDefs, setManual, showAll, swId }: { node: any; f
         const has = isFieldSet(val);
         if (!has && !showAll) return null;
         // Manual override = the user typed a value into meta.manual.<key>.
-        // For manual-source fields this is the only source; for auto-source
-        // fields it wins over the adapter reading. Delete is offered only
-        // when there's something the user owns to remove (an override or a
-        // manual-source value) — you can't "delete" an adapter reading.
+        // It wins over a reading. Delete is offered only when there's something
+        // the user owns to remove — you can't "delete" a reading.
         const overridden = isFieldSet(node?.meta?.manual?.[def.key]);
-        const canDelete = def.source === 'manual' ? has : overridden;
-        const display = has
-          ? `${fmtVal(val)}${def.unit ? ` ${def.unit}` : ''}`
-          : t('nd.autoField', { defaultValue: '(auto)' });
+        const text = has ? `${fmtVal(val)}${def.unit ? ` ${def.unit}` : ''}` : undefined;
+        // A typed value stays until someone chooses the collected one.
+        const collected = collectedValue(node, def, swId);
+        const display = !overridden || !isFieldSet(collected) || String(collected) === String(val) ? text
+          : <>{text}<small className="sw-reading">{t('sw.mode.collected', { value: fmtVal(collected) })} <button type="button"
+              className="sw-link" aria-label={t('sw.revertField', { field: def.label })}
+              onClick={() => setManual(def.key, null)}>{t('sw.revert')}</button></small></>;
         return (
           <EditableSpecRow
             key={def.key}
             k={def.label}
             value={has ? String(val) : ''}
             display={display}
+            mark={has ? !overridden && <AutoMark /> : fillsItself(node, def, swId) && <AutoMark waiting />}
             onSave={(v) => setManual(def.key, v)}
-            onDelete={canDelete ? () => setManual(def.key, null) : undefined}
+            onDelete={overridden ? () => setManual(def.key, null) : undefined}
           />
         );
       })}
@@ -1001,13 +674,11 @@ const setManualFor = (node, updateNode) => (key, v) =>
 function TypeSpecRows({ node, updateNode, showAll }) {
   const setManual = setManualFor(node, updateNode);
   const infraDefs = infraEntries(node).filter((e) => !isWidget(e));
-  // Declared manual keys across infra AND every selected software, so a
-  // software field never shows up here as an "extra".
-  const declared = new Set(infraDefs.filter((d) => d.source === 'manual').map((d) => d.key));
+  // Every key that has a row of its own, here or in a software section. A
+  // collected field counts too: somebody can type over it.
+  const declared = new Set(infraDefs.map((d) => d.key));
   for (const id of softwareIds(node)) {
-    for (const e of (SOFTWARE[id]?.entries || [])) {
-      if (!isWidget(e) && e.source === 'manual') declared.add(e.key);
-    }
+    for (const e of (SOFTWARE[id]?.entries || [])) if (!isWidget(e)) declared.add(e.key);
   }
   const manual = node?.meta?.manual || {};
   const extras = Object.keys(manual).filter((k) => !declared.has(k) && isFieldSet(manual[k]));
@@ -1022,14 +693,7 @@ function TypeSpecRows({ node, updateNode, showAll }) {
   );
 }
 
-// Axis 2: one section per software the node runs (always sectioned, even a
-// single one, so its identity is labeled). Header infra-only means this is
-// where software shows. Each section = name + remove + its fields. Adding
-// software is done from the node kebab menu (App.tsx), not a body button.
-// Small two-item popover triggered by the software-section kebab. Replaces
-// the old ✕-only button so "configure" (jump to the software's gallery
-// detail) and "remove" both live in one menu — the section header stays
-// uncluttered and the actions group correctly.
+// Both actions open the software dialog. Removing requires confirmation.
 function SoftwareKebab({ onConfigure, onRemove }: { onConfigure: () => void; onRemove: () => void }) {
   const { t } = useTranslation();
   const [open, setOpen] = useStateD(false);
@@ -1078,31 +742,140 @@ function SoftwareKebab({ onConfigure, onRemove }: { onConfigure: () => void; onR
   );
 }
 
+function BranchRow({ s, onJumpNode, parent = "" }) {
+  const { t } = useTranslation();
+  const state = subtreeState(s) ?? inventoryTone(s);
+  const checks = s.currentHealth?.checks;
+  const apps = softwareIds(s);
+  const faults = apps.filter(id => checks?.[id]?.status === "err");
+  const names = (faults.length ? faults : apps).map(id => program(s, id)?.name ?? id);
+  const first = faults[0];
+  const reason = faults.length === 1 ? checkMessage(t, s.meta.observed?.software?.[first]?.health?.message) : "";
+  const summary = (checks?.infra?.status === "err" || (!checks && state === "err"))
+    ? [t("sw.baseCheck"), checkMessage(t, s.meta.observed?.health?.message), faults.length ? names.join(", ") : ""].filter(Boolean).join(" · ")
+    : [names.join(", "), reason].filter(Boolean).join(" · ");
+  return <button type="button" key={s.id} className="nd-child svc-row" onClick={() => onJumpNode(s.id)}>
+    <span className="nd-child-icon"><NodeIcon node={s} /></span>
+    <span className="nd-child-name" title={s.name}>{s.name}
+      {(parent || summary) && <small title={summary}>{[parent, summary].filter(Boolean).join(" · ")}</small>}
+    </span>
+    <span className="sw-state" style={{ color: toneColor(state) }}>
+      {faults.length && checks.infra?.status !== "err" ? t("sw.appFaults", { count: faults.length }) : t("status." + state)}
+    </span>
+  </button>;
+}
+
+function BranchList({ rows, nodes, branch, onChange, onPick }) {
+  const { t } = useTranslation();
+  const { filter = "all", query = "", platform } = branch ?? {};
+  const q = query.trim().toLowerCase();
+  const matched = rows.filter(n => !q || [n.name, n.id, nodes[n.parentId]?.name]
+    .some(value => value?.toLowerCase().includes(q)));
+  const count = key => matched.filter(n => subtreeState(n) === key).length;
+  const err = count("err"), warn = count("warn");
+  const options = { all: matched.length, err, warn, ...(filter === "issues" ? { issues: err + warn } : {}) };
+  const list = matched.filter(n => {
+    const state = subtreeState(n);
+    return filter === "all" || state === filter || (filter === "issues" && ["err", "warn"].includes(state));
+  });
+  return <section className="svc-list branch-list">
+    {platform && <strong>{t("branch.scope")}</strong>}
+    <input type="search" value={query} placeholder={t("branch.search")} aria-label={t("branch.search")}
+      onChange={e => onChange({ query: e.target.value })} />
+    <div className="branch-options">
+      {Object.entries(options).map(([key, total]) =>
+        <button key={key} aria-pressed={filter === key} onClick={() => onChange({ filter: key })}>
+          {t("branch." + key)} {total}
+        </button>)}
+    </div>
+    {!list.length && <span className="sw-reason">{t("branch.empty")}</span>}
+    {list.map(n => <BranchRow key={n.id} s={n} onJumpNode={onPick}
+      parent={n.parentId !== branch?.root ? nodes[n.parentId]?.name : ""} />)}
+    {(filter !== "all" || query) && <button className="nf-btn" onClick={() => onChange({ filter: "all", query: "" })}>
+      {t("branch.show")}
+    </button>}
+  </section>;
+}
+
+function NamespaceServices({ services, onJumpNode }) {
+  const { t } = useTranslation();
+  const [onlyFaults, setOnlyFaults] = useStateD(false);
+  const [expanded, setExpanded] = useStateD(false);
+  const failed = services.filter(s => inventoryTone(s) === "err");
+  const list = onlyFaults ? failed : [...failed, ...services.filter(s => inventoryTone(s) !== "err")];
+  return <section className="nd-section svc-list">
+    <div className="sw-summary-head">
+      <strong>{t("sw.services", { count: services.length })}</strong>
+      <button type="button" className="sw-link" aria-pressed={onlyFaults}
+        onClick={() => { setOnlyFaults(!onlyFaults); setExpanded(false); }}>
+        {onlyFaults ? t("sw.showAll") : t("sw.faultsOnly", { count: failed.length })}
+      </button>
+    </div>
+    {!list.length && <span className="sw-reason">{t("sw.noFaults")}</span>}
+    {(expanded ? list : list.slice(0, 6)).map(s => {
+      return <BranchRow key={s.id} s={s} onJumpNode={onJumpNode} />;
+    })}
+    {list.length > 6 && <button type="button" className="sw-link" aria-expanded={expanded}
+      onClick={() => setExpanded(!expanded)}>{expanded ? t("sw.fold") : t("sw.moreServices", { count: list.length - 6 })}</button>}
+  </section>;
+}
+
 function SoftwareSections({ node, updateNode, showAll, onConfigureSoftware }) {
+  const checks = node.currentHealth?.checks;
   const ids = softwareIds(node);
+  const state = (id: string) => checks?.[id]?.status ?? (node.meta?.softwareProbes?.[id] ? "unknown" : "unmonitored");
+  const priority = ["err", "warn", "unknown", "ok", "maintenance", "unmonitored"];
+  ids.sort((a,b) => priority.indexOf(state(a)) - priority.indexOf(state(b)));
+  const watched = ids.filter(id => state(id) !== "unmonitored").length;
   const setManual = setManualFor(node, updateNode);
-  const setSoftware = (next) => updateNode(node.id, { meta: { software: next.length ? next : null } }).catch((err) => console.error(err));
+  const { t, i18n } = useTranslation();
   return (
     <>
-      {ids.map((id) => {
-        const tpl = SOFTWARE[id];
+      {(!!ids.length || softwareForInfra(node.type).length > 0) && <div className="sw-summary-head">
+        <div className="sw-count">
+          <strong>{t("health.summary", { count: ids.length })}</strong>
+          {!!ids.length && <span>{t("monitor.coverage", { n: watched, total: ids.length })}</span>}
+        </div>
+        {softwareForInfra(node.type).length > 0 && <button type="button" className="sw-open nf-btn"
+          aria-label={t("sw.title")} onClick={() => onConfigureSoftware?.()}>
+          <GearIcon size={16} />{t("settings.title")}
+        </button>}
+      </div>}
+      {!!ids.length && <div className="sw-summary-list">{ids.map((id) => {
+        const tpl = program(node, id);
+        const custom = customOf(node.meta, id);
         if (!tpl) return null;
-        const defs = tpl.entries.filter((e) => !isWidget(e));
+        const defs = tpl.entries.filter((e) => !isWidget(e) && !e.selectable);
+        const selectable = tpl.entries.filter(e => !isWidget(e) && e.selectable);
+        const pg = id === 'postgresql' && node.meta?.observed?.software?.postgresql;
+        const visible = selectable.map(def => ({ def, ...softwareField(node, id, def.key) }))
+          .filter(row => row.mode !== 'unset' && isFieldSet(row.value));
         return (
-          <section key={id} className="nd-section">
-            <div className="nd-section-h">
-              <span>{tpl.name}</span>
+          <section key={id} className="sw-summary-item" data-state={state(id)}>
+            <CheckRow node={node} target={checkInfo(node, id)} onOpen={() => onConfigureSoftware?.(id)}>
               <SoftwareKebab
                 onConfigure={() => onConfigureSoftware?.(id)}
-                onRemove={() => setSoftware(ids.filter((x) => x !== id))}
+                onRemove={() => onConfigureSoftware?.(id, 'remove')}
               />
-            </div>
+            </CheckRow>
             <div className="specs">
+              {custom?.version && <div className="spec"><span className="spec-k">{t("sw.version")}</span>
+                <span className="spec-v">{custom.version}</span></div>}
               <FieldRows node={node} fieldDefs={defs} setManual={setManual} showAll={showAll} swId={id} />
+              {visible.map(({ def, value, mode, observed }) => {
+                const label = loc(def.hint, i18n.language) || def.label;
+                if (mode === 'auto') return <CollectedRow key={def.key} k={label} value={value} />;
+                return <EditableSpecRow key={def.key} k={label} value={String(value)}
+                  display={<>{String(value)}{observed != null && String(value) !== String(observed) &&
+                    <small className="sw-reading">{t('sw.mode.collected', { value: observed })}</small>}</>}
+                  onSave={v => setManual(def.key, v)} onDelete={() => setManual(def.key, null)} />;
+              })}
+              {pg?.pgCheckedAt && visible.length > 0 &&
+                <CollectedRow k={t('pg.checked')} value={new Date(pg.pgCheckedAt).toLocaleString(i18n.language)} />}
             </div>
           </section>
         );
-      })}
+      })}</div>}
     </>
   );
 }
@@ -1125,238 +898,15 @@ function TypeWidgets({ node, only }) {
   );
 }
 
-// Unified status line at the top of the panel.
-//  - probed node  → live collector health (read-only): message, source, the
-//    probe latency, and a ticking "checked Ns ago" so you can SEE it's live.
-//  - unprobed node → the manual status, click-to-edit. So every node has a
-//    status here and we don't lose manual status setting on nodes the
-//    collector doesn't touch.
-// Multi-aspect StatusLine (B-3).
-//
-// A node can be monitored from several angles at once: infra (meta.probe →
-// meta.observed.health) plus zero or more software probes (meta.softwareProbes
-// → meta.observed.software[swId]). The line shows ONE primary aspect's live
-// reading; if more than one aspect is in play, a pill row under the main
-// line lets the user pick which one is the "face" of this node — that
-// primary's status is what node.status (and so the topology dot) follows.
-//
-// Branches in priority order:
-//   1. Any observed aspect    → primary's live reading + ⚙ (opens its
-//                                settings: infra → infra gallery / sw → sw
-//                                gallery) + pill row if total aspects > 1
-//   2. Probe set, no observed → "awaiting first check…" same shape
-//   3. No probe at all        → muted "not monitored" + `+`
-//
-// The pill click writes meta.statusPrimary; the collector reads it on its
-// next tick to flip node.status. UI is optimistic via the existing
-// updateNode mutation.
-function StatusLine({ node, updateNode, onOpenSettings }: { node: any; updateNode: any; onOpenSettings?: (aspect: string) => void }) {
-  const { t } = useTranslation();
-
-  // Maintenance — operator-set pause. While active, collector skips probing
-  // and the status line shows a dedicated "in maintenance" row with the
-  // since-when age + a resume button. Probe configs and last known status
-  // are preserved (just hidden) so resuming returns to the prior baseline.
-  const maintenance = node.meta?.maintenance as { since?: string } | undefined;
-  const toggleMaintenance = () => {
-    const patch = maintenance
-      ? { meta: { maintenance: null } }
-      : { meta: { maintenance: { since: new Date().toISOString() } } };
-    updateNode(node.id, patch).catch((e: any) => console.error('toggle maintenance:', e));
-  };
-
-  if (maintenance) {
-    return (
-      <div className="nd-health nd-health--maint">
-        <span className="nd-health-dot nd-health-dot--maint" aria-hidden="true">
-          <svg width="10" height="10" viewBox="0 0 22 22" fill="currentColor">
-            <rect x="7" y="5" width="3" height="12" rx="0.5" />
-            <rect x="12" y="5" width="3" height="12" rx="0.5" />
-          </svg>
-        </span>
-        <span className="nd-health-status">{t('nd.inMaintenance', { defaultValue: 'in maintenance' })}</span>
-        <span className="nd-health-end">
-          {maintenance.since && <HealthAge iso={maintenance.since} />}
-          <button
-            className="nd-health-add"
-            onClick={(e) => { e.stopPropagation(); toggleMaintenance(); }}
-            title={t('nd.resumeMonitoring', { defaultValue: 'resume monitoring' })}
-            aria-label={t('nd.resumeMonitoring', { defaultValue: 'resume monitoring' })}
-            type="button"
-          >
-            <svg width="10" height="10" viewBox="0 0 22 22" fill="currentColor" aria-hidden="true">
-              <path d="M7 5l11 6-11 6V5z" />
-            </svg>
-          </button>
-        </span>
-      </div>
-    );
-  }
-
-  // Gather aspects in a stable order: infra first, then softwares in the order
-  // meta.software lists them. Pending = probe set without an observed reading
-  // yet (just configured, or between collector ticks).
-  type Aspect = { key: string; label: string; health?: any; pendingType?: string };
-  const swIds = softwareIds(node);
-  const swObs = (node.meta?.observed?.software ?? {}) as Record<string, any>;
-  const swProbes = (node.meta?.softwareProbes ?? {}) as Record<string, any>;
-  const aspects: Aspect[] = [];
-  // Infra
-  if (node.meta?.observed?.health) {
-    aspects.push({ key: 'infra', label: t('nd.aspectInfra', { defaultValue: 'infra' }), health: node.meta.observed.health });
-  } else if (node.meta?.probe) {
-    aspects.push({ key: 'infra', label: t('nd.aspectInfra', { defaultValue: 'infra' }), pendingType: node.meta.probe.type });
-  }
-  // Softwares — only the ones actually attached to this node
-  for (const swId of swIds) {
-    const label = SOFTWARE[swId]?.name || swId;
-    if (swObs[swId]?.health) aspects.push({ key: swId, label, health: swObs[swId].health });
-    else if (swProbes[swId]) aspects.push({ key: swId, label, pendingType: swProbes[swId].type });
-  }
-
-  // Primary: meta.statusPrimary if it still refers to a live aspect, else the
-  // first one — observed first, pending last.
-  const primaryKey = (typeof node.meta?.statusPrimary === 'string'
-    && aspects.some((a) => a.key === node.meta.statusPrimary))
-    ? node.meta.statusPrimary
-    : (aspects.find((a) => a.health)?.key ?? aspects[0]?.key);
-  const primary = aspects.find((a) => a.key === primaryKey);
-
-  const SettingsBtn = onOpenSettings ? (
-    <button
-      className="nd-health-settings"
-      onClick={(e) => { e.stopPropagation(); onOpenSettings(primaryKey || 'infra'); }}
-      title={t('nd.openMonitoringSettings', { defaultValue: 'monitoring settings' })}
-      aria-label={t('nd.openMonitoringSettings', { defaultValue: 'monitoring settings' })}
-      type="button"
-    >
-      <GearIcon size={14} />
-    </button>
-  ) : null;
-
-  // Pause/maintenance entry — sits next to the gear so the operator can flip
-  // a node into maintenance from the same surface they configure monitoring.
-  const MaintenanceBtn = (
-    <button
-      className="nd-health-settings"
-      onClick={(e) => { e.stopPropagation(); toggleMaintenance(); }}
-      title={t('nd.enterMaintenance', { defaultValue: 'enter maintenance' })}
-      aria-label={t('nd.enterMaintenance', { defaultValue: 'enter maintenance' })}
-      type="button"
-    >
-      <svg width="12" height="12" viewBox="0 0 22 22" fill="currentColor" aria-hidden="true">
-        <rect x="7" y="5" width="3" height="12" rx="0.5" />
-        <rect x="12" y="5" width="3" height="12" rx="0.5" />
-      </svg>
-    </button>
-  );
-
-  // Pill row under the main line — only when there's more than one aspect.
-  // Each pill's color tracks that aspect's observed status (pending = muted).
-  const PillRow = aspects.length > 1 ? (
-    <div className="nd-health-pills">
-      {aspects.map((a) => {
-        const status = a.health?.status ?? 'pending';
-        const active = a.key === primaryKey;
-        return (
-          <button
-            key={a.key}
-            type="button"
-            className={`nd-health-pill nd-health-pill--${status} ${active ? 'nd-health-pill--active' : ''}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (active) return;
-              updateNode(node.id, { meta: { statusPrimary: a.key } }).catch((err: any) => console.error(err));
-            }}
-            title={a.label}
-          >
-            <span className="nd-health-pill-dot" />
-            <span className="nd-health-pill-lbl">{a.label}</span>
-          </button>
-        );
-      })}
-    </div>
-  ) : null;
-
-  // Branch 1/2: at least one probe configured.
-  if (primary?.health) {
-    const h = primary.health;
-    return (
-      <>
-        <div className={`nd-health nd-health--${h.status}`}>
-          <span className="nd-health-dot" />
-          <span className="nd-health-status">{h.message || h.status}</span>
-          <span className="nd-health-src">{t('nd.healthVia', { source: h.source, defaultValue: `via {{source}}` })}</span>
-          {typeof h.latencyMs === 'number' && <span className="nd-health-lat">{h.latencyMs}ms</span>}
-          <span className="nd-health-end">
-            {h.lastCheckedAt && <HealthAge iso={h.lastCheckedAt} />}
-            {SettingsBtn}
-            {MaintenanceBtn}
-          </span>
-        </div>
-        {PillRow}
-      </>
-    );
-  }
-  if (primary?.pendingType) {
-    return (
-      <>
-        <div className="nd-health nd-health--pending">
-          <span className="nd-health-dot" />
-          <span className="nd-health-status">{t('nd.awaitingCheck', { defaultValue: 'awaiting first check…' })}</span>
-          <span className="nd-health-src">{t('nd.healthVia', { source: primary.pendingType, defaultValue: `via {{source}}` })}</span>
-          <span className="nd-health-end">
-            {SettingsBtn}
-            {MaintenanceBtn}
-          </span>
-        </div>
-        {PillRow}
-      </>
-    );
-  }
-
-  // Branch 3: not monitored. Row is the click target; explicit `+` for
-  // affordance and accessibility. `onOpenSettings('infra')` lands in the
-  // infra gallery — software monitoring needs the software card anyway.
-  return (
-    <div
-      className="nd-health nd-health--off"
-      onClick={() => onOpenSettings?.('infra')}
-      role={onOpenSettings ? 'button' : undefined}
-      tabIndex={onOpenSettings ? 0 : undefined}
-      onKeyDown={(e) => { if (onOpenSettings && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onOpenSettings('infra'); } }}
-    >
-      <span className="nd-health-dot" />
-      <span className="nd-health-status">{t('nd.notMonitored', { defaultValue: 'not monitored' })}</span>
-      {/* Why, when someone bothered to say. "Not monitored" covers two very
-          different situations — nobody has got to it yet, and it was left off
-          on purpose because a probe here would lie (an identity proxy in
-          front of the thing answers 200 whether or not the thing is alive).
-          A sync that knows which can write the reason here. */}
-      {typeof node.meta?.probeSkipped === 'string' && node.meta.probeSkipped && (
-        <>
-          <span className="nd-health-src" title={node.meta.probeSkipped}>{node.meta.probeSkipped}</span>
-          <SyncedBy node={node} />
-        </>
-      )}
-      <span className="nd-health-end">
-        {onOpenSettings && (
-          <button
-            className="nd-health-add"
-            onClick={(e) => { e.stopPropagation(); onOpenSettings('infra'); }}
-            title={t('nd.setupMonitoring', { defaultValue: 'set up monitoring' })}
-            aria-label={t('nd.setupMonitoring', { defaultValue: 'set up monitoring' })}
-            type="button"
-          >
-            <svg width="12" height="12" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-              <path d="M11 5v12M5 11h12" />
-            </svg>
-          </button>
-        )}
-        {MaintenanceBtn}
-      </span>
-    </div>
-  );
+// Keep the overview read-only. The dedicated tab owns maintenance and
+// the primary-check selector, so navigation cannot change the map status.
+function StatusLine({ node, onOpen }) {
+  const target = checkInfo(node, "infra");
+  const skipped = target.reason === "unmonitored" && node.meta.probeSkipped;
+  return <div className="node-monitor-summary">
+    <CheckRow node={node} target={target} onOpen={onOpen} />
+    {typeof skipped === "string" && skipped && <p className="nd-last-reading">{skipped} <SyncedBy node={node} /></p>}
+  </div>;
 }
 
 // ─── Probe (monitoring) control ────────────────────────────────────
@@ -1366,10 +916,8 @@ function StatusLine({ node, updateNode, onOpenSettings }: { node: any; updateNod
 // entered. A "test" button runs the probe once (no save) so it can be
 // verified before committing. Removing clears probe + its observed data.
 //
-// B-2: ProbeControl lives INSIDE the card-gallery's detail view (under the
-// current type's card) — the "settings" surface. NodeDetail uses
-// MonitoringSummary instead: a read-only status line + CTA that opens the
-// gallery straight into that detail view.
+// Infra type settings retain their inline controls. Direct check editing
+// lives in CheckSettings and does not change the node type.
 // PROBE_TYPES is imported from the schema (single source of truth). Per-card
 // restrictions come from allowedProbeTypesFor(node, aspect). Default probe
 // type comes from the node's infra (INFRA_META.probe), via the schema helper
@@ -1377,7 +925,7 @@ function StatusLine({ node, updateNode, onOpenSettings }: { node: any; updateNod
 
 function buildProbe(type, f) {
   if (type === 'tcp') return { type: 'tcp', host: f.host.trim(), port: Number(f.port) };
-  if (type === 'http') return { type: 'http', url: f.url.trim(), ...(f.expect.trim() ? { expect: f.expect.trim() } : {}) };
+  if (type === 'http') return { type: 'http', url: f.url.trim(), ...(f.expect.trim() ? { expect: f.expect.split(',').map(Number) } : {}) };
   if (type === 'k8s') return { type: 'k8s', namespace: f.namespace.trim() };
   // proxmox: PVE node name required; host optional (the adapter falls back to
   // the node's own manual.ip, so a blank host uses that).
@@ -1451,12 +999,13 @@ function ProbeControl({ node, updateNode, aspect = 'infra' }: { node: any; updat
   const initial = useMemoD(() => ({
     host: probe?.host ?? (type === 'tcp' ? (node.meta?.manual?.ip ?? '') : ''),
     port: probe?.port != null ? String(probe.port) : (type === 'system' ? '9100' : ''),
+    freshness: probe?.freshnessMultiplier ?? 0,
     url: probe?.url ?? '',
-    expect: probe?.expect ?? '',
+    expect: String(probe?.expect ?? ''),
     namespace: probe?.namespace ?? (type === 'k8s' ? node.name : ''),
     pveNode: probe?.node ?? (type === 'proxmox' ? (node.meta?.manual?.hostname ?? '') : ''),
   }), [
-    probe?.host, probe?.port, probe?.url, probe?.expect, probe?.namespace, probe?.node,
+    probe?.freshnessMultiplier, probe?.host, probe?.port, probe?.url, probe?.expect, probe?.namespace, probe?.node,
     type, node.id, node.name, node.meta?.manual?.ip, node.meta?.manual?.hostname,
   ]);
 
@@ -1493,7 +1042,7 @@ function ProbeControl({ node, updateNode, aspect = 'infra' }: { node: any; updat
       const hostOk = !!f.host.trim() || !!manualIp;
       return hostOk && !!f.port.trim() && !Number.isNaN(Number(f.port));
     }
-    if (type === 'http') return !!f.url.trim();
+    if (type === 'http') return !!f.url.trim() && (!f.expect.trim() || f.expect.split(',').every(c => /^[1-5]\d\d$/.test(c.trim())));
     if (type === 'k8s') return !!f.namespace.trim();
     if (type === 'proxmox') return !!f.pveNode.trim();
     if (type === 'system') {
@@ -1506,7 +1055,18 @@ function ProbeControl({ node, updateNode, aspect = 'infra' }: { node: any; updat
 
   // buildProbe takes the form's fields; remap pveNode → node so the existing
   // helper keeps working without a signature change.
-  const currentBuilt = () => buildProbe(type, { ...f, node: f.pveNode });
+  const currentBuilt = () => {
+
+    const { failureThreshold, timeoutMs } = probe ?? {};
+    const policy = { ...(failureThreshold && { failureThreshold }), ...(timeoutMs && { timeoutMs }),
+      ...(f.freshness && { freshnessMultiplier: f.freshness }) };
+    // Editing validity alone must not drop adapter-specific settings.
+    if (probe && probe.type === type && Object.keys(initial).every(k => k === "freshness" || f[k] === initial[k])) {
+      const { freshnessMultiplier, ...rest } = probe;
+      return { ...rest, ...policy };
+    }
+    return { ...buildProbe(type, { ...f, node: f.pveNode }), ...policy };
+  };
 
   const runTest = async () => {
     if (!valid()) { setMsg(validationMsg()); return; }
@@ -1519,6 +1079,10 @@ function ProbeControl({ node, updateNode, aspect = 'infra' }: { node: any; updat
   // merges sibling software-probe entries). Null removes either.
   const save = async () => {
     if (!valid()) { setMsg(validationMsg()); return; }
+    if (isInfra && (serviceType(node.type) || softwareIds(node).some(customId))) {
+      const match = newDuplicate(node.meta, { ...node.meta, probe: currentBuilt() })?.find(id => id !== "infra");
+      if (match) { setMsg(t("sw.duplicateCheck", { name: program(node, match)?.name ?? match })); return; }
+    }
     setMsg(''); setBusy(true);
     const patch = isInfra
       ? { meta: { probe: currentBuilt() } }
@@ -1548,7 +1112,7 @@ function ProbeControl({ node, updateNode, aspect = 'infra' }: { node: any; updat
   const useNodeIp = (key: 'host') => () => { if (manualIp) setF({ ...f, [key]: manualIp }); };
 
   // Restrict the type dropdown to what makes sense for this card (e.g. host
-  // → system/tcp/http, postgresql → tcp only). If a saved probe happens to
+  // → system/tcp/http). If a saved probe happens to
   // use a type that's no longer allowed (schema tightened, hand-edited DB
   // row), keep that type in the list so the operator can see and change it
   // rather than silently dropping it.
@@ -1628,12 +1192,14 @@ function ProbeControl({ node, updateNode, aspect = 'infra' }: { node: any; updat
             </ProbeField>
           </>
         )}
+        <FreshnessField value={f.freshness} onChange={freshness => setF({ ...f, freshness })} />
       </div>
+      {type === 'system' && <div className="probe-hint">{t("monitor.systemHint")}</div>}
       {test && (
         <div className={`probe-test ${test === 'running' ? '' : `probe-test--${test.status}`}`}>
           {test === 'running'
             ? t('nd.testing', { defaultValue: 'testing…' })
-            : `${test.status}${typeof test.latencyMs === 'number' ? ` · ${test.latencyMs}ms` : ''}${test.message ? ` · ${test.message}` : ''}`}
+            : `${test.status}${typeof test.latencyMs === 'number' ? ` · ${test.latencyMs}ms` : ''}${test.message ? ` · ${checkMessage(t, test.message)}` : ''}`}
         </div>
       )}
       {msg && <div className="probe-msg">{msg}</div>}
@@ -1659,49 +1225,49 @@ function ProbeControl({ node, updateNode, aspect = 'infra' }: { node: any; updat
   );
 }
 
-// Wrap ProbeControl with a gallery-detail section header so it reads as a
-// distinct "Monitoring" block inside the card detail view. Exported so the
-// single CardGallery instance owned by App.tsx can pass it as
-// renderDetailExtra for the CURRENT type's card.
+// Probe controls inside the current infrastructure type’s detail panel.
 export function MonitoringSlot({ node, updateNode, aspect = 'infra' }: { node: any; updateNode: any; aspect?: string }) {
   const { t } = useTranslation();
   return (
     <div className="gallery-detail-monitoring">
       <div className="gallery-detail-fields-h">{t('nd.galleryMonitoring', { defaultValue: 'Monitoring' })}</div>
-      <ProbeControl node={node} updateNode={updateNode} aspect={aspect} />
+      {aspect === 'infra' && (isReported(node.meta?.probe) || (!node.meta?.probe && infraProbeType(node) === 'system'))
+        ? <p className="probe-hint">{t(node.meta?.probe ? 'agent.elsewhereHint' : 'agent.offHint')}</p>
+        : <ProbeControl node={node} updateNode={updateNode} aspect={aspect} />}
     </div>
   );
 }
 
-export function NodeDetail({ nodeId, onJumpNode, onOpenRunbook, onIdChange, onOpenInfraGallery, onOpenSoftwareGallery }) {
+export function NodeDetail({ guard, activeTags, onToggleFilter, branch, onBranchChange, onBranchPick, tab, onTab, editor, closeEditor, onLink, onRemoveEdge, nodeId, onJumpNode, onOpenRunbook, onIdChange, onOpenInfraGallery, onOpenSoftwareGallery }) {
   const { t } = useTranslation();
-  const { NODES, RUNBOOKS, EDGES, getOverride, setOverride, updateNode, renameNode, deleteEdge } = useSorack();
-  const node = NODES[nodeId];
+  const { NODES, RUNBOOKS, runbookLoading, runbookError, retryRunbooks, EDGES, archivedNodes, updateNode, renameNode } = useDorack();
+  const node = useLiveNode(NODES[nodeId]);
+  const checkEditor = useCheckEditor(node);
 
   // ★ All hooks must run unconditionally before any early return — otherwise
   // a node transition (idAuto ↔ normal, or missing → present) changes the
   // hook count between renders and React throws "Rendered fewer hooks…",
   // which blanks the whole panel. Keep the hooks block above ALL returns.
-  const [override, setOv] = useStateD(() => getOverride(nodeId, 'description'));
-  const [editing, setEditing] = useStateD(false);
-  const [draft, setDraft] = useStateD(override ?? node?.description ?? '');
-  useEffectD(() => {
-    setOv(getOverride(nodeId, 'description'));
-    setDraft(getOverride(nodeId, 'description') ?? node?.description ?? '');
-    setEditing(false);
-  }, [nodeId, node?.description]);
-  // Spec defaults to showing the full type template (every declared field,
-  // empty included) so the user sees what to fill; toggle collapses to only
-  // fields that have a value.
-  const [showAll, setShowAll] = useStateD(true);
+  const [idError, setIdError] = useStateD(false);
+  const noteId = node?.uid ? "uid:" + node.uid : nodeId;
+  useEffectD(() => { setIdError(false); }, [noteId]);
+  // Keep the overview short. The toggle exposes empty fields for editing.
+  const [showAll, setShowAll] = useStateD(false);
   if (!node) return null;
   // Fresh placeholder (meta.idAuto) — take the user through a 4-field setup
   // (name / id / type / software). The normal detail body returns once
   // renameNode commits and idAuto drops.
   if (node.meta?.idAuto) {
-    return <NewNodeSetup node={node} updateNode={updateNode} renameNode={renameNode} allNodes={Object.values(NODES)} onIdChange={onIdChange} />;
+    return <NewNodeSetup node={node} updateNode={updateNode} renameNode={renameNode} allNodes={[...Object.values(NODES), ...archivedNodes]} onIdChange={onIdChange} />;
   }
-  const children = (node.children || []).map(id => NODES[id]).filter(Boolean);
+  const allChildren = (node.children || []).map(id => NODES[id]).filter(Boolean);
+  const branchRoot = branch?.root === node.id;
+  const platformOnly = branchRoot && branch?.platform;
+  const canBrowse = (branchRoot || allChildren.length > 0) && (!branch || branchRoot);
+  const namespace = canonicalType(node.type) === "k8s_namespace";
+  const isService = child => canonicalType(child.type) === "k8s_service";
+  const services = namespace ? allChildren.filter(isService) : [];
+  const children = namespace ? allChildren.filter(child => !isService(child)) : allChildren;
 
   // Descendants can't be this node's parent: it would make a cycle, and a
   // subtree already moves with its root (drag-reparent on the map). So the
@@ -1726,273 +1292,270 @@ export function NodeDetail({ nodeId, onJumpNode, onOpenRunbook, onIdChange, onOp
   const relOut = (EDGES || []).filter((e) => e.sourceId === nodeId && e.type !== 'contains' && NODES[e.targetId]);
   const relIn  = (EDGES || []).filter((e) => e.targetId === nodeId && e.type !== 'contains' && NODES[e.sourceId]);
 
-  // Description editor + showAll hooks live at the top of the function so
-  // their order is stable across idAuto transitions (see ★ note above).
-  const value = override ?? node.description ?? '';
 
   // Active issues surfaced from observed (collector-owned) data: a failed
   // probe, or any not-ready k8s workload. Replaces the old always-empty stub.
   const obsHealth = node.meta?.observed?.health;
   const issues: string[] = [];
-  if (obsHealth?.status === 'err') issues.push(obsHealth.message || 'probe failed');
-  for (const w of (node.meta?.observed?.k8s?.workloads || [])) {
+  const failures = node.meta?.maintenance ? [] : softwareIds(node).filter(id => {
+    const check = node.currentHealth?.checks[id];
+    return check?.reason === "result" && check.status === "err";
+  });
+  const infra = node.currentHealth?.checks.infra;
+  const liveInfra = !node.meta?.maintenance && (!node.currentHealth || infra?.reason === "result");
+  if (liveInfra && obsHealth?.status === 'err') issues.push(checkMessage(t, obsHealth.message) || 'probe failed');
+  for (const w of (liveInfra && node.meta?.observed?.k8s?.workloads || [])) {
     if (w.status === 'err' || w.status === 'warn') issues.push(`${w.name} · ${w.status}`);
   }
 
+  const linkCount = relOut.length + relIn.length;
+  const documentCount = node.runbooks?.filter(id => RUNBOOKS[id]).length ?? 0;
+  const parent = NODES[node.parentId];
   return (
     <>
-
-      {/* B-3: StatusLine reads infra + software observed bags. The ⚙ entry
-          point routes to the corresponding gallery — infra (current type)
-          or software (the picked swId). Pill row under the line picks the
-          primary aspect (writes meta.statusPrimary). */}
-      <StatusLine
-        node={node}
-        updateNode={updateNode}
-        onOpenSettings={(aspect) => {
-          if (aspect === 'infra') onOpenInfraGallery?.(node.kind || node.type);
-          else onOpenSoftwareGallery?.(aspect);
-        }}
-      />
-
-      {issues.length > 0 && (
-        <div className="nd-warn">
-          <div className="nd-warn-h">{t('nd.activeIssues')}</div>
-          {issues.map((w, i) => <div key={i} className="nd-warn-line">{w}</div>)}
-        </div>
-      )}
-
-      {/* Summary widgets (gauges / counts) sit up top: the live observed state
-          is the point of the panel. The detailed workload list goes BELOW the
-          spec. Self-hide until their source has data. */}
-      <TypeWidgets node={node} only={['gauges', 'countGrid']} />
-
-      <section className="nd-section">
-        <div className="nd-section-h">
-          <span>{t('nd.spec')}</span>
-          <button className="nd-spec-toggle" onClick={() => setShowAll((s) => !s)}>
-            {showAll ? t('nd.collapseEmpty', { defaultValue: 'hide empty' }) : t('nd.showAllFields', { defaultValue: 'show all' })}
+      {!editor && <TagsEditor key={"tags:" + noteId} node={node} activeTags={activeTags} onToggleFilter={onToggleFilter} />}
+      <div className="sheet-tabs" role="group" aria-label={node.name}>
+        {['summary', 'monitor', ...(canBrowse ? ['children'] : []), 'links', 'docs'].map(key => (
+          <button key={key} data-tab={key} aria-pressed={key === tab} onClick={() => onTab(key)}>
+            {t(key === "monitor" ? "sw.monitor" : key === "children" ? "branch.children" : key === 'docs' ? 'runbook.title' : `topology.${key}`)}
+            {key === 'links' && <span>{linkCount}</span>}
+            {key === 'docs' && documentCount > 0 && <span>{documentCount}</span>}
           </button>
-        </div>
-        <div className="specs">
-          {/* Status now lives in the top status line (see StatusLine); name +
-              type live in the sheet header. Parent + type fields sit here. */}
-          <EditableSpecRow
-            k={t('nodeForm.parent')}
-            value={node.parentId || ''}
-            display={node.parentId ? (NODES[node.parentId]?.name || node.parentId) : t('nodeForm.parentNone')}
-            onSave={(v) => updateNode(node.id, { parentId: v || null })}
-            renderEditor={(draft, _setDraft, commit, cancel) => {
-              // Custom Dropdown (vs native <select>): shows the type icon
-              // alongside each candidate, and the id as a muted secondary
-              // string so same-named nodes are distinguishable. The picker
-              // excludes self + descendants (would form a parent cycle).
-              const opts = [
-                { value: '', label: t('nodeForm.parentNone') as string },
-                ...Object.values(NODES)
-                  .filter((n: any) => n.id !== node.id && !descendantIds.has(n.id))
-                  .sort((a: any, b: any) => (a.name || a.id).localeCompare(b.name || b.id))
-                  .map((n: any) => ({
-                    value: n.id,
-                    label: n.name || n.id,
-                    description: n.id,
-                    icon: <NodeIcon kind={n.kind || n.type || 'svc'} size={14} />,
-                  })),
-              ];
-              return (
-                <Dropdown
-                  value={draft ?? ''}
-                  onChange={(v) => commit(v)}
-                  options={opts}
-                  ariaLabel={t('nodeForm.parent') as string}
-                  className="spec-v-dropdown"
-                  // Dismiss (click outside / Esc) exits edit mode — without
-                  // this the row stayed in editing state even after the
-                  // menu closed, and Esc bubbled up to close the whole sheet.
-                  onClose={cancel}
-                />
-              );
-            }}
-          />
-          {/* id is auto-generated and immutable — hide from the panel
-              entirely. The system uses it for refs; the user doesn't
-              need to see it. */}
+        ))}
+      </div>
 
-          {/* Type-specific spec rows merged in right after parent, driven by
-              the schema in node-detail-schema.ts. showAll renders the full
-              type template (empty fields included). */}
-          <TypeSpecRows node={node} updateNode={updateNode} showAll={showAll} />
-        </div>
-      </section>
-
-      {/* Axis 2: one section per software the node runs (+ "+ software"). */}
-      <SoftwareSections
-        node={node}
-        updateNode={updateNode}
-        showAll={showAll}
-        onConfigureSoftware={(swId) => onOpenSoftwareGallery?.(swId)}
-      />
-
-      {/* Detailed workload list sits below the spec (point 5) — it's the long,
-          drill-down view, not a glanceable summary. */}
-      <TypeWidgets node={node} only={['workloadList']} />
-
-      <RelatedDecisions node={node} />
-
-      <section className="nd-section">
-        <div className="nd-section-h">
-          <span>{t('nd.notesTags')}</span>
-        </div>
-        {/* Tag editor — chip row + Add input with autocomplete. Lives inside
-            the existing notes·tags section so all node labels (tags + free
-            text notes) are co-located. */}
-        <TagsEditor node={node} updateNode={updateNode} />
-        {editing ? (
-          <div className="nd-desc">
-            <textarea
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              rows={4}
-              style={{ width: '100%', background: 'var(--surface-1)', color: 'var(--fg-1)', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius-sm)', padding: 10, fontFamily: 'var(--sans)', fontSize: 14, lineHeight: 1.5, outline: 'none', resize: 'vertical' }}
-              autoFocus
-            />
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 8 }}>
-              <button style={{ padding: '6px 12px', fontFamily: 'var(--mono)', fontSize: 12, color: 'var(--fg-3)', border: '1px solid var(--border)', borderRadius: 3, minWidth: 0, minHeight: 0 }} onClick={() => { setDraft(value); setEditing(false); }}>{t('action.cancel')}</button>
-              <button style={{ padding: '6px 12px', fontFamily: 'var(--mono)', fontSize: 12, fontWeight: 600, background: 'var(--primary)', color: 'var(--on-primary)', borderRadius: 3, minWidth: 0, minHeight: 0 }} onClick={() => { setOverride(nodeId, 'description', draft); setOv(draft); setEditing(false); }}>{t('action.save')}</button>
+      {branch && !branchRoot && <button className="branch-back sw-link" onClick={() => window.history.back()}>
+        {t("branch.back")}
+      </button>}
+      {tab === "children" && canBrowse && <BranchList
+        rows={descendantRows(NODES, node.id, platformOnly)} nodes={NODES}
+        branch={branch} onChange={onBranchChange} onPick={onBranchPick} />}
+      {checkEditor.dialog}
+      {tab === "monitor" && <Monitoring key={"monitor:" + noteId} node={node} onOpen={checkEditor.open} />}
+      {tab === 'summary' && <>
+        {(failures.length > 0 || issues.length > 0) && (
+          <section className="nd-warn nd-overview-alert">
+            <div className="nd-warn-h">
+              <strong>{failures.length ? t("nd.softwareIssues", { count: failures.length }) : t("nd.activeIssues")}</strong>
+              {failures.length > 0 && infra?.reason === "result" && (
+                <span>{t(infraLabel(node))} · {t("status." + infra.status)}</span>
+              )}
             </div>
-          </div>
-        ) : (
-          <div className={`nd-desc ${!value ? 'nd-desc--empty' : ''}`} onClick={() => setEditing(true)}>
-            {value || t('nd.descEmpty')}
-          </div>
-        )}
-      </section>
-
-      {children.length > 0 && (
-        <section className="nd-section">
-          <div className="nd-section-h">
-            <span>{t('nd.contains')} <span className="nd-section-c">{children.length}</span></span>
-          </div>
-          <div className="nd-children">
-            {children.map(c => (
-              <button key={c.id} className="nd-child" onClick={() => onJumpNode(c.id)}>
-                <span className="nd-child-icon"><NodeIcon kind={c.kind} size={14} /></span>
-                <span className="nd-child-name">{c.name}</span>
-                <span className="nd-child-kind">{c.kind}</span>
-                <StatusDot status={c.status} />
+            {failures.map(id => (
+              <button type="button" key={id} onClick={() => checkEditor.open(id)}>
+                <CardIcon mode="software" softwareNode={node} id={id} size={18} />
+                <strong>{program(node, id)?.name ?? id}</strong>
+                <span>{t("nd.viewCheck")} ›</span>
               </button>
             ))}
-          </div>
-        </section>
-      )}
+            {issues.map((w, i) => <div key={i} className="nd-warn-line">{w}</div>)}
+          </section>
+        )}
+        <StatusLine node={node} onOpen={() => onTab("monitor")} />
+        {namespace && <NamespaceTier key={"tier:" + node.id} node={node} updateNode={updateNode} />}
+        {!!services.length && <NamespaceServices key={node.id} services={services} onJumpNode={onJumpNode} />}
+        <SoftwareSections node={node} updateNode={updateNode} showAll={showAll}
+          onConfigureSoftware={onOpenSoftwareGallery} />
 
-      {(relOut.length > 0 || relIn.length > 0) && (
+        {/* Summary widgets (gauges / counts) sit up top: the live observed state
+            is the point of the panel. The detailed workload list goes BELOW the
+            spec. Self-hide until their source has data. */}
+        <TypeWidgets node={node} only={['gauges', 'countGrid']} />
+
         <section className="nd-section">
           <div className="nd-section-h">
-            <span>{t('nd.relationships')} <span className="nd-section-c">{relOut.length + relIn.length}</span></span>
+            <span>{t('nd.spec')}</span>
+            <button className="nd-spec-toggle" onClick={() => setShowAll((s) => !s)}>
+              {showAll ? t('nd.collapseEmpty', { defaultValue: 'hide empty' }) : t('nd.showAllFields', { defaultValue: 'show all' })}
+            </button>
           </div>
-          <div className="nd-rels">
-            {relOut.map((e) => {
-              const other = NODES[e.targetId];
-              return (
-                <div key={`out-${e.id}`} className="nd-rel">
-                  <span className={`nd-rel-verb nd-rel-verb--${e.type}`}>{t(`edgeActions.verb.${e.type}`, { defaultValue: e.type })}</span>
-                  <button className="nd-rel-node" onClick={() => onJumpNode(e.targetId)}>
-                    <span className="nd-child-icon"><NodeIcon kind={other.kind} size={14} /></span>
-                    <span className="nd-child-name">{other.name}</span>
-                    <StatusDot status={other.status} />
-                  </button>
-                  <button className="nd-rel-del" onClick={() => deleteEdge(e.id).catch((err) => console.error(err))} aria-label={t('edgeActions.delete')}>✕</button>
-                </div>
-              );
-            })}
-            {relIn.map((e) => {
-              const other = NODES[e.sourceId];
-              return (
-                <div key={`in-${e.id}`} className="nd-rel nd-rel--in">
-                  <button className="nd-rel-node" onClick={() => onJumpNode(e.sourceId)}>
-                    <span className="nd-child-icon"><NodeIcon kind={other.kind} size={14} /></span>
-                    <span className="nd-child-name">{other.name}</span>
-                    <StatusDot status={other.status} />
-                  </button>
-                  <span className={`nd-rel-verb nd-rel-verb--${e.type}`}>{t(`edgeActions.verb.${e.type}`, { defaultValue: e.type })}</span>
-                  <button className="nd-rel-del" onClick={() => deleteEdge(e.id).catch((err) => console.error(err))} aria-label={t('edgeActions.delete')}>✕</button>
-                </div>
-              );
-            })}
+          <div className="specs">
+            {/* Status now lives in the top status line (see StatusLine); name +
+                type live in the sheet header. Parent + type fields sit here. */}
+            <EditableSpecRow
+              k={t('nodeForm.parent')}
+              value={node.parentId || ''}
+              display={node.parentId ? (NODES[node.parentId]?.name || node.parentId) : undefined}
+              onSave={(v) => updateNode(node.id, { parentId: v || null })}
+              renderEditor={(draft, _setDraft, commit, cancel) => {
+                // Custom Dropdown (vs native <select>): shows the type icon
+                // alongside each candidate, and the id as a muted secondary
+                // string so same-named nodes are distinguishable. The picker
+                // excludes self + descendants (would form a parent cycle).
+                const opts = [
+                  { value: '', label: t('nodeForm.parentNone') as string },
+                  ...Object.values(NODES)
+                    .filter((n: any) => n.id !== node.id && !descendantIds.has(n.id))
+                    .sort((a: any, b: any) => (a.name || a.id).localeCompare(b.name || b.id))
+                    .map((n: any) => ({
+                      value: n.id,
+                      label: n.name || n.id,
+                      description: n.id,
+                      icon: <NodeIcon node={n} />,
+                    })),
+                ];
+                return (
+                  <Dropdown
+                    value={draft ?? ''}
+                    onChange={(v) => commit(v)}
+                    options={opts}
+                    ariaLabel={t('nodeForm.parent') as string}
+                    className="spec-v-dropdown"
+                    // Dismiss (click outside / Esc) exits edit mode — without
+                    // this the row stayed in editing state even after the
+                    // menu closed, and Esc bubbled up to close the whole sheet.
+                    onClose={cancel}
+                  />
+                );
+              }}
+            />
+            <EditableSpecRow k={t("archive.id")} value={node.id} onSave={async v => {
+              try {
+                if (!v.trim()) throw new Error("missing id");
+                const id = await renameNode(node.id, node.name, { nextId: v.trim() });
+                setIdError(false);
+                onIdChange?.(id);
+              } catch (e) { setIdError(true); throw e; }
+            }} />
+            {idError && <p role="alert" className="nd-setup-err">{t("archive.idError")}</p>}
+
+            {/* Type-specific spec rows merged in right after parent, driven by
+                the schema in node-detail-schema.ts. showAll renders the full
+                type template (empty fields included). */}
+            <TypeSpecRows node={node} updateNode={updateNode} showAll={showAll} />
           </div>
         </section>
-      )}
 
-      {node.runbooks && node.runbooks.length > 0 && (
+
+
+        {/* Detailed workload list sits below the spec (point 5) — it's the long,
+            drill-down view, not a glanceable summary. */}
+        <TypeWidgets node={node} only={['workloadList']} />
+
+
+
+        <NodeNote key={"note:" + noteId} node={node} noteId={noteId} guard={guard} />
+      </>}
+
+      {tab === 'links' && (editor
+        ? <ConnectionEditor guard={guard} key={editor.edge?.id ?? JSON.stringify([editor.nodeId, editor.targetId, editor.type])} session={editor} onClose={closeEditor}
+            onEdit={onLink} onDelete={onRemoveEdge} />
+        : <ConnectionList outgoing={relOut} incoming={relIn} onEdit={onLink} onDelete={onRemoveEdge} onJump={onJumpNode} />)}
+      {(tab === "summary" || tab === "links") && !editor && <>
+        {tab === 'summary' && linkCount > 0 && (
+          <section className="nd-section">
+            <div className="nd-section-h">
+              <span>{t('topology.links')} <span className="nd-section-c">{linkCount}</span></span>
+              <button className="nd-link-action" onClick={() => onTab('links')}>{t('topology.showAll')} ›</button>
+            </div>
+            <div className="nd-rels">
+              {relOut.map((e) => {
+                const other = NODES[e.targetId];
+                const pg = other.meta?.softwareSettings?.postgresql?.edgeIds?.includes(e.id)
+                  && softwareField(other, 'postgresql', 'pgVersion');
+                const last = other.meta?.observed?.software?.postgresql;
+                return (
+                  <div key={`out-${e.id}`} className="nd-rel">
+                    <span className={`nd-rel-verb nd-rel-verb--${e.type}`}>{t(`edgeActions.relation.${e.type}`, { defaultValue: e.type })}</span>
+                    <span title={t('topology.outgoing')}>→</span>
+                    <button className="nd-rel-node" onClick={() => onJumpNode(e.targetId)}>
+                      <span className="nd-child-icon"><NodeIcon node={other} /></span>
+                      <span className="nd-child-name">{other.name}
+                        {pg?.value && <small className="sw-linked"
+                          title={pg.mode === 'auto' && last?.pgCheckedAt ? new Date(last.pgCheckedAt).toLocaleString() : undefined}>
+                          PostgreSQL {String(pg.value)} {pg.mode !== 'auto' ? '· ' + t('sw.mode.' + pg.mode)
+                            : last?.pgCheckedAt && (other.currentHealth?.checks.postgresql?.status ?? last.health?.status) !== 'ok'
+                            ? '· ' + t('pg.checked') : <AutoMark />}
+                        </small>}
+                      </span>
+                      <StatusDot status={other.status} />
+                    </button>
+                  </div>
+                );
+              })}
+              {relIn.map((e) => {
+                const other = NODES[e.sourceId];
+                return (
+                  <div key={`in-${e.id}`} className="nd-rel nd-rel--in">
+                    <button className="nd-rel-node" onClick={() => onJumpNode(e.sourceId)}>
+                      <span className="nd-child-icon"><NodeIcon node={other} /></span>
+                      <span className="nd-child-name">{other.name}</span>
+                      <StatusDot status={other.status} />
+                    </button>
+                    <span title={t('topology.incoming')}>←</span>
+                    <span className={`nd-rel-verb nd-rel-verb--${e.type}`}>{t(`edgeActions.relation.${e.type}`, { defaultValue: e.type })}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+        {tab === 'links' && parent && (
+          <section className="nd-section">
+            <div className="nd-section-h">{t('topology.parent')}</div>
+            <button className="nd-child" onClick={() => onJumpNode(parent.id)}>
+              <span className="nd-child-icon"><NodeIcon node={parent} /></span>
+              <span className="nd-child-name">{parent.name}</span>
+              <span className="nd-child-kind">{kindLabelForType(parent.kind)}</span>
+              <StatusDot status={parent.status} />
+            </button>
+          </section>
+        )}
+        <Containers key={"containers:" + noteId} node={node} onJump={onJumpNode} />
+        {children.length > 0 && (
+          <section className="nd-section">
+            <div className="nd-section-h">
+              <span>{t('nd.contains')} <span className="nd-section-c">{children.length}</span></span>
+            </div>
+            <div className="nd-children">
+              {children.map(c => (
+                <button key={c.id} className="nd-child" onClick={() => onJumpNode(c.id)}>
+                  <span className="nd-child-icon"><NodeIcon node={c} /></span>
+                  <span className="nd-child-name">{c.name}</span>
+                  <span className="nd-child-kind">{kindLabelForType(c.kind)}</span>
+                  <StatusDot status={c.status} />
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+      </>}
+
+      {tab === 'docs' && <>
         <section className="nd-section">
           <div className="nd-section-h">
             <span>{t('nd.relatedRunbooks')}</span>
+            <button disabled={runbookLoading || runbookError} className="rw-add-node" data-testid="node-new-runbook" onClick={() => onOpenRunbook(null, node.id)}>＋ {t('runbook.ui.new')}</button>
           </div>
+          {runbookError ? <p className="nd-empty" role="alert">{t('runbook.ui.loadError')} <button onClick={retryRunbooks}>{t('runbook.ui.retry')}</button></p>
+            : runbookLoading ? <p className="nd-empty">{t('runbook.ui.loading')}</p>
+            : !node.runbooks?.some(rid => RUNBOOKS[rid]) && <p className="nd-empty">{t('topology.emptyDocs')}</p>}
           <div className="nd-runbooks">
-            {node.runbooks.map(rid => {
+            {node.runbooks?.map(rid => {
               const rb = RUNBOOKS[rid]; if (!rb) return null;
               return (
                 <button key={rid} className="nd-runbook" onClick={() => onOpenRunbook(rid)}>
-                  <span className="nd-rb-cat">{rb.category}</span>
+                  <span className="nd-rb-cat">{t(`runbook.category.${rb.category}`)}</span>
                   <span className="nd-rb-title">{rb.title}</span>
-                  <span className={`nd-rb-state nd-rb-state--${rb.state}`}>{t(`runbook.state.${rb.state}`, { defaultValue: rb.state })}</span>
+                  {rb.category !== 'sop' && rb.category !== 'design_doc' && (
+                    <span className={`nd-rb-state nd-rb-state--${rb.state}`}>{t(`runbook.state.${rb.state}`)}</span>
+                  )}
                 </button>
               );
             })}
           </div>
         </section>
-      )}
-
+        <RelatedDecisions node={node} />
+      </>}
     </>
   );
 }
 
-// ─── Runbook full-screen viewer ────────────────────────────────────
-// Headline ref row — used twice in the runbook head (nodes + related
-// runbooks). Pure presentation; the caller computes options and supplies
-// callbacks for add/remove/jump. Defined outside RunbookScreen because
-// per-render new component types remount inputs and steal focus.
-function RefsRow({ label, items, options, onAdd, onRemove, onJump }: {
-  label: string;
-  items: { id: string; label: string }[];
-  options: { id: string; label: string }[];
-  onAdd: (id: string) => void;
-  onRemove: (id: string) => void;
-  onJump: (id: string) => void;
-}) {
-  const known = new Set(items.map((it) => it.id));
-  const available = options.filter((o) => !known.has(o.id));
-  if (items.length === 0 && available.length === 0) return null;
-  return (
-    <div className="rb-refs-row">
-      <span className="rb-refs-label">{label}</span>
-      <div className="rb-refs-chips">
-        {items.map((it) => (
-          <span key={it.id} className="rb-ref-chip">
-            <button className="rb-ref-chip-jump" onClick={() => onJump(it.id)} title={it.id}>{it.label}</button>
-            <button className="rb-ref-chip-x" onClick={() => onRemove(it.id)} aria-label="remove">×</button>
-          </span>
-        ))}
-        {available.length > 0 && (
-          <Dropdown
-            className="rb-ref-add"
-            value=""
-            options={available.map((o) => ({ value: o.id, label: o.label, description: o.id }))}
-            onChange={(id) => onAdd(id)}
-            placeholder="+"
-          />
-        )}
-      </div>
-    </div>
-  );
-}
-
 // ── Where a value came from ──────────────────────────────────────────
-// sorack has no field for most of what a sync writes, so the operator sees a
+// Dorack has no field for most of what a sync writes, so the operator sees a
 // sentence on screen with no box to have typed it into and no way to change
 // it. The question that produced this was literally "how is this in here?
-// sorack doesn't seem to have a feature for adding descriptions".
+// Dorack doesn't seem to have a feature for adding descriptions".
 //
 // Same idea as the `(env)` marker on git config fields: when something else
 // owns a value, say so rather than leaving a read-only-looking field
@@ -2017,7 +1580,7 @@ function SyncedBy({ node }: { node: any }) {
 // ── Related decisions ────────────────────────────────────────────────
 // Why this node is here, linking out to the ADR that decided it.
 //
-// Links only, deliberately — no free-text field in sorack for the reasoning
+// Links only, deliberately — no free-text field in Dorack for the reasoning
 // itself. The decision lives in one place, in the repository that owns it and
 // where it is reviewed; a box here would be a second home for the same fact,
 // and two homes diverge. That is the same rule as `manual` values shadowing
@@ -2062,312 +1625,6 @@ function RelatedDecisions({ node }: { node: any }) {
         })}
       </div>
     </section>
-  );
-}
-
-export function RunbookScreen({ runbookId, onClose, onJumpNode, onJumpRunbook }) {
-  const { t } = useTranslation();
-  const isDesktop = useIsDesktop();
-  const { NODES, RUNBOOKS, createRunbook, updateRunbook, deleteRunbook } = useSorack();
-  const [showTree, setShowTree] = useStateD(!runbookId);
-  const [editingTitle, setEditingTitle] = useStateD(false);
-  const [deleteOpen, setDeleteOpen] = useStateD(false);
-  const tplQ = useQueryD({ queryKey: ["runbook-templates"], queryFn: fetchRunbookTemplates, staleTime: 5 * 60_000 });
-  const templates: ApiRunbookTemplate[] = tplQ.data ?? [];
-  const [titleDraft, setTitleDraft] = useStateD('');
-  const [editingSummary, setEditingSummary] = useStateD(false);
-  const [summaryDraft, setSummaryDraft] = useStateD('');
-
-  // Desktop layout knobs — sidebar width + collapse + head collapse. All
-  // persisted so the layout sticks across reloads. Mobile ignores these
-  // (the CSS grid only kicks in at ≥1024px; on mobile the list is full-
-  // width via the existing showTree/hide-on-mobile pattern).
-  const [sidebarWidth, setSidebarWidth] = useStateD<number>(() => {
-    const v = Number(localStorage.getItem("sorack-rb-sidebar-w"));
-    return Number.isFinite(v) && v >= 200 && v <= 600 ? v : 320;
-  });
-  const [sidebarCollapsed, setSidebarCollapsed] = useStateD<boolean>(() =>
-    localStorage.getItem("sorack-rb-sidebar-collapsed") === "1"
-  );
-  const [headCollapsed, setHeadCollapsed] = useStateD<boolean>(() =>
-    localStorage.getItem("sorack-rb-head-collapsed") === "1"
-  );
-  useEffectD(() => { localStorage.setItem("sorack-rb-sidebar-w", String(sidebarWidth)); }, [sidebarWidth]);
-  useEffectD(() => { localStorage.setItem("sorack-rb-sidebar-collapsed", sidebarCollapsed ? "1" : "0"); }, [sidebarCollapsed]);
-  useEffectD(() => { localStorage.setItem("sorack-rb-head-collapsed", headCollapsed ? "1" : "0"); }, [headCollapsed]);
-
-  // Sidebar splitter drag. Pointer-capture pattern matches the existing
-  // editor splitter so cancel/up behaviour is identical.
-  const sbDragRef = useRefD<{ startX: number; startWidth: number } | null>(null);
-  const onSbSplitterDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    e.currentTarget.classList.add("rb-list-splitter--dragging");
-    document.body.style.userSelect = "none";
-    document.body.style.cursor = "col-resize";
-    sbDragRef.current = { startX: e.clientX, startWidth: sidebarWidth };
-  };
-  const onSbSplitterMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!sbDragRef.current) return;
-    const dx = e.clientX - sbDragRef.current.startX;
-    const next = sbDragRef.current.startWidth + dx;
-    setSidebarWidth(Math.max(200, Math.min(600, next)));
-  };
-  const onSbSplitterUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!sbDragRef.current) return;
-    e.currentTarget.classList.remove("rb-list-splitter--dragging");
-    document.body.style.userSelect = "";
-    document.body.style.cursor = "";
-    sbDragRef.current = null;
-  };
-
-  const rb = runbookId ? RUNBOOKS[runbookId] : null;
-
-  const handleCreate = async ({ title, templateId }: { title: string; templateId: string }) => {
-    const tpl = templates.find((t) => t.id === templateId);
-    const payload: any = { title };
-    if (tpl) {
-      if (tpl.category) payload.category = tpl.category;
-      if (tpl.summary) payload.summary = tpl.summary;
-      if (tpl.markdown) payload.markdown = tpl.markdown;
-    }
-    const r = await createRunbook(payload);
-    onJumpRunbook(r.id);
-    setShowTree(false);
-  };
-
-  const handleDelete = async () => {
-    if (!rb) return;
-    await deleteRunbook(rb.id);
-    setDeleteOpen(false);
-    onJumpRunbook(''); // navigate back to list
-    setShowTree(true);
-  };
-
-  const startTitleEdit = () => { if (rb) { setTitleDraft(rb.title); setEditingTitle(true); } };
-  const commitTitle = async () => {
-    if (!rb) return;
-    const next = titleDraft.trim();
-    setEditingTitle(false);
-    if (!next || next === rb.title) return;
-    await updateRunbook(rb.id, { title: next });
-  };
-  const startSummaryEdit = () => { if (rb) { setSummaryDraft(rb.summary ?? ''); setEditingSummary(true); } };
-  const commitSummary = async () => {
-    if (!rb) return;
-    const next = summaryDraft.trim();
-    setEditingSummary(false);
-    if (next === (rb.summary ?? '')) return;
-    await updateRunbook(rb.id, { summary: next });
-  };
-
-  // CSS vars drive the desktop grid columns. Mobile ignores them (the grid
-  // only applies at ≥1024px). Collapsing the sidebar zeroes both its width
-  // and the splitter so the article gets the full row.
-  const rbFsStyle: React.CSSProperties = {
-    ['--rb-sidebar-w' as any]: sidebarCollapsed ? '0px' : `${sidebarWidth}px`,
-    ['--rb-splitter-w' as any]: sidebarCollapsed ? '0px' : '6px',
-  };
-
-  return (
-    <div className="fs-overlay rb-fs" style={rbFsStyle}>
-      <header className="fs-head">
-        {/* On mobile the list and a runbook cannot both be on screen, so back
-            goes to the list first and out to the map from there — the usual
-            master-detail behaviour, and the header title already follows it
-            (it shows the runbook's title only while the list is hidden).
-            Without this the list was unreachable from a runbook: the sidebar
-            toggle below is desktop-only, and the sole setShowTree(true) in
-            this file runs after deleting the runbook you are looking at.
-            Desktop keeps closing straight out, where the list never left. */}
-        <button
-          className="fs-back"
-          data-testid="runbook-back"
-          onClick={() => {
-            if (!isDesktop && rb && !showTree) setShowTree(true);
-            else onClose();
-          }}
-          aria-label={!isDesktop && rb && !showTree
-            ? t('runbook.backToList', { defaultValue: 'Back to the runbook list' })
-            : t('action.back')}
-        >
-          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M12 4l-6 6 6 6" />
-          </svg>
-        </button>
-        {/* Desktop-only sidebar toggle. Mobile uses the hidden-on-mobile
-            pattern via showTree, so this would just be noise there. */}
-        {isDesktop && (
-          <button
-            className="rb-sidebar-toggle"
-            onClick={() => setSidebarCollapsed((v) => !v)}
-            title={t(sidebarCollapsed ? 'runbook.expandSidebar' : 'runbook.collapseSidebar', { defaultValue: sidebarCollapsed ? 'expand list' : 'collapse list' })}
-            aria-label={t(sidebarCollapsed ? 'runbook.expandSidebar' : 'runbook.collapseSidebar', { defaultValue: sidebarCollapsed ? 'expand list' : 'collapse list' })}
-          >
-            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-              {/* Always the same panel-toggle glyph: outer rect + inner divider.
-                  The grid itself shows whether the panel is open. */}
-              <rect x="2.5" y="3.5" width="13" height="11" rx="1.5" />
-              <line x1="7" y1="3.5" x2="7" y2="14.5" />
-            </svg>
-          </button>
-        )}
-        <div className="fs-title">{rb && !showTree ? rb.title : t('runbook.title')}</div>
-        <GitInline />
-      </header>
-
-      <div className={`rb-list-wrap ${showTree || !rb ? '' : 'rb-list-wrap--hidden-on-mobile'}`}>
-        <RunbookList
-          runbookId={runbookId ?? null}
-          runbooks={RUNBOOKS}
-          templates={templates}
-          onJumpRunbook={(id) => { onJumpRunbook(id); setShowTree(false); }}
-          onCreate={handleCreate}
-        />
-      </div>
-
-      {/* Desktop splitter — drag to resize the sidebar. Hidden when the
-          sidebar is collapsed (no width to resize). CSS keeps it out of
-          the layout on mobile. */}
-      {isDesktop && !sidebarCollapsed && (
-        <div
-          className="rb-list-splitter"
-          onPointerDown={onSbSplitterDown}
-          onPointerMove={onSbSplitterMove}
-          onPointerUp={onSbSplitterUp}
-          onPointerCancel={onSbSplitterUp}
-          role="separator"
-          aria-orientation="vertical"
-        />
-      )}
-
-      {rb && !showTree && (
-        <div className="rb-article-wrap" style={{ flex: 1, overflowY: 'hidden', display: 'flex', flexDirection: 'column' }}>
-          <div className={`rb-article-head ${headCollapsed ? 'rb-article-head--collapsed' : ''}`}>
-            <div className="rb-meta-row">
-              <Dropdown
-                className="rb-meta-pick rb-meta-pick--cat"
-                ariaLabel={t('runbook.category.label', { defaultValue: 'category' })}
-                value={rb.category}
-                options={['task','sop','incident','postmortem','design_doc'].map(c => ({
-                  value: c,
-                  label: t(`runbook.category.${c}`, { defaultValue: c }),
-                  icon: <CategoryIcon cat={c} />,
-                }))}
-                onChange={(v) => updateRunbook(rb.id, { category: v as any })}
-              />
-              {/* Evergreen reference categories (sop / design_doc) don't have
-                  an execution lifecycle; hide the status pick to avoid
-                  forcing a meaningless state. DB still carries the default
-                  value, so changing the category back re-exposes it. */}
-              {rb.category !== 'sop' && rb.category !== 'design_doc' && (
-                <Dropdown
-                  className={`rb-meta-pick rb-meta-state rb-meta-state--${rb.state}`}
-                  ariaLabel={t('runbook.state.label', { defaultValue: 'status' })}
-                  value={rb.state}
-                  options={['planned','in_progress','completed','rolled_back'].map(s => ({
-                    value: s,
-                    label: t(`runbook.state.${s}`, { defaultValue: s }),
-                  }))}
-                  onChange={(v) => updateRunbook(rb.id, { status: v as any })}
-                />
-              )}
-              <span className="rb-meta-date">{t('runbook.updated', { date: rb.updated })}</span>
-              <button
-                className="rb-head-collapse"
-                onClick={() => setHeadCollapsed((v) => !v)}
-                title={t(headCollapsed ? 'runbook.expandHead' : 'runbook.collapseHead', { defaultValue: headCollapsed ? 'expand header' : 'collapse header' })}
-                aria-label={t(headCollapsed ? 'runbook.expandHead' : 'runbook.collapseHead', { defaultValue: headCollapsed ? 'expand header' : 'collapse header' })}
-                aria-expanded={!headCollapsed}
-              >
-                <svg width="14" height="14" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ transform: headCollapsed ? 'rotate(0deg)' : 'rotate(180deg)', transition: 'transform 0.15s' }}>
-                  <path d="M5 7l4 4 4-4" />
-                </svg>
-              </button>
-              <button className="rb-head-del" onClick={() => setDeleteOpen(true)} title={t('action.delete', { defaultValue: 'Delete' })} aria-label="delete">
-                <svg width="14" height="14" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M4 5h10M7 5V3.5h4V5M5.5 5l.6 9a1 1 0 0 0 1 .9h3.8a1 1 0 0 0 1-.9l.6-9" />
-                </svg>
-              </button>
-            </div>
-            {!headCollapsed && (<>
-            {editingTitle ? (
-              <input
-                className="rb-h1 rb-h1--input"
-                value={titleDraft}
-                onChange={(e) => setTitleDraft(e.target.value)}
-                onBlur={commitTitle}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') { e.preventDefault(); commitTitle(); }
-                  else if (e.key === 'Escape') { setEditingTitle(false); }
-                }}
-                autoFocus
-              />
-            ) : (
-              <h1 className="rb-h1" onDoubleClick={startTitleEdit} title="double-click to edit">{rb.title}</h1>
-            )}
-            {editingSummary ? (
-              <input
-                className="rb-summary rb-summary--input"
-                value={summaryDraft}
-                onChange={(e) => setSummaryDraft(e.target.value)}
-                onBlur={commitSummary}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') { e.preventDefault(); commitSummary(); }
-                  else if (e.key === 'Escape') { setEditingSummary(false); }
-                }}
-                placeholder={t('runbook.summaryPlaceholder', { defaultValue: 'one-line summary…' })}
-                autoFocus
-              />
-            ) : (
-              <div
-                className={`rb-summary ${!rb.summary ? 'rb-summary--empty' : ''}`}
-                onDoubleClick={startSummaryEdit}
-                title="double-click to edit"
-              >
-                {rb.summary || t('runbook.summaryEmpty', { defaultValue: '(no summary)' })}
-              </div>
-            )}
-            <RefsRow
-              label={t('runbook.refs.nodes', { defaultValue: 'nodes' })}
-              items={((rb.nodeRefs ?? []) as string[]).map((id) => ({ id, label: NODES[id]?.name ?? id }))}
-              options={Object.values(NODES).map((n: any) => ({ id: n.id, label: n.name ?? n.id }))}
-              onAdd={(id) => updateRunbook(rb.id, { nodeRefs: [...((rb.nodeRefs ?? []) as string[]), id] })}
-              onRemove={(id) => updateRunbook(rb.id, { nodeRefs: ((rb.nodeRefs ?? []) as string[]).filter((x) => x !== id) })}
-              onJump={onJumpNode}
-            />
-            <RefsRow
-              label={t('runbook.refs.runbooks', { defaultValue: 'related' })}
-              items={((rb.meta?.runbookRefs ?? []) as string[]).map((id) => ({ id, label: RUNBOOKS[id]?.title ?? id }))}
-              options={Object.values(RUNBOOKS).filter((r: any) => r.id !== rb.id).map((r: any) => ({ id: r.id, label: r.title ?? r.id }))}
-              onAdd={(id) => updateRunbook(rb.id, { meta: { runbookRefs: [...((rb.meta?.runbookRefs ?? []) as string[]), id] } as any })}
-              onRemove={(id) => updateRunbook(rb.id, { meta: { runbookRefs: ((rb.meta?.runbookRefs ?? []) as string[]).filter((x) => x !== id) } as any })}
-              onJump={onJumpRunbook}
-            />
-            </>)}
-          </div>
-          <RunbookEditor
-            runbookId={rb.id}
-            initialContent={rb.md ?? ''}
-            previewRender={(md, onToggleTask) => renderMarkdown(md, (id) => { onJumpNode(id); }, onJumpRunbook, NODES, RUNBOOKS, onToggleTask)}
-            onSave={(md) => updateRunbook(rb.id, { markdown: md })}
-            mentions={{
-              nodes: Object.values(NODES).map((n: any) => ({ id: n.id, label: n.name ?? n.id })),
-              runbooks: Object.values(RUNBOOKS).filter((r: any) => r.id !== rb.id).map((r: any) => ({ id: r.id, label: r.title ?? r.id })),
-            }}
-          />
-        </div>
-      )}
-      <ConfirmDialog
-        open={deleteOpen && !!rb}
-        title={t('runbook.deleteTitle', { defaultValue: 'Delete runbook?' })}
-        message={t('runbook.deleteConfirm', { title: rb?.title ?? '', defaultValue: `Delete "${rb?.title ?? ''}"? This removes the file from disk.` })}
-        confirmLabel={t('action.delete', { defaultValue: 'Delete' })}
-        danger
-        onCancel={() => setDeleteOpen(false)}
-        onConfirm={handleDelete}
-      />
-    </div>
   );
 }
 

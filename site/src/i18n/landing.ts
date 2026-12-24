@@ -1,142 +1,165 @@
 // Strings for the landing page (src/components/Landing.astro).
 //
-// English and Korean share one component, so the only thing that can differ
-// between / and /ko/ is this file. Everything here is plain text.
+// English and Korean share one component, so the only things that differ
+// between / and /ko/ are this file and the screenshots in src/assets/shots.
+// Everything here is plain text. Where a sentence needs an element inside it,
+// split the sentence around it.
 //
-// ‼ No markup in these strings. The component's CSS is scoped: Astro tags each
-// element it renders with a generated attribute and rewrites the selectors to
-// require it. Markup injected with set:html never gets that attribute, so it
-// silently loses its styles. The hero's <em> did exactly that, on both pages:
-// it went from accent-coloured to the browser's default italic. Where a
-// sentence needs an element inside it, split the sentence around it instead.
-//
-// Korean follows site/STYLE.md. The mock UI inside the page (node names, pills,
-// adapter chips, the terminal commands) stays in English on both pages: it
-// depicts the app and a shell, not prose.
+// Korean follows site/STYLE.md. Words from the app (연결, 마운트, 유효기간) match
+// web/src/i18n/locales. Node names stay in English on both pages.
 
 export const landing = {
   en: {
     lang: "en",
-    title: "sorack — homelab control plane",
+    title: "Dorack: your homelab on one map",
     description:
-      "The control plane for the homelab you actually run. Inventory, topology and per-axis monitoring in one self-hosted, open-source dashboard.",
+      "Dorack draws the servers, virtual machines, Kubernetes and apps in your homelab on one map, with their status, connections and runbooks. Self-hosted and open source.",
     docsHref: "/docs/",
-    homeAria: "sorack home",
-    brandSub: "homelab control plane",
-    navFeatures: "Features",
+    homeAria: "Dorack home",
+    navAria: "On this page",
+    navAgent: "Monitoring",
+    navRunbook: "Runbooks",
+    navAi: "AI connections",
+    navInstall: "Install",
     navDocs: "Docs",
     langSwitchLabel: "한국어",
     langSwitchHref: "/ko/",
-    themeLabel: "Toggle theme",
-    menuLabel: "Menu",
-    heroKicker: "homelab control plane · MIT",
-    heroTitlePre: "The control plane for the homelab you ",
-    heroTitleEm: "actually run",
-    heroTitlePost: ".",
+    themeLabel: "Theme",
+    themeLight: "Light",
+    themeDark: "Dark",
+    heroTitle1: "When the NAS goes down,",
+    heroTitle2: "what goes down with it?",
     heroLede:
-      "Inventory, topology and monitoring in one self-hosted dashboard. Edit your infrastructure as a live graph — two-axis nodes, typed edges, per-axis probes and linked runbooks.",
-    ctaGithub: "View on GitHub",
+      "Dorack draws the servers, virtual machines, Kubernetes and apps in your homelab on one map. Status, connections and the way to fix things are all in the same place.",
+    ctaInstall: "Install",
     ctaDocs: "Read the docs",
-    featKicker: "features",
-    featTitle: "Everything your homelab is, on one canvas.",
-    // Said "Six primitives" over five cards.
-    featLede:
-      "Primitives that mirror how self-hosted infrastructure actually behaves — no abstractions you have to translate back.",
-    topoLabel: "inventory + topology",
-    topoTitle: "Edit the graph directly",
-    topoBody:
-      "Create, rename, reparent and draw typed edges right on the canvas. dagre lays it out for you, every time.",
-    axesLabel: "two-axis node model",
-    axesTitle: "Infra × software, merged",
-    axesBody:
-      "Every node is an infra type plus zero or more software attachments. Detail and monitoring slots merge across both axes.",
-    monLabel: "per-axis monitoring",
-    monTitle: "One probe per axis",
-    monBody:
-      "Infra reachability and software API checks run side by side. StatusLine picks the primary axis and switches to a pill row.",
-    adaptLabel: "built-in adapters",
-    adaptTitle: "Probe anything — adding one is a file and a line",
-    adaptBody:
-      "Ship with tcp, http, k8s (in-cluster), proxmox (PVE API) and system (node_exporter scrape). A new adapter is a single file plus one register call.",
-    rbLabel: "runbooks",
-    rbTitle: "Markdown, linked to nodes",
-    rbBodyPre: "In-app CodeMirror split-view editor, ",
-    rbBodyPost: " links, git sync and attachments.",
-    showKicker: "in the app",
-    showTitle: "The site is just the app, standing still.",
-    showLede:
-      "Real screens from sorack — your homelab as a live topology graph, and a node's two-axis detail.",
-    shotTopoAlt: "sorack topology view — nodes and typed edges with live status",
-    shotDetailAlt: "sorack node detail — spec, status and related runbooks",
-    qsKicker: "quickstart",
-    qsTitle: "Up and running in minutes.",
-    qsBody:
-      "A React + Hono + Postgres app — run it locally, or self-host on Kubernetes. The full guide is in the docs.",
-    qsCta: "Full guide",
-    qsComment1: "# need Node 22 + any Postgres instance",
-    qsComment2: "# point at your Postgres, then start web + api",
-    footTagline: "sorack — homelab control plane",
+    mapAria: "Example",
+    mapNormal: "Normal",
+    mapDown: "NAS down",
+    mapHint: "Select a node to see its connections.",
+    agentTitle: "Servers report in every 5 seconds",
+    agentBody:
+      "Install dorack-agent on a Linux server, and its CPU, memory and disk use appear on the node along with its containers. The agent opens no port and accepts no remote commands.",
+    agentShotSum: "Node overview: the agent is reporting, CPU 18%, memory 33%, disk 44%",
+    agentShotCheck:
+      "Monitoring settings: the agent is reporting, with the server name and operating system",
+    agentFact1: "Devices without an agent",
+    agentFact1Body: "TCP and HTTP checks confirm that they respond.",
+    agentFact2: "Kubernetes and Proxmox",
+    agentFact2Body: "Dorack reads status from their APIs.",
+    agentFact3: "When something fails",
+    agentFact3Body: "The app raises an alert and keeps a record.",
+    runbookTitle: "Keep the fix next to the node",
+    runbookBody:
+      "Write runbooks in Markdown and link them to nodes. Open a node that failed, and its runbook is right there. You can sync runbooks with a Git repository and look back through earlier versions.",
+    runbookShot: "A runbook for when the NAS stops responding, with links to the nodes it mentions",
+    aiTitle: "AI sees only the nodes you pick",
+    aiBody:
+      "Connect Claude or Codex over MCP. You choose which nodes to share and for how long, and whether AI can only read runbooks or also propose changes. Everything is off until you turn it on.",
+    aiShot: "Choosing the nodes to share with AI and how long the access lasts",
+    installTitle: "Runs on your own server",
+    installBody:
+      "All you need is an x86-64 server with Docker. Your data stays in PostgreSQL on your server.",
+    installCopy: "Copy",
+    installCopied: "Copied",
+    installAfterPre: "Then open ",
+    installAfterMid:
+      " on the server and sign in as admin. The password is the value of DORACK_ADMIN_PASSWORD in ",
+    installAfterPost: ".",
+    installMorePre: "To open it from other computers or run it on Kubernetes, see the ",
+    installMoreLink: "documentation",
+    installMorePost: ".",
+    footLicense: "License (AGPL-3.0)",
+    healthy: "Healthy",
+    error: "Error",
+    issue: "Active issue",
+    timeout: "No response in time",
+    status: "Status",
+    links: "Connections",
+    runbooks: "Runbooks",
+    mount: "Mount",
+    open: "Open",
+    noLinks: "No connections to other nodes.",
+    noRunbook: "No linked runbooks.",
+    lastRun: "Last run succeeded",
+    agent: "Agent",
+    bookNas: "When the NAS stops responding",
+    bookBackup: "Check the nightly backup",
+    bookWorker: "Replace a worker node",
   },
   ko: {
     lang: "ko",
-    title: "sorack — 홈랩 컨트롤 플레인",
+    title: "Dorack: 홈랩을 지도 한 장으로",
     description:
-      "실제로 운영하는 홈랩을 위한 컨트롤 플레인입니다. 인벤토리, 토폴로지, 축별 모니터링을 셀프 호스팅 오픈소스 대시보드 하나에서 다룹니다.",
+      "Dorack은 홈랩의 서버, 가상 머신, 쿠버네티스, 앱을 지도 한 장에 그리고 상태와 연결, 런북을 함께 보여 줍니다. 직접 설치해서 쓰는 오픈소스입니다.",
     docsHref: "/ko/docs/",
-    homeAria: "sorack 홈",
-    brandSub: "홈랩 컨트롤 플레인",
-    navFeatures: "기능",
+    homeAria: "Dorack 홈",
+    navAria: "이 페이지의 내용",
+    navAgent: "모니터링",
+    navRunbook: "런북",
+    navAi: "AI 연결",
+    navInstall: "설치",
     navDocs: "문서",
     langSwitchLabel: "English",
     langSwitchHref: "/",
-    themeLabel: "테마 전환",
-    menuLabel: "메뉴",
-    heroKicker: "홈랩 컨트롤 플레인 · MIT",
-    heroTitlePre: "",
-    heroTitleEm: "실제로 운영하는",
-    heroTitlePost: " 홈랩을 위한 컨트롤 플레인.",
-    heroLede:
-      "인벤토리, 토폴로지, 모니터링을 셀프 호스팅 대시보드 하나에서 다룹니다. 2축 노드, 타입이 있는 엣지, 축별 프로브, 연결된 런북으로 인프라를 그래프 그대로 편집합니다.",
-    ctaGithub: "GitHub에서 보기",
-    ctaDocs: "문서 읽기",
-    featKicker: "기능",
-    featTitle: "홈랩의 모든 것을 캔버스 하나에.",
-    featLede:
-      "셀프 호스팅 인프라가 실제로 동작하는 방식을 그대로 옮긴 기본 요소입니다. 다른 개념으로 바꿔 생각할 필요가 없습니다.",
-    topoLabel: "인벤토리 + 토폴로지",
-    topoTitle: "그래프를 직접 편집",
-    topoBody:
-      "캔버스에서 바로 노드를 만들고, 이름을 바꾸고, 부모를 옮기고, 타입이 있는 엣지를 그립니다. 배치는 dagre가 자동으로 합니다.",
-    axesLabel: "2축 노드 모델",
-    axesTitle: "인프라 × 소프트웨어",
-    axesBody:
-      "모든 노드는 인프라 타입 하나와 0개 이상의 소프트웨어로 이루어집니다. 상세 정보와 모니터링 슬롯은 두 축에서 합쳐집니다.",
-    monLabel: "축별 모니터링",
-    monTitle: "축마다 프로브 하나",
-    monBody:
-      "인프라 도달성 확인과 소프트웨어 API 확인이 나란히 실행됩니다. StatusLine이 주 축을 고르고, 버튼 줄로 다른 축을 볼 수 있습니다.",
-    adaptLabel: "내장 어댑터",
-    adaptTitle: "무엇이든 확인합니다. 어댑터 추가는 파일 하나면 됩니다",
-    adaptBody:
-      "tcp, http, k8s(클러스터 내), proxmox(PVE API), system(node_exporter)이 기본으로 들어 있습니다. 새 어댑터는 파일 하나와 등록 호출 한 줄이면 됩니다.",
-    rbLabel: "런북",
-    rbTitle: "노드에 연결된 마크다운",
-    rbBodyPre: "앱 안의 CodeMirror 분할 편집기, ",
-    rbBodyPost: " 링크, git 동기화, 파일 첨부를 지원합니다.",
-    showKicker: "앱 화면",
-    showTitle: "사이트에 보이는 화면이 곧 앱입니다.",
-    showLede:
-      "sorack의 실제 화면입니다. 홈랩을 토폴로지 그래프로 보는 화면과 노드의 2축 상세 화면입니다.",
-    shotTopoAlt: "sorack 토폴로지 화면: 노드와 타입이 있는 엣지, 실시간 상태",
-    shotDetailAlt: "sorack 노드 상세 화면: 사양, 상태, 관련 런북",
-    qsKicker: "빠른 시작",
-    qsTitle: "몇 분이면 실행할 수 있습니다.",
-    qsBody:
-      "React, Hono, Postgres로 만든 앱입니다. 로컬에서 실행하거나 쿠버네티스에 직접 호스팅할 수 있습니다. 자세한 안내는 문서에 있습니다.",
-    qsCta: "전체 안내",
-    qsComment1: "# Node 22와 PostgreSQL 인스턴스가 필요합니다",
-    qsComment2: "# Postgres 접속 정보를 설정하고 web과 api를 시작합니다",
-    footTagline: "sorack — 홈랩 컨트롤 플레인",
+    themeLabel: "테마",
+    themeLight: "라이트",
+    themeDark: "다크",
+    heroTitle1: "NAS가 멈추면",
+    heroTitle2: "무엇이 같이 멈추나요?",
+    heroLede: "Dorack은 홈랩의 서버, 가상 머신, 쿠버네티스, 앱을 지도 한 장에 그립니다. 상태와 연결, 고치는 방법까지 같은 자리에서 봅니다.",
+    ctaInstall: "설치하기",
+    ctaDocs: "문서 보기",
+    mapAria: "예시 상황",
+    mapNormal: "평소",
+    mapDown: "NAS 장애",
+    mapHint: "노드를 누르면 연결이 보입니다.",
+    agentTitle: "서버가 5초마다 상태를 보냅니다",
+    agentBody:
+      "Linux 서버에 dorack-agent를 설치하면 CPU, 메모리, 디스크 사용량과 컨테이너가 노드에 바로 나타납니다. 에이전트는 포트를 열지 않고 원격 명령도 받지 않습니다.",
+    agentShotSum: "노드 개요: 에이전트 정상 수신 중, CPU 18%, 메모리 33%, 디스크 44%",
+    agentShotCheck: "모니터링 설정: 에이전트 정상 수신 중, 서버 이름과 운영체제",
+    agentFact1: "설치할 수 없는 장비",
+    agentFact1Body: "TCP와 HTTP로 응답을 확인합니다.",
+    agentFact2: "쿠버네티스와 Proxmox",
+    agentFact2Body: "각 API에서 상태를 읽습니다.",
+    agentFact3: "장애가 나면",
+    agentFact3Body: "앱 알림으로 알려 주고 기록을 남깁니다.",
+    runbookTitle: "고치는 방법을 그 노드 옆에 둡니다",
+    runbookBody:
+      "런북은 마크다운으로 쓰고 노드에 연결합니다. 장애가 난 노드를 열면 그 노드의 런북이 바로 보입니다. Git 저장소와 동기화하고, 이전 버전도 다시 볼 수 있습니다.",
+    runbookShot: "NAS가 응답하지 않을 때 보는 런북. 본문에 나온 노드로 바로 이동할 수 있습니다",
+    aiTitle: "AI에게는 고른 노드만 보여 줍니다",
+    aiBody:
+      "Claude나 Codex를 MCP로 연결합니다. 공유할 노드와 기간을 정하고, 런북은 읽기만 허용하거나 수정을 제안받을 수 있습니다. 직접 켜기 전에는 모두 꺼져 있습니다.",
+    aiShot: "AI와 공유할 노드와 유효기간을 고르는 화면",
+    installTitle: "내 서버에서 실행합니다",
+    installBody: "Docker를 설치한 x86-64 서버만 있으면 됩니다. 데이터는 내 서버의 PostgreSQL에 저장됩니다.",
+    installCopy: "복사",
+    installCopied: "복사함",
+    installAfterPre: "설치한 서버에서 ",
+    installAfterMid: " 주소를 열고 admin으로 로그인합니다. 비밀번호는 DORACK_ADMIN_PASSWORD 값이며, 다음 파일에 있습니다: ",
+    installAfterPost: ".",
+    installMorePre: "다른 컴퓨터에서 접속하거나 쿠버네티스에 설치하는 방법은 ",
+    installMoreLink: "문서",
+    installMorePost: "에 있습니다.",
+    footLicense: "라이선스(AGPL-3.0)",
+    healthy: "정상",
+    error: "장애",
+    issue: "활성 이슈",
+    timeout: "응답 시간 초과",
+    status: "상태",
+    links: "연결",
+    runbooks: "런북",
+    mount: "마운트",
+    open: "열기",
+    noLinks: "다른 노드와 연결이 없습니다.",
+    noRunbook: "연결된 런북이 없습니다.",
+    lastRun: "마지막 실행 성공",
+    agent: "에이전트",
+    bookNas: "NAS가 응답하지 않을 때",
+    bookBackup: "야간 백업 확인",
+    bookWorker: "워커 노드 교체",
   },
 } as const;
 
@@ -146,10 +169,6 @@ export type Lang = keyof typeof landing;
 // the other would otherwise render as an empty element on one page only, which
 // looks like a layout choice. Checked on every build because the site build
 // does not run the TypeScript checker.
-// Word order differs: Korean puts the emphasised phrase first, so the part
-// before it is empty. Every other key must have text.
-const OPTIONAL_EMPTY = new Set(["heroTitlePre", "heroTitlePost"]);
-
 export function strings(lang: Lang) {
   const want = Object.keys(landing.en).sort().join(",");
   for (const l of Object.keys(landing) as Lang[]) {
@@ -160,9 +179,7 @@ export function strings(lang: Lang) {
       throw new Error(`landing strings: "${l}" is missing [${missing}] and has extra [${extra}]`);
     }
     for (const [k, v] of Object.entries(landing[l])) {
-      if (typeof v !== "string" || (v.trim() === "" && !OPTIONAL_EMPTY.has(k))) {
-        throw new Error(`landing strings: "${l}.${k}" is empty`);
-      }
+      if (typeof v !== "string" || v.trim() === "") throw new Error(`landing strings: "${l}.${k}" is empty`);
     }
   }
   return landing[lang];

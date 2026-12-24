@@ -1,0 +1,69 @@
+/* Keep the equipment facets and both theme surfaces together for each family. */
+:is(.dorack-node-card, .dorack-node-icon)[data-palette="router"] {
+  --card-bg: #1c3033;
+  --card-light: #e0f1f1;
+  --facet-top: #ace6e2;
+  --facet-left: #65babd;
+  --facet-right: #3a818b;
+  --facet-ink: #193e48;
+}
+:is(.dorack-node-card, .dorack-node-icon)[data-palette="host"] {
+  --card-bg: #282d34;
+  --card-light: #edf0f4;
+  --facet-top: #e3e8ef;
+  --facet-left: #a8b4c5;
+  --facet-right: #73849b;
+  --facet-ink: #34465a;
+}
+:is(.dorack-node-card, .dorack-node-icon):is([data-palette="vm"], [data-palette="ct"]) {
+  --card-bg: #1f2d41;
+  --card-light: #e4efff;
+  --facet-top: #b0d5ff;
+  --facet-left: #659fe6;
+  --facet-right: #3c6da9;
+  --facet-ink: #1c4268;
+}
+:is(.dorack-node-card, .dorack-node-icon):is([data-palette="cluster"], [data-palette="ns"], [data-palette="tier"]) {
+  --card-bg: #282d44;
+  --card-light: #e9eafd;
+  --facet-top: #d0d1ff;
+  --facet-left: #9499eb;
+  --facet-right: #6066b6;
+  --facet-ink: #36396c;
+}
+.dorack-node-card[data-palette="cluster"] {
+  --card-bg: #2c3049;
+  --card-border: #49525e;
+}
+:is(.dorack-node-card, .dorack-node-icon):is([data-palette="svc"], [data-palette="cron"]) {
+  --card-bg: #30283e;
+  --card-light: #f1eafa;
+  --facet-top: #e3d5ff;
+  --facet-left: #ba99e1;
+  --facet-right: #8768b4;
+  --facet-ink: #534171;
+}
+:is(.dorack-node-card, .dorack-node-icon):is([data-palette="share"], [data-palette="pvc"]) {
+  --card-bg: #332d28;
+  --card-light: #f5ede2;
+  --facet-top: #f1ddc1;
+  --facet-left: #c4a581;
+  --facet-right: #937553;
+  --facet-ink: #564630;
+}
+:is(.dorack-node-card, .dorack-node-icon):is([data-palette="app"], [data-palette="ext"]) {
+  --card-bg: #1d303d;
+  --card-light: #e1f2fb;
+  --facet-top: #bfe7fb;
+  --facet-left: #8ac9ed;
+  --facet-right: #4d8eb9;
+  --facet-ink: #27495e;
+}
+
+.dorack-node-icon { display: block; flex: none; }
+:root[data-theme="light"] .dorack-node-icon { filter: brightness(0.82) saturate(1.2); }
+
+/* At 18px the smallest details fall between pixels. Preserve the silhouette
+   and give fine strokes a one-pixel minimum in the 48-unit viewBox. */
+.dorack-node-icon[data-compact] .node-icon-fine { display: none; }
+.dorack-node-icon[data-compact] [stroke-width] { stroke-width: 3; }

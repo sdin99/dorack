@@ -1,4 +1,4 @@
-// Git config resolution. Env vars (`SORACK_GIT_*`) take precedence over
+// Git config resolution. Env vars (`DORACK_GIT_*`) take precedence over
 // the DB row written from the Settings UI — so an operator can pin
 // values via k8s secret / Helm values without the UI being able to
 // overwrite them, while a public self-hoster can do everything from the
@@ -15,13 +15,13 @@ import type { GitConfig } from "./client.js";
 import { decryptToken } from "./crypto.js";
 
 const ENV = {
-  ENABLED: process.env.SORACK_GIT_ENABLED, // string "true" | "false" | undefined
-  REMOTE: process.env.SORACK_GIT_REMOTE || undefined,
-  BRANCH: process.env.SORACK_GIT_BRANCH || undefined,
-  USERNAME: process.env.SORACK_GIT_USERNAME || undefined,
-  TOKEN: process.env.SORACK_GIT_TOKEN || undefined,
-  AUTHOR_NAME: process.env.SORACK_GIT_AUTHOR_NAME || undefined,
-  AUTHOR_EMAIL: process.env.SORACK_GIT_AUTHOR_EMAIL || undefined,
+  ENABLED: process.env.DORACK_GIT_ENABLED, // string "true" | "false" | undefined
+  REMOTE: process.env.DORACK_GIT_REMOTE || undefined,
+  BRANCH: process.env.DORACK_GIT_BRANCH || undefined,
+  USERNAME: process.env.DORACK_GIT_USERNAME || undefined,
+  TOKEN: process.env.DORACK_GIT_TOKEN || undefined,
+  AUTHOR_NAME: process.env.DORACK_GIT_AUTHOR_NAME || undefined,
+  AUTHOR_EMAIL: process.env.DORACK_GIT_AUTHOR_EMAIL || undefined,
 } as const;
 
 interface DbRow {

@@ -48,7 +48,7 @@ def main(argv: list[str]) -> int:
         print(f"✗ found 0 pages under {dist} — the enumeration is broken")
         return 2
 
-    sources = sorted(SRC.rglob("*.md"))
+    sources = sorted(SRC.rglob("*.md*"))
     if not sources:
         print(f"✗ found 0 markdown sources under {SRC} — the enumeration is broken")
         return 2

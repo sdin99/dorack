@@ -18,7 +18,10 @@ export class ValidationError extends Error {
   }
 }
 
+import { agentProbeError, containerProbeError, isAgentProbe, isContainerProbe } from "../agents/policy.js";
+import { validMultiplier } from "../health/current.js";
 import { NODE_TYPES } from "./node-types.js";
+import { serviceSoftwareError } from "./service-software.js";
 
 const NODE_ID = /^[a-z0-9][a-z0-9/_-]{0,127}$/;
 const STATUSES = ["ok", "warn", "err", "unknown"] as const;
@@ -78,13 +81,40 @@ export interface NodeInput {
   position?: { x: number; y: number } | null;
 }
 
-// `partial` is the PATCH case: absent fields mean "leave alone", so only what
-// is present gets checked.
+// Only a public endpoint and scheduling options belong in inventory.
+function checkProbePolicy(value: unknown, key?: string) {
+  const probe = value as Record<string, unknown> | undefined;
+  if (probe?.freshnessMultiplier !== undefined && !validMultiplier(probe.freshnessMultiplier)) {
+    throw new ValidationError("freshnessMultiplier must be an integer from 2 to 10");
+  }
+  if (probe?.transport === "agent") {
+    const error = key || !isAgentProbe(probe) ? "only a node's own system check can use an agent" : agentProbeError(probe);
+    if (error) throw new ValidationError(error);
+  }
+  if (probe?.transport === "container") {
+    const error = key || !isContainerProbe(probe) ? "only a node's own check can follow a container" : containerProbeError(probe);
+    if (error) throw new ValidationError(error);
+  }
+  if (probe?.type !== "postgresql") return;
+  const allowed = ["type", "host", "port", "database", "intervalMs", "failureThreshold", "timeoutMs", "freshnessMultiplier"];
+  if (key !== "postgresql" || Object.keys(probe).some(k => !allowed.includes(k)) ||
+    typeof probe.host !== "string" || !probe.host || /[@/,\s]/.test(probe.host) ||
+    typeof probe.database !== "string" || !probe.database || probe.database.includes("://") ||
+    typeof probe.port !== "number" || !Number.isInteger(probe.port) || probe.port < 1 || probe.port > 65535 ||
+    allowed.slice(4).some(k => k in probe && (!Number.isSafeInteger(probe[k]) || Number(probe[k]) < 1))) {
+    throw new ValidationError("Invalid PostgreSQL endpoint. Configure credentials on the server only.");
+  }
+}
+
+// In a partial PATCH only the supplied fields need validation.
 export function validateNode(body: unknown, { partial = false } = {}): NodeInput {
   const b = plainObject(body, "body");
   if (!b) throw new ValidationError("body must be a JSON object");
 
   const out: NodeInput = {};
+  if ("uid" in b) throw new ValidationError("uid is read-only");
+  if ("editVersion" in b) throw new ValidationError("editVersion is read-only");
+  if ("archivedAt" in b) throw new ValidationError("archivedAt is read-only");
 
   if (!partial || b.id !== undefined) {
     const id = str(b.id, "id", 128);
@@ -121,13 +151,39 @@ export function validateNode(body: unknown, { partial = false } = {}): NodeInput
     out.status = b.status as NodeInput["status"];
   }
   if (b.meta !== undefined) out.meta = plainObject(b.meta, "meta");
+  checkProbePolicy(out.meta?.probe);
+  for (const [id, probe] of Object.entries(out.meta?.softwareProbes ?? {})) checkProbePolicy(probe, id);
+  for (const [id, profile] of Object.entries(out.meta?.softwareSettings ?? {})) {
+    const links = stringArray((profile as { edgeIds?: unknown } | null)?.edgeIds, "edgeIds");
+    if (links?.some(link => !isEdgeId(link))) {
+      throw new ValidationError("edgeIds must contain canonical edge UUIDs");
+    }
+    checkProbePolicy((profile as { endpoint?: unknown } | null)?.endpoint, id);
+    const modes = (profile as { fieldModes?: unknown } | null)?.fieldModes;
+    if (modes !== undefined) {
+      const values = plainObject(modes, "fieldModes");
+      if (Object.values(values ?? {}).some(mode => typeof mode !== "string" || !["auto", "manual", "unset"].includes(mode))) {
+        throw new ValidationError("Each fieldModes entry must be auto, manual or unset");
+      }
+    }
+  }
   if (b.tags !== undefined) out.tags = stringArray(b.tags, "tags");
   if (b.position !== undefined) out.position = position(b.position);
 
   if (partial && Object.keys(out).length === 0) {
     throw new ValidationError("no known fields to update");
   }
+  // Both the append-with-ordering and the single-node route create nodes.
+  // PATCH needs the locked existing row and is checked after the merge.
+  if (!partial && out.type) {
+    const issue = serviceSoftwareError(out.type, out.meta ?? {});
+    if (issue) throw new ValidationError(issue);
+  }
   return out;
+}
+
+export function isEdgeId(id: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id);
 }
 
 export interface EdgeInput {

@@ -1,79 +1,92 @@
-// Shared pull state + handler. Both the Settings → Runbook panel and
-// the runbook-screen GitInline bar need the same fetch/error/timeout
-// dance around POST /api/git/pull; this hook is the single owner so the
-// two UIs can't drift. (Commit & Push state lives inside its own modal,
-// so it doesn't need to ride along here.)
+// Shared state and handlers for the git actions that need no form: pull,
+// push, clone and adopt. Settings → Runbook and the runbook-screen GitInline
+// bar both use this hook, so the two cannot drift. (Commit & Push lives in
+// its own modal.)
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
-import { gitAdopt, gitPull } from "@/lib/data-source/api";
+import { gitAdopt, gitClone, gitPull, gitPush, type GitKeep, type GitOverlap } from "@/lib/data-source/api";
+import { useDorack } from "@/lib/data-source/DorackData";
+import { gitErrorText } from "./git-error";
 
+// `stay`: good news that still asks for something, so it does not fade.
+export interface GitMessage { text: string; failed: boolean; stay?: boolean }
 export interface GitActions {
-  pulling: boolean;
-  pullMsg: string;
+  busy: boolean;
+  message: GitMessage | null;
   pull: () => Promise<void>;
+  // Set while a pull waits for a choice; `keep` answers and pulls again.
+  overlap: { at: string; files: GitOverlap[] } | null;
+  keep: (sides: GitKeep["files"]) => Promise<void>;
+  dismissOverlap: () => void;
+  push: () => Promise<void>;
+  clone: () => Promise<void>;
   adopt: () => Promise<void>;
 }
 
 export function useGitActions(): GitActions {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const [pulling, setPulling] = useState(false);
-  const [pullMsg, setPullMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<GitMessage | null>(null);
+  const [overlap, setOverlap] = useState<GitActions["overlap"]>(null);
+  const { RUNBOOKS } = useDorack();
+  const fade = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(fade.current), []);
 
-  const pull = async () => {
-    setPulling(true);
-    setPullMsg("");
+  const run = async (action: () => Promise<GitMessage>) => {
+    clearTimeout(fade.current);
+    setBusy(true);
+    setMessage(null);
+    let result: GitMessage;
     try {
-      const r = await gitPull();
-      setPullMsg(r.ok ? t("git.pullOk") : t("git.pullErr", { reason: r.reason }));
+      result = await action();
     } catch (ex: any) {
-      setPullMsg(t("git.pullErr", { reason: String(ex?.message ?? ex) }));
-    } finally {
-      setPulling(false);
-      qc.invalidateQueries({ queryKey: ["git-status"] });
-      // Auto-fade so the inline header doesn't keep a stale message
-      // pinned indefinitely.
-      setTimeout(() => setPullMsg(""), 4000);
+      result = { text: String(ex?.message ?? ex), failed: true };
     }
+    setMessage(result);
+    setBusy(false);
+    qc.invalidateQueries({ queryKey: ["git-status"] });
+    qc.invalidateQueries({ queryKey: ["git-branches"] });
+    qc.invalidateQueries({ queryKey: ["git-diff"] });
+    // Good news can leave on its own. A failure says what to do next, so it
+    // stays until the next attempt.
+    if (!result.failed && !result.stay) fade.current = setTimeout(() => setMessage(null), 4000);
   };
 
-  // Adopt: only offered when the directory has content, a remote is set and
-  // it is not a repo yet. Shares pullMsg so the panel has one message line
-  // rather than two competing for the same corner.
-  const adopt = async () => {
-    setPulling(true);
-    setPullMsg("");
-    try {
-      const r = await gitAdopt();
-      if (r.ok) {
-        setPullMsg(t("git.adoptOk", {
-          count: r.filesCommitted,
-          defaultValue: r.merged
-            ? "Adopted and merged with the remote ({{count}} file(s))"
-            : "Adopted ({{count}} file(s))",
-        }));
-      } else if (r.conflicts?.length) {
-        // Name the files. "Conflict" on its own leaves the user to go and
-        // find out which, and they cannot see the remote from here.
-        setPullMsg(t("git.adoptConflict", {
-          files: r.conflicts.join(", "),
-          defaultValue: "The remote already has: {{files}}. Rename one side and try again.",
-        }));
-      } else {
-        setPullMsg(t("git.adoptErr", { reason: r.reason, defaultValue: "Could not adopt: {{reason}}" }));
-      }
-    } catch (ex: any) {
-      setPullMsg(t("git.adoptErr", { reason: String(ex?.message ?? ex), defaultValue: "Could not adopt: {{reason}}" }));
-    } finally {
-      setPulling(false);
-      qc.invalidateQueries({ queryKey: ["git-status"] });
-      // Longer than pull's 4s: a conflict message names files the user has
-      // to act on, and four seconds is not long enough to read and copy them.
-      setTimeout(() => setPullMsg(""), 15000);
-    }
-  };
+  const pullWith = (answer?: GitKeep) => run(async () => {
+    const r = await gitPull(answer);
+    setOverlap(!r.ok && r.overlaps && r.at ? { at: r.at, files: r.overlaps } : null);
+    if (!r.ok) return { text: gitErrorText(t, r), failed: true };
+    if (!r.merged) return { text: t("git.pullOk"), failed: false };
+    // Lines from both sides fitted together, but only a reader can tell
+    // whether the procedure still makes sense.
+    const names = (r.combined ?? []).map(p => p.replace(/\.md$/, "")).map(id => RUNBOOKS[id]?.title ?? id).join(", ");
+    return { text: t("git.pullMerged") + (names && " " + t("git.pullCombined", { names })), failed: false, stay: true };
+  });
+  const pull = () => pullWith();
+  const keep = (files: GitKeep["files"]) => overlap ? pullWith({ at: overlap.at, files }) : Promise.resolve();
+  const dismissOverlap = () => setOverlap(null);
 
-  return { pulling, pullMsg, pull, adopt };
+  const push = () => run(async () => {
+    const r = await gitPush();
+    return r.ok ? { text: t("git.pushOk"), failed: false } : { text: gitErrorText(t, r), failed: true };
+  });
+
+  const clone = () => run(async () => {
+    const r = await gitClone();
+    return r.ok ? { text: t("git.cloneOk"), failed: false } : { text: gitErrorText(t, r), failed: true };
+  });
+
+  const adopt = () => run(async () => {
+    const r = await gitAdopt();
+    if (r.ok) return { text: t("git.adoptOk", { count: r.filesCommitted }), failed: false };
+    // Name the files. "Conflict" on its own leaves the user to go and find
+    // out which, and they cannot see the remote from here.
+    if (r.conflicts?.length) return { text: t("git.adoptConflict", { files: r.conflicts.join(", ") }), failed: true };
+    return { text: gitErrorText(t, r), failed: true };
+  });
+
+  return { busy, message, pull, overlap, keep, dismissOverlap, push, clone, adopt };
 }

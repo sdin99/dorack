@@ -1,134 +1,63 @@
 ---
-title: Node types & meta
-description: The type vocabulary a node may take, and who owns each key under meta.
+title: Node types
+description: What each node type is for, its default check method, and how to choose and change a type.
 ---
 
-A node has a `type` and a `meta` object. The type decides which fields the
-detail panel shows. `meta` holds data written by you, by the collector, and by
-any tool that syncs an inventory into sorack. This page is the reference for
-both. It is most useful if you are writing a tool that calls
-[`/api/nodes`](/docs/api/).
+The type of a node decides which details it shows and which [check methods](/docs/monitoring/#set-up-a-check) you
+can choose.
 
-## The type vocabulary
+## Types
 
-`type` must be one of the values below. The API rejects any other value with a
-400 error whose message lists the accepted types.
+### Servers
 
-| `type` | Use for | Default probe |
+| Type | Use for | Check methods |
 | --- | --- | --- |
-| `host` | A physical or bare-metal machine. | `system` |
-| `vm` | A virtual machine on a hypervisor. | `system` |
-| `container` | An OS-level container, such as LXC. | `system` |
-| `router` | The gateway between your LAN and the internet. | `tcp` |
-| `k8s_cluster` | A Kubernetes cluster. | `k8s` |
-| `k8s_namespace` | A namespace that groups workloads. | `k8s` |
-| `k8s_service` | A Service that exposes pods. | `k8s` |
-| `k8s_pvc` | A PersistentVolumeClaim. | `k8s` |
-| `k8s_cronjob` | A scheduled batch job. | `k8s` |
-| `external_service` | A service you depend on but do not run. | `http` |
-| `hosted_app` | An app you deploy and maintain that runs on another provider's platform. | `http` |
-| `share` | A network file share (NFS, SMB). | `tcp` |
+| **Physical host** | A server that runs its operating system directly on the hardware | **Agent**, System, TCP, HTTP |
+| **Virtual machine** | A virtual machine on a hypervisor | **Agent**, System, TCP, HTTP |
+| **Container** | An LXC or Docker container | **Agent**, System, TCP, HTTP |
 
-sorack also accepts four short forms: `ct` (`container`), `ns`
-(`k8s_namespace`), `pvc` (`k8s_pvc`), and `svc` (`k8s_service`). They are not
-separate types. The detail panel and the type picker treat them as the full
-type.
+### Kubernetes
 
-### Two pairs that are easy to get wrong
-
-**`external_service` or `hosted_app`.** Choose by whether you can change it,
-not by where it runs. A function you deploy and patch is a `hosted_app`, even
-though another provider runs it. The provider's platform itself is an
-`external_service`. Do not use `host` for a third-party service: its `ip`,
-`os`, `kernel`, and `uptime` fields would always be empty.
-
-**`k8s_service` or `k8s_cronjob`.** A CronJob has no cluster IP, ports,
-selector, or endpoints, so the Service fields do not apply. The CronJob type
-shows `schedule`, `lastScheduleTime`, `lastSuccessfulTime`, `lastStatus`, and
-`suspend`. sorack [reports these values but does not grade
-them](/docs/adapters/#kubernetes).
-
-## `meta`
-
-`meta` is a free-form object. Its keys fall into three groups, depending on who
-writes them. Each group should have only one writer.
-
-| Group | Written by | Example keys |
+| Type | Use for | Check methods |
 | --- | --- | --- |
-| Your fields | You, in the UI or through the API | `role`, `ip`, `provider`, `software` |
-| Observations | The collector, on every check | Everything under `observed.*` |
-| Sync annotations | A tool that syncs an inventory into sorack | `syncedBy`, `probeSkipped`, `adr` |
+| **K8s Cluster** | A Kubernetes cluster | **K8S**, TCP, HTTP |
+| **K8s Namespace** | A namespace of a cluster | **K8S** |
+| **K8s Service** | A fixed address in front of pods | **K8S**, TCP, HTTP |
+| **K8s PVC** | Persistent storage that is attached to pods | **K8S** |
+| **K8s CronJob** | A job that runs on a schedule | **K8S** |
 
-Two rules apply to both `POST` and `PATCH`:
+### Network, storage and external
 
-- A `null` value deletes the key. sorack does not store `null`.
-- `observed` is ignored. Only the collector writes observations.
+| Type | Use for | Check methods |
+| --- | --- | --- |
+| **Router** | The device between your network and the internet | **TCP**, HTTP |
+| **Share** | Storage shared over NFS or SMB | **TCP** |
+| **External Service** | A service that another company runs and you only use | **HTTP**, TCP |
+| **Hosted App** | An app you made and deployed to another company's platform | **HTTP**, TCP |
 
-`PATCH` merges `meta` instead of replacing it, so send only the keys you want
-to change. How deep the merge goes depends on the key:
+The method in bold is the default. For a **Container** whose parent has an agent that collects Docker containers, the
+default is **Container state**.
 
-| Key | On `PATCH` |
-| --- | --- |
-| `manual`, `softwareProbes` | Merged one level deeper. Other entries are kept. |
-| `observed` | Ignored. The stored value is kept. |
-| Any other key | Replaced as a whole. |
+The K8S method checks the whole namespace you enter. It does not check a single Service or CronJob.
 
-For example, `{"meta":{"manual":{"ip":"10.0.0.2"}}}` changes `ip` and keeps the
-other manual fields. `{"meta":{"adr":[…]}}` replaces the whole array.
+## Choose a type
 
-`POST` and `PATCH` both return the node with the stored fields and a
-`monitored` boolean that sorack computes.
+### External service or hosted app
 
-### Keys a sync writes
+If you can fix it yourself when it breaks, it is a **Hosted App**. If you have to wait for the company that runs it,
+it is an **External Service**. For example, a function that you deploy to a serverless platform is a hosted app, and
+the platform is an external service.
 
-These three keys let a tool that manages nodes from another source of truth
-explain itself in the UI. All three are optional. They are ordinary `meta`
-keys, so you can also set them by hand.
+### Node or software
 
-**`syncedBy`** is a string that names the tool that wrote the node.
+Do not add a node for a database or a web server that is installed on a server. [Register it as
+software](/docs/map/#register-software) on the node where it runs. If it runs in a virtual machine or a container
+with its own IP address, add that machine or container as a node.
 
-```jsonc
-{ "meta": { "syncedBy": "inventory-sync" } }
-```
+## Change the type
 
-The detail panel shows *from inventory-sync* next to the values the tool wrote.
-The tooltip says that edits made there may be replaced on the tool's next run.
-The fields remain editable.
+Right-click the node on the map and select **Configure type…**. Choose a new type, review what changes, and select
+**Apply change**.
 
-**`probeSkipped`** is a string that explains why a node has no probe.
-
-```jsonc
-{ "meta": { "probeSkipped": "behind an identity proxy; 200 means the proxy" } }
-```
-
-A node can be [**not monitored**](/docs/concepts/#not-monitored-is-not-unknown)
-because nobody has set up a probe yet, or because a probe would give a wrong
-answer. `probeSkipped` records the second case. It appears next to the
-*not monitored* label and nowhere else, so a monitored node never shows it.
-
-**`adr`** is an array of decision records that explain why the node exists.
-
-```jsonc
-{
-  "meta": {
-    "adr": [
-      { "id": "ADR-014", "title": "One namespace per app", "url": "https://…" }
-    ]
-  }
-}
-```
-
-`id` is required. If `title` is missing, the `id` is shown instead. `url` is
-shown as a link only if it starts with `http://` or `https://`.
-
-sorack stores links only, not the reasoning itself. Keep the decision record in
-the repository where it is written and reviewed.
-
-If the array is empty, the detail panel does not show the "Related decisions"
-section.
-
-:::note
-sorack stores keys it does not recognize and returns them unchanged, so you can
-keep your own data in `meta`. A misspelled key is not an error, so check the
-detail panel after your first write.
-:::
+The parent and the connections stay the same. Software that the new type cannot have is unregistered, and Dorack
+lists it before you apply. Programs installed on the server are not affected.

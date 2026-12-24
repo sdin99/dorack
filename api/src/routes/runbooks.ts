@@ -18,7 +18,9 @@ import { withLock, treeLockKey } from "../lib/locks.js";
 // window.
 const TREE = () => treeLockKey(env.RUNBOOKS_DIR);
 import { writeRow } from "../runbooks/writer.js";
+import { currentRow } from "../runbooks/sync.js";
 import { defaultMeta, type RunbookRow, type RunbookMeta } from "../runbooks/loader.js";
+import { versionRoutes } from "../runbooks/versions.js";
 import { TEMPLATES } from "../runbooks/templates.js";
 import {
   AttachmentError,
@@ -33,6 +35,7 @@ import {
 const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024; // 25 MB
 
 export const runbooksRoutes = new Hono();
+runbooksRoutes.route("/", versionRoutes);
 
 runbooksRoutes.get("/", async (c) => {
   const rows = await db.select().from(runbooks);
@@ -184,8 +187,8 @@ runbooksRoutes.post("/", async (c) => {
   };
   return withLock(`runbook:${id}`, () => withLock(TREE(), async () => {
     await writeRow(env.RUNBOOKS_DIR, row);
-    await db.insert(runbooks).values(row).onConflictDoNothing();
-    return c.json(row, 201);
+    const [saved] = await db.insert(runbooks).values(row).onConflictDoNothing().returning();
+    return c.json(saved ?? row, 201);
   }));
 });
 
@@ -196,11 +199,14 @@ runbooksRoutes.patch("/:id", async (c) => {
   // client upload. The select must sit INSIDE the lock: two concurrent
   // PATCHes ({markdown} and {status}) that both read the same stale row
   // would otherwise each write a full document that reverts the other's
-  // field (lost update).
+  // field (lost update). If-Match covers what the lock cannot: an editor
+  // that opened the document before someone else changed the same field.
   const patch = await c.req.json().catch(() => ({})) as Partial<RunbookRow>;
   return withLock(`runbook:${id}`, () => withLock(TREE(), async () => {
-    const [cur] = await db.select().from(runbooks).where(eq(runbooks.id, id));
+    const cur = await currentRow(id);
     if (!cur) return c.json({ error: "not found" }, 404);
+    const seen = c.req.header("If-Match");
+    if (seen && seen !== `"${cur.revision}"`) return c.json({ error: "runbook changed" }, 412);
     const curMeta = (cur.meta as RunbookMeta) ?? defaultMeta();
     const next: RunbookRow = {
       id: cur.id,
@@ -215,8 +221,9 @@ runbooksRoutes.patch("/:id", async (c) => {
       meta: mergeMeta(curMeta, patch.meta as Partial<RunbookMeta> | undefined),
     };
     await writeRow(env.RUNBOOKS_DIR, next);
-    await db.update(runbooks).set({ ...next, updatedAt: new Date() }).where(eq(runbooks.id, id));
-    return c.json(next);
+    const [saved] = await db.update(runbooks).set({ ...next, updatedAt: new Date() })
+      .where(eq(runbooks.id, id)).returning();
+    return c.json(saved);
   }));
 });
 
@@ -225,7 +232,10 @@ runbooksRoutes.delete("/:id", async (c) => {
   if (!ID_RE.test(id)) return c.json({ error: "bad id" }, 400);
   return withLock(`runbook:${id}`, () => withLock(TREE(), async () => {
     const filePath = path.join(env.RUNBOOKS_DIR, `${id}.md`);
-    await unlink(filePath).catch(() => undefined);
+    try { await unlink(filePath); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") return c.json({ error: "delete_failed" }, 503);
+    }
     await db.delete(runbooks).where(eq(runbooks.id, id));
     return c.body(null, 204);
   }));

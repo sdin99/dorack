@@ -1,0 +1,10 @@
+# Compose override used only by the compatibility checks.
+services:
+  runtime:
+    build:
+      context: ../..
+  bench:
+    build:
+      context: ./rust
+      additional_contexts:
+        runtime: service:runtime

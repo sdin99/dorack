@@ -12,7 +12,8 @@
 //   - No shell escape surface.
 
 import git from "isomorphic-git";
-import http from "isomorphic-git/http/node";
+import matter from "gray-matter";
+import nodeHttp from "isomorphic-git/http/node";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { withLock, treeLockKey } from "../lib/locks.js";
@@ -26,9 +27,62 @@ export interface GitConfig {
   authorEmail?: string;
 }
 
+// What went wrong, for the UI to put in the reader's language. `reason` keeps
+// the library's own text beside it.
+export type GitErrorCode =
+  | "auth" | "not_found" | "network" | "tls" | "address" | "refused"
+  | "branch" | "dirty" | "diverged" | "overlap" | "unmergeable" | "incomplete" | "not_empty" | "nothing" | "exists" | "name";
+export interface GitFailure { ok: false; reason: string; code?: GitErrorCode; branches?: string[] }
+
+// Both sides changed the same lines of a file, or one deleted what the other
+// changed. `here` and `remote` are its two texts, null where it is deleted
+// and absent for a file that is not text. `at` names the two commits that were
+// compared; an answer is only used while they are still the ones.
+export interface Overlap { path: string; here?: string | null; remote?: string | null }
+export type KeepSide = "here" | "remote";
+export interface Keep { at: string; files: Record<string, KeepSide> }
+type PullResult = { ok: true; merged?: boolean; combined?: string[] } | (GitFailure & { overlaps?: Overlap[]; at?: string });
+
+export function gitFailure(e: unknown): GitFailure {
+  const { code = "", message, data } = (e ?? {}) as { code?: string; message?: string; data?: { statusCode?: number } };
+  return { ok: false, reason: message ?? String(e), code: errorCode(code, data?.statusCode ?? 0) };
+}
+
+function errorCode(code: string, status: number): GitErrorCode | undefined {
+  if (code === "HttpError") {
+    if (status === 401 || status === 403) return "auth";
+    if (status === 404) return "not_found";
+    return status === 429 || status >= 500 ? "network" : undefined;
+  }
+  // No token to answer the server's challenge with.
+  if (code === "UserCanceledError") return "auth";
+  // The address answered, but with a web page.
+  if (code === "SmartHttpError") return "not_found";
+  if (code === "UrlParseError" || code === "UnknownTransportError") return "address";
+  if (code === "PushRejectedError") return "diverged";
+  if (code === "GitPushError") return "refused";
+  if (/CERT|SIGNATURE|_TLS_|_SSL_/.test(code)) return "tls";
+  if (/^E(NOTFOUND|AI_AGAIN|CONN|TIMEDOUT|HOSTUNREACH|NETUNREACH|PIPE)/.test(code)) return "network";
+  return undefined;
+}
+
+// A server that accepts the connection and then says nothing would hold the
+// git lock for good. Uploading a pack may take longer than asking for refs.
+const http: typeof nodeHttp = {
+  request: (req) => {
+    let timer: NodeJS.Timeout;
+    const limit = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(Object.assign(new Error("the git server did not answer in time"), { code: "ETIMEDOUT" })),
+        req.method === "POST" ? 60_000 : 10_000);
+    });
+    return Promise.race([nodeHttp.request(req), limit]).finally(() => clearTimeout(timer));
+  },
+};
+
 export interface GitStatus {
   configured: boolean;          // remote set somewhere (env or DB)
   repo: boolean;                // dir is a git working tree
+  empty?: boolean;              // not a repo and holds no files: clone, not adopt
   branch?: string;
   dirty: number;                // file count w/ uncommitted changes
   dirtyFiles: string[];         // those file paths (UI surfaces per-runbook diff)
@@ -37,6 +91,7 @@ export interface GitStatus {
   lastFetchAt?: string;         // ISO timestamp of last successful fetch
   remote?: string;              // remote URL (masked elsewhere if needed)
   error?: string;               // surfaces fetch/auth failures w/o crashing status
+  errorCode?: GitErrorCode;
 }
 
 function onAuth(cfg: GitConfig) {
@@ -51,7 +106,7 @@ function onAuth(cfg: GitConfig) {
 
 export class GitClient {
   private lastFetchAt: string | undefined;
-  private lastError: string | undefined;
+  private lastError: GitFailure | undefined;
 
   constructor(public dir: string, public cfg: GitConfig | null) {}
 
@@ -100,13 +155,15 @@ export class GitClient {
       return {
         configured: true,
         repo: false,
+        empty: !(await dirHasContent(this.dir)),
         dirty: 0, dirtyFiles: [], ahead: 0, behind: 0,
         remote: this.cfg.remote,
         lastFetchAt: this.lastFetchAt,
-        error: this.lastError,
+        error: this.lastError?.reason,
+        errorCode: this.lastError?.code,
       };
     }
-    const branch = (await git.currentBranch({ fs, dir: this.dir })) || this.cfg.branch;
+    const branch = await this.workingBranch();
 
     // Dirty count = files whose workdir or stage differs from HEAD.
     // statusMatrix tuple: [filepath, head, workdir, stage]
@@ -118,30 +175,7 @@ export class GitClient {
     const dirtyFiles = dirtyRows.map((row) => row[0] as string);
     const dirty = dirtyRows.length;
 
-    // Ahead/behind vs origin/<branch>. Both numbers come from counting
-    // commits between the local/remote heads and their merge base. If
-    // the remote ref isn't cached locally (no fetch yet), we skip both
-    // — surfacing 0/0 instead of throwing keeps the badge useful.
-    let ahead = 0;
-    let behind = 0;
-    try {
-      const localOid = await git.resolveRef({ fs, dir: this.dir, ref: branch });
-      const remoteOid = await git.resolveRef({ fs, dir: this.dir, ref: `refs/remotes/origin/${branch}` });
-      if (localOid !== remoteOid) {
-        const bases = await git.findMergeBase({ fs, dir: this.dir, oids: [localOid, remoteOid] });
-        const base = bases[0];
-        if (base) {
-          const localLog = await git.log({ fs, dir: this.dir, ref: localOid, depth: 1000 });
-          const remoteLog = await git.log({ fs, dir: this.dir, ref: remoteOid, depth: 1000 });
-          const ai = localLog.findIndex((c) => c.oid === base);
-          const bi = remoteLog.findIndex((c) => c.oid === base);
-          ahead = ai < 0 ? 0 : ai;
-          behind = bi < 0 ? 0 : bi;
-        }
-      }
-    } catch {
-      // remote ref absent → leave ahead/behind at 0
-    }
+    const { ahead, behind } = await this.compare(branch);
 
     return {
       configured: true,
@@ -153,8 +187,63 @@ export class GitClient {
       behind,
       lastFetchAt: this.lastFetchAt,
       remote: this.cfg.remote,
-      error: this.lastError,
+      error: this.lastError?.reason,
+      errorCode: this.lastError?.code,
     };
+  }
+
+  // The branch the files on disk belong to. Commits land on it, so pushes
+  // have to name it too, whatever the configuration says by then.
+  private async workingBranch(): Promise<string> {
+    return (await git.currentBranch({ fs, dir: this.dir })) || this.cfg?.branch || "main";
+  }
+
+  // Ahead/behind vs origin/<branch>: the commits only one side has. Without a
+  // tracking ref the remote has no such branch (it is new, or empty), so
+  // every commit that no other remote branch holds still has to be pushed.
+  private async compare(branch: string): Promise<{ ahead: number; behind: number }> {
+    const { dir } = this;
+    const oidOf = (ref: string) => git.resolveRef({ fs, dir, ref }).catch(() => null);
+    const local = await oidOf(`refs/heads/${branch}`);
+    if (!local) return { ahead: 0, behind: 0 };
+    const remote = await oidOf(`refs/remotes/origin/${branch}`);
+    if (local === remote) return { ahead: 0, behind: 0 };
+    try {
+      const localLog = await git.log({ fs, dir, ref: local, depth: 1000 });
+      if (!remote) {
+        const known = new Set(await Promise.all((await this.trackedBranches()).map((b) => oidOf(`refs/remotes/origin/${b}`))));
+        const at = localLog.findIndex((c) => known.has(c.oid));
+        return { ahead: at < 0 ? localLog.length : at, behind: 0 };
+      }
+      const remoteLog = await git.log({ fs, dir, ref: remote, depth: 1000 });
+      const only = (log: typeof localLog, other: typeof localLog) => {
+        const shared = new Set(other.map((c) => c.oid));
+        // Past the last shared commit is only what the other log cut off.
+        // Unrelated histories share nothing: all of it differs.
+        const end = log.map((c) => shared.has(c.oid)).lastIndexOf(true);
+        return log.slice(0, end < 0 ? undefined : end).filter((c) => !shared.has(c.oid)).length;
+      };
+      return { ahead: only(localLog, remoteLog), behind: only(remoteLog, localLog) };
+    } catch {
+      return { ahead: 0, behind: 0 };
+    }
+  }
+
+  private async trackedBranches(): Promise<string[]> {
+    return git.listBranches({ fs, dir: this.dir, remote: "origin" }).catch(() => [] as string[]);
+  }
+
+  // Ask the server for its branches. Works without a repository, so it can
+  // tell right after saving whether the address and the token are good.
+  async check(): Promise<{ ok: true; branches: string[] } | GitFailure> {
+    if (!this.cfg) return { ok: false, reason: "not configured" };
+    try {
+      const refs = await git.listServerRefs({ http, url: this.cfg.remote, prefix: "refs/heads/", onAuth: onAuth(this.cfg) });
+      this.lastError = undefined;
+      return { ok: true, branches: refs.map((r) => r.ref.replace("refs/heads/", "")) };
+    } catch (e) {
+      return (this.lastError = gitFailure(e));
+    }
   }
 
   // Clone into this.dir. Caller verifies the dir is empty (or doesn't
@@ -166,7 +255,40 @@ export class GitClient {
     return withLock(this.gitKey, () => this.cloneInner());
   }
 
-  private async cloneInner(): Promise<void> {
+  // Bring a remote's runbooks into an app that has none yet. bootstrapClone
+  // does this at boot; this is the same step for a remote set afterwards.
+  async connect(): Promise<{ ok: true } | GitFailure> {
+    return withLock(this.gitKey, async () => {
+      if (!this.cfg) return { ok: false as const, reason: "not configured" };
+      const branch = this.cfg.branch;
+      const full: GitFailure = { ok: false, reason: "the runbook directory is not empty", code: "not_empty" };
+      if (await dirHasContent(this.dir)) return full;
+      const found = await this.check();
+      if (!found.ok) return found;
+      if (found.branches.length && !found.branches.includes(branch)) {
+        return { ok: false as const, code: "branch" as const, reason: `the remote has no branch "${branch}"`, branches: found.branches };
+      }
+      try {
+        // Download first and write the files under the tree lock, so a
+        // runbook saved meanwhile is noticed instead of overwritten.
+        await this.cloneInner(true);
+        if (!found.branches.length) return { ok: true as const };
+        return await withLock(this.treeKey, async () => {
+          const files = (await fs.promises.readdir(this.dir)).filter((f) => f !== ".git");
+          if (files.length) {
+            await fs.promises.rm(path.join(this.dir, ".git"), { recursive: true, force: true });
+            return full;
+          }
+          await git.checkout({ fs, dir: this.dir, ref: branch, force: true });
+          return { ok: true as const };
+        });
+      } catch (e) {
+        return (this.lastError = gitFailure(e));
+      }
+    });
+  }
+
+  private async cloneInner(noCheckout = false): Promise<void> {
     if (!this.cfg) throw new Error("no git config");
     await fs.promises.mkdir(this.dir, { recursive: true });
     await git.clone({
@@ -177,6 +299,7 @@ export class GitClient {
       ref: this.cfg.branch,
       singleBranch: false,
       depth: 50,       // shallow; we don't need ancient history in the dashboard
+      noCheckout,
       onAuth: onAuth(this.cfg),
     });
     // Cloning a completely empty remote leaves HEAD pointing at
@@ -200,12 +323,27 @@ export class GitClient {
   // Background-safe fetch: never throws to the caller, just records the
   // failure on the client so /api/git/status can surface it.
   async fetch(): Promise<void> {
-    return withLock(this.gitKey, () => this.fetchInner());
+    await withLock(this.gitKey, () => this.fetchInner());
+  }
+
+  private async isShallow(): Promise<boolean> {
+    return fs.promises.stat(path.join(this.dir, ".git", "shallow")).then(() => true, () => false);
+  }
+
+  // A clone holds the recent commits only, and a remote that has none of them
+  // refuses a push with the older ones missing. Called while the old remote
+  // is still configured, before moving to another.
+  async completeHistory(): Promise<void> {
+    if (!this.cfg || !(await this.isShallow())) return;
+    const { remote: url } = this.cfg, auth = onAuth(this.cfg);
+    // The depth git itself uses to mean "all of it".
+    await withLock(this.gitKey, () => git.fetch({ fs, http, dir: this.dir, url, depth: 0x7fffffff, onAuth: auth }));
   }
 
   // Lock-free body, shared with pull() — re-acquiring gitKey there would
-  // deadlock (the chain mutex is not reentrant).
-  private async fetchInner(): Promise<void> {
+  // deadlock (the chain mutex is not reentrant). False: the remote answered
+  // but does not have the branch.
+  private async fetchInner(): Promise<boolean> {
     if (!this.cfg) throw new Error("no git config");
     try {
       await git.fetch({
@@ -220,24 +358,33 @@ export class GitClient {
       });
       this.lastFetchAt = new Date().toISOString();
       this.lastError = undefined;
+      return true;
     } catch (e) {
-      this.lastError = String((e as Error)?.message ?? e);
+      const { code, data } = e as { code?: string; data?: { what?: string } };
+      if (code === "NotFoundError" && data?.what === this.cfg.branch) {
+        // The server answered; this branch has not been pushed yet.
+        await git.deleteRef({ fs, dir: this.dir, ref: `refs/remotes/origin/${this.cfg.branch}` }).catch(() => {});
+        this.lastFetchAt = new Date().toISOString();
+        this.lastError = undefined;
+        return false;
+      }
+      this.lastError = gitFailure(e);
       throw e;
     }
   }
 
-  // ff-only pull: fetch + verify the remote contains our local head, then
-  // checkout the remote oid. If the histories have diverged we throw and
-  // the caller surfaces a "merge needed — resolve in shell" error.
+  // Fetch, move the branch to the remote's commit, and check it out. If this
+  // side has commits of its own the two are merged first (see join); what
+  // cannot be merged comes back as a question, with nothing changed.
   //
   // Refuse to run when the working tree has uncommitted changes — a
   // `force: true` checkout in that state silently wipes the user's
   // edits. The user is told to commit (or discard via shell) first.
-  async pull(): Promise<{ ok: true } | { ok: false; reason: string }> {
-    return withLock(this.gitKey, () => this.pullInner());
+  async pull(keep?: Keep): Promise<PullResult> {
+    return withLock(this.gitKey, () => this.pullInner(keep));
   }
 
-  private async pullInner(): Promise<{ ok: true } | { ok: false; reason: string }> {
+  private async pullInner(keep?: Keep): Promise<PullResult> {
     if (!this.cfg) throw new Error("no git config");
     const branch = this.cfg.branch;
     // Dirty-tree fast-fail. Saves the network round-trip when the tree is
@@ -247,12 +394,11 @@ export class GitClient {
     // lock, immediately before the force checkout.
     const dirty = await this.dirtyCount();
     if (dirty > 0) {
-      return {
-        ok: false,
-        reason: `working tree has ${dirty} uncommitted change(s) — commit or discard first`,
-      };
+      return dirtyTree(dirty);
     }
-    await this.fetchInner();
+    if (!(await this.fetchInner())) {
+      return { ok: false, reason: `the remote has no branch "${branch}"`, code: "branch" };
+    }
     let localOid: string | null = null;
     try {
       localOid = await git.resolveRef({ fs, dir: this.dir, ref: branch });
@@ -269,14 +415,21 @@ export class GitClient {
       return { ok: true };
     }
     if (localOid === remoteOid) return { ok: true };
+    let target = remoteOid;
+    let done: PullResult = { ok: true };
     if (localOid) {
       // Remote contains local? Walk back from remote and look for local oid.
       const remoteLog = await git.log({ fs, dir: this.dir, ref: remoteOid, depth: 1000 });
       if (!remoteLog.some((c) => c.oid === localOid)) {
-        return { ok: false, reason: "diverged: local has commits not on remote" };
+        const joined = await this.join(localOid, remoteOid, keep);
+        if (!joined.ok) return joined;
+        // Everything the remote has is here already.
+        if (joined.oid === localOid) return { ok: true };
+        target = joined.oid;
+        done = { ok: true, merged: true, combined: joined.combined };
       }
     }
-    // ff: write remote oid as the new branch head, then checkout to realise
+    // Write the new commit as the branch head, then checkout to realise
     // it in the working tree. The tree lock + re-check close the TOCTOU
     // window: a save that landed during the fetch makes the tree dirty →
     // refuse (same UX as the fast-fail above); a save issued while we hold
@@ -284,15 +437,95 @@ export class GitClient {
     return withLock(this.treeKey, async () => {
       const dirtyNow = await this.dirtyCount();
       if (dirtyNow > 0) {
-        return {
-          ok: false as const,
-          reason: `working tree has ${dirtyNow} uncommitted change(s) — commit or discard first`,
-        };
+        return dirtyTree(dirtyNow);
       }
-      await git.writeRef({ fs, dir: this.dir, ref: `refs/heads/${branch}`, value: remoteOid, force: true });
+      await git.writeRef({ fs, dir: this.dir, ref: `refs/heads/${branch}`, value: target, force: true });
       await git.checkout({ fs, dir: this.dir, ref: branch, force: true });
-      return { ok: true as const };
+      return done;
     });
+  }
+
+  // Merge two commits into a new one. No ref, index or file changes here, so
+  // a refusal leaves nothing to undo. Edits to different runbooks, or to
+  // different lines of one, go together. The rest is for the caller to
+  // decide, file by file, in `keep`.
+  private async join(ours: string, theirs: string, keep?: Keep): Promise<
+    { ok: true; oid: string; combined: string[] } | (GitFailure & { overlaps?: Overlap[]; at?: string })
+  > {
+    const { dir } = this;
+    const at = `${ours}:${theirs}`;
+    const text = async (oid: string, filepath: string) => {
+      const found = await git.readBlob({ fs, dir, oid, filepath }).catch(() => null);
+      return found && Buffer.from(found.blob).toString("utf8");
+    };
+    const ask = async (paths: string[]): Promise<GitFailure & { overlaps: Overlap[]; at: string }> => ({
+      ok: false, code: "overlap", reason: `changed on both sides: ${paths.join(", ")}`, at,
+      overlaps: await Promise.all(paths.map(async (p) =>
+        p.endsWith(".md") ? { path: p, here: await text(ours, p), remote: await text(theirs, p) } : { path: p })),
+    });
+    try {
+      // Give both sides the version that was chosen: what both sides agree
+      // on merges like any other file.
+      let [a, b] = [ours, theirs];
+      const chosen = keep?.at === at ? Object.entries(keep.files) : [];
+      for (const [file, side] of chosen) {
+        if (side === "remote") a = await this.withFileFrom(a, theirs, file);
+        else b = await this.withFileFrom(b, ours, file);
+      }
+      const author = this.author();
+      const message = `Merge remote changes into ${this.cfg!.branch}`;
+      const { tree, alreadyMerged } = await git.merge({
+        fs, dir, ours: a, theirs: b, author, message, fastForward: false, noUpdateBranch: true,
+      });
+      if (alreadyMerged) return { ok: true, oid: ours, combined: [] };
+
+      // Files made of lines from both sides. Two edits that fit line by line
+      // can still leave front matter that no longer parses, and anything but
+      // a runbook may not be text at all.
+      const made: { path: string; valid: boolean }[] = await git.walk({
+        fs, dir, trees: [a, b].map((ref) => git.TREE({ ref })).concat(git.TREE({ ref: tree })),
+        map: async (path, [x, y, z]) => {
+          if (!z || (await z.type()) !== "blob") return undefined;
+          const oid = await z.oid();
+          if (oid === (await x?.oid()) || oid === (await y?.oid())) return undefined;
+          if (!path.endsWith(".md")) return { path, valid: false };
+          try { matter(Buffer.from((await z.content())!).toString("utf8"), {}); return { path, valid: true }; }
+          catch { return { path, valid: false }; }
+        },
+        reduce: async (parent, children) => [...(parent ? [parent] : []), ...children.flat()],
+      });
+      const broken = made.filter((f) => !f.valid).map((f) => f.path);
+      if (broken.length) return ask(broken);
+      const oid = await git.commit({ fs, dir, tree, parent: [ours, theirs], author, message, noUpdateBranch: true });
+      return { ok: true, oid, combined: made.map((f) => f.path) };
+    } catch (e) {
+      const { code, data } = e as { code?: string; data?: { filepaths?: string[] } };
+      if (code === "MergeConflictError" && data?.filepaths) return ask(data.filepaths);
+      // No common commit, or more than one: git needs a person for these.
+      if (code === "MergeNotSupportedError") return { ...gitFailure(e), code: "unmergeable" };
+      throw e;
+    }
+  }
+
+  // A commit on top of `oid` that has `file` as `source` has it, or not at all.
+  private async withFileFrom(oid: string, source: string, file: string): Promise<string> {
+    const { dir } = this;
+    type Entry = Awaited<ReturnType<typeof git.readTree>>["tree"][number];
+    const list = (tree: string, filepath?: string) => git.readTree({ fs, dir, oid: tree, filepath }).then((r) => r.tree, () => [] as Entry[]);
+    const replace = async (parts: string[], at: string[]): Promise<Entry | undefined> => {
+      const here = at.join("/") || undefined, name = parts[0];
+      const [mine, other] = await Promise.all([list(oid, here), list(source, here)]);
+      const entry = parts.length > 1 ? await replace(parts.slice(1), [...at, name]) : other.find((e) => e.path === name);
+      const tree = [...mine.filter((e) => e.path !== name), ...(entry ? [entry] : [])];
+      if (!tree.length && at.length) return undefined;
+      return { mode: "040000", type: "tree", path: at.at(-1) ?? "", oid: await git.writeTree({ fs, dir, tree }) };
+    };
+    const root = await replace(file.split("/"), []);
+    return git.commit({ fs, dir, tree: root!.oid, parent: [oid], author: this.author(), message: `choose ${file}`, noUpdateBranch: true });
+  }
+
+  private author() {
+    return { name: this.cfg?.authorName || "dorack", email: this.cfg?.authorEmail || "dorack@localhost" };
   }
 
   // Turn a directory that already has runbooks in it into a git repository
@@ -300,7 +533,7 @@ export class GitClient {
   //
   // The gap this fills: `bootstrapClone` only clones into an EMPTY directory,
   // and nothing else in this file creates a repository. So an operator who
-  // used sorack locally first — which is a supported way to run it — had no
+  // used Dorack locally first — which is a supported way to run it — had no
   // way to start backing those runbooks up short of `git init` by hand inside
   // the container. `pull` does not rescue them either: on a non-repo it fails
   // in dirtyCount() with a raw git error.
@@ -323,14 +556,14 @@ export class GitClient {
   // be than not having started.
   async adopt(): Promise<
     | { ok: true; merged: boolean; filesCommitted: number }
-    | { ok: false; reason: string; conflicts?: string[] }
+    | (GitFailure & { conflicts?: string[] })
   > {
     return withLock(this.gitKey, () => this.adoptInner());
   }
 
   private async adoptInner(): Promise<
     | { ok: true; merged: boolean; filesCommitted: number }
-    | { ok: false; reason: string; conflicts?: string[] }
+    | (GitFailure & { conflicts?: string[] })
   > {
     if (!this.cfg) return { ok: false, reason: "git is not configured" };
     if (await this.isRepo()) return { ok: false, reason: "already a git repository" };
@@ -342,10 +575,7 @@ export class GitClient {
     }
 
     const branch = this.cfg.branch;
-    const author = {
-      name: this.cfg.authorName || "sorack",
-      email: this.cfg.authorEmail || "sorack@localhost",
-    };
+    const author = this.author();
     const gitDir = path.join(this.dir, ".git");
     const undo = async () => {
       await fs.promises.rm(gitDir, { recursive: true, force: true });
@@ -414,7 +644,7 @@ export class GitClient {
         //
         // The tree lock + re-check are the same pattern as pull(): a force
         // checkout against an autosave in flight silently wipes it, and
-        // sorack writes to this directory every 1.5 seconds.
+        // Dorack writes to this directory every 1.5 seconds.
         const failed = await withLock(this.treeKey, async () => {
           const changed = await this.workdirChangesSince(adoptedOid);
           if (changed.length > 0) {
@@ -446,7 +676,7 @@ export class GitClient {
       return { ok: true, merged, filesCommitted: paths.length };
     } catch (e) {
       await undo();
-      return { ok: false, reason: String((e as Error)?.message ?? e) };
+      return gitFailure(e);
     }
   }
 
@@ -477,10 +707,11 @@ export class GitClient {
 
   // git add . + git commit -m <message> + git push. Returns the new oid
   // on success, or {ok:false, reason} on a known failure (non-ff push,
-  // nothing to commit, auth).
+  // nothing to commit, auth). A push that failed leaves its commit behind;
+  // calling this again, or push(), sends it.
   async commitAndPush(message: string): Promise<
     | { ok: true; oid: string; filesCommitted: number }
-    | { ok: false; reason: string }
+    | GitFailure
   > {
     // gitKey only: commit/push mutate .git (objects, refs) but never the
     // working tree, so file saves don't need to be excluded here.
@@ -489,12 +720,18 @@ export class GitClient {
 
   private async commitAndPushInner(message: string): Promise<
     | { ok: true; oid: string; filesCommitted: number }
-    | { ok: false; reason: string }
+    | GitFailure
   > {
     if (!this.cfg) throw new Error("no git config");
     const matrix = await git.statusMatrix({ fs, dir: this.dir });
     const changed = matrix.filter(([, h, w, s]) => w !== h || s !== h);
-    if (changed.length === 0) return { ok: false, reason: "nothing to commit" };
+    const branch = await this.workingBranch();
+    if (changed.length === 0) {
+      if (!(await this.compare(branch)).ahead) return { ok: false, reason: "nothing to commit", code: "nothing" };
+      const oid = await git.resolveRef({ fs, dir: this.dir, ref: branch });
+      const sent = await this.pushInner(branch);
+      return sent.ok ? { ok: true, oid, filesCommitted: 0 } : sent;
+    }
 
     // Stage every changed path. Untracked → add. Deleted from workdir → remove.
     for (const [filepath, , workdir] of changed) {
@@ -509,28 +746,36 @@ export class GitClient {
       fs,
       dir: this.dir,
       message,
-      author: {
-        name: this.cfg.authorName || "sorack",
-        email: this.cfg.authorEmail || "sorack@localhost",
-      },
+      author: this.author(),
     });
 
+    const sent = await this.pushInner(branch);
+    return sent.ok ? { ok: true, oid, filesCommitted: changed.length } : sent;
+  }
+
+  // Send commits that are already here, without making a new one.
+  async push(): Promise<{ ok: true } | GitFailure> {
+    return withLock(this.gitKey, async () => this.pushInner(await this.workingBranch()));
+  }
+
+  private async pushInner(branch: string): Promise<{ ok: true } | GitFailure> {
+    if (!this.cfg) throw new Error("no git config");
     try {
-      const pushRes = await git.push({
-        fs,
-        http,
-        dir: this.dir,
-        remote: "origin",
-        ref: this.cfg.branch,
-        onAuth: onAuth(this.cfg),
+      // The address is named outright: .git/config may still hold the
+      // previous one, and runbooks must never go to a remote that was left.
+      const res = await git.push({
+        fs, http, dir: this.dir, url: this.cfg.remote, remote: "origin", ref: branch, onAuth: onAuth(this.cfg),
       });
-      if (pushRes.error) {
-        return { ok: false, reason: String(pushRes.error) };
-      }
+      if (res.error) return { ok: false, reason: String(res.error), code: "refused" };
+      this.lastError = undefined;
+      return { ok: true };
     } catch (e) {
-      return { ok: false, reason: String((e as Error)?.message ?? e) };
+      const failed = gitFailure(e);
+      // Learn what the other side has, so the status shows both counts.
+      if (failed.code === "diverged") await this.fetchInner().catch(() => {});
+      if (failed.code === "refused" && !(await this.trackedBranches()).length && (await this.isShallow())) failed.code = "incomplete";
+      return failed;
     }
-    return { ok: true, oid, filesCommitted: changed.length };
   }
 
   // Combined local + remote-tracking branch list with the current branch
@@ -549,13 +794,13 @@ export class GitClient {
 
   // Create a new branch from the current HEAD. Does not checkout — the
   // caller decides whether to switch (the UI does both in one click).
-  async createBranch(name: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+  async createBranch(name: string): Promise<{ ok: true } | GitFailure> {
     if (!/^[A-Za-z0-9._/-]+$/.test(name)) {
-      return { ok: false, reason: "invalid branch name" };
+      return { ok: false, reason: "invalid branch name", code: "name" };
     }
     return withLock(this.gitKey, async () => {
       const existing = await git.listBranches({ fs, dir: this.dir });
-      if (existing.includes(name)) return { ok: false as const, reason: "branch already exists" };
+      if (existing.includes(name)) return { ok: false as const, reason: "branch already exists", code: "exists" as const };
       try {
         await git.branch({ fs, dir: this.dir, ref: name });
         return { ok: true as const };
@@ -568,14 +813,12 @@ export class GitClient {
   // Switch branches. Refuses on a dirty working tree (same guard as
   // pull — a force checkout otherwise wipes uncommitted edits). If the
   // branch only exists on origin, creates the local tracking ref first.
-  async checkoutBranch(name: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+  async checkoutBranch(name: string): Promise<{ ok: true } | GitFailure> {
     return withLock(this.gitKey, async () => {
       // Fast-fail outside the tree lock; the authoritative re-check sits
       // next to the checkout below (same TOCTOU shape as pull()).
       const dirty = await this.dirtyCount();
-      if (dirty > 0) {
-        return { ok: false as const, reason: `working tree has ${dirty} uncommitted change(s) — commit or discard first` };
-      }
+      if (dirty > 0) return dirtyTree(dirty);
       const local = await git.listBranches({ fs, dir: this.dir });
       if (!local.includes(name)) {
         // Promote the remote-tracking ref into a local branch so checkout
@@ -585,14 +828,12 @@ export class GitClient {
           const remoteOid = await git.resolveRef({ fs, dir: this.dir, ref: `refs/remotes/origin/${name}` });
           await git.writeRef({ fs, dir: this.dir, ref: `refs/heads/${name}`, value: remoteOid, force: true });
         } catch {
-          return { ok: false as const, reason: "branch not found locally or on origin" };
+          return { ok: false as const, reason: "branch not found locally or on origin", code: "branch" as const };
         }
       }
       return withLock(this.treeKey, async () => {
         const dirtyNow = await this.dirtyCount();
-        if (dirtyNow > 0) {
-          return { ok: false as const, reason: `working tree has ${dirtyNow} uncommitted change(s) — commit or discard first` };
-        }
+        if (dirtyNow > 0) return dirtyTree(dirtyNow);
         try {
           await git.checkout({ fs, dir: this.dir, ref: name, force: false });
           return { ok: true as const };
@@ -625,17 +866,24 @@ export class GitClient {
     return { head, working };
   }
 
-  // Ensure the configured remote URL is set as `origin`. Useful when a
-  // user changes the remote in Settings — isomorphic-git stores remotes in
-  // .git/config and clone()'s initial origin is the URL we passed.
+  // Make `origin` the configured remote, after boot and after a change in
+  // Settings. What was fetched from another address says nothing about the
+  // new one, so those tracking refs go too.
   async syncRemoteUrl(): Promise<void> {
-    if (!this.cfg) return;
-    const repo = await this.isRepo();
-    if (!repo) return;
-    await withLock(this.gitKey, () =>
-      git.addRemote({ fs, dir: this.dir, remote: "origin", url: this.cfg!.remote, force: true }),
-    );
+    if (!this.cfg || !(await this.isRepo())) return;
+    await withLock(this.gitKey, async () => {
+      const { dir } = this;
+      const url = this.cfg?.remote;
+      if (!url || (await git.getConfig({ fs, dir, path: "remote.origin.url" })) === url) return;
+      for (const b of await this.trackedBranches()) await git.deleteRef({ fs, dir, ref: `refs/remotes/origin/${b}` });
+      await git.addRemote({ fs, dir, remote: "origin", url, force: true });
+      this.lastFetchAt = undefined;
+    });
   }
+}
+
+function dirtyTree(count: number): GitFailure {
+  return { ok: false, reason: `working tree has ${count} uncommitted change(s) — commit or discard first`, code: "dirty" };
 }
 
 // Helper for the bootstrap step: returns true if `dir` exists and is

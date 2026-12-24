@@ -1,8 +1,23 @@
 // API client — fetches the inventory/runbooks/alerts the web shell needs.
 // Errors bubble to React Query; callers don't need try/catch.
 
+import type { ContainerView, DockerFacts } from "../../../../api/src/agents/containers";
+
+export type CurrentState = "ok" | "warn" | "err" | "unknown" | "maintenance" | "unmonitored";
+type Assessment = {
+  status: CurrentState;
+  reason: "maintenance" | "unmonitored" | "disabled" | "pending" | "invalidTime" | "stale" | "result";
+};
 export interface ApiNode {
+  // Server assessment. The legacy status below is the stored judgement.
+  currentHealth?: Assessment & {
+    primary: string | null;
+    checks: Record<string, Assessment & { periodMs: number; validForMs: number }>;
+    extraFailures: string[];
+  };
   id: string;
+  uid: string;
+  editVersion: string;
   type: string;
   parentId: string | null;
   name: string;
@@ -51,9 +66,15 @@ export interface ApiRunbook {
   meta: RunbookMeta;
   createdAt: string;
   updatedAt: string;
+  revision: string;          // changes with the content; see updateRunbook
 }
 
 export interface ApiAlert {
+  nodeUid?: string | null;
+  incidentId?: string | null;
+  eventKind?: "opened" | "recovered" | "ended" | null;
+  checkKey?: string | null;
+  closedAt?: string | null;
   id: string;
   severity: "ok" | "warn" | "err";
   title: string;
@@ -81,24 +102,100 @@ async function getJSON<T>(url: string): Promise<T> {
   return r.json();
 }
 
-async function sendJSON<T>(method: "POST" | "PATCH" | "DELETE", url: string, body?: unknown): Promise<T> {
+export class WriteError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
+export function writeKey(): string {
+  // randomUUID requires a secure context, but private-network HTTP also needs retries.
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  return Array.from(bytes, (v, i) => ([4, 6, 8, 10].includes(i) ? "-" : "") + v.toString(16).padStart(2, "0")).join("");
+}
+type Method = "POST" | "PATCH" | "DELETE";
+type Guard = Pick<ApiNode, "uid" | "editVersion">;
+
+async function sendJSON<T>(method: Method, url: string, body?: unknown, guard?: Guard | string, key?: string): Promise<T> {
+  const match = typeof guard === "string" ? guard : guard?.uid && guard.editVersion ? `${guard.uid}:${guard.editVersion}` : "";
   const r = await fetch(url, {
     method,
+    signal: key ? AbortSignal.timeout(15000) : undefined,
     credentials: "include",
-    headers: body !== undefined ? { "content-type": "application/json" } : undefined,
+    headers: { ...(body !== undefined ? { "content-type": "application/json" } : {}),
+      ...(key ? { "Idempotency-Key": key } : {}),
+      ...(match ? { "If-Match": `"${match}"` } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   if (r.status === 401) { onUnauthorized?.(); throw new UnauthorizedError(); }
   if (!r.ok) {
     let detail = "";
     try { detail = (await r.json()).error ?? ""; } catch { /* swallow */ }
-    throw new Error(`${method} ${url} ${r.status}${detail ? `: ${detail}` : ""}`);
+    throw new WriteError(r.status, `${method} ${url} ${r.status}${detail ? `: ${detail}` : ""}`);
   }
+  if (r.status === 204) return undefined as T;
   return r.json();
 }
 
+// Only routes with transactional receipts are safe to repeat after losing a reply.
+async function nodeRequest<T>(method: Method, url: string, body?: unknown, guard?: Guard, key = writeKey()): Promise<T> {
+  const send = () => sendJSON<T>(method, url, body, guard, key);
+  try { return await send(); }
+  catch (e) {
+    if (e instanceof UnauthorizedError || (e instanceof WriteError && ![500, 502, 503, 504].includes(e.status))) throw e;
+    await new Promise(resolve => setTimeout(resolve, 300));
+    return send();
+  }
+}
+
+export interface CollectorInfo {
+  timeoutMs?: number;
+  freshnessMultiplier?: number;
+  enabled: boolean;
+  intervalMs: number;
+  postgresTargets?: { nodeId: string; host: string; port: number; database: string }[];
+}
+
 export const fetchInventory = () =>
-  getJSON<{ nodes: ApiNode[]; edges: ApiEdge[] }>("/api/inventory");
+  getJSON<{ nodes: ApiNode[]; archivedNodes?: ArchivedNode[]; edges: ApiEdge[]; collector?: CollectorInfo }>("/api/inventory");
+
+type Identity = Pick<ApiNode, "id" | "uid" | "name">;
+export type ArchivedNode = Identity & { archivedAt: string };
+// The metadata list and the document body are edited in different places.
+export type ArchiveReference = { id: string; title: string; listed: boolean; mentioned: boolean };
+export type ArchiveEntry = ArchivedNode & { references: ArchiveReference[]; managed: boolean };
+export interface ArchivePlan {
+  affectedKeys?: number;
+  token: string;
+  targets: Identity[];
+  children: (Identity & { destination: Identity | null })[];
+  links: Pick<ApiEdge, "id" | "sourceId" | "targetId" | "type">[];
+  books: { id: string; title: string; nodeIds: string[] }[];
+}
+export const previewArchive = (ids: string[]) =>
+  sendJSON<ArchivePlan>("POST", "/api/nodes/archive/preview", { ids });
+export const applyArchive = (plan: ArchivePlan, children: "parent" | "root", detach: boolean) =>
+  nodeRequest("POST", "/api/nodes/archive/apply", {
+    ids: plan.targets.map(n => n.id), token: plan.token, children, detach,
+  });
+export const fetchArchives = () => getJSON<ArchiveEntry[]>("/api/nodes/archive/list");
+export const changeArchive = (action: "restore" | "purge", { id, uid, archivedAt }: Omit<ArchivedNode, "name">, key?: string) =>
+  nodeRequest<{ ok: true; editVersion?: string }>("POST", "/api/nodes/archive/" + action, { id, uid, archivedAt }, undefined, key);
+// Session-only review, never retry a confirmation or preparation implicitly.
+export async function runbookVersion<T>(id: string, path = "", data?: unknown): Promise<T> {
+  const post = data !== undefined;
+  const response = await fetch("/api/runbooks/" + encodeURIComponent(id) + "/versions" + path, {
+    method: post ? "POST" : "GET", credentials: "same-origin", cache: "no-store", redirect: "error",
+    headers: { "X-Dorack-UI": "runbooks", ...(post ? { "Content-Type": "application/json" } : {}) },
+    body: post ? JSON.stringify(data) : undefined,
+  });
+  if (response.status === 401) { onUnauthorized?.(); throw new UnauthorizedError(); }
+  const result = await response.json();
+  if (!response.ok) throw new WriteError(response.status, result.error);
+  return result;
+}
+
 export const fetchRunbooks = () => getJSON<ApiRunbook[]>("/api/runbooks");
 
 export interface RunbookCreatePayload {
@@ -114,10 +211,11 @@ export type RunbookUpdatePayload = Partial<RunbookCreatePayload>;
 
 export const createRunbook = (payload: RunbookCreatePayload) =>
   sendJSON<ApiRunbook>("POST", "/api/runbooks", payload);
-export const updateRunbook = (id: string, patch: RunbookUpdatePayload) =>
-  sendJSON<ApiRunbook>("PATCH", `/api/runbooks/${encodeURIComponent(id)}`, patch);
+// Fails with 412 if the runbook is no longer the revision the caller has seen.
+export const updateRunbook = (row: Pick<ApiRunbook, "id" | "revision">, patch: RunbookUpdatePayload) =>
+  sendJSON<ApiRunbook>("PATCH", `/api/runbooks/${encodeURIComponent(row.id)}`, patch, row.revision);
 export const deleteRunbook = (id: string) =>
-  sendJSON<{ ok: true }>("DELETE", `/api/runbooks/${encodeURIComponent(id)}`);
+  sendJSON<void>("DELETE", `/api/runbooks/${encodeURIComponent(id)}`);
 
 export interface ApiRunbookTemplate {
   id: string;
@@ -127,8 +225,31 @@ export interface ApiRunbookTemplate {
   summary: string;
   markdown: string;
 }
+// ── agents that report from a host ──────────────────────────────────
+export type { ContainerView };
+export interface AgentView {
+  id: string;
+  nodeUid: string;
+  state: "ok" | "late" | "duplicate" | "stopped" | "lost" | "waiting" | "disconnected";
+  status: "ok" | "warn" | "err" | "unknown";
+  version?: string;
+  host?: { name?: string; os?: string };
+  docker?: Pick<DockerFacts, "state" | "engine" | "total">;
+  connectedAt: string;
+  lastSeenAt: string | null;
+}
+export interface NodeAgent {
+  agent: (AgentView & { observed?: Record<string, unknown>; containers?: ContainerView[] }) | null;
+  enrollment: { expiresAt: string } | null;
+}
+export const fetchAgents = () => getJSON<(AgentView & { nodeId: string; nodeName: string })[]>("/api/agents");
+export const fetchNodeAgent = (uid: string) => getJSON<NodeAgent>("/api/agents/node/" + uid);
+export const createAgentCode = (uid: string) =>
+  sendJSON<{ code: string; expiresAt: string }>("POST", `/api/agents/node/${uid}/enrollment`);
+export const disconnectAgent = (id: string) => sendJSON<void>("DELETE", "/api/agents/" + id);
+
 export const fetchRunbookTemplates = () => getJSON<ApiRunbookTemplate[]>("/api/runbooks/_templates");
-export const fetchAlerts = () => getJSON<ApiAlert[]>("/api/alerts");
+export const fetchAlerts = () => getJSON<ApiAlert[]>("/api/alerts?view=bell");
 
 // ── node mutations (Phase 3B) ────────────────────────────────────────
 
@@ -142,17 +263,24 @@ export interface NodeCreatePayload {
   tags?: string[];
   position?: { x: number; y: number } | null;
 }
-export type NodeUpdatePayload = Partial<Omit<NodeCreatePayload, "id">>;
+export type NodeUpdatePayload = Partial<NodeCreatePayload>;
 
-export const createNode = (payload: NodeCreatePayload) =>
-  sendJSON<ApiNode>("POST", "/api/nodes", payload);
-export const updateNode = (id: string, patch: NodeUpdatePayload) =>
-  sendJSON<ApiNode>("PATCH", `/api/nodes/${encodeURIComponent(id)}`, patch);
-export const deleteNode = (id: string) =>
-  sendJSON<{ ok: true }>("DELETE", `/api/nodes/${encodeURIComponent(id)}`);
+export const updateNode = (id: string, patch: NodeUpdatePayload, guard: Guard, key?: string) =>
+  nodeRequest<ApiNode>("PATCH", `/api/nodes/${encodeURIComponent(id)}`, patch, guard, key);
+export const updateBatch = (items: Array<Guard & { id: string; patch: NodeUpdatePayload }>, key?: string) =>
+  nodeRequest<ApiNode[]>("POST", "/api/nodes/batch", { items }, undefined, key);
 
 // Run a probe config once without saving — for the "test connection" button.
+export interface PostgresInfo {
+  pgVersion: string;
+  pgCheckedAt: string;
+  pgRecovery: boolean;
+  dbSize: string;
+  connections: number;
+}
+
 export interface ProbeTestResult {
+  observed?: PostgresInfo;
   status: "ok" | "warn" | "err" | "unknown";
   latencyMs?: number;
   message?: string;
@@ -162,39 +290,41 @@ export const testProbe = (id: string, config: Record<string, unknown>) =>
 
 // ── edge mutations (Phase 3D) ────────────────────────────────────────
 
-export interface EdgeCreatePayload {
-  sourceId: string;
-  targetId: string;
-  type?: string;
-  meta?: Record<string, unknown>;
-}
-export type EdgeUpdatePayload = Partial<Pick<EdgeCreatePayload, "type" | "meta">>;
+export type EdgeEndpoints = { sourceId: string; targetId: string; sourceUid: string; targetUid: string };
+type End = Pick<ApiEdge, "type" | "meta">;
+export type TopologyPlan =
+  | { kind: "append"; id: string; parentId: string | null; parentUid: string | null;
+      siblings: Array<{ uid: string; order: number | null }> }
+  | (EdgeEndpoints & { kind: "edge";
+      next?: EdgeEndpoints & { software: Record<string, string[] | null | false> };
+      before: (End & Pick<ApiEdge, "id" | "createdAt">) | null; after: End | null;
+      bindings: Record<string, string[]> });
 
-export const createEdge = (payload: EdgeCreatePayload) =>
-  sendJSON<ApiEdge>("POST", "/api/edges", payload);
-export const updateEdge = (id: string, patch: EdgeUpdatePayload) =>
-  sendJSON<ApiEdge>("PATCH", `/api/edges/${encodeURIComponent(id)}`, patch);
-export const deleteEdge = (id: string) =>
-  sendJSON<{ ok: true }>("DELETE", `/api/edges/${encodeURIComponent(id)}`);
+export async function changeTopology(plan: TopologyPlan, node?: NodeCreatePayload, prior?: string, key = writeKey()) {
+  await nodeRequest("POST", "/api/topology/changes", { plan, node, prior }, undefined, key);
+  return key;
+}
 
 // ── auth ─────────────────────────────────────────────────────────────
 // These handle their own 401s (login = bad creds, me = logged out) so
 // they don't trip the global onUnauthorized handler / loop.
 
-export interface MeResponse { user: { username: string } }
+export interface FailedSecondStep { count: number; at: string }
+export interface MeResponse { user: { username: string }; failed: FailedSecondStep | null }
+// Sent once the server has asked for it. `mistakes` are the wrong codes typed
+// on this screen, so that only other people's failures are reported later.
+export interface SecondStep { code?: string; recovery?: string; mistakes: number }
 
-export async function login(username: string, password: string): Promise<void> {
+export async function login(username: string, password: string, second?: SecondStep): Promise<void> {
   const r = await fetch("/api/auth/login", {
     method: "POST",
     credentials: "include",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ username, password }),
+    body: JSON.stringify({ username, password, ...second }),
   });
   if (!r.ok) {
     const detail = await r.json().catch(() => ({}));
-    const err = new Error(detail.error ?? `login ${r.status}`);
-    (err as any).status = r.status;
-    throw err;
+    throw Object.assign(new Error(detail.error ?? `login ${r.status}`), { status: r.status });
   }
 }
 
@@ -227,10 +357,17 @@ export async function fetchMe(): Promise<MeResponse | null> {
 
 // ── Git ──────────────────────────────────────────────────────────────
 export type GitFieldSource = "env" | "db" | null;
+export interface GitFailure {
+  ok: false;
+  reason: string;            // the git library's own text
+  code?: string;             // key under git.error in the translations
+  branches?: string[];       // code "branch": what the remote does have
+}
 export interface GitStatus {
   configured: boolean;       // git mode + remote OK (client has cfg)
   enabled: boolean;          // explicit storage-mode toggle
   repo: boolean;
+  empty?: boolean;           // no repo and no files yet: clone, not adopt
   branch?: string;
   dirty: number;
   dirtyFiles: string[];      // per-file paths (UI: per-runbook diff)
@@ -239,6 +376,7 @@ export interface GitStatus {
   lastFetchAt?: string;
   remote?: string;
   error?: string;
+  errorCode?: string;
 }
 export interface GitConfigView {
   enabled: boolean;
@@ -271,30 +409,38 @@ export type GitConfigPatch = Partial<{
 export const fetchGitStatus = () => getJSON<GitStatus>("/api/git/status");
 export const fetchGitConfig = () => getJSON<GitConfigView>("/api/git/config");
 export const updateGitConfig = (patch: GitConfigPatch) =>
-  sendJSON<{ ok: true }>("PATCH", "/api/git/config", patch);
-export const gitPull = () =>
-  sendJSON<{ ok: true } | { ok: false; reason: string }>("POST", "/api/git/pull");
+  sendJSON<{ ok: true; check?: { ok: true } | GitFailure }>("PATCH", "/api/git/config", patch);
+// A runbook that both sides changed in the same place (code "overlap"). Text is
+// null on the side that deleted it, and missing for files that are not text.
+export interface GitOverlap { path: string; here?: string | null; remote?: string | null }
+export type GitKeep = { at: string; files: Record<string, "here" | "remote"> };
+export type GitPullResult =
+  | { ok: true; merged?: boolean; combined?: string[] }
+  | (GitFailure & { overlaps?: GitOverlap[]; at?: string });
+export const gitPull = (keep?: GitKeep) => sendJSON<GitPullResult>("POST", "/api/git/pull", keep);
+export const gitClone = () => sendJSON<{ ok: true } | GitFailure>("POST", "/api/git/clone");
+export const gitPush = () => sendJSON<{ ok: true } | GitFailure>("POST", "/api/git/push");
 // Turn an existing runbook directory into a repo on the configured remote.
 // `conflicts` lists filenames present on both sides — the one failure the
 // user can act on directly.
 export const gitAdopt = () =>
   sendJSON<
     | { ok: true; merged: boolean; filesCommitted: number }
-    | { ok: false; reason: string; conflicts?: string[] }
+    | (GitFailure & { conflicts?: string[] })
   >("POST", "/api/git/adopt");
 export const gitCommitPush = (message: string) =>
   sendJSON<
     | { ok: true; oid: string; filesCommitted: number }
-    | { ok: false; reason: string }
+    | GitFailure
   >("POST", "/api/git/commit-push", { message });
 export const fetchRunbookGitDiff = (id: string) =>
   getJSON<{ head: string | null; working: string | null }>(`/api/git/diff/${encodeURIComponent(id)}`);
 export const fetchGitBranches = () =>
   getJSON<{ current: string; branches: string[] }>("/api/git/branches");
 export const gitCreateBranch = (name: string) =>
-  sendJSON<{ ok: true } | { ok: false; reason: string }>("POST", "/api/git/branches", { name });
+  sendJSON<{ ok: true } | GitFailure>("POST", "/api/git/branches", { name });
 export const gitCheckoutBranch = (name: string) =>
-  sendJSON<{ ok: true } | { ok: false; reason: string }>("POST", "/api/git/checkout", { name });
+  sendJSON<{ ok: true } | GitFailure>("POST", "/api/git/checkout", { name });
 
 // ── Runbook attachments ──────────────────────────────────────────────
 export interface AttachmentUploaded {
@@ -318,43 +464,4 @@ export async function uploadRunbookAttachment(runbookId: string, file: File): Pr
     throw new Error(`upload ${r.status}${detail ? `: ${detail}` : ""}`);
   }
   return r.json();
-}
-
-// ── API tokens ─────────────────────────────────────────────────────
-// For programmatic callers. `key` comes back only from create — it is stored
-// hashed, so there is no way to show it again.
-export interface ApiKey {
-  id: string;
-  name: string;
-  scope: "read" | "write";
-  createdAt: string;
-  lastUsedAt: string | null;
-}
-
-export async function listApiKeys(): Promise<ApiKey[]> {
-  const r = await fetch("/api/keys", { credentials: "include" });
-  if (!r.ok) throw new Error("failed to load API keys");
-  return r.json();
-}
-
-export async function createApiKey(
-  name: string,
-  scope: "read" | "write",
-): Promise<ApiKey & { key: string }> {
-  const r = await fetch("/api/keys", {
-    method: "POST",
-    credentials: "include",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ name, scope }),
-  });
-  if (!r.ok) {
-    const detail = await r.json().catch(() => ({}));
-    throw new Error(detail.error ?? "failed to create API key");
-  }
-  return r.json();
-}
-
-export async function revokeApiKey(id: string): Promise<void> {
-  const r = await fetch(`/api/keys/${id}`, { method: "DELETE", credentials: "include" });
-  if (!r.ok) throw new Error("failed to revoke API key");
 }

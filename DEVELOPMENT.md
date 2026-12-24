@@ -1,0 +1,174 @@
+# Developing Dorack
+
+This page is for changing Dorack. To install it, see the
+[Quickstart](https://dorack.dev/docs/).
+
+## Run the dev servers
+
+You need Node.js 22, pnpm and Docker. Start a database that only this computer
+can reach:
+
+```bash
+docker run -d --name dorack-pg \
+  -e POSTGRES_USER=dorack -e POSTGRES_PASSWORD=dorack -e POSTGRES_DB=dorack \
+  -p 127.0.0.1:5432:5432 postgres:17
+```
+
+Then start the API and the web UI from the checkout:
+
+```bash
+pnpm install
+
+export POSTGRES_HOST=localhost POSTGRES_DB=dorack \
+       POSTGRES_USERNAME=dorack POSTGRES_PASSWORD=dorack \
+       DORACK_RUNBOOKS_DIR="$PWD/runbooks" \
+       DORACK_COOKIE_SECURE=false
+
+pnpm dev   # web: http://localhost:5173, API: port 3001
+```
+
+The API creates the tables on start. It prints the admin password once, unless
+you set `DORACK_ADMIN_PASSWORD`. [`api/.env.example`](api/.env.example) lists
+the settings.
+
+## Build and run the image
+
+`compose.test.yaml` builds the image from the checkout and runs it with its own
+database. Monitoring is off, so sample nodes are never contacted.
+
+```sh
+node scripts/init-compose.mjs
+docker compose -p dorack-source --env-file "$HOME/.dorack/compose.env" -f compose.test.yaml up -d --build --wait
+```
+
+Open <http://127.0.0.1:18301> and sign in as `admin` with
+`DORACK_ADMIN_PASSWORD` from `~/.dorack/compose.env`. You can also fill in
+[`.env.example`](.env.example) by hand and keep it outside the checkout. If Dorack is already
+installed on this computer, change `DORACK_BIND_PORT` first.
+
+People install from [`compose.yaml`](compose.yaml) instead. The release workflow
+fills in the image. To try that file with your own build:
+
+```sh
+docker build -t dorack:local .
+sed 's|${DORACK_IMAGE:?[^}]*}|dorack:local|' compose.yaml > /tmp/compose.yaml
+node scripts/test-compose-install.mjs /tmp/compose.yaml
+```
+
+The test follows the install, backup and restore steps of the guide in a
+separate project, and removes it afterwards.
+
+## Dev pod on Kubernetes
+
+`deploy/dev` mounts a checkout from the node through `hostPath` and runs
+`pnpm dev` in the pod, so edits on the node take effect immediately. It is not
+a way to install Dorack:
+
+- The source must be on the node where the pod runs.
+- The security settings check of this repository rejects `hostPath`, and so do
+  namespaces with the `restricted` Pod Security Standard.
+- It serves Vite on port 5173, in a container named `dev`.
+
+Point the volume at your checkout, then apply the manifests:
+
+```yaml
+volumes:
+  - name: src
+    hostPath:
+      path: /home/youruser/projects/dorack
+      type: Directory
+```
+
+```bash
+kubectl apply -f deploy/postgres/
+kubectl apply -f deploy/dev/
+kubectl port-forward -n dorack svc/dorack 5173:80
+```
+
+Commands for this pod need `-c dev`:
+
+```bash
+kubectl logs -n dorack deploy/dorack -c dev
+kubectl exec -n dorack deploy/dorack -c dev -- sh -lc \
+  'export PATH=/workspace/.pnpm-home:$PATH; cd /workspace/api && pnpm db:migrate'
+```
+
+The first start installs the dependencies and can take a few minutes.
+
+If `pnpm install` stops with `ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY`, the
+checkout has a `node_modules` that was built on the host for a different libc.
+The manifest passes `--config.confirmModulesPurge=false` to skip this prompt.
+Do not confirm the prompt or pass that option on the host while the pod runs.
+Both delete the `node_modules` that the pod is using.
+
+## APIs
+
+- [Management API](MANAGEMENT-API.md): what the web interface calls, with the rules for node types, `meta`, checks,
+  archiving and undo.
+- [AI connections](AI-CONNECTIONS.md): the MCP and OAuth endpoints, their tools and the proxy requirements.
+- [Status summary](scripts/summary-access.md): external access with an API key, and direct HTTPS.
+
+## Health checks
+
+A check is stored as a probe in the `meta` of its node. The `type` of the probe
+selects an adapter under `api/src/health/adapters/`: `tcp`, `http`, `k8s`,
+`proxmox`, `system` (node_exporter) or `postgresql`.
+
+To add a source, add one file there and register it once. An adapter takes the
+probe and returns a status and, optionally, the values it read. It returns
+`unknown` when it is not configured, so a new adapter can be released before
+anyone sets it up.
+
+### Kubernetes probes
+
+```jsonc
+{ "type": "k8s", "namespace": "alpha" }                         // the namespace
+{ "type": "k8s", "namespace": "alpha", "service": "gateway" }    // one Service
+{ "type": "k8s", "namespace": "alpha", "cronjob": "db-backup" }  // one CronJob
+```
+
+The settings window edits the namespace only. The other fields are set through
+the API.
+
+- **Namespace**: reports the readiness of pods, Deployments and StatefulSets.
+  An empty namespace is `unknown`, because the probe may have been unable to read
+  it.
+- **Service**: `ok` when it has ready endpoints. A Service with
+  `ownerReferences` and no endpoints is `unknown`, because its owner decides how
+  many instances exist. For example, a single-instance database has no replica
+  behind its read-only Service.
+- **CronJob**: grades the result of the last run and never reports a job as late,
+  because no fixed limit fits both hourly and weekly jobs. When the Job of the
+  last run is gone, `lastSuccessfulTime` at or after `lastScheduleTime` counts as
+  `ok`, and anything else is `unknown`.
+
+### Discovery
+
+`"discover": true` on a namespace probe creates a node for each Service and
+CronJob in the namespace, with its probe already set. It is off by default and
+has no switch in the settings window.
+
+- The id of a node is its cluster coordinate, for example
+  `apps/cronjob/nightly-backup`. An existing node with a probe for the same
+  object is used instead, whatever its name.
+- Deployments have no probe of their own, so they are only counted. Services
+  with `ownerReferences` are only listed under their owner.
+- Discovery does not delete nodes. When an object disappears, it sets
+  `meta.discovered.goneAt` on the node, and clears it when the object returns.
+  A kind that could not be read is not marked, because Dorack cannot tell a
+  deleted object from one it failed to read.
+
+## Documentation
+
+The site is in [`site/`](site), and [`site/STYLE.md`](site/STYLE.md) describes
+how to write for it. Change the English and the Korean page together.
+
+[`e2e/docs-shots.yaml`](e2e/docs-shots.yaml) starts a new installation with a
+small example network, follows the Quickstart in both languages, and takes the
+pictures of the guide. Run it again when those screens change, on a computer
+where nothing else uses the network 192.0.2.0/24:
+
+```sh
+docker compose -f e2e/docs-shots.yaml run --build --rm shots
+docker compose -f e2e/docs-shots.yaml down -v
+```

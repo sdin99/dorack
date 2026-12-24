@@ -1,0 +1,67 @@
+# Takes the pictures of the documentation, from the root of the repository:
+#   docker compose -f e2e/docs-shots.yaml run --build --rm shots
+#   docker compose -f e2e/docs-shots.yaml down -v
+# docs-shots.mjs drives the app. The other services are the example network.
+# No port is published, so the passwords below protect nothing.
+name: dorack-docs-shots
+
+x-host: &host
+  image: node:22-alpine@sha256:0a7108bf6c7bf5de370ffb1a3ed6be93d405b43ff159f681a8d18c0e2bc2e402
+  entrypoint: [node, -e, "process.argv.slice(1).forEach(port => require('http').createServer((_, res) => res.end()).listen(port))"]
+
+services:
+  router:
+    <<: *host
+    command: ["443"]
+    networks: { lab: { ipv4_address: 192.0.2.1 } }
+  nas:
+    <<: *host
+    command: ["22", "445"]
+    networks: { lab: { ipv4_address: 192.0.2.10 } }
+  pve-01:
+    <<: *host
+    command: ["8006"]
+    networks: { lab: { ipv4_address: 192.0.2.11 } }
+  db-01:
+    <<: *host
+    command: ["22", "5432"]
+    networks: { lab: { ipv4_address: 192.0.2.21 } }
+
+  postgres:
+    image: postgres:17.11-alpine@sha256:e5d2edd28b1f8d40a0a6c0c9cdc545b19b56a0d5d88f94bc11a97d970d4700d0
+    environment: { POSTGRES_USER: dorack, POSTGRES_DB: dorack, POSTGRES_PASSWORD: docs-shots }
+    healthcheck: { test: [CMD, pg_isready, -U, dorack, -d, dorack], interval: 2s, retries: 30 }
+
+  dorack:
+    build: ..
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: dorack
+      POSTGRES_USERNAME: dorack
+      POSTGRES_PASSWORD: docs-shots
+      DORACK_ADMIN_PASSWORD: docs-shots
+      DORACK_COOKIE_SECURE: "false"
+      DORACK_RUNBOOKS_DIR: /tmp/runbooks
+    healthcheck: { test: [CMD, node, -e, "fetch('http://127.0.0.1:3001/api/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"], interval: 2s, retries: 60 }
+    depends_on: { postgres: { condition: service_healthy } }
+    networks: { default: {}, lab: { ipv4_address: 192.0.2.200 } }
+
+  # Also the example server web-01, so that the script can start a program there.
+  shots:
+    image: mcr.microsoft.com/playwright:v1.63.0-noble
+    ipc: host
+    working_dir: /work
+    command: sh -c "npm install --silent --no-audit --no-fund @playwright/test@1.63.0 && cp /repo/e2e/docs-shots.mjs . && node docs-shots.mjs"
+    environment: { BASE_URL: "http://dorack:3001", ADMIN_PASSWORD: docs-shots, OUT: /repo/site/src/assets/shots }
+    volumes: ["..:/repo"]
+    depends_on:
+      dorack: { condition: service_healthy }
+      router: &started { condition: service_started }
+      nas: *started
+      pve-01: *started
+      db-01: *started
+    networks: { default: {}, lab: { ipv4_address: 192.0.2.22 } }
+
+networks:
+  lab:
+    ipam: { config: [{ subnet: 192.0.2.0/24, gateway: 192.0.2.254 }] }

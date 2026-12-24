@@ -13,7 +13,7 @@ export default defineConfig({
     port: 5173,
     // Vite 5+ host validation. Set this to your dev host(s); a leading dot
     // matches all subdomains. Customize for your environment.
-    allowedHosts: [".sorack.com", "localhost"],
+    allowedHosts: [".dorack.dev", "localhost"],
     // /api/* → local Hono server (same container in dev pod).
     proxy: {
       "/api": "http://localhost:3001",
@@ -28,13 +28,21 @@ export default defineConfig({
         "./src/App.tsx",
         "./src/features/lab/LabDetail.tsx",
         "./src/features/lab/RunbookEditor.tsx",
-        "./src/lib/data-source/SorackData.tsx",
+        "./src/lib/data-source/DorackData.tsx",
       ],
     },
   },
   build: {
     outDir: "dist",
     sourcemap: true,
+    // Give the extensionless LICENSE a portable download name and text MIME type.
+    rollupOptions: {
+      output: {
+        assetFileNames: ({ names }) => names.includes("LICENSE")
+          ? "assets/AGPL-3.0-only-[hash].txt"
+          : "assets/[name]-[hash][extname]",
+      },
+    },
   },
   optimizeDeps: {
     // Pre-bundle big deps with esbuild on dev-server start. Without this,

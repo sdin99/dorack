@@ -1,0 +1,19 @@
+[package]
+name = "dorack-api-lab"
+version = "0.0.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+[dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+ryu-js = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+sqlx = { version = "0.8.6", default-features = false, features = ["runtime-tokio", "postgres", "json", "chrono", "uuid"] }
+tokio = { version = "1", features = ["macros", "rt", "net"] }
+
+[profile.release]
+strip = true

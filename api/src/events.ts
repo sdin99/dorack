@@ -9,7 +9,7 @@
 
 import { EventEmitter } from "node:events";
 
-export interface SorackEvent {
+export interface DorackEvent {
   type: string;
   [key: string]: unknown;
 }
@@ -20,6 +20,6 @@ export const eventBus = new EventEmitter();
 // concurrency.
 eventBus.setMaxListeners(200);
 
-export function emitEvent(ev: SorackEvent): void {
+export function emitEvent(ev: DorackEvent): void {
   eventBus.emit("event", ev);
 }

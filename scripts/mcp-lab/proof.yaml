@@ -1,0 +1,11 @@
+# Used only with the disposable permissions project and its Rust build.
+services:
+  tests:
+    build:
+      target: proof-lab
+    environment:
+      MCP_PROOF_TEST: "1"
+    volumes:
+      - ../test-mcp-proof.mjs:/app/test-mcp-proof.mjs:ro
+      - ./proof.mjs:/app/proof.mjs:ro
+      - ./device.mjs:/app/device.mjs:ro

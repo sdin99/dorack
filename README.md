@@ -1,10 +1,10 @@
-# sorack
+# Dorack
 
 A self-hosted **homelab control plane**. Edit your infrastructure as a live
 topology graph, monitor it per-axis (infra + per-software probes), and keep
 node-linked runbooks alongside it — in one open-source dashboard.
 
-**[sorack.com](https://sorack.com)** · **[Documentation](https://sorack.com/docs)** · MIT licensed
+**[dorack.dev](https://dorack.dev)** · **[Documentation](https://dorack.dev/docs)** · [AGPL-3.0-only](./LICENSE)
 
 > **Status:** early release. The data model and UI are stable enough to use;
 > expect rough edges around onboarding, packaging and adapter breadth.
@@ -18,12 +18,20 @@ node-linked runbooks alongside it — in one open-source dashboard.
   k8s_namespace, router, …) and zero or more _software_ attachments (Proxmox VE,
   PostgreSQL, Jellyfin, …). Detail fields and monitoring slots merge from both.
 - **Per-axis monitoring** — one probe per axis. Run an infra reachability check
-  and a software API check at the same time; the StatusLine picks a primary
-  aspect and offers a pill row to switch.
+  and a software API check at the same time, and choose which one decides the
+  status on the map.
+- **[Agent](https://dorack.dev/docs/agent/)** — `dorack-agent` reports CPU, memory and disk use, package
+  versions and, if you turn it on, Docker containers from Linux hosts with
+  systemd. It opens no port and accepts no remote commands.
 - **Built-in adapters** — `tcp`, `http`, `k8s` (in-cluster), `proxmox` (PVE API),
-  `system` (node_exporter). Adding a source is one file plus one register call.
+  `postgresql` (read-only account), `system` (node_exporter). Adding a source is
+  one file plus one register call.
 - **Runbooks** — markdown runbooks linked to nodes, with an in-app editor,
-  `[[node:…]]` links, git sync and attachments.
+  `[[node:…]]` links, Git sync, attachments and saved versions.
+- **[AI connections](https://dorack.dev/docs/ai/)** — remote MCP for status counts and, with separate permission,
+  runbook search, reading, proposals and direct saves.
+- **[Sign-in](https://dorack.dev/docs/sign-in/)** — optional two-factor authentication with recovery codes, and
+  a limit on failed sign-ins.
 - **EN / KO** throughout.
 
 ## Architecture
@@ -31,65 +39,72 @@ node-linked runbooks alongside it — in one open-source dashboard.
 - `web/` — Vite + React + TS. React Flow + dagre for the topology canvas.
 - `api/` — Hono + drizzle on Postgres. Schemas: `inventory` (nodes/edges),
   `docs` (runbooks), `monitoring` (alerts), `auth` (users/sessions).
+- `agent/` — `dorack-agent`, a Go service for Linux hosts.
 - `deploy/` — Kubernetes manifests.
-- `site/` — this project's website + docs ([sorack.com](https://sorack.com), Astro + Starlight).
+- `site/` — this project's website + docs ([dorack.dev](https://dorack.dev), Astro + Starlight).
 
 ## Quickstart
 
+### Docker Compose
+
+You need an x86-64 server with Docker and Docker Compose v2.
+
 ```bash
-git clone https://github.com/sdin99/sorack && cd sorack
-kubectl create namespace sorack
-
-# create the sorack-db / sorack-app Secrets (examples/ has templates), then:
-kubectl apply -f deploy/postgres/
-
-# deploy/base is a Kustomize base — write an overlay that supplies your
-# namespace, image digest and storage class. Template and rationale:
-#   deploy/base/README.md
-kubectl apply -k path/to/your/overlay
-
-kubectl -n sorack port-forward svc/sorack 8080:80
-# open http://localhost:8080
+mkdir -m 700 dorack && cd dorack
+curl -fsSLO https://github.com/sdin99/dorack/releases/latest/download/compose.yaml
+docker compose run --rm init >> .env
+docker compose up -d --wait
 ```
 
-> `deploy/dev` is **not** this. It mounts a checkout from the cluster node over
-> `hostPath` to give you live reload while working on sorack — it needs the
-> source on the node, and `hostPath` is rejected by this project's own
-> hardening check. See [Developing on sorack](https://sorack.com/docs/kubernetes/).
+Open <http://localhost:18301> on the server and sign in as `admin`. The password
+is `DORACK_ADMIN_PASSWORD` in `.env`. Keep a private copy of that file with your
+backups: it holds the encryption keys.
 
-Migrations run automatically on api boot. The full self-hosting guide —
-Secrets, adapters, environment reference and troubleshooting — is at
-**[sorack.com/docs](https://sorack.com/docs)**.
+Dorack opens only on that server until you
+[set an address or a reverse proxy](https://dorack.dev/docs/compose/#open-from-other-computers).
+The guide also covers [Windows](https://dorack.dev/docs/compose/#install-on-windows)
+and [backup and updates](https://dorack.dev/docs/backup/).
+
+### Kubernetes
+
+`deploy/base` is a Kustomize base. See
+[Kubernetes](https://dorack.dev/docs/kubernetes/) for the steps and
+[`deploy/base/README.md`](deploy/base/README.md) for a full overlay.
+
+### From source
+
+See [Developing Dorack](DEVELOPMENT.md).
 
 ## First login, and losing it
 
 On a database with no users, the api creates an `admin` account. The password
-comes from `SORACK_ADMIN_PASSWORD`, or is generated and printed to the log
-**once**, in whichever pod ran the bootstrap.
+comes from `DORACK_ADMIN_PASSWORD`, which `init` sets for Docker Compose. Without
+it, a password is generated and printed to the log **once**, in whichever pod ran
+the bootstrap.
 
-Set `SORACK_ADMIN_PASSWORD` if you would rather not depend on that. It is read
-only when there are no users yet — setting it later does nothing, because the
-bootstrap returns early once an account exists.
+`DORACK_ADMIN_PASSWORD` is read only when there are no users yet — setting it
+later does nothing, because the bootstrap returns early once an account exists.
 
-**There is no reset flow.** If the generated password is gone and no session
-survives, recover it directly against the database:
+If the password is lost, run a command inside the container. It prints a new
+password and ends every session of the user:
 
-```sql
--- prints the hash format the api expects; generate a new one the same way
--- the app does (scrypt), or simply delete the user and let the next boot
--- bootstrap a fresh admin:
-DELETE FROM auth.users WHERE username = 'admin';
+```bash
+docker compose exec dorack node dist/cli/account.js reset-password
 ```
 
-Then restart the api and read the new password from its log. Every boot logs
-which branch it took (`admin user already exists — bootstrap skipped`), so you
-can tell "never bootstrapped" from "bootstrapped in a pod that is gone".
+`disable-2fa` in place of `reset-password` turns off two-factor
+authentication for someone who lost both the phone and the recovery codes. See
+[Sign-in](https://dorack.dev/docs/sign-in/).
+
+Every boot logs which branch it took (`admin user already exists — bootstrap
+skipped`), so you can tell "never bootstrapped" from "bootstrapped in a pod that
+is gone".
 
 ## Container image
 
 ```
-ghcr.io/sdin99/sorack:0.1.7             # exact version, published by one build
-ghcr.io/sdin99/sorack@sha256:...        # what a deployment should pin
+ghcr.io/sdin99/dorack:<version>         # exact version, published by one build
+ghcr.io/sdin99/dorack@sha256:...        # what a deployment should pin
 ```
 
 Only immutable references are published: an exact version and a `sha-<commit>`
@@ -104,9 +119,13 @@ between two digests a minute apart and the displaced one was left untagged.
 A registry tag is a pointer either way — **pin the digest** and the question
 does not arise.
 
-> A `latest` tag exists from the first release and points at `0.1.1` forever.
-> It will not be updated. Do not use it.
-
 ## License
 
-[MIT](./LICENSE)
+Dorack's server, web UI and remote MCP implementation use
+[GNU AGPL version 3 only](./LICENSE). The standalone
+[PC adapter](./web/public/dorack-pc.mjs) uses [Apache 2.0](./LICENSES/Apache-2.0.txt).
+Earlier MIT releases keep their original terms.
+
+See [licensing and source distribution](./LICENSING.md) before publishing
+an image or operating a modified service. See [brand guidelines](./TRADEMARKS.md)
+for the use of the Dorack name and logo.

@@ -1,0 +1,7 @@
+http:
+  routers:
+    summary:
+      entryPoints: [summary]
+      rule: "Host(`summary.example.com`) && Path(`/api/v1/status-summary`) && !HeaderRegexp(`Proxy-Authorization`, `.*`)"
+      service: dorack
+      tls: {}

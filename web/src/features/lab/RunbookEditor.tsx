@@ -1,16 +1,16 @@
 // Split-view runbook editor. Left = CodeMirror with markdown syntax; right
 // = caller-rendered preview (so the existing inline [[id]] mention
-// handling in LabDetail.renderMarkdown keeps working without re-plumbing).
+// handling is shared with the reader).
 //
 // Save model: debounced auto-save (1.5s after typing pauses) plus a Cmd+S
-// flush for impatient hands. The mutation runs via the SorackData hook so
+// flush for impatient hands. The mutation runs via the DorackData hook so
 // react-query cache stays in sync.
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { diffLines } from "diff";
-import { useSorack } from "@/lib/data-source/SorackData";
+import { useDorack } from "@/lib/data-source/DorackData";
+import { DiffLines } from "@/features/git/DiffLines";
 import { RunbookGitDiffModal } from "@/features/git/RunbookGitDiffModal";
 import { uploadRunbookAttachment } from "@/lib/data-source/api";
 import CodeMirror, { EditorView } from "@uiw/react-codemirror";
@@ -20,9 +20,14 @@ import { keymap, type EditorView as CMEditorView } from "@codemirror/view";
 import { Prec } from "@codemirror/state";
 import { useIsDesktop } from "@/lib/use-is-desktop";
 
-const SAVE_DEBOUNCE_MS = 1500;
-const PCT_LS_KEY = "sorack-rb-editor-pct";
-const VIEW_LS_KEY = "sorack-rb-editor-view";
+import { Dropdown } from "@/components/Dropdown";
+import type { ApiRunbook } from "@/lib/data-source/api";
+import { LineInput } from "@/components/LineInput";
+import { categories, statuses, hasStatus, RefsRow } from "./RunbookControls";
+import { useRunbookDraft } from "./RunbookDraft";
+
+const PCT_LS_KEY = "dorack-rb-editor-pct";
+const VIEW_LS_KEY = "dorack-rb-editor-view";
 type ViewMode = "split" | "edit" | "preview";
 
 export interface MentionItem { id: string; label: string; }
@@ -32,10 +37,10 @@ export interface MentionSources {
 }
 
 export interface RunbookEditorProps {
-  runbookId: string;
-  initialContent: string;
+  row: ApiRunbook;
+  onJumpNode: (id: string) => void;
+  onJumpRunbook: (id: string) => void;
   previewRender: (md: string, onToggleTask?: (line: number, next: boolean) => void) => ReactNode;
-  onSave: (markdown: string) => Promise<unknown>;
   mentions: MentionSources;
 }
 
@@ -108,7 +113,6 @@ function makeMentionSource(mentionsRef: { current: MentionSources }) {
   };
 }
 
-type SaveState = "idle" | "dirty" | "saving" | "saved";
 
 // Unified diff modal. Defined OUTSIDE RunbookEditor so each render doesn't
 // build a fresh component type (which would remount the modal and lose
@@ -139,27 +143,6 @@ function DiffModal({ draft, external, title, closeLabel, emptyLabel, onClose }: 
     return () => window.removeEventListener("keydown", onKey, { capture: true } as any);
   }, [onClose]);
 
-  // diff once per (draft, external) pair. Modal usually opens, user reads,
-  // closes — recomputation only matters if a typing session reopens it.
-  const lines = useMemo(() => {
-    const parts = diffLines(external, draft);
-    const out: Array<{ kind: "add" | "del" | "ctx"; text: string; key: string }> = [];
-    parts.forEach((part, pi) => {
-      const kind: "add" | "del" | "ctx" = part.added ? "add" : part.removed ? "del" : "ctx";
-      // `diffLines` returns groups whose value ends in a trailing "\n" for
-      // each terminated line; splitting then drops the resulting empty
-      // sentinel without touching genuine blank lines inside the group.
-      const rawLines = part.value.split("\n");
-      if (rawLines.length > 0 && rawLines[rawLines.length - 1] === "") rawLines.pop();
-      rawLines.forEach((line, li) => {
-        out.push({ kind, text: line, key: `${pi}-${li}` });
-      });
-    });
-    return out;
-  }, [draft, external]);
-
-  const hasChanges = lines.some((l) => l.kind !== "ctx");
-
   return createPortal(
     <div className="rb-diff-overlay" onClick={onClose}>
       <div
@@ -174,18 +157,7 @@ function DiffModal({ draft, external, title, closeLabel, emptyLabel, onClose }: 
           <button className="rb-diff-close" onClick={onClose} aria-label={closeLabel} title={closeLabel}>✕</button>
         </div>
         <div className="rb-diff-body">
-          {!hasChanges ? (
-            <div className="rb-diff-empty">{emptyLabel}</div>
-          ) : (
-            lines.map((l) => (
-              <div key={l.key} className={`rb-diff-line rb-diff-line--${l.kind}`}>
-                <span className="rb-diff-prefix">
-                  {l.kind === "add" ? "+" : l.kind === "del" ? "-" : " "}
-                </span>
-                <span className="rb-diff-text">{l.text || " "}</span>
-              </div>
-            ))
-          )}
+          <DiffLines from={external} to={draft} empty={emptyLabel} />
         </div>
       </div>
     </div>,
@@ -193,9 +165,10 @@ function DiffModal({ draft, external, title, closeLabel, emptyLabel, onClose }: 
   );
 }
 
-export function RunbookEditor({ runbookId, initialContent, previewRender, onSave, mentions }: RunbookEditorProps) {
+export function RunbookEditor({ row, previewRender, onJumpNode, onJumpRunbook, mentions }: RunbookEditorProps) {
+  const runbookId = row.id;
   const { t } = useTranslation("common");
-  const { gitStatus } = useSorack();
+  const { gitStatus } = useDorack();
   const gitDirty = Boolean(
     gitStatus?.configured && gitStatus?.repo && gitStatus.dirtyFiles?.includes(`${runbookId}.md`),
   );
@@ -206,244 +179,29 @@ export function RunbookEditor({ runbookId, initialContent, previewRender, onSave
   const mentionsRef = useRef(mentions);
   mentionsRef.current = mentions;
 
-  const [content, setContent] = useState(initialContent);
-  const [state, setState] = useState<SaveState>("idle");
-  const timerRef = useRef<number | null>(null);
-  // Latest values, accessible from setTimeout / keydown callbacks whose
-  // closures would otherwise see the content/savedContent from the render
-  // they were registered in (stale closure → save sends an older draft).
-  const contentRef = useRef(initialContent);
-  const savedRef = useRef(initialContent);
-  contentRef.current = content;
-  // previewRender + handleChange are wrapped via refs so the cached
-  // preview's task-toggle callback always sees the latest functions
-  // even though the parent passes new identities each render. The
-  // assignment for handleChangeRef happens after handleChange is
-  // defined further below; consumers only fire on click, so a brief
-  // "ref still null" window during the first render is harmless.
+  const [uploads, setUploads] = useState(0);
+  const uploading = uploads > 0;
+  const { draft, mine, incoming, change, conflict: hasConflict, reload, save, valid, saving, state, notice, guard } = useRunbookDraft(row, uploading);
+  const [diffOpen, setDiffOpen] = useState(false);
+  const diffText = ({ markdown, ...meta }: typeof draft) =>
+    JSON.stringify(meta, null, 2) + "\n\n" + markdown;
+  const isDesktop = useIsDesktop();
+  const [expanded, setExpanded] = useState(isDesktop);
+  const ui = (key: string) => t("runbook.ui." + key);
   const previewRenderRef = useRef(previewRender);
   previewRenderRef.current = previewRender;
-  const handleChangeRef = useRef<((v: string) => void) | null>(null);
-  // The pending save closure — captured at handleChange time with the
-  // then-current `onSave` (= the runbook the user was editing). On runbook
-  // switch we invoke this immediately so the draft commits to the OLD
-  // runbook before we reset state. Without this, a pending setTimeout would
-  // fire AFTER the switch, into a world where the captured onSave still
-  // points at the previous runbook — visible to the user as "I edited X
-  // but Y got modified" when the autosave races with the navigation.
-  const pendingFlushRef = useRef<(() => void) | null>(null);
-
-  // Save serialization. All saves go through this promise chain so the editor
-  // never has two PATCHes in flight at once — overlapping saves used to allow
-  // out-of-order completion, where an older body became the final disk state
-  // while the UI showed "saved" (and savedRef regressed, so the SSE self-echo
-  // check then masked the divergence instead of surfacing it).
-  const saveChainRef = useRef<Promise<void>>(Promise.resolve());
-  // Which runbook the editor is currently bound to. Render-time assignment is
-  // what makes the owner check in flush() correct on switches: React renders
-  // (new id lands here) BEFORE it runs the previous effect's cleanup, so by
-  // the time cleanup enqueues the draft-commit save, a queued link comparing
-  // its captured owner against this ref already sees the new id and takes the
-  // snapshot branch. (Also read by the CodeMirror attachment extensions
-  // further below, which need the latest id without rebuilding.)
-  const runbookIdRef = useRef(runbookId);
-  runbookIdRef.current = runbookId;
-
-  // External-edit conflict tracking. When SSE refetch arrives while the user
-  // has unsaved work, we surface a banner instead of silently dropping either
-  // side. pendingExternalRef holds the incoming version so the banner's
-  // "reload" action can apply it without re-fetching.
-  const pendingExternalRef = useRef<string | null>(null);
-  const [hasConflict, setHasConflict] = useState(false);
-  const [diffOpen, setDiffOpen] = useState(false);
-
-  // Reset only when switching to a different runbook. We intentionally don't
-  // depend on initialContent here — react-query refetches after every save
-  // and would stomp on the user's in-progress draft.
-  //
-  // Cleanup commits any pending draft to the PREVIOUS runbook *before* the
-  // next effect's reset runs (React runs cleanup → next effect in that
-  // order). The pending closure was captured under the previous render's
-  // `onSave`, so the save lands on the right target.
-  useEffect(() => {
-    setContent(initialContent);
-    savedRef.current = initialContent;
-    setState("idle");
-    pendingExternalRef.current = null;
-    setHasConflict(false);
-    setDiffOpen(false);
-    return () => {
-      if (pendingFlushRef.current) {
-        pendingFlushRef.current();
-        pendingFlushRef.current = null;
-      }
-      if (timerRef.current != null) {
-        window.clearTimeout(timerRef.current);
-        timerRef.current = null;
-      }
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [runbookId]);
-
-  // Track latest state via ref so the initialContent effect below reads the
-  // current value (the effect runs once per initialContent change; state
-  // captured at that moment would be stale by the time the user types).
-  const stateRef = useRef(state);
-  stateRef.current = state;
-
-  // External-edit detection. SSE-triggered refetch updates `initialContent`.
-  //   - matches our last saved value → self-echo from our own write, skip
-  //   - matches current buffer → no change to apply, skip
-  //   - at rest (idle/saved) → auto-accept (silent, AI/vim/other-tab friendly)
-  //   - mid-edit (dirty/saving) → stash incoming + raise conflict banner so
-  //     the user decides (keep draft = last-write-wins on next save / reload
-  //     external = drop draft, take incoming).
-  useEffect(() => {
-    const dbg = (...args: unknown[]) => { if (import.meta.env.DEV) console.log("[rb-editor]", runbookId, ...args); };
-    if (initialContent === savedRef.current) { dbg("incoming === savedRef → self-echo, skip"); return; }
-    if (initialContent === contentRef.current) { dbg("incoming === contentRef → no-op, skip"); return; }
-
-    const s = stateRef.current;
-    if (s === "idle" || s === "saved") {
-      dbg("auto-accept (state=" + s + ")");
-      setContent(initialContent);
-      savedRef.current = initialContent;
-      return;
-    }
-
-    // dirty / saving. Guard against re-raising on the same incoming value
-    // (re-renders could otherwise pulse the banner).
-    if (pendingExternalRef.current === initialContent) { dbg("conflict already raised for this version, skip"); return; }
-    dbg("raise conflict (state=" + s + ")");
-    pendingExternalRef.current = initialContent;
-    setHasConflict(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialContent]);
-
-  // Conflict actions. `dismiss` keeps the user's draft (next save will
-  // overwrite the external change — last-write-wins). `accept` drops the
-  // draft and adopts the external version.
-  const dismissConflict = () => {
-    pendingExternalRef.current = null;
-    setHasConflict(false);
-    setDiffOpen(false);
+  const content = draft.markdown;
+  const contentRef = useRef(content);
+  contentRef.current = content;
+  const handleChange = (markdown: string) => {
+    if (markdown !== contentRef.current) change({ markdown });
   };
-  const acceptExternal = async () => {
-    const ext = pendingExternalRef.current;
-    if (ext == null) {
-      setHasConflict(false);
-      return;
-    }
-    if (timerRef.current != null) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-    pendingFlushRef.current = null;
-    // If a save was in flight when the user chose "reload external", the
-    // pending write would otherwise resolve with the now-discarded draft as
-    // the authoritative version — a chokidar cycle later would surface it as
-    // a fresh external change. Re-commit `ext` so the last write wins.
-    const wasSaving = stateRef.current === "saving";
-    setContent(ext);
-    savedRef.current = ext;
-    setState("idle");
-    pendingExternalRef.current = null;
-    setHasConflict(false);
-    setDiffOpen(false);
-    if (wasSaving) {
-      try { await onSave(ext); } catch (e) { console.error("[runbook] reload-save failed:", e); }
-    }
-  };
-
-  // Enqueue a save onto the chain. Each link pins the runbook it was enqueued
-  // for (`owner`): when its turn comes,
-  //   - still on the same runbook → save the LIVE buffer (contentRef), so
-  //     links queued behind a slow save coalesce to the latest content and
-  //     the second one no-ops via the savedRef guard;
-  //   - editor switched away meanwhile → commit the snapshot captured at
-  //     enqueue time to the original runbook (onSave is closed over it) and
-  //     leave contentRef/savedRef/state alone — they belong to the NEW
-  //     runbook by then, and reading them here would either drop the draft
-  //     (snapshot === reset savedRef) or save the new runbook's text into
-  //     the old one.
-  const flush = (snapshot: string) => {
-    if (timerRef.current != null) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-    const owner = runbookId;
-    const baseline = savedRef.current;
-    saveChainRef.current = saveChainRef.current.then(async () => {
-      if (runbookIdRef.current !== owner) {
-        if (snapshot === baseline) return;
-        try {
-          await onSave(snapshot);
-        } catch (e) {
-          console.error("[runbook] save failed:", e);
-        }
-        return;
-      }
-      const md = contentRef.current;
-      if (md === savedRef.current) return;
-      setState("saving");
-      try {
-        await onSave(md);
-        // Switched runbooks during the await → the refs were reset for the
-        // new runbook; writing md into savedRef here would corrupt it.
-        if (runbookIdRef.current !== owner) return;
-        savedRef.current = md;
-        // Only mark saved if no newer keystrokes have arrived during the await.
-        if (contentRef.current === md) setState("saved");
-      } catch (e) {
-        console.error("[runbook] save failed:", e);
-        if (runbookIdRef.current === owner) setState("dirty");
-      }
-    });
-  };
-  // Mirror the latest flush so the keydown listener (registered once on
-  // mount with empty deps) sees the current render's closures. Without
-  // this, Cmd+S always invoked the mount-time flush — which still pointed
-  // at the runbook that was open when the editor first mounted. Switching
-  // runbooks afterwards routed every Cmd+S to the original target.
-  const flushRef = useRef(flush);
-  flushRef.current = flush;
-
-  // Cmd+S / Ctrl+S flushes the debounce immediately.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === "s") {
-        e.preventDefault();
-        flushRef.current(contentRef.current);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
-  const handleChange = (v: string) => {
-    /* preview-side callback also routes through here via handleChangeRef
-       (assigned below) — same dirty + debounce flow as a keystroke. */
-    setContent(v);
-    setState("dirty");
-    if (timerRef.current != null) window.clearTimeout(timerRef.current);
-    // Capture the flush call in a ref so the runbookId-change useEffect can
-    // invoke it synchronously to commit the draft to the CURRENT runbook
-    // (whose onSave is closed over `flush` here) before swapping props.
-    const doFlush = () => flush(v);
-    pendingFlushRef.current = doFlush;
-    timerRef.current = window.setTimeout(() => {
-      pendingFlushRef.current = null;
-      doFlush();
-    }, SAVE_DEBOUNCE_MS);
-  };
-  // Wire handleChangeRef to the latest handleChange after the function
-  // is defined; useMemo below reads it via ref so it doesn't capture the
-  // mount-time closure.
+  const handleChangeRef = useRef(handleChange);
   handleChangeRef.current = handleChange;
 
   // Cache the rendered preview against `content` (+ runbookId) so
   // external rerenders — the 5s inventory poll, 10s git-status poll,
-  // SSE pings, any unrelated SorackData context churn — don't drop into
+  // SSE pings, any unrelated DorackData context churn — don't drop into
   // the markdown layer and rebuild every `<img>`, which is what caused
   // the visible flicker. Typing still invalidates because content
   // changes; everything else gets the same memoized element back.
@@ -458,7 +216,6 @@ export function RunbookEditor({ runbookId, initialContent, previewRender, onSave
   // View mode + split ratio. Persisted so the user's layout sticks across
   // sessions. On mobile, `split` collapses to `edit` (Preview takes the full
   // pane in its own mode); the desktop 3-state toggle is hidden.
-  const isDesktop = useIsDesktop();
   const [viewMode, setViewMode] = useState<ViewMode>(() => {
     const v = localStorage.getItem(VIEW_LS_KEY);
     return v === "edit" || v === "preview" || v === "split" ? v : "split";
@@ -503,7 +260,7 @@ export function RunbookEditor({ runbookId, initialContent, previewRender, onSave
   const showEdit = effectiveMode === "edit" || effectiveMode === "split";
   const showPreview = effectiveMode === "preview" || effectiveMode === "split";
   const gridCols = effectiveMode === "split"
-    ? `${editPct}% 6px ${100 - editPct}%`
+    ? `minmax(0, ${editPct}fr) 6px minmax(0, ${100 - editPct}fr)`
     : showEdit ? "1fr 0 0" : "0 0 1fr";
 
   // Attachment upload. We keep the editor view + the upload state in refs
@@ -511,7 +268,6 @@ export function RunbookEditor({ runbookId, initialContent, previewRender, onSave
   // read the current values instead of the ones captured at mount time.
   // (runbookIdRef is declared with the save chain near the top.)
   const viewRef = useRef<CMEditorView | null>(null);
-  const [uploading, setUploading] = useState(false);
   const [uploadErr, setUploadErr] = useState<string>("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -529,18 +285,18 @@ export function RunbookEditor({ runbookId, initialContent, previewRender, onSave
 
   const handleUpload = async (file: File) => {
     if (!file) return;
-    setUploading(true); setUploadErr("");
+    setUploads(n => n + 1); setUploadErr("");
     try {
-      const result = await uploadRunbookAttachment(runbookIdRef.current, file);
+      const result = await uploadRunbookAttachment(runbookId, file);
       const isImage = (file.type || result.contentType || "").startsWith("image/");
       const label = result.filename;
-      const url = `./${runbookIdRef.current}/${encodeURIComponent(result.filename)}`;
+      const url = `./${runbookId}/${encodeURIComponent(result.filename)}`;
       insertAtCursor(isImage ? `![${label}](${url})` : `[${label}](${url})`);
     } catch (e: any) {
       setUploadErr(String(e?.message ?? e));
       setTimeout(() => setUploadErr(""), 4000);
     } finally {
-      setUploading(false);
+      setUploads(n => n - 1);
     }
   };
   const handleUploadRef = useRef(handleUpload);
@@ -549,6 +305,7 @@ export function RunbookEditor({ runbookId, initialContent, previewRender, onSave
   const extensions = useMemo(() => [
     markdown(),
     EditorView.lineWrapping,
+    EditorView.contentAttributes.of({ "aria-label": t("runbook.ui.editor") }),
     autocompletion({
       override: [makeMentionSource(mentionsRef)],
       activateOnTyping: true,
@@ -585,21 +342,48 @@ export function RunbookEditor({ runbookId, initialContent, previewRender, onSave
         return true;
       },
     }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], []);
+  ], [t]);
 
   return (
     <div className="rb-editor">
+      <div className="rw-edit-head">
+        <div className="rw-edit-title">
+          {expanded ? <LineInput aria-label={ui("title")} value={draft.title} onValue={title => change({ title })} />
+            : <strong title={draft.title}>{draft.title}</strong>}
+          <button className="rw-btn" data-testid="runbook-info" aria-expanded={expanded} aria-label={ui("details")} onClick={() => setExpanded(!expanded)}>
+            {ui("info")} {expanded ? "⌃" : "⌄"}
+          </button>
+        </div>
+        {!valid && <span role="alert" className="rw-error">{ui("required")}</span>}
+        {expanded && <>
+          <div className="rw-edit-fields">
+            <Dropdown value={draft.category} ariaLabel={ui("type")} onChange={value => change({ category: value as ApiRunbook["category"] })}
+              options={categories.map(value => ({ value, label: t("runbook.category." + value) }))} />
+            {hasStatus(draft.category) && <Dropdown value={draft.status} ariaLabel={ui("state")}
+              onChange={value => change({ status: value as ApiRunbook["status"] })}
+              options={statuses.map(value => ({ value, label: t("runbook.state." + value) }))} />}
+            <input aria-label={ui("summary")} placeholder={ui("summary")} value={draft.summary} onChange={e => change({ summary: e.target.value })} />
+          </div>
+          <div className="rw-relations">
+            <RefsRow label={ui("nodes")} options={mentions.nodes} ids={draft.nodeRefs}
+              onChange={nodeRefs => change({ nodeRefs })} onJump={onJumpNode} />
+            <RefsRow label={ui("related")} options={mentions.runbooks} ids={draft.runbookRefs}
+              onChange={runbookRefs => change({ runbookRefs })} onJump={onJumpRunbook} />
+          </div>
+        </>}
+      </div>
+      {guard}
+      {notice}
       <div className="rb-editor-statusbar">
-        <span className={`rb-editor-status rb-editor-status--${state}`}>
-          {state === "saving" ? "saving…" : state === "saved" ? "saved" : state === "dirty" ? "unsaved" : "—"}
+        <span className={`rb-editor-status rb-editor-status--${state}`} role="status" data-testid="runbook-save-status">
+          {ui(uploading ? "upload" : state)}
         </span>
-        <div className="rb-editor-viewbtns" role="group" aria-label="file actions">
+        <div className="rb-editor-viewbtns" role="group" aria-label={ui("actions")}>
           <button
             type="button"
             className="rb-editor-viewbtn rb-editor-viewbtn--icon"
-            onClick={() => flushRef.current(contentRef.current)}
-            disabled={state === "saving"}
+            onClick={() => void save()} data-testid="runbook-save"
+            disabled={saving || !valid || hasConflict}
             title={t("runbook.save", { defaultValue: "save now (⌘S)" })}
             aria-label={t("runbook.save", { defaultValue: "save" })}
           >
@@ -654,8 +438,7 @@ export function RunbookEditor({ runbookId, initialContent, previewRender, onSave
             aria-selected={effectiveMode === "edit"}
             className={`rb-editor-viewbtn ${effectiveMode === "edit" ? "rb-editor-viewbtn--on" : ""}`}
             onClick={() => setViewMode("edit")}
-            title="Edit only"
-          >edit</button>
+            >{ui("edit")}</button>
           {isDesktop && (
             <button
               type="button"
@@ -663,8 +446,7 @@ export function RunbookEditor({ runbookId, initialContent, previewRender, onSave
               aria-selected={effectiveMode === "split"}
               className={`rb-editor-viewbtn ${effectiveMode === "split" ? "rb-editor-viewbtn--on" : ""}`}
               onClick={() => setViewMode("split")}
-              title="Split view"
-            >split</button>
+              >{ui("split")}</button>
           )}
           <button
             type="button"
@@ -672,8 +454,7 @@ export function RunbookEditor({ runbookId, initialContent, previewRender, onSave
             aria-selected={effectiveMode === "preview"}
             className={`rb-editor-viewbtn ${effectiveMode === "preview" ? "rb-editor-viewbtn--on" : ""}`}
             onClick={() => setViewMode("preview")}
-            title="Preview only"
-          >preview</button>
+            >{ui("preview")}</button>
         </div>
       </div>
       {gitDiffOpen && (
@@ -694,26 +475,19 @@ export function RunbookEditor({ runbookId, initialContent, previewRender, onSave
           <button
             type="button"
             className="rb-editor-conflict-btn rb-editor-conflict-btn--accept"
-            onClick={acceptExternal}
+            onClick={() => { setDiffOpen(false); reload(); }}
           >{t("runbook.conflict.reload")}</button>
           <button
             type="button"
             className="rb-editor-conflict-btn"
-            onClick={dismissConflict}
-          >{t("runbook.conflict.keepDraft")}</button>
-          <button
-            type="button"
-            className="rb-editor-conflict-close"
-            onClick={dismissConflict}
-            aria-label={t("runbook.conflict.dismiss")}
-            title={t("runbook.conflict.dismiss")}
-          >✕</button>
+            onClick={() => { setDiffOpen(false); void save(true); }}
+          >{ui("keep")}</button>
         </div>
       )}
       {hasConflict && diffOpen && (
         <DiffModal
-          draft={content}
-          external={pendingExternalRef.current ?? ""}
+          draft={diffText(mine)}
+          external={diffText(incoming)}
           title={t("runbook.conflict.diffTitle")}
           closeLabel={t("runbook.conflict.dismiss")}
           emptyLabel={t("runbook.conflict.diffEmpty")}

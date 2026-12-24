@@ -1,7 +1,6 @@
 // System probe — host-axis identity + metrics, fetched from a node_exporter
-// HTTP /metrics endpoint. First transport for the "system" source; an
-// sorack-shaped agent will follow as a second transport later, configurable
-// per-probe (config.transport).
+// HTTP /metrics endpoint. With config.transport "agent" nothing is fetched:
+// the host reports by itself and agents/monitor.ts judges its silence.
 //
 // Why this and not SSH: read-only pull, no remote command execution, the
 // exporter is unprivileged by design. Standard Prometheus pattern.
@@ -30,8 +29,6 @@ import type { HealthStatus, ProbeAdapter, ProbeConfig, ProbeContext, ProbeResult
 interface SystemProbe extends ProbeConfig {
   host?: string;
   port?: number;
-  // Reserved for future multi-transport: 'node_exporter' (default) | 'sorack_agent' | …
-  transport?: string;
 }
 
 const DEFAULT_PORT = 9100;
@@ -56,7 +53,7 @@ function getMetrics(host: string, port: number, signal: AbortSignal, timeoutMs: 
       },
     );
     req.on("timeout", () => req.destroy(new Error(`node_exporter timeout after ${timeoutMs}ms`)));
-    req.on("error", reject);
+    req.on("error", (e) => reject(signal.aborted ? new Error(`node_exporter timeout after ${timeoutMs}ms`) : e));
     req.end();
   });
 }
@@ -88,11 +85,11 @@ function forEachSample(body: string, fn: (metric: string, labels: Record<string,
   }
 }
 
-function gibFromBytes(bytes: number): number {
+export function gibFromBytes(bytes: number): number {
   return Math.round((bytes / 2 ** 30) * 10) / 10;
 }
 
-function humanizeUptime(sec: number): string | undefined {
+export function humanizeUptime(sec: number): string | undefined {
   if (!Number.isFinite(sec) || sec <= 0) return undefined;
   const d = Math.floor(sec / 86400);
   const h = Math.floor((sec % 86400) / 3600);
@@ -221,6 +218,11 @@ export const systemAdapter: ProbeAdapter = {
       const parsed = parseScrape(body);
       const prev = cpuPrev.get(ctx.node.id);
       const observed = buildObserved(parsed, prev);
+      // Any web page can answer /metrics with a 200. Without a single metric
+      // there is nothing to judge the host by.
+      if (!parsed.cpuTotalSec && !Object.keys(observed).length) {
+        return { status: "unknown", latencyMs: latency(), message: "no node_exporter metrics" };
+      }
       cpuPrev.set(ctx.node.id, { idleSec: parsed.cpuIdleSec, totalSec: parsed.cpuTotalSec });
       return { status: "ok" as HealthStatus, latencyMs: latency(), message: "scraped", observed };
     } catch (e) {

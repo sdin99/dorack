@@ -1,96 +1,121 @@
 ---
-title: 설정
-description: sorack api의 환경변수.
+title: 환경 변수
+description: Dorack을 설정하는 환경 변수와 기본값.
 ---
 
-sorack은 설정을 환경변수에서 읽습니다. 쿠버네티스 Secret, `docker -e`, 로컬 `.env`
-파일로 설정할 수 있습니다. 전체 목록은
-[`api/.env.example`](https://github.com/sdin99/sorack/blob/main/api/.env.example) 파일에
-있으며, 자주 쓰는 항목은 아래와 같습니다.
+Dorack의 서버 설정은 환경 변수로 정합니다. Docker Compose에서는 `.env` 파일에, 쿠버네티스에서는
+`dorack-app` Secret에 적습니다. 바꾼 값은 Dorack을 다시 시작해야 적용됩니다. Docker Compose에서는
+`docker compose up -d --wait`를 실행합니다.
 
-## Postgres (필수)
-
-| 변수                | 기본값      | 비고                        |
-| ------------------- | ----------- | --------------------------- |
-| `POSTGRES_HOST`     | `localhost` |                             |
-| `POSTGRES_PORT`     | `5432`      |                             |
-| `POSTGRES_DB`       | `sorack`    |                             |
-| `POSTGRES_USERNAME` | `sorack`    |                             |
-| `POSTGRES_PASSWORD` | —           | 필수                        |
+직접 설정하지 않은 변수에는 기본값을 사용합니다. 기본값이 `—`인 변수는 비어 있습니다.
 
 ## 인증
 
-| 변수                     | 기본값 | 비고                                                                |
-| ------------------------ | ------ | ------------------------------------------------------------------- |
-| `SORACK_AUTH_SECRET`     | 무작위 | 세션 토큰과 API 키를 해시할 때 쓰는 비밀값입니다. 반드시 설정합니다. 아래 주의 사항을 참고하십시오. `openssl rand -base64 48`로 생성합니다. |
-| `SORACK_ADMIN_USERNAME`  | `admin` | 초기 관리자 사용자                                                 |
-| `SORACK_ADMIN_PASSWORD`  | 무작위 | 설정하지 않으면 첫 시작 때 생성되어 로그에 한 번 출력됩니다.        |
-| `SORACK_COOKIE_SECURE`   | `true` | 로컬에서 평문 HTTP로 접속할 때만 `false`로 설정합니다.              |
-| `SORACK_ALLOWED_ORIGINS` | —      | 쉼표로 구분한 CORS 허용 목록. 웹 UI를 api와 다른 origin에서 제공할 때만 필요합니다. |
+| 변수 | 기본값 | 설명 |
+| --- | --- | --- |
+| `DORACK_AUTH_SECRET` | 무작위 | 로그인 세션, API 키, 2차 인증을 보호하는 암호화 키입니다. `openssl rand -base64 48`로 만듭니다. |
+| `DORACK_ADMIN_USERNAME` | `admin` | 처음 만드는 관리자의 사용자 이름 |
+| `DORACK_ADMIN_PASSWORD` | 무작위 | 처음 만드는 관리자의 비밀번호. 비워 두면 첫 시작 때 만들어 로그에 한 번 출력합니다. |
+| `DORACK_COOKIE_SECURE` | `true` | 로그인 세션을 HTTPS로만 전송합니다. HTTP로 접속할 때만 `false`로 바꿉니다. |
+| `DORACK_TRUSTED_PROXIES` | — | 리버스 프록시의 IP 주소나 대역. 여러 개는 쉼표로 구분합니다. [리버스 프록시와 HTTPS](/ko/docs/reverse-proxy/#dorack-설정)를 참고합니다. |
+| `DORACK_ALLOWED_ORIGINS` | — | 화면과 API를 서로 다른 주소에서 제공할 때 허용할 화면의 주소. 여러 개는 쉼표로 구분합니다. |
 
-:::caution[API 키를 만들기 전에 `SORACK_AUTH_SECRET`을 설정하십시오]
-`SORACK_AUTH_SECRET` 값이 없으면 api가 시작할 때마다 새 값을 생성합니다. 재시작하면 모든
-세션이 끊기고 모든 API 키가 동작하지 않습니다(요청이 `401`을 돌려줍니다). 그러면 키를 새로
-만들고 그 키를 쓰는 도구를 모두 고쳐야 합니다.
+:::caution[`DORACK_AUTH_SECRET`을 고정합니다]
+이 값이 비어 있거나 예시 값이면 시작할 때마다 새로 만듭니다. 그러면 다시 시작할 때마다 모든 사용자가
+로그아웃되고, API 키와 [2차 인증](/ko/docs/sign-in/) 번호를 쓸 수 없게 됩니다. AI 연결과 API 키의 외부
+조회도 켜지지 않습니다.
 
-키가 이미 있는 상태에서 `SORACK_AUTH_SECRET` 값을 설정해도 기존 키는 같은 이유로 동작하지
-않습니다. 먼저 설정합니다.
+나중에 값을 바꿔도 같은 일이 생기므로 설치할 때 한 번만 정합니다. Docker Compose로 설치하면 `init`이
+자동으로 만듭니다. Dorack을 여러 개 실행한다면 모두 같은 값을 사용합니다.
 :::
+
+## 접속 주소
+
+`DORACK_BIND_ADDRESS`와 `DORACK_BIND_PORT`는 Docker Compose에서만 사용합니다.
+
+| 변수 | 기본값 | 설명 |
+| --- | --- | --- |
+| `DORACK_BIND_ADDRESS` | `127.0.0.1` | Dorack을 열 서버의 IP 주소. [다른 컴퓨터에서 접속](/ko/docs/compose/#다른-컴퓨터에서-접속)할 때 바꿉니다. |
+| `DORACK_BIND_PORT` | `18301` | Dorack을 열 서버의 포트 |
+| `PORT` | `3001` | 컨테이너 안에서 사용하는 포트. Docker Compose에서는 바꿀 수 없습니다. |
 
 ## 헬스 수집기
 
-| 변수                         | 기본값  | 비고                                        |
-| ---------------------------- | ------- | ------------------------------------------- |
-| `SORACK_HEALTH_ENABLED`      | `true`  | `false`로 설정하면 수집기를 끕니다.         |
-| `SORACK_HEALTH_INTERVAL_MS`  | `30000` | 확인 주기(개발용 매니페스트는 5000)         |
-| `SORACK_HEALTH_TIMEOUT_MS`   | `5000`  | 프로브별 타임아웃. 프로브마다 바꿀 수 있습니다. |
+| 변수 | 기본값 | 설명 |
+| --- | --- | --- |
+| `DORACK_HEALTH_ENABLED` | `true` | `false`로 바꾸면 모든 자동 검사를 중지합니다. |
+| `DORACK_HEALTH_INTERVAL_MS` | `30000` | 검사 주기(밀리초) |
+| `DORACK_HEALTH_TIMEOUT_MS` | `5000` | 검사의 제한 시간(밀리초). 검사마다 따로 정할 수 있습니다. |
+| `DORACK_HEALTH_FRESHNESS_MULTIPLIER` | `2` | 결과 유효 기간. 검사 주기의 배수이며 2부터 10까지의 정수입니다. 검사마다 따로 정할 수 있습니다. |
 
-## 런북 및 기타
+## 외부 시스템 연동
 
-| 변수                   | 기본값  | 비고                                             |
-| ---------------------- | ------- | ------------------------------------------------ |
-| `SORACK_RUNBOOKS_DIR`  | —       | 런북 `.md` 파일을 두는 디렉터리                   |
-| `PORT`                 | `3001`  | API 포트                                         |
+설정 방법은 [외부 시스템 연동](/ko/docs/adapters/)에 있습니다.
+
+| 변수 | 기본값 | 설명 |
+| --- | --- | --- |
+| `DORACK_PROXMOX_USER` | — | Proxmox VE API 토큰의 ID. 예: `dorack@pve!dorack` |
+| `DORACK_PROXMOX_TOKEN` | — | Proxmox VE API 토큰의 값 |
+| `DORACK_PROXMOX_INSECURE` | `false` | `true`로 바꾸면 Proxmox VE의 인증서를 확인하지 않습니다. 자체 서명 인증서를 쓸 때만 사용합니다. |
+| `DORACK_PROXMOX_HOST` | — | 검사와 노드에 주소가 없을 때 접속할 Proxmox VE의 주소 |
+| `DORACK_PROXMOX_NODE` | — | 검사에 PVE 노드 이름이 없을 때 사용할 이름 |
+| `DORACK_PG_TARGETS` | — | 로그인해서 검사할 PostgreSQL 데이터베이스의 [목록](/ko/docs/adapters/#postgresql)(JSON) |
+
+## AI 연결과 API 키
+
+[AI 연결](/ko/docs/ai/#서버-설정)과 [API 키](/ko/docs/api/#서버-설정)는 같은 설정을 사용합니다.
+
+| 변수 | 기본값 | 설명 |
+| --- | --- | --- |
+| `DORACK_SUMMARY_API_ENABLED` | `false` | `true`로 바꾸면 외부 조회를 켭니다. |
+| `DORACK_SUMMARY_HOST` | — | 외부 조회에만 사용하는 도메인. 예: `mcp.example.com`. 포트가 443이 아니면 포트까지 적습니다. |
+| `DORACK_MCP_UI_ORIGIN` | — | 관리 화면의 [주소](/ko/docs/ai/#dorack-설정). AI 연결에만 필요합니다. |
+| `DORACK_SUMMARY_TRANSPORT` | `proxy` | `proxy`는 리버스 프록시를 거치고, `direct`는 Dorack이 HTTPS로 직접 응답합니다. |
+| `DORACK_SUMMARY_TRUSTED_PROXY_IP` | — | 리버스 프록시의 IP 주소 하나. `proxy`에서 필수입니다. |
+| `DORACK_SUMMARY_TLS_DIR` | — | 인증서 `fullchain.pem`과 `privkey.pem`이 있는 폴더의 절대 경로. `direct`에서 필수입니다. |
+| `DORACK_SUMMARY_TLS_BIND` | `127.0.0.1` | `direct`에서 HTTPS 연결을 받을 IP 주소 |
+| `DORACK_SUMMARY_TLS_PORT` | `8443` | `direct`에서 HTTPS 연결을 받을 포트 |
+
+`proxy`에서는 `DORACK_SUMMARY_TLS_*`를, `direct`에서는 `DORACK_SUMMARY_TRUSTED_PROXY_IP`를 비워 둡니다.
+함께 설정하면 외부 조회가 켜지지 않습니다.
 
 ## 런북 git 동기화
 
-git 동기화는 선택 사항입니다. 쓰지 않으면 `SORACK_RUNBOOKS_DIR` 디렉터리의 파일이 원본이고
-데이터베이스는 그 캐시입니다. git 원격 저장소는 이 디렉터리 위에 선택적으로 더하는
-기능입니다.
+[설정 화면](/ko/docs/git-sync/)에서 저장소를 연결했다면 `DORACK_GIT_TOKEN_KEY`만 필요합니다. 나머지는
+저장소를 환경 변수로 연결할 때 사용합니다.
 
-| 변수                       | 기본값   | 비고                                               |
-| -------------------------- | -------- | -------------------------------------------------- |
-| `SORACK_GIT_ENABLED`       | —        | 환경변수로 git을 설정할 때 필수입니다. 아래를 참고하십시오. |
-| `SORACK_GIT_REMOTE`        | —        | clone과 push에 쓰는 URL                            |
-| `SORACK_GIT_BRANCH`        | `main`   |                                                    |
-| `SORACK_GIT_USERNAME`      | —        | GitHub이라면 비어 있지 않은 아무 값. 인증은 토큰이 합니다. |
-| `SORACK_GIT_TOKEN`         | —        | 저장소 쓰기 권한이 있는 개인 액세스 토큰            |
-| `SORACK_GIT_AUTHOR_NAME`   | `sorack` | 커밋 author                                        |
-| `SORACK_GIT_AUTHOR_EMAIL`  | —        |                                                    |
+| 변수 | 기본값 | 설명 |
+| --- | --- | --- |
+| `DORACK_GIT_TOKEN_KEY` | 무작위 | 설정 화면에서 저장한 액세스 토큰을 암호화하는 키입니다. `openssl rand -base64 32`로 만듭니다. 비워 두면 다시 시작한 뒤 토큰을 새로 입력해야 합니다. |
+| `DORACK_GIT_ENABLED` | — | 환경 변수로 저장소를 연결하려면 `true`로 설정합니다. |
+| `DORACK_GIT_REMOTE` | — | 저장소의 HTTPS 주소 |
+| `DORACK_GIT_BRANCH` | `main` | 브랜치 |
+| `DORACK_GIT_USERNAME` | — | Git 서버의 사용자 이름. GitHub에서는 비워 둡니다. |
+| `DORACK_GIT_TOKEN` | — | 저장소에 쓰기 권한이 있는 액세스 토큰 |
+| `DORACK_GIT_AUTHOR_NAME` | `dorack` | 커밋 작성자의 이름 |
+| `DORACK_GIT_AUTHOR_EMAIL` | `dorack@localhost` | 커밋 작성자의 이메일 |
 
-:::caution[환경변수로 git을 설정할 때는 `SORACK_GIT_ENABLED=true`를 설정하십시오]
-git 동기화는 설정 화면이 데이터베이스에 저장하는 값으로 켜집니다. 환경변수만으로
-설정하면 그 값이 없으므로 git 동기화가 꺼진 채로 남습니다.
+환경 변수로 정한 항목은 설정 화면에서 바꿀 수 없습니다. 설정 화면에 저장한 값이 있어도 환경 변수의 값을
+사용합니다.
 
-`SORACK_GIT_REMOTE`와 `SORACK_GIT_TOKEN`만 설정하면 동기화하지 않으며,
-`/api/git/pull`은 `412 not configured`를 돌려줍니다.
-:::
+## Postgres (필수)
 
-환경변수는 설정 화면에서 저장한 값보다 우선하며, 필드마다 따로 적용됩니다. 설정 화면은
-환경변수로 정해진 필드를 비활성화하고 각 값이 어디서 왔는지 표시합니다. UI에서 먼저
-설정한 필드를 나중에 환경변수로 설정하면 환경변수 값이 쓰입니다.
+Docker Compose에서는 `POSTGRES_PASSWORD`만 `.env`에 있습니다. 나머지는 `compose.yaml`에서 정하므로 바꿀 수
+없습니다. 쿠버네티스에서는 사용자 이름과 비밀번호를 `dorack-db` Secret에 적습니다.
 
-`SORACK_GIT_TOKEN_KEY`는 설정 화면에서 저장해 데이터베이스에 보관하는 토큰을 암호화합니다.
-환경변수로만 git을 설정한다면 필요하지 않습니다. 설정한다면 base64로 인코딩한 정확히
-32바이트 값이어야 하며(`openssl rand -base64 32`), 그렇지 않으면 api가 시작하지 않습니다.
+| 변수 | 기본값 | 설명 |
+| --- | --- | --- |
+| `POSTGRES_HOST` | 클러스터 내부 주소 | 데이터베이스 서버의 주소 |
+| `POSTGRES_PORT` | `5432` | 포트 |
+| `POSTGRES_DB` | `dorack` | 데이터베이스 이름 |
+| `POSTGRES_USERNAME` | — | 사용자 이름. 필수입니다. |
+| `POSTGRES_PASSWORD` | — | 비밀번호. 필수입니다. |
 
-### 런북이 이미 있는데 지금 원격을 붙이고 싶다면
+`POSTGRES_HOST`의 기본값은 `deploy/postgres`로 만든 데이터베이스의 주소인
+`dorack-postgres.dorack.svc.cluster.local`입니다.
 
-런북 디렉터리에 파일이 있고, 원격 저장소가 설정되어 있고, 디렉터리가 아직 git 저장소가
-아니면 **설정 → 런북**에 **원격에 올리기** 버튼이 표시됩니다. 이
-버튼은 기존 파일을 커밋해 push합니다. 원격에 이미 커밋이 있으면 두 이력을 병합합니다.
-양쪽에 같은 이름의 파일이 있으면 아무것도 바꾸지 않고 멈추며 충돌한 파일 목록을
-보여 줍니다.
+## 런북 및 기타
 
-Proxmox 같은 선택적 어댑터의 자격 증명은 [프로브와 어댑터](/ko/docs/adapters/)에서
-설명합니다.
+| 변수 | 기본값 | 설명 |
+| --- | --- | --- |
+| `DORACK_RUNBOOKS_DIR` | `/runbooks` | 런북 파일을 저장하는 폴더. Docker Compose에서는 바꿀 수 없습니다. |

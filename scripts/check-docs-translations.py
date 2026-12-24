@@ -107,7 +107,7 @@ def main() -> int:
               "(actions/checkout with fetch-depth: 0).")
         return 2
 
-    en_pages = sorted(EN_DIR.glob("*.md"))
+    en_pages = sorted(EN_DIR.glob("*.md*"))
     if not en_pages:
         print(f"✗ found 0 English pages under {EN_DIR.relative_to(ROOT)} — "
               f"the enumeration is broken, not the docs")
@@ -178,7 +178,7 @@ def main() -> int:
                 f"translation by {ko_last[:9]}, and it declares no sourceCommit. "
                 f"Once you have checked it, add `sourceCommit: {en_last}`.")
 
-    orphans = sorted(p.name for p in KO_DIR.glob("*.md")
+    orphans = sorted(p.name for p in KO_DIR.glob("*.md*")
                      if not (EN_DIR / p.name).exists()) if KO_DIR.is_dir() else []
     for name in orphans:
         failures.append(f"ko/{name}: no English page — it is unreachable and unchecked")

@@ -1,17 +1,27 @@
-# sorack.com
+# dorack.dev
 
-Marketing site + documentation for [sorack](https://github.com/sdin99/sorack),
+Marketing site + documentation for [Dorack](https://github.com/sdin99/dorack),
 built with [Astro](https://astro.build) + [Starlight](https://starlight.astro.build)
 and deployed to Cloudflare Pages.
 
 - `/` and `/ko/` — landing page, English and Korean. Both render
-  `src/components/Landing.astro`; the only difference is the strings in
-  `src/i18n/landing.ts`. The build fails if a key is missing in either language.
-  Keep markup out of those strings: the component's CSS is scoped and does not
-  reach markup injected with `set:html`.
+  `src/components/Landing.astro` with the strings in `src/i18n/landing.ts` and
+  the screenshots in `src/assets/shots/`. The build fails if a key is missing in
+  either language. The map at the top is drawn by `src/lib/hero-map.ts`, at build
+  time and again in the browser when a node is selected.
 - `/docs/*` — documentation in English (Starlight, `src/content/docs/docs/`)
 - `/ko/docs/*` — the same documentation in Korean (`src/content/docs/ko/docs/`)
-- Theme tokens mirror the sorack app UI (`src/styles/sorack.css`).
+- Colors and fonts of the app are in `src/styles/tokens.css`, for the landing
+  page (`landing.css`) and for Starlight (`dorack.css`). The fonts are npm
+  packages and ship with the site; pages load nothing from other hosts.
+
+### Screenshots
+
+`<name>-<lang>-<theme>.webp` in `src/assets/shots/`: `sum` and `check` (a node
+with a connected agent), `runbook` and `scope` (AI sharing). They are captured at
+twice the display size from an app filled with `db:seed`. Replace all languages
+and themes of a name together. Use only the sample data: this repository and the
+site are public.
 
 This is a standalone npm project (kept out of the repo's pnpm workspace).
 

@@ -1,343 +1,160 @@
-// Runbook sidebar — replaces the original single-select filter strip. The
-// shape consciously mirrors the topology sidebar's #9 search track:
-//   - prominent "+ new" primary action
-//   - multi-select chip filters per facet (category, status, tag)
-//   - sort dropdown
-//   - empty-state when filters return nothing
-//   - keyboard nav (arrow up/down + Enter)
-// @ts-nocheck — same scope as the rest of features/lab
-
-import * as React from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Dropdown } from "@/components/Dropdown";
+import { NodeIcon } from "@/components/icons/NodeIcon";
+import { useDorack } from "@/lib/data-source/DorackData";
+import { categories, statuses, CategoryIcon, hasStatus, Glyph } from "./RunbookControls";
 
-const STATE_LIST = ["planned", "in_progress", "completed", "rolled_back"] as const;
-const CATEGORY_LIST = ["task", "sop", "incident", "postmortem", "design_doc"] as const;
-type Sort = "updated_desc" | "title_asc";
-
-// Small inline SVGs keep us off another icon dep. Each one's viewBox lines up
-// so the group header chip column stays uniform.
-export const CategoryIcon = ({ cat }: { cat: string }) => {
-  switch (cat) {
-    case "task":
-      return <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5" /><path d="M5 8.5l2 2 4-4" /></svg>;
-    case "sop":
-      return <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 2h6l3 3v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z" /><path d="M10 2v3h3" /></svg>;
-    case "incident":
-      return <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M8 1.5L1.5 14h13L8 1.5z" /><path d="M8 6v4M8 11.5v.5" /></svg>;
-    case "postmortem":
-      return <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><circle cx="8" cy="8" r="6" /><path d="M8 4.5v4M8 11v.5" /></svg>;
-    case "design_doc":
-      return <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M3 13.5V12l8-8 1.5 1.5-8 8H3z" /><path d="M10 4l1.5-1.5L13 4l-1.5 1.5" /></svg>;
-    default:
-      return null;
+export function relativeTime(iso: string, locale: string) {
+  const seconds = (Date.parse(iso) - Date.now()) / 1000;
+  if (!Number.isFinite(seconds)) return "—";
+  if (Math.abs(seconds) > 604800) return new Date(iso).toLocaleDateString(locale);
+  const fmt = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+  for (const [unit, size] of [["day", 86400], ["hour", 3600], ["minute", 60]] as const) {
+    if (Math.abs(seconds) >= size) return fmt.format(Math.trunc(seconds / size), unit);
   }
-};
-
-const PlusIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M11 4v14M4 11h14" /></svg>
-);
-
-function formatRelative(iso: string): string {
-  if (!iso) return "";
-  const then = new Date(iso).getTime();
-  const now = Date.now();
-  const sec = Math.max(0, Math.floor((now - then) / 1000));
-  if (sec < 60) return `${sec}s`;
-  if (sec < 3600) return `${Math.floor(sec / 60)}m`;
-  if (sec < 86400) return `${Math.floor(sec / 3600)}h`;
-  if (sec < 86400 * 30) return `${Math.floor(sec / 86400)}d`;
-  if (sec < 86400 * 365) return `${Math.floor(sec / (86400 * 30))}mo`;
-  return `${Math.floor(sec / (86400 * 365))}y`;
+  return fmt.format(0, "second");
 }
 
-export interface RunbookListTemplate {
-  id: string;
-  name: string;
-  description: string;
-}
+type Facet = "category" | "status" | "nodes" | "tags";
+const initial: Record<Facet, string[]> = { category: [], status: [], nodes: [], tags: [] };
 
-interface Props {
-  runbookId: string | null;
-  runbooks: Record<string, any>;
-  templates: RunbookListTemplate[];
-  onJumpRunbook: (id: string) => void;
-  onCreate: (payload: { title: string; templateId: string }) => Promise<void>;
-}
+export function RunbookList({ id, hidden, recent, onOpen, onCreate, nodeLabel }: {
+  id: string | null; hidden: boolean; recent: string[];
+  onOpen: (id: string) => void; onCreate: () => void; nodeLabel: (id: string) => string;
+}) {
+  const { RUNBOOKS, NODES, runbookLoading, runbookError, retryRunbooks } = useDorack();
+  const { t, i18n } = useTranslation();
+  const ui = (key: string) => t("runbook.ui." + key);
+  const [q, setQ] = useState("");
+  const [filters, setFilters] = useState(initial);
+  const [expanded, setExpanded] = useState(false);
+  const [sort, setSort] = useState("time");
+  const [viewed, setViewed] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const positions = useRef({ table: 0, sidebar: 0 });
+  const layout = id ? "sidebar" : "table";
+  const all = Object.values(RUNBOOKS);
+  const needle = q.trim().toLocaleLowerCase();
+  const rows = all.filter(r =>
+    (!viewed || recent.includes(r.id)) &&
+    (!filters.category.length || filters.category.includes(r.category)) &&
+    (!filters.status.length || (hasStatus(r.category) && filters.status.includes(r.status))) &&
+    (!filters.nodes.length || r.nodeRefs.some(n => filters.nodes.includes(n))) &&
+    filters.tags.every(tag => r.tags.includes(tag)) &&
+    (!needle || [r.title, r.summary, ...r.tags, ...r.nodeRefs, ...r.nodeRefs.map(nodeLabel)]
+      .some(value => value?.toLocaleLowerCase().includes(needle)))
+  ).sort((a, b) => sort === "alpha" ? a.title.localeCompare(b.title, i18n.language)
+    : sort === "viewed" ? recent.indexOf(a.id) - recent.indexOf(b.id)
+    : Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
 
-export function RunbookList({ runbookId, runbooks, templates, onJumpRunbook, onCreate }: Props) {
-  const { t } = useTranslation();
-  const [query, setQuery] = useState("");
-  const [cats, setCats] = useState<Set<string>>(new Set());
-  const [states, setStates] = useState<Set<string>>(new Set());
-  const [tags, setTags] = useState<Set<string>>(new Set());
-  const [sortBy, setSortBy] = useState<Sort>("updated_desc");
-  const [creating, setCreating] = useState(false);
-  const [createTitle, setCreateTitle] = useState("");
-  const [selectedTpl, setSelectedTpl] = useState<string>(templates[0]?.id ?? "blank");
-  const [submitting, setSubmitting] = useState(false);
-  const listRef = useRef<HTMLDivElement>(null);
-
-  const openCreate = () => { setCreateTitle(""); setSelectedTpl(templates[0]?.id ?? "blank"); setCreating(true); };
-  const cancelCreate = () => { setCreating(false); setCreateTitle(""); setSubmitting(false); };
-  const submitCreate = async () => {
-    const title = createTitle.trim();
-    if (!title || submitting) return;
-    setSubmitting(true);
-    try { await onCreate({ title, templateId: selectedTpl }); cancelCreate(); }
-    catch (e) { console.error("[runbook] create failed:", e); setSubmitting(false); }
-  };
-
-  const toggle = (s: Set<string>, v: string, setter: (n: Set<string>) => void) => {
-    const next = new Set(s);
-    if (next.has(v)) next.delete(v); else next.add(v);
-    setter(next);
-  };
-  const clearAll = () => { setCats(new Set()); setStates(new Set()); setTags(new Set()); setQuery(""); };
-
-  // Tag universe — every distinct tag across runbooks, for the chip facet.
-  const allTags = useMemo(() => {
-    const s = new Set<string>();
-    for (const r of Object.values(runbooks) as any[]) for (const tg of (r.tags ?? []) as string[]) s.add(tg);
-    return Array.from(s).sort();
-  }, [runbooks]);
-
-  const filtered = useMemo(() => {
-    const list = Object.values(runbooks).filter((r: any) => {
-      if (cats.size > 0 && !cats.has(r.category)) return false;
-      if (states.size > 0 && !states.has(r.state)) return false;
-      if (tags.size > 0) {
-        const rTags = (r.tags ?? []) as string[];
-        if (!Array.from(tags).every((t) => rTags.includes(t))) return false;
-      }
-      if (query) {
-        const q = query.toLowerCase();
-        if (!`${r.title} ${r.summary ?? ""} ${r.md} ${((r.tags as string[]) ?? []).join(" ")}`.toLowerCase().includes(q)) return false;
-      }
-      return true;
-    });
-    list.sort((a: any, b: any) => {
-      if (sortBy === "title_asc") return String(a.title).localeCompare(String(b.title));
-      // updated_desc — fall through to ISO string compare (descending)
-      const au = a.updatedAt ?? a.updated ?? "";
-      const bu = b.updatedAt ?? b.updated ?? "";
-      return au < bu ? 1 : au > bu ? -1 : 0;
-    });
-    return list;
-  }, [runbooks, cats, states, tags, query, sortBy]);
-
-  const grouped = useMemo(() => {
-    const g: Record<string, any[]> = {};
-    for (const r of filtered) (g[r.category] = g[r.category] || []).push(r);
-    return g;
-  }, [filtered]);
-
-  // Flat order for keyboard nav — matches the grouped render order.
-  const flatIds = useMemo(() => {
-    const ids: string[] = [];
-    for (const cat of Object.keys(grouped)) for (const r of grouped[cat]) ids.push(r.id);
-    return ids;
-  }, [grouped]);
-
+  useLayoutEffect(() => {
+    if (hidden || !body.current) return;
+    body.current.scrollTop = positions.current[layout];
+    if (id) body.current.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
+  }, [id, layout, hidden]);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!listRef.current?.contains(document.activeElement) && document.activeElement?.tagName !== "BODY") return;
-      if (flatIds.length === 0) return;
-      const cur = flatIds.indexOf(runbookId ?? "");
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
-        onJumpRunbook(flatIds[Math.min(flatIds.length - 1, cur + 1)] ?? flatIds[0]);
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        onJumpRunbook(flatIds[Math.max(0, cur - 1)] ?? flatIds[0]);
-      }
+    const focusSearch = (event: KeyboardEvent) => {
+      if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey ||
+          document.querySelector("dialog[open]") || !input.current?.offsetWidth ||
+          (event.target as HTMLElement)?.closest("input, textarea, [contenteditable]")) return;
+      event.preventDefault();
+      input.current.focus();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [flatIds, runbookId, onJumpRunbook]);
+    window.addEventListener("keydown", focusSearch);
+    return () => window.removeEventListener("keydown", focusSearch);
+  }, []);
 
-  const hasActiveFilters = cats.size > 0 || states.size > 0 || tags.size > 0 || query.length > 0;
-  // Evergreen reference categories don't have an execution lifecycle, so
-  // a colored dot (even if status happens to be set in DB from a prior
-  // category) would mislead. Force grey for those.
-  const categoryHasStatus = (c: string) => c !== "sop" && c !== "design_doc";
-  const dotColor = (s: string) =>
-    s === "in_progress" ? "var(--warn)"
-    : s === "completed" ? "var(--ok)"
-    : s === "rolled_back" ? "var(--err)"
-    : "var(--fg-4)";
-  const itemDotColor = (r: any) => categoryHasStatus(r.category) ? dotColor(r.state) : "var(--fg-4)";
-
-  return (
-    <div className="rb-list" ref={listRef}>
-      <div className="rb-list-head">
-        {!creating && (
-          <button className="rb-list-new" onClick={openCreate}>
-            <PlusIcon />
-            <span>{t("runbook.new", { defaultValue: "New runbook" })}</span>
-          </button>
-        )}
-        {creating && (
-          <div className="rb-create-panel">
-            <input
-              className="rb-create-title"
-              value={createTitle}
-              onChange={(e) => setCreateTitle(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") { e.preventDefault(); submitCreate(); }
-                else if (e.key === "Escape") { cancelCreate(); }
-              }}
-              placeholder={t("runbook.newTitlePlaceholder", { defaultValue: "Title…" })}
-              autoFocus
-            />
-            <div className="rb-create-tpl-label">{t("runbook.template.startFrom", { defaultValue: "Start from" })}</div>
-            <div className="rb-create-tpl-list">
-              {templates.map((tpl) => (
-                <button
-                  key={tpl.id}
-                  className={`rb-create-tpl ${selectedTpl === tpl.id ? "rb-create-tpl--on" : ""}`}
-                  onClick={() => setSelectedTpl(tpl.id)}
-                  type="button"
-                >
-                  <span className="rb-create-tpl-name">{tpl.name}</span>
-                  {tpl.description && <span className="rb-create-tpl-desc">{tpl.description}</span>}
-                </button>
-              ))}
-            </div>
-            <div className="rb-create-actions">
-              <button className="rb-create-cancel" onClick={cancelCreate} type="button">
-                {t("action.cancel", { defaultValue: "Cancel" })}
-              </button>
-              <button
-                className="rb-create-submit"
-                onClick={submitCreate}
-                disabled={!createTitle.trim() || submitting}
-                type="button"
-              >
-                {submitting ? "…" : t("action.create", { defaultValue: "Create" })}
-              </button>
-            </div>
-          </div>
-        )}
-        <input
-          className="rb-list-search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={t("runbook.searchPlaceholder", { defaultValue: "Search…" })}
-        />
-      </div>
-
-      <div className="rb-list-facets">
-        <div className="rb-facet-row">
-          {CATEGORY_LIST.map((c) => (
-            <button
-              key={c}
-              className={`rb-chip rb-chip--cat ${cats.has(c) ? "rb-chip--on" : ""}`}
-              onClick={() => toggle(cats, c, setCats)}
-            >
-              <CategoryIcon cat={c} />
-              {t(`runbook.category.${c}`, { defaultValue: c })}
-            </button>
-          ))}
-        </div>
-        <div className="rb-facet-row">
-          {STATE_LIST.map((s) => (
-            <button
-              key={s}
-              className={`rb-chip rb-chip--state ${states.has(s) ? "rb-chip--on" : ""}`}
-              onClick={() => toggle(states, s, setStates)}
-            >
-              <span className="rb-chip-dot" style={{ background: dotColor(s) }} />
-              {t(`runbook.state.${s}`, { defaultValue: s })}
-            </button>
-          ))}
-        </div>
-        {allTags.length > 0 && (
-          <div className="rb-facet-row">
-            {allTags.map((tg) => (
-              <button
-                key={tg}
-                className={`rb-chip rb-chip--tag ${tags.has(tg) ? "rb-chip--on" : ""}`}
-                onClick={() => toggle(tags, tg, setTags)}
-              >
-                #{tg}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <div className="rb-list-sortbar">
-        <button
-          className={`rb-sort ${sortBy === "updated_desc" ? "rb-sort--on" : ""}`}
-          onClick={() => setSortBy("updated_desc")}
-          title={t("runbook.sort.updated", { defaultValue: "Most recently updated" })}
-        >
-          ↓ updated
-        </button>
-        <button
-          className={`rb-sort ${sortBy === "title_asc" ? "rb-sort--on" : ""}`}
-          onClick={() => setSortBy("title_asc")}
-          title={t("runbook.sort.title", { defaultValue: "Title A→Z" })}
-        >
-          A↓ title
-        </button>
-        <span className="rb-sort-spacer" />
-        <span className="rb-sort-count">{filtered.length}</span>
-      </div>
-
-      <div className="rb-list-body">
-        {filtered.length === 0 && (
-          <div className="rb-list-empty" data-testid="runbooks-empty">
-            <div className="rb-list-empty-h">
-              {Object.keys(runbooks).length === 0
-                ? t("runbook.empty.none", { defaultValue: "No runbooks yet" })
-                : t("runbook.empty.filtered", { defaultValue: "No runbooks match" })}
-            </div>
-            {hasActiveFilters && (
-              <button className="rb-list-empty-clear" onClick={clearAll}>
-                {t("runbook.empty.clear", { defaultValue: "Clear filters" })}
-              </button>
-            )}
-          </div>
-        )}
-        {Object.entries(grouped).map(([cat, items]) => (
-          <div key={cat} className="rb-group">
-            <div className="rb-group-h">
-              <CategoryIcon cat={cat} />
-              <span className="rb-group-name">{t(`runbook.category.${cat}`, { defaultValue: cat })}</span>
-              <span className="rb-group-c">{items.length}</span>
-            </div>
-            {items.map((r: any) => {
-              const sev = r.meta?.severity ?? "";
-              return (
-                <button
-                  key={r.id}
-                  data-testid={`runbook-item-${r.id}`}
-                  className={`rb-item ${r.id === runbookId ? "rb-item--active" : ""}`}
-                  onClick={() => onJumpRunbook(r.id)}
-                >
-                  <span className="rb-item-dot" style={{ background: itemDotColor(r) }} title={categoryHasStatus(r.category) ? t(`runbook.state.${r.state}`, { defaultValue: r.state }) : t(`runbook.category.${r.category}`, { defaultValue: r.category })} />
-                  <span className="rb-item-text">
-                    <span className="rb-item-line1">
-                      <span className="rb-item-title">{r.title}</span>
-                      {sev && <span className={`rb-item-sev rb-item-sev--${sev}`}>{sev}</span>}
-                    </span>
-                    {r.summary && <span className="rb-item-summary">{r.summary}</span>}
-                    {((r.nodeRefs ?? []) as string[]).length > 0 && (
-                      <span className="rb-item-refs">
-                        {((r.nodeRefs ?? []) as string[]).slice(0, 2).join(" · ")}
-                        {((r.nodeRefs ?? []) as string[]).length > 2 && ` +${(r.nodeRefs as string[]).length - 2}`}
-                      </span>
-                    )}
-                  </span>
-                  <span className="rb-item-time">{formatRelative(r.updatedAt ?? "")}</span>
-                </button>
-              );
-            })}
-          </div>
-        ))}
-      </div>
+  const reset = () => { setQ(""); setFilters(initial); };
+  useLayoutEffect(() => {
+    positions.current = { table: 0, sidebar: 0 };
+    body.current?.scrollTo(0, 0);
+  }, [q, filters, viewed, sort]);
+  const change = (key: Facet, value: string) => {
+    const values = filters[key];
+    setFilters({ ...filters, [key]: values.includes(value) ? values.filter(v => v !== value) : [...values, value] });
+  };
+  const facets = [
+    ["category", "type", categories, (v: string) => t("runbook.category." + v)],
+    ["status", "state", statuses, (v: string) => t("runbook.state." + v)],
+    ["nodes", "node", [...new Set(all.flatMap(r => r.nodeRefs))], nodeLabel],
+    ["tags", "tags", [...new Set(all.flatMap(r => r.tags))].sort(), (v: string) => v],
+  ] as const;
+  const count = Object.values(filters).flat().length;
+  const first = rows.find(r => r.id === recent[0]) ?? rows[0];
+  const sortMenu = <Dropdown ariaLabel={ui("sort")} className="rw-sort" value={sort} onChange={setSort}
+    options={(viewed ? ["viewed", "time", "alpha"] : ["time", "alpha"]).map(value => ({ value, label: ui(value) }))} />;
+  const create = <button className="rw-btn rw-primary" data-testid="runbook-new" onClick={onCreate}><Glyph name="plus" />{ui("new")}</button>;
+  const failure = !all.length && runbookError;
+  return <section aria-label={ui("library")} hidden={hidden}
+    className={"rb-list-wrap rw-" + layout + (id ? " rb-list-wrap--hidden-on-mobile" : "")}>
+    <div className="rw-heading">
+      <h1>{t("runbook.title")} {!failure && !runbookLoading && <small>{all.length}</small>}</h1>
+      {!failure && !runbookLoading && create}
     </div>
-  );
+    {!!all.length && <>
+      <div className="rw-tabs">
+        {[false, true].map(tab => <button key={String(tab)} aria-pressed={viewed === tab}
+          onClick={() => { setViewed(tab); setSort(tab ? "viewed" : "time"); }}>
+          {ui(tab ? "recent" : id ? "shortAll" : "all")}</button>)}
+        {id ? sortMenu : <button className="rw-btn" disabled={!first} onClick={() => onOpen(first.id)}>
+          <Glyph name="panels" />{ui("together")}</button>}
+      </div>
+      <div className="rw-tools">
+        <label className="rw-search"><Glyph name="search" />
+          <input type="search" ref={input} value={q} aria-label={ui("search")} data-testid="runbook-search"
+            placeholder={ui(id ? "shortSearch" : "search")} onChange={e => setQ(e.target.value)} />
+          {!q && <kbd>/</kbd>}
+        </label>
+        <button className="rw-btn rw-filter" aria-label={ui("filter")} aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}><Glyph name="tune" />{count || null}</button>
+        <div className={"rw-facets" + (expanded ? " open" : "")}>
+          {facets.map(([key, label, values, name]) => values.length > 0 &&
+            <Dropdown key={key} ariaLabel={ui(label)} testId={"runbook-filter-" + key} value="" placeholder={ui(label)}
+              options={values.map(value => ({ value, label: (filters[key].includes(value) ? "✓ " : "") + name(value) }))}
+              onChange={value => change(key, value)} />)}
+        </div>
+        {!id && sortMenu}
+      </div>
+      {count > 0 && <div className="rw-active">
+        {facets.map(([key, , , name]) => filters[key].map(v =>
+          <button className="rw-chip" key={key + v} onClick={() => change(key, v)}>{name(v)} ×</button>))}
+        <button onClick={reset}>{ui("reset")}</button>
+      </div>}
+      {!id && <div className="rw-row rw-columns">{["title", "type", "nodes", "state", "updated"].map(k => <span key={k}>{ui(k)}</span>)}</div>}
+    </>}
+    <div ref={body} className="rb-list-body" onScroll={e => { positions.current[layout] = e.currentTarget.scrollTop; }}
+      onKeyDown={e => {
+        const row = (e.target as HTMLElement).closest("button.rw-row");
+        const next = e.key === "ArrowDown" ? row?.nextElementSibling : e.key === "ArrowUp" ? row?.previousElementSibling : null;
+        if (next instanceof HTMLButtonElement) { e.preventDefault(); next.focus(); }
+      }}>
+      {rows.map(r => {
+        const node = r.nodeRefs[0];
+        const extra = r.nodeRefs.length - 1;
+        return <button className="rw-row" key={r.id} data-testid={"runbook-item-" + r.id}
+          aria-current={id === r.id ? "page" : undefined} onClick={() => onOpen(r.id)}>
+          <strong className={"rw-name cat-" + r.category}><CategoryIcon cat={r.category} /><span>{r.title}</span>
+            {r.meta?.severity && <small data-severity={r.meta.severity}>{r.meta.severity}</small>}
+          </strong>
+          <span className={"rw-category cat-" + r.category}>{t("runbook.category." + r.category)}</span>
+          <span className="rw-node" title={r.nodeRefs.map(nodeLabel).join(", ")}>
+            {!id && NODES[node] && <NodeIcon node={NODES[node]} size={17} />}
+            <span>{node ? nodeLabel(node) : ui("none")}</span>
+            {extra > 0 && <small>+{extra}</small>}
+          </span>
+          <span className={hasStatus(r.category) ? "rw-" + r.status : ""}>{hasStatus(r.category) ? t("runbook.state." + r.status) : "—"}</span>
+          <time dateTime={r.updatedAt} title={new Date(r.updatedAt).toLocaleString(i18n.language)}>{relativeTime(r.updatedAt, i18n.language)}</time>
+        </button>;
+      })}
+      {!rows.length && <div className="rw-empty">
+        {runbookLoading ? ui("loading") : failure ? <><p role="alert">{ui("loadError")}</p><button className="rw-btn" onClick={retryRunbooks}>{ui("retry")}</button></>
+          : !all.length ? <div data-testid="runbooks-empty"><h2>{ui("empty")}</h2><p>{ui("start")}</p></div>
+          : needle || count ? <><p>{ui("nothing")}</p><button className="rw-btn" onClick={reset}>{ui("reset")}</button></> : ui("unread")}
+      </div>}
+    </div>
+    {id ? <button className="rw-table-link" onClick={() => onOpen("")}><Glyph name="panels" />{ui("table")}<Glyph name="next" /></button>
+      : !!all.length && <footer><span>{t("runbook.ui.count", { n: rows.length })}</span><span>{ui("noStatus")}</span></footer>}
+  </section>;
 }

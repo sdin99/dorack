@@ -2,8 +2,8 @@ import { test as base, expect, type Page } from "@playwright/test";
 
 // The admin account the app bootstraps on first boot. CI sets the password;
 // locally you pass the same one you started the app with.
-export const ADMIN_USER = process.env.SORACK_E2E_USER ?? "admin";
-export const ADMIN_PASS = process.env.SORACK_E2E_PASS ?? "e2e-password-not-a-secret";
+export const ADMIN_USER = process.env.DORACK_E2E_USER ?? "admin";
+export const ADMIN_PASS = process.env.DORACK_E2E_PASS ?? "e2e-password-not-a-secret";
 
 export async function login(page: Page) {
   await page.goto("/");
@@ -18,7 +18,7 @@ export async function login(page: Page) {
 // `toBeHidden()` passes for an element that has not been rendered yet, so
 // immediately after a navigation it is true before the app has decided
 // anything — including when the decision is going to be "you are logged out".
-// Measured: with SORACK_COOKIE_SECURE left true over plain http, the browser
+// Measured: with DORACK_COOKIE_SECURE left true over plain http, the browser
 // drops the cookie and every API call 401s, and an earlier version of this
 // helper still reported a successful login.
 //

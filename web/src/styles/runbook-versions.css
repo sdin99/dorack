@@ -1,0 +1,56 @@
+.rv-meta, .rv-feedback {
+  display: flex; align-items: center; gap: 12px; justify-content: space-between;
+}
+.rv-meta { justify-content: flex-start; flex-wrap: wrap; gap: 8px 12px; }
+.rv-open { margin-left: auto; }
+.rw-dialog:has(> .rv-main) {
+  --rv-pad: clamp(20px, 2.3vw, 36px);
+  width: min(96vw, 1232px); max-width: 100vw; max-height: 94dvh; height: min(860px, 94dvh);
+  overflow: hidden; padding: 0; background: var(--bg); display: flex; flex-direction: column;
+}
+.rw-dialog:has(> .rv-main) > header, .rv-main ~ footer {
+  flex: none; margin: 0; padding: 16px var(--rv-pad);
+}
+.rw-dialog:has(> .rv-main) > header { border-bottom: 1px solid var(--border); background: var(--surface-1); }
+.rw-dialog:has(> .rv-main) > header button { width: 34px; height: 34px; display: grid; place-items: center; }
+.rw-dialog:has(> .rv-main) > footer { margin: 0; padding: 16px var(--rv-pad); }
+.rv-main { min-height: 0; flex: 1; overflow: auto; padding: var(--rv-pad); overscroll-behavior: contain; line-height: 1.6; }
+.rv-main h3 { font-size: 17px; margin: 0; line-height: 1.45; }
+.rv-main :is(p, pre) { color: var(--fg-2); margin: 12px 0; }
+.rv-main small, .rv-main ~ footer small { color: var(--fg-3); font-size: 13px; }
+.rv-main small, .rv-main ~ footer small { padding: 0; background: none; }
+.rv-main ~ footer small { margin-right: auto; }
+.rv-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 24px; }
+.rv-grid > section { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.rv-grid .rv-panel {
+  flex: 1; padding: 22px; background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px;
+}
+.rv-panel > :first-child { margin-top: 0; }
+.rv-panel > :last-child { margin-bottom: 0; }
+.rv-panel h3 { font-size: 19px; margin: 6px 0 12px; }
+.rv-history { grid-template-columns: minmax(248px, 28%) minmax(0, 1fr); }
+.rv-history p { margin: 0; }
+.rv-history .sd-dropdown { width: 100%; }
+.rv-history summary { cursor: pointer; color: var(--accent); }
+.rv-history details[open] summary { margin-bottom: 12px; }
+.rv-history code { display: block; white-space: pre-wrap; font: 12px/1.65 var(--mono); margin: 4px 0 10px; }
+.rv-history pre { font: 14px/1.8 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.rv-history .rv-panel { display: block; }
+.rv-history pre {
+  margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--border);
+}
+.rv-feedback { padding: 12px var(--rv-pad); color: var(--ok); background: var(--surface-1); }
+.rv-feedback.rw-error, .rv-main .rw-error { color: var(--err); }
+@media (max-width: 760px) {
+  .rw-dialog:has(> .rv-main) {
+    --rv-pad: 16px; width: 100vw; height: 100dvh; max-height: 100dvh;
+    padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l); border: none; border-radius: 0;
+  }
+  .rw-dialog:has(> .rv-main) > header, .rw-dialog:has(> .rv-main) > footer { padding-block: 10px; }
+  .rv-main ~ footer small { width: 100%; font-size: 12px; }
+  .rv-main .rv-grid { grid-template-columns: minmax(0,1fr); }
+  .rv-grid .rv-panel { padding: 16px; }
+  .rv-meta { gap: 8px; }
+  .rv-feedback { font-size: 13px; padding-block: 8px; }
+  .rv-grid > section { gap: 12px; }
+}

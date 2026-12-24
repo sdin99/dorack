@@ -13,11 +13,11 @@ intentional: a missing pin should be loud.
 
 | | Why it is not in the base |
 |---|---|
-| `namespace` | Site-specific. Also patch the ClusterRoleBinding subject namespace if it is not `sorack`. |
+| `namespace` | Site-specific. Also patch the ClusterRoleBinding subject namespace if it is not `dorack`. |
 | image pin (`images:`) | A base must not carry a mutable tag. Pin a digest. `sha-<git>` reads like a content address but is still a pointer the registry can move. |
 | `POSTGRES_HOST` / `POSTGRES_DB` | Deliberately empty so one postgres can host several instances without either migrating the other's schema. Migrations run on boot. |
-| `storageClassName` on `sorack-runbooks` | Omitting it silently means "cluster default", which is rarely what you want. |
-| Secrets `sorack-db`, `sorack-app` | Never in Git as plaintext. Use SealedSecrets / External Secrets / your own tooling. Keys: `examples/secret-db.yaml`, `examples/secret-app.yaml`. |
+| `storageClassName` on `dorack-runbooks` | Omitting it silently means "cluster default", which is rarely what you want. |
+| Secrets `dorack-db`, `dorack-app` | Never in Git as plaintext. Use SealedSecrets / External Secrets / your own tooling. Keys: `examples/secret-db.yaml`, `examples/secret-app.yaml`. |
 | Ingress | Hostname and TLS issuer are site-specific. `examples/ingress.yaml` is a starting point. |
 
 ## Minimal overlay
@@ -26,40 +26,40 @@ intentional: a missing pin should be loud.
 # kustomization.yaml
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-namespace: sorack
+namespace: dorack
 resources:
   # A tag, never a branch: a branch ref means someone else's push
   # silently re-renders your overlay. Use a release tag from
-  # https://github.com/sdin99/sorack/releases in place of <version>.
-  - github.com/sdin99/sorack//deploy/base?ref=<version>
+  # https://github.com/sdin99/dorack/releases in place of <version>.
+  - github.com/sdin99/dorack//deploy/base?ref=<version>
 images:
   # A digest, not a tag. `newTag: sha-abc1234` looks equally specific and is
   # not: a tag is a mutable pointer, and this project has already had one
   # move between two digests within a minute of a release.
-  - name: ghcr.io/sdin99/sorack
+  - name: ghcr.io/sdin99/dorack
     digest: sha256:...
 patches:
   # Strategic merge, not a JSON patch by index. `name` is the merge key for
   # env entries, so this keeps working when the base adds a variable —
   # an index-based `/env/0/value` would silently overwrite whatever moved
   # into slot 0.
-  - target: { kind: Deployment, name: sorack }
+  - target: { kind: Deployment, name: dorack }
     patch: |
       apiVersion: apps/v1
       kind: Deployment
       metadata:
-        name: sorack
+        name: dorack
       spec:
         template:
           spec:
             containers:
-              - name: sorack
+              - name: dorack
                 env:
                   - name: POSTGRES_HOST
                     value: postgres.<namespace>.svc.cluster.local
                   - name: POSTGRES_DB
-                    value: sorack
-  - target: { kind: PersistentVolumeClaim, name: sorack-runbooks }
+                    value: dorack
+  - target: { kind: PersistentVolumeClaim, name: dorack-runbooks }
     patch: |
       - op: add
         path: /spec/storageClassName
@@ -80,16 +80,16 @@ patches:
 - **`replicas: 1` is a correctness constraint, not a resource choice.** The
   runbooks volume is RWO and the api holds a file watcher and a git working
   tree on it.
-- **`sorack-db` is not an optional secretRef; `sorack-app` is.** The database
+- **`dorack-db` is not an optional secretRef; `dorack-app` is.** The database
   credentials have no default, so a missing secret should fail at admission —
   `CreateContainerConfigError` names the missing secret, while `optional: true`
   turns it into a CrashLoopBackOff you have to read logs to explain, and only
-  fails at all because the code happens to check. `sorack-app` really can be
+  fails at all because the code happens to check. `dorack-app` really can be
   absent: its values either self-generate or belong to an adapter you may not
   use.
 - **Egress policy:** four of the five health adapters connect to targets the
   operator configures at runtime, so an egress allowlist cannot be derived
-  ahead of time. Blocking a probe makes Sorack paint the *monitored* node
+  ahead of time. Blocking a probe makes Dorack paint the *monitored* node
   red — the tool reports its own network policy as someone else's outage.
   Restrict ingress freely; be careful with egress.
 

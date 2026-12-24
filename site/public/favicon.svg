@@ -1,4 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18">
-  <circle cx="6" cy="6" r="6" fill="#58a6ff"/>
-  <circle cx="12" cy="12" r="6" fill="#00e58e" opacity="0.85"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <style>
+    .side { fill: #0e3f8a; stroke: #0e3f8a }
+    .top { fill: #7fb0f5; stroke: #7fb0f5 }
+    .front { fill: #155cc5; stroke: #155cc5 }
+    @media (prefers-color-scheme: dark) {
+      .side { fill: #2f66b8; stroke: #2f66b8 }
+      .top { fill: #b7d5ff; stroke: #b7d5ff }
+      .front { fill: #5a9af2; stroke: #5a9af2 }
+    }
+  </style>
+  <g fill-rule="evenodd" stroke-width=".3" stroke-linejoin="round">
+    <path class="side" d="M18.86 41.65L27.76 37.2L27.76 21.86L18.86 26.31ZM43.02 62.5L51.92 58.05L51.92 4.89L43.02 9.34Z"/>
+    <path class="top" d="M18.86 41.65L36.24 50.34L39.63 48.65L39.63 43.14L27.76 37.2ZM12.08 14.15L36.24 26.23L39.63 24.53L39.63 19.02L20.98 9.7ZM36.24 5.95L43.02 9.34L51.92 4.89L45.14 1.5Z"/>
+    <path class="front" d="M12.08 47.03L43.02 62.5L43.02 9.34L36.24 5.95L36.24 26.23L12.08 14.15ZM18.86 41.65L36.24 50.34L36.24 35L18.86 26.31Z"/>
+  </g>
 </svg>

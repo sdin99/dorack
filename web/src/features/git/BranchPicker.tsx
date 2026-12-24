@@ -19,17 +19,18 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSorack } from "@/lib/data-source/SorackData";
+import { useDorack } from "@/lib/data-source/DorackData";
 import {
   fetchGitBranches,
   gitCheckoutBranch,
   gitCreateBranch,
 } from "@/lib/data-source/api";
+import { gitErrorText } from "./git-error";
 
 export function BranchPicker() {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const { gitStatus } = useSorack();
+  const { gitStatus } = useDorack();
   const dirty = gitStatus?.dirty ?? 0;
   const locked = dirty > 0;
   const q = useQuery({
@@ -54,7 +55,7 @@ export function BranchPicker() {
     setBusy(name); setMsg("");
     try {
       const r = await gitCheckoutBranch(name);
-      if (!r.ok) setMsg(r.reason);
+      if (!r.ok) setMsg(gitErrorText(t, r));
       await refresh();
     } catch (e: any) {
       setMsg(String(e?.message ?? e));
@@ -71,9 +72,9 @@ export function BranchPicker() {
     setBusy("create"); setMsg("");
     try {
       const c = await gitCreateBranch(name);
-      if (!c.ok) { setMsg(c.reason); return; }
+      if (!c.ok) { setMsg(gitErrorText(t, c)); return; }
       const r = await gitCheckoutBranch(name);
-      if (!r.ok) setMsg(r.reason);
+      if (!r.ok) setMsg(gitErrorText(t, r));
       else setNewName("");
       await refresh();
     } catch (e: any) {
@@ -115,7 +116,7 @@ export function BranchPicker() {
         })}
       </div>
 
-      <form className="git-branch-create" onSubmit={doCreate}>
+      <form className="git-branch-create" onSubmit={doCreate} data-leave={busy ? "busy" : newName ? "draft" : undefined}>
         <input
           className="settings-input"
           value={newName}

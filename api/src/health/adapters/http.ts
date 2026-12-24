@@ -5,7 +5,7 @@ import type { ProbeAdapter, ProbeConfig, ProbeContext, ProbeResult } from "../ty
 
 interface HttpProbe extends ProbeConfig {
   url: string;
-  expect?: number | number[]; // default: any 2xx
+  expect?: number | number[] | string; // default: any 2xx
   method?: string; // default GET
 }
 
@@ -39,11 +39,18 @@ export const httpAdapter: ProbeAdapter = {
   },
 };
 
-function matchExpect(status: number, expect?: number | number[]): boolean {
+// One settings form used to save the codes as text ("200" or "200,302").
+function matchExpect(status: number, expect: HttpProbe["expect"]): boolean {
   if (expect == null) return status >= 200 && status < 300;
-  return (Array.isArray(expect) ? expect : [expect]).includes(status);
+  return String(expect).split(",").map(Number).includes(status);
 }
 
+// fetch() only says "fetch failed". The reason — refused, unknown name, bad
+// certificate — is in its cause.
 function errMsg(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+  if (!(e instanceof Error)) return String(e);
+  const { code, message } = (e.cause ?? {}) as { code?: string; message?: string };
+  // OpenSSL's own text is a dump of addresses and source lines.
+  if (!code || code.startsWith("ERR_SSL")) return code || message || e.message;
+  return !message ? code : message.includes(code) ? message : `${message} (${code})`;
 }

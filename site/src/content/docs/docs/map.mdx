@@ -1,0 +1,109 @@
+---
+title: Map and nodes
+description: How to add servers and services to the map, connect them, find them by tag, and archive them.
+---
+
+import Shot from "../../../components/Shot.astro";
+
+On the map, each server, virtual machine, cluster, and service is a **node**. A node's parent shows what it
+runs in, and its **connections** show what it uses.
+
+<Shot name="map" alt="A map with servers and virtual machines under a router, connected to each other" />
+
+## Add a node
+
+Select **+** next to **Inventory** in the sidebar, or press `n`.
+
+| Field | Description |
+| --- | --- |
+| Location | The parent node. If a node is selected when you add one, the new node goes below it. |
+| Type | What the node is. The type decides the fields in node details and the available checks. |
+| Name | The name shown on the map. |
+| IP address (optional) | Checks use this address unless you enter another one. |
+
+The node ID is generated from the name. Runbooks use it to refer to the node. To set your own, select
+**Change** below the name while you add the node.
+
+## Move a node
+
+Dorack lays out the map automatically, so you only choose the parent. Child nodes move along with their
+parent.
+
+- **On the map**: drag a node onto another one to make it a child of that node.
+- **In the sidebar**: drag a node onto another one. Drop it between two nodes to change the order.
+- **To the top level**: right-click the node and select **make root (no parent)**.
+
+To fold the children of a node, select the node and then **−** on its right side. Folding is saved in this
+browser only.
+
+## Connect nodes
+
+Drag from the dot at the edge of a node to another node, then choose the relationship. You can also open the
+**Connections** tab of a node and select **Add connection**. On a phone, use the tab.
+
+| Relationship | Meaning when you connect A to B | Example |
+| --- | --- | --- |
+| depends on | A needs B to work. | Web app → database |
+| mounts | A uses storage on B. | Media server → shared folder |
+| routes to | A sends traffic to B. | Reverse proxy → web app |
+| runs on | A runs on B. Use it when one parent cannot show this. | Cluster → several virtual machines |
+
+Select the line of a connection to change its relationship or direction, or to choose the software it uses on
+the target node.
+
+Select **Connections** above the map to arrange nodes by their connections instead of their parents.
+
+## Register software
+
+Register the programs installed on a node as software. Right-click the node, select **Configure software…**,
+and choose a program from the list or enter a name to add your own. Each program can have a version, notes,
+and its own [check](/docs/monitoring/).
+
+**Unregister** does not change the program installed on the server.
+
+## Tags and search
+
+Add tags such as `env:prod` or `storage` with **Edit tags** in node details.
+
+Press `Ctrl`+`K` to open the search box. It finds nodes and runbooks by name. Type `#` to list the tags. When
+you choose a tag, nodes without it are dimmed. If you choose several tags, only nodes with all of them stay
+visible.
+
+<Shot name="search" alt="The search box with a list of tags after typing #" />
+
+## Select several nodes
+
+Hold `Ctrl` or `Shift` and select nodes one by one. To select an area, hold `Ctrl` and drag on an empty part
+of the map. Use the bar at the bottom to add a tag, change the parent, or archive all selected nodes at once.
+
+## Archive and delete nodes
+
+Archive nodes that you no longer use. Right-click the node and select **Archive nodes**, or select the node
+and press `Delete`.
+
+- The node disappears from the map and from search, and its checks stop.
+- Its children move to its parent or to the top level.
+- Its connections to other nodes are removed. Runbooks stay.
+
+Restore or permanently delete nodes under **Archived nodes** in the sidebar. A restored node returns to the
+top level without its removed connections. Before you delete a node permanently, remove the references to it
+from your runbooks. Archiving and deleting do not affect the real server.
+
+## Undo
+
+Press `Ctrl`+`Z` or select the undo button on the map. Undo covers the changes you made in the current tab,
+and the history is cleared when you reload the page. Archiving and monitoring settings cannot be undone.
+
+## Keyboard shortcuts
+
+On macOS, press `⌘` instead of `Ctrl`.
+
+| Key | Action |
+| --- | --- |
+| `Ctrl`+`K` | Search |
+| `n` | Add a node |
+| `Ctrl`+`Z` | Undo |
+| `Ctrl`+`Shift`+`Z` | Redo |
+| `Delete` | Archive the selected node |
+| `[` | Collapse or expand the sidebar |
+| `]` | Close node details |

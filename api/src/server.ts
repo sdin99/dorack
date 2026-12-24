@@ -1,5 +1,5 @@
-import { Hono } from "hono";
-import { serve } from "@hono/node-server";
+import { Hono, type MiddlewareHandler } from "hono";
+import { getRequestListener, serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { logger } from "hono/logger";
 import { cors } from "hono/cors";
@@ -7,40 +7,57 @@ import { env } from "./lib/env.js";
 import { ensureAdminUser } from "./lib/bootstrap.js";
 import { runMigrations } from "./db/migrate.js";
 import { startCollector, stopCollector } from "./health/collector.js";
+import { startAgentMonitor, stopAgentMonitor } from "./agents/monitor.js";
+import { pruneAgents } from "./agents/store.js";
 import { initialScan, startWatcher, stopWatcher } from "./runbooks/sync.js";
-import { requireAuth, requireWrite } from "./middleware/auth.js";
+import { requireAuth } from "./middleware/auth.js";
+import { summaryApi } from "./middleware/summary-api.js";
+import { startSummaryTls, stopSummaryTls } from "./lib/summary-transport.js";
+import { pruneSummaryReads } from "./lib/summary-reads.js";
+import { pruneMcpHistory } from "./lib/mcp-reads.js";
 import { authRoutes } from "./routes/auth.js";
 import { nodesRoutes } from "./routes/nodes.js";
+import { agentRoutes } from "./routes/agent.js";
+import { agentsRoutes } from "./routes/agents.js";
+import { topologyRoutes } from "./routes/topology.js";
 import { edgesRoutes } from "./routes/edges.js";
 import { runbooksRoutes } from "./routes/runbooks.js";
 import { alertsRoutes } from "./routes/alerts.js";
 import { inventoryRoutes } from "./routes/inventory.js";
 import { eventsRoutes } from "./routes/events.js";
 import { gitRoutes } from "./routes/git.js";
-import { keysRoutes } from "./routes/keys.js";
+import { summaryKeysRoutes } from "./routes/summary-keys.js";
+import { aiConnections } from "./routes/ai-connections.js";
 import { bootstrapClone, startGitBackground, stopGitBackground } from "./git/runtime.js";
 
 const app = new Hono();
 
-app.use("*", logger());
-
 // Baseline security headers on every response. (CSP/HSTS are added at the
 // production static-serving layer / Traefik, not here in dev.)
-app.use("*", async (c, next) => {
+const securityHeaders: MiddlewareHandler = async (c, next) => {
   await next();
   c.header("X-Content-Type-Options", "nosniff");
   c.header("X-Frame-Options", "DENY");
   c.header("Referrer-Policy", "no-referrer");
-});
+};
+app.use("*", securityHeaders);
+app.use("*", summaryApi);
+// The private MCP paths must never reach the SPA fallback or access log.
+app.use("/internal/mcp/*", async c => c.body(null, 404, { "Cache-Control": "no-store" }));
+const requestLog = logger();
+// Hono's default formatter includes the raw query string. Every agent reports
+// every few seconds, which would bury the rest.
+app.use("*", (c, next) => c.req.url.includes("?") || c.req.path === "/api/agent/report" ? next() : requestLog(c, next));
+
 // Same-origin in practice (Vite proxy / Traefik). credentials:true so the
 // session cookie is allowed. Reflective CORS + credentials is a CSRF
 // surface if the deployment ever ends up reachable from arbitrary origins,
 // so we only accept:
 //   1. requests without an Origin header (same-origin / curl / server-to-server)
-//   2. origins explicitly listed in SORACK_ALLOWED_ORIGINS (comma-separated)
+//   2. origins explicitly listed in DORACK_ALLOWED_ORIGINS (comma-separated)
 // Default = (1) only, which is what a same-origin reverse-proxy setup
 // produces. Self-hosters serving on multiple origins set the env.
-const allowedOrigins = (process.env.SORACK_ALLOWED_ORIGINS ?? "")
+const allowedOrigins = (process.env.DORACK_ALLOWED_ORIGINS ?? "")
   .split(",").map((s) => s.trim()).filter(Boolean);
 app.use("/api/*", cors({
   credentials: true,
@@ -53,26 +70,30 @@ app.use("/api/*", cors({
 // ── public routes ──
 app.get("/api/health", (c) => c.json({ status: "ok" }));
 app.route("/api/auth", authRoutes); // login/logout public; /me self-guards
+app.route("/api/agent", agentRoutes); // hosts, by one-time code or signature
 
 // ── auth gate ── ORDER MATTERS: everything mounted below requires a valid
 // session. New data routes MUST be added after this line.
 app.use("/api/*", requireAuth);
-// Read-only keys may GET; everything else needs write scope. Method-keyed
-// so a route added later is covered without anyone remembering to add it.
-app.use("/api/*", requireWrite);
+// Never let the SPA fallback serve an HTML success for retired API paths.
+app.all("/api/keys", c => c.notFound());
+app.all("/api/keys/*", c => c.notFound());
 
 app.route("/api/nodes", nodesRoutes);
+app.route("/api/agents", agentsRoutes);
 app.route("/api/edges", edgesRoutes);
+app.route("/api/topology", topologyRoutes);
 app.route("/api/runbooks", runbooksRoutes);
 app.route("/api/alerts", alertsRoutes);
 app.route("/api/inventory", inventoryRoutes);
 app.route("/api/events", eventsRoutes);
 app.route("/api/git", gitRoutes);
-app.route("/api/keys", keysRoutes);
+app.route("/api/summary-keys", summaryKeysRoutes);
+app.route("/api/ai", aiConnections);
 
 // ── static web bundle ── ORDER MATTERS: mounted AFTER every /api route so an
 // unmatched /api/* path still 404s as JSON instead of being answered with
-// index.html. Only active when SORACK_STATIC_DIR is set (the packaged image);
+// index.html. Only active when DORACK_STATIC_DIR is set (the packaged image);
 // in dev Vite owns the frontend and this whole block is skipped.
 //
 // Two layers: hashed build assets are served straight from disk, and every
@@ -82,6 +103,11 @@ if (env.STATIC_DIR) {
   const root = env.STATIC_DIR;
   app.use("/assets/*", serveStatic({ root }));
   app.get("/favicon.ico", serveStatic({ root }));
+  app.get("/dorack-pc.mjs", async (c, next) => {
+    c.header("Content-Disposition", 'attachment; filename="dorack-pc.mjs"');
+    c.header("Cache-Control", "no-store");
+    return serveStatic({ root })(c, next);
+  });
   app.get("*", async (c, next) => {
     // Never let the SPA fallback answer for the API surface.
     if (c.req.path.startsWith("/api/")) return next();
@@ -96,6 +122,12 @@ const port = env.PORT;
 // exist" and the api crash-loops until the operator runs `pnpm db:migrate`
 // by hand. Drizzle is idempotent: applied migrations are skipped.
 await runMigrations();
+// Keep expiring audit data even after the external endpoint is switched off.
+const prune = () => Promise.all([pruneSummaryReads(), pruneMcpHistory()])
+  .catch(() => console.warn("[summary] audit cleanup failed"));
+void prune();
+setInterval(prune, 60_000).unref();
+setInterval(() => pruneAgents().catch(() => console.warn("[agents] cleanup failed")), 60 * 60_000).unref();
 // Create the admin user on first boot before accepting traffic.
 await ensureAdminUser();
 // If a git remote is configured and the runbooks dir is empty, clone it
@@ -110,9 +142,18 @@ await bootstrapClone()
 // disk state from the first request (skipped silently if the dir is empty).
 await initialScan().catch((e) => console.warn("[runbooks] initial scan failed:", e));
 
+// Keep the dedicated socket independent of the UI, static files, sessions
+// and normal API. Only the management listener starts background jobs.
+const summaryOnly = new Hono();
+summaryOnly.use("*", securityHeaders);
+summaryOnly.use("*", summaryApi);
+summaryOnly.onError((_err, c) => c.json({ error: "unavailable" }, 503, { "Cache-Control": "no-store" }));
+await startSummaryTls(getRequestListener(summaryOnly.fetch));
+
 serve({ fetch: app.fetch, port }, (info) => {
   console.log(`[api] listening on :${info.port}`);
-  startCollector(); // begin health polling; no-op if SORACK_HEALTH_ENABLED=false
+  startCollector(); // begin health polling; no-op if DORACK_HEALTH_ENABLED=false
+  startAgentMonitor(); // hosts that report by themselves
   startWatcher(); // chokidar — external edits to RUNBOOKS_DIR flow into DB
   startGitBackground(); // 5-min `git fetch` + SSE emit on snapshot change
 });
@@ -121,7 +162,9 @@ serve({ fetch: app.fetch, port }, (info) => {
 // termination doesn't leave a dangling timer / in-flight sweep.
 for (const sig of ["SIGINT", "SIGTERM"] as const) {
   process.once(sig, async () => {
+    stopSummaryTls();
     stopCollector();
+    stopAgentMonitor();
     stopGitBackground();
     await stopWatcher();
     process.exit(0);

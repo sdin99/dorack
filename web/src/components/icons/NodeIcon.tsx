@@ -1,94 +1,158 @@
-// @ts-nocheck — Phase 1 마이그: 시안 그대로 동작 우선, 타입은 점진 강화.
-// simple monoline SVG icons keyed by node kind.
-
 import type { ReactNode } from "react";
+import { iconForNode, type IconKind, type IconNode } from "@/lib/icon-map";
+import "./NodeIcon.css";
 
-const NODE_ICON_PATHS: Record<string, ReactNode> = {
-  router: (
-    <g fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-      <rect x="2" y="10" width="14" height="6" rx="1" />
-      <path d="M5 10V6m8 4V6" />
-      <path d="M4 5l1.5-2M14 5l-1.5-2" />
-      <circle cx="6" cy="13.2" r="0.6" fill="currentColor" stroke="none" />
-      <circle cx="9" cy="13.2" r="0.6" fill="currentColor" stroke="none" />
-      <circle cx="12" cy="13.2" r="0.6" fill="currentColor" stroke="none" />
+// All equipment shares the same 2:1 projection and light source.
+// x,y is the centre of the top face. r is half its width.
+function block(x: number, y: number, r: number, depth: number) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <path fill="var(--facet-left)" d={`M${-r} 0L0 ${r / 2}v${depth}l${-r} ${-r / 2}Z`} />
+      <path fill="var(--facet-right)" d={`M${r} 0L0 ${r / 2}v${depth}l${r} ${-r / 2}Z`} />
+      <path fill="var(--facet-top)" d={`M0 ${-r / 2}L${r} 0 0 ${r / 2} ${-r} 0Z`} />
     </g>
+  );
+}
+
+function rack(y: number) {
+  return (
+    <g transform={`translate(0 ${y})`}>
+      {block(24, 0, 17, 8)}
+      <path d="M10 4l11 5.5" stroke="var(--facet-ink)" strokeWidth="3" strokeLinecap="butt" />
+      <circle cx="28" cy="10" r="1.4" fill="#e6f5ff" />
+    </g>
+  );
+}
+
+// Construct the artwork once. The type-to-icon mapping and overrides live in icon-map.
+const glyphs: Record<IconKind, ReactNode> = {
+  router: (
+    <>
+      {block(24, 21, 22, 9)}
+      <path d="M12 21h24m-20-2.6L12 21l4 2.6m16-5.2 4 2.6-4 2.6M24 14.5v13m-3-11 3-2 3 2m-6 9 3 2 3-2" stroke="var(--facet-ink)" strokeWidth="1.9" />
+      <path d="M6 28l3 1.5m2.5 1.25 3 1.5m2.5 1.25 3 1.5" stroke="var(--facet-ink)" strokeWidth="3" strokeLinecap="butt" />
+    </>
   ),
   host: (
-    <g fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-      <rect x="2" y="3" width="14" height="5" rx="1" />
-      <rect x="2" y="10" width="14" height="5" rx="1" />
-      <circle cx="4.6" cy="5.5" r="0.65" fill="currentColor" stroke="none" />
-      <circle cx="4.6" cy="12.5" r="0.65" fill="currentColor" stroke="none" />
-      <path d="M8 5.5h5M8 12.5h5" />
-    </g>
+    <>
+      {rack(29)}
+      {rack(19)}
+      {rack(9)}
+    </>
   ),
   vm: (
-    <g fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-      <rect x="2.5" y="3" width="13" height="9" rx="1" strokeDasharray="2 1.6" />
-      <rect x="5.5" y="5.5" width="7" height="4" rx="0.5" />
-      <path d="M6.5 14.5h5M9 12.5v2" />
-    </g>
+    <>
+      <g opacity="0.78">{block(24, 30, 21, 6)}</g>
+      <path d="M7 34l8 4" stroke="var(--facet-ink)" strokeWidth="2.2" />
+      <path d="M13 28l11 5.5L35 28 24 22.5Z" fill="var(--facet-ink)" />
+      <path className="node-icon-fine" d="M12 16v9m24-9v9M24 23v9" stroke="var(--facet-left)" strokeWidth="1.4" strokeDasharray="2 3" />
+      {block(24, 10, 13, 12)}
+    </>
   ),
   ct: (
-    <g fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round">
-      <path d="M3 5.2l6-2.4 6 2.4v7.6l-6 2.4-6-2.4V5.2z" />
-      <path d="M3 5.2l6 2.4 6-2.4M9 7.6v8" />
-    </g>
+    <>
+      {block(24, 15, 20, 17)}
+      <path d="M9 22v9m6-6v9m5-6v9m9-9v9m6-12v9m5-12v9" stroke="var(--facet-ink)" strokeWidth="2.5" />
+    </>
+  ),
+  cluster: (
+    <>
+      <path fill="var(--facet-ink)" d="M2 30l22 11v4L2 34Z" />
+      <path fill="var(--facet-ink)" d="M46 30 24 41v4l22-11Z" />
+      <path fill="var(--facet-right)" d="M24 19 46 30 24 41 2 30Z" />
+      {block(24, 9, 9, 10)}
+      {block(13, 21, 9, 10)}
+      {block(35, 21, 9, 10)}
+    </>
   ),
   ns: (
-    <g fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
-      <path d="M9 2l6 3.4v7.2L9 16 3 12.6V5.4L9 2z" />
-      <circle cx="9" cy="9" r="2.1" />
-    </g>
+    <>
+      <path d="M4 16V9Q4 5 8 5h8m16 0h8q4 0 4 4v7m0 16v7q0 4-4 4h-8m-16 0H8q-4 0-4-4v-7" stroke="var(--facet-top)" strokeWidth="3.2" />
+      {block(24, 13, 8.5, 4)}
+      {block(13, 22, 8.5, 4)}
+      {block(35, 22, 8.5, 4)}
+      {block(24, 31, 8.5, 4)}
+    </>
+  ),
+  tier: (
+    <>
+      {block(24, 33, 19, 3)}
+      {block(24, 23, 19, 3)}
+      {block(24, 13, 19, 3)}
+    </>
   ),
   svc: (
-    <g fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-      <rect x="2.5" y="6.5" width="13" height="6" rx="1" />
-      <path d="M2.5 9.5h13" />
-      <path d="M5 6.5V4M9 6.5V3M13 6.5V4" />
-    </g>
+    <>
+      {block(24, 14, 18, 19)}
+      <path d="m9 20 11 5.5v5L9 25Z" fill="var(--facet-ink)" />
+      <path className="node-icon-fine" d="m12 24 1 .5" stroke="#e7f1fc" strokeWidth="2" />
+      <path d="m30 26 6-3m-6 8 6-3" stroke="var(--facet-top)" strokeWidth="2" />
+    </>
   ),
   pvc: (
-    <g fill="none" stroke="currentColor" strokeWidth="1.5">
-      <ellipse cx="9" cy="4" rx="6" ry="1.8" />
-      <path d="M3 4v10c0 1 2.7 1.8 6 1.8s6-.8 6-1.8V4" />
-      <path d="M3 8.2c0 1 2.7 1.8 6 1.8s6-.8 6-1.8" opacity="0.55" />
-      <path d="M3 11.6c0 1 2.7 1.8 6 1.8s6-.8 6-1.8" opacity="0.35" />
-    </g>
+    <>
+      <path d="M7 12v24a17 7 0 0 0 34 0V12Z" fill="var(--facet-left)" />
+      <path d="M31 14v28q10-2 10-6V12Z" fill="var(--facet-right)" />
+      <ellipse cx="24" cy="12" rx="17" ry="7" fill="var(--facet-top)" />
+      <path d="M7 20a17 7 0 0 0 34 0M7 28a17 7 0 0 0 34 0" stroke="var(--facet-ink)" strokeWidth="2" />
+    </>
   ),
   share: (
-    <g fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round">
-      <path d="M2.5 5.5h4.5l1.5 2H15.5v7.5H2.5V5.5z" />
-      <circle cx="12.6" cy="11" r="1.2" />
-      <circle cx="8" cy="11.5" r="1" />
-      <path d="M9 11h2.4" />
+    <>
+      {block(24, 14, 19, 11)}
+      <path d="M24 27v10M7 37h34" stroke="var(--facet-left)" strokeWidth="3" />
+      <path d="M4 34h7v7H4Zm16 0h8v7h-8zm17 0h7v7h-7z" fill="var(--facet-top)" />
+    </>
+  ),
+  cron: (
+    <>
+      <circle cx="26" cy="26" r="18" fill="var(--facet-right)" />
+      <circle cx="22" cy="24" r="17" fill="var(--facet-top)" />
+      <path d="M22 14v11l7 4M17 4h10" stroke="var(--facet-ink)" strokeWidth="3.5" />
+    </>
+  ),
+  ext: (
+    <g stroke="#eff8ff" strokeWidth="1.8">
+      <circle cx="24" cy="24" r="19" fill="var(--facet-left)" />
+      <ellipse cx="24" cy="24" rx="9" ry="19" />
+      <path d="M5 24h38M9 13q15 6 30 0M9 35q15-6 30 0" />
     </g>
+  ),
+  app: (
+    <>
+      <rect x="3" y="7" width="42" height="34" rx="5" fill="var(--facet-left)" />
+      <rect x="6" y="16" width="36" height="22" rx="2" fill="var(--facet-ink)" />
+      <path d="M9 28h7l4-7 6 12 4-7h9" stroke="var(--facet-top)" strokeWidth="2.5" />
+      <path className="node-icon-fine" d="M8 12h3m2 0h3" stroke="var(--facet-ink)" strokeWidth="2.5" />
+    </>
   ),
 };
 
-export function NodeIcon({
-  kind,
-  size = 16,
-  className,
-  color,
-}: {
-  kind: string;
-  size?: number;
-  className?: string;
-  color?: string;
-}) {
-  const p = NODE_ICON_PATHS[kind] || NODE_ICON_PATHS.svc;
+// A resolved icon always carries its own colour, including picker previews.
+type NodeIconProps = { size?: number } & (
+  | { node: IconNode | null | undefined }
+  | { kind: IconKind }
+);
+
+export function NodeIcon(props: NodeIconProps) {
+  const { size = 18 } = props;
+  const kind = "node" in props ? iconForNode(props.node) : props.kind;
+
   return (
     <svg
-      viewBox="0 0 18 18"
+      className="dorack-node-icon"
+      data-palette={kind}
+      data-icon-kind={kind}
+      data-compact={size <= 20 || undefined}
       width={size}
       height={size}
-      className={className}
-      style={color ? { color } : undefined}
+      viewBox="0 0 48 48"
       aria-hidden="true"
+      fill="none"
+      strokeLinejoin="round"
+      strokeLinecap="round"
     >
-      {p}
+      {glyphs[kind] ?? glyphs.svc}
     </svg>
   );
 }

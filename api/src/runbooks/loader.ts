@@ -103,7 +103,9 @@ function parseTemplate(v: unknown): TemplateRef | null {
 // do (sync skips that file with a warning).
 export async function loadFile(filePath: string): Promise<RunbookRow> {
   const raw = await readFile(filePath, "utf8");
-  const fm = matter(raw);
+  // The empty options turn off gray-matter's cache. It remembers a text that
+  // failed to parse, and would return it as a document without front matter.
+  const fm = matter(raw, {});
   const data = fm.data as Record<string, unknown>;
   const id = idFromPath(filePath);
 

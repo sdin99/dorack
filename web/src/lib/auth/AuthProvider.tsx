@@ -1,13 +1,16 @@
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { fetchMe, login as apiLogin, logout as apiLogout, setUnauthorizedHandler } from "@/lib/data-source/api";
+import {
+  fetchMe, login as apiLogin, logout as apiLogout, setUnauthorizedHandler, type FailedSecondStep, type SecondStep,
+} from "@/lib/data-source/api";
 
 type Status = "loading" | "authed" | "anon";
 
 interface AuthState {
   status: Status;
   username?: string;
-  login: (username: string, password: string) => Promise<void>;
+  failed: FailedSecondStep | null;
+  login: (username: string, password: string, second?: SecondStep) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -26,8 +29,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AuthState>(() => ({
     status: me.isLoading ? "loading" : me.data ? "authed" : "anon",
     username: me.data?.user.username,
-    login: async (username, password) => {
-      await apiLogin(username, password);
+    failed: me.data?.failed ?? null,
+    login: async (username, password, second) => {
+      await apiLogin(username, password, second);
       await qc.invalidateQueries({ queryKey: ["me"] });
     },
     logout: async () => {

@@ -20,7 +20,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS_FOLDER = resolve(HERE, "./migrations");
 
 // Network errors that mean "the database isn't reachable yet" vs. "something
-// is really wrong." Cold-start cluster races (sorack pod Ready before
+// is really wrong." Cold-start cluster races (Dorack pod Ready before
 // postgres-0 / CoreDNS settles) raise EAI_AGAIN or ECONNREFUSED here — bare
 // `await runMigrations()` at server startup would otherwise crash the
 // process and tsx watch would sit idle until a code change retriggers it.

@@ -1,5 +1,5 @@
 // First-run admin bootstrap (argocd-style). If no users exist, create the
-// admin account. Password comes from SORACK_ADMIN_PASSWORD, or is randomly
+// admin account. Password comes from DORACK_ADMIN_PASSWORD, or is randomly
 // generated and printed to the log exactly once.
 import { randomBytes } from "node:crypto";
 import { db } from "../db/index.js";
@@ -40,11 +40,10 @@ export async function ensureAdminUser(): Promise<void> {
         `[auth] Initial admin user created.\n` +
         `[auth]   username: ${username}\n` +
         `[auth]   password: ${password}\n` +
-        `[auth] Set SORACK_ADMIN_PASSWORD to choose your own. Shown once —\n` +
+        `[auth] Set DORACK_ADMIN_PASSWORD to choose your own. Shown once —\n` +
         `[auth] this pod's log is the only copy. Save it now, or change it\n` +
-        `[auth] under Settings once you are in. There is no reset flow: with\n` +
-        `[auth] a user row present this bootstrap does nothing, so recovery\n` +
-        `[auth] means updating auth.users directly (see docs).\n` +
+        `[auth] under Settings once you are in. If it is lost, run\n` +
+        `[auth]   node dist/cli/account.js reset-password\n` +
         "========================================\n",
     );
   }

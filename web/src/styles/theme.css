@@ -1,0 +1,145 @@
+/* Dorack foundations. The HTML entry loads these before the React auth gate. */
+@font-face {
+  font-family: Pretendard;
+  src: url("/assets/fonts/PretendardVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/assets/fonts/JetBrainsMono-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  --sans: Pretendard, system-ui, -apple-system, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", monospace, var(--sans);
+  --text-sm: 13px;
+  --text-body: 14px;
+  --text-field: 16px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-sm: 3px;
+  --radius: 4px;
+  --radius-lg: 6px;
+
+  /* Standard form metrics. Compact inline editors and map controls
+     have their own hit targets. Keep label and control baselines aligned. */
+  --control-h: 36px;
+  --option-h: 40px;
+  --control-line: 20px;
+  --control-inset: var(--space-3);
+  --field-gap: var(--space-2);
+  --group-gap: var(--space-6);
+  --panel-inset: var(--space-5);
+  --popup-gap: var(--space-2);
+  --popup-gutter: var(--space-2);
+  --popup-inset: 6px;
+  --popup-limit: 320px;
+
+  --bg: #101317;
+  --surface-1: #181c21;
+  --surface-2: #1f242a;
+  --surface-3: #292f37;
+  --border: #30363e;
+  --border-strong: #414953;
+  --dot: #282e36;
+  --hover-bg: #262c34;
+  --fg-1: #edf0f4;
+  --fg-2: #ccd2db;
+  --fg-3: #a0abb9;
+  --fg-4: #939fac;
+
+  --primary: #5a9af2;
+  --on-primary: #081120;
+  --logo-top: #b7d5ff;
+  --logo-front: #5a9af2;
+  --logo-side: #2f66b8;
+  --accent: #82b4ff;
+  --accent-soft: #1b314c;
+  --primary-soft: color-mix(in oklab, var(--primary) 16%, transparent);
+  --focus-ring: var(--accent);
+  --ok: #72d6b1;
+  --warn: #fac18a;
+  --err: #ff938c;
+  --on-status: #081120;
+  --runs-on: #c5a7ff;
+  --scrim: rgb(2 6 14 / 54%);
+  --shadow-sm: 0 2px 6px #0002;
+  --shadow-md: 0 6px 20px rgb(0 0 0 / 25%);
+  --shadow-lg: 0 24px 60px rgb(2 6 14 / 38%);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f8f9fa;
+  --surface-1: #ffffff;
+  --surface-2: #f2f4f6;
+  --surface-3: #e9edf2;
+  --border: #dde1e6;
+  --border-strong: #c4cbd4;
+  --dot: #dfe3e8;
+  --hover-bg: #edf0f4;
+  --fg-1: #14191f;
+  --fg-2: #303944;
+  --fg-3: #566271;
+  --fg-4: #697582;
+
+  --primary: #155cc5;
+  --on-primary: #ffffff;
+  --logo-top: #7fb0f5;
+  --logo-front: #155cc5;
+  --logo-side: #0e3f8a;
+  --accent: var(--primary);
+  --accent-soft: #e9f1fc;
+  --ok: #10704b;
+  --warn: #895401;
+  --err: #b32e2c;
+  --on-status: #ffffff;
+  --runs-on: #6943b5;
+  --scrim: rgb(16 27 48 / 30%);
+  --shadow-sm: 0 2px 5px #1523400d;
+  --shadow-md: 0 6px 20px rgb(16 27 48 / 8%);
+  --shadow-lg: 0 24px 60px rgb(16 27 48 / 13%);
+}
+
+html, body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg-1);
+  accent-color: var(--primary);
+}
+
+.auth-splash {
+  position: fixed; inset: 0; z-index: 60;
+  background: var(--bg);
+  display: flex; align-items: center; justify-content: center;
+}
+.auth-spinner {
+  box-sizing: border-box;
+  width: 28px; height: 28px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: auth-spinner-spin 0.8s linear infinite;
+}
+@keyframes auth-spinner-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-spinner { animation: none; }
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  :root {
+    --control-h: 44px;
+    --option-h: 48px;
+    --panel-inset: var(--space-4);
+  }
+}

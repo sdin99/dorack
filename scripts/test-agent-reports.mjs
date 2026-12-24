@@ -1,0 +1,125 @@
+// Pure rules only: run after the api build. The addresses themselves are
+// covered by e2e/tests/39-agent-reports.spec.ts.
+import assert from "node:assert/strict";
+import { programOf, versionOf, versionsOf } from "../api/dist/agents/containers.js";
+import {
+  agentProbeError, agentState, containerProbeError, containerState, DUPLICATE_FOR_MS, isAgentProbe, takesTurns,
+} from "../api/dist/agents/policy.js";
+import { observedFrom, readReport } from "../api/dist/agents/report.js";
+import { currentHealth } from "../api/dist/health/current.js";
+
+const state = (quiet, more = {}) =>
+  agentState({ quietMs: quiet * 1000, reported: true, lostAfterMs: 60_000, duplicate: false, ...more });
+assert.deepEqual([0, 14, 15, 59, 60, 600].map(s => state(s)), ["ok", "ok", "late", "late", "lost", "lost"]);
+assert.equal(state(30, { lostAfterMs: 30_000 }), "lost");
+assert.equal(state(60, { hostAnswers: true }), "stopped");
+assert.equal(state(60, { hostAnswers: false }), "lost");
+assert.equal(state(3, { duplicate: true }), "duplicate");
+// After a restart nobody is late until the whole wait has passed.
+assert.deepEqual([3, 40, 60].map(s => state(s, { reported: false })), ["waiting", "waiting", "lost"]);
+
+const agent = { type: "system", transport: "agent" };
+assert.ok(isAgentProbe(agent));
+assert.ok(![null, undefined, {}, { type: "system" }, { type: "tcp", transport: "agent" }].some(isAgentProbe));
+assert.equal(agentProbeError({ ...agent, lostAfterMs: 180_000, checkPort: 22, host: "192.0.2.7" }), undefined);
+for (const wrong of [{ lostAfterMs: 5000 }, { checkPort: 0 }, { checkPort: 70_000 }, { checkPort: "22" },
+  { host: "http://192.0.2.7/x" }, { url: "http://192.0.2.7" }]) {
+  assert.ok(agentProbeError({ ...agent, ...wrong }), JSON.stringify(wrong));
+}
+
+// A restart moves on. Two running copies of one key keep coming back.
+const seen = new Map();
+let current;
+const speak = (id, at) => { const twice = takesTurns(seen, current, id, at); current = id; return twice; };
+assert.deepEqual(["a", "a", "b", "b", "c"].map((id, i) => speak(id, i)), [false, false, false, false, false]);
+assert.deepEqual(["b", "c"].map((id, i) => speak(id, 10 + i)), [true, true]);
+assert.equal(speak("b", 20 + DUPLICATE_FOR_MS), false);
+
+const metrics = { cpuPercent: 12.345, memoryUsed: 2 ** 30, memoryTotal: 4 * 2 ** 30, diskUsed: 9e9, diskTotal: 8e9, uptimeSeconds: 90_061 };
+const good = { instance: "process-0001", version: "0.1.0", metrics };
+assert.deepEqual(readReport(good), good);
+for (const wrong of [null, [], "x", { ...good, instance: "short" }, { ...good, instance: "has space" }, { ...good, version: 1 }]) {
+  assert.equal(readReport(wrong), null);
+}
+const hostile = readReport({ ...good, metrics: { cpuPercent: 101, memoryUsed: -1, diskTotal: "9", uptimeSeconds: Infinity }, command: "reboot",
+  host: { name: "web\u0000-\u202e01", os: "x".repeat(5000), kernel: "\ud800", cpus: 1e9, env: { TOKEN: "secret" },
+    addresses: [...Array(40)].map((_, i) => ({ name: "eth" + i, mac: "02:00:00:00:00:0G", ips: ["192.0.2.7", "<script>", 7] })) } });
+assert.deepEqual(hostile.metrics, {});
+assert.deepEqual(Object.keys(hostile).sort(), ["host", "instance", "metrics", "version"]);
+assert.deepEqual(Object.keys(hostile.host).sort(), ["addresses", "kernel", "name", "os"]);
+assert.equal(hostile.host.name, "web-01");
+assert.equal(hostile.host.os.length, 128);
+assert.ok(hostile.host.kernel.isWellFormed());
+assert.equal(hostile.host.addresses.length, 16);
+assert.deepEqual(hostile.host.addresses[0], { name: "eth0", ips: ["192.0.2.7"] });
+
+assert.deepEqual(observedFrom({ host: { os: "Debian GNU/Linux 12", kernel: "6.1.0", programs: { nginx: "1.26.3" } }, metrics }), {
+  os: "Debian GNU/Linux 12", kernel: "6.1.0", uptime: "1d 1h", versions: { nginx: "1.26.3" },
+  metrics: { cpu: { pct: 12.3 }, mem: { used: 1, total: 4, unit: "GB" }, disk: { used: 7.5, total: 7.5, unit: "GB" } },
+});
+assert.deepEqual(observedFrom({}), {});
+
+// The address of a node is the one of its first network card, not of a VPN.
+const vpn = { name: "tailscale0", ips: ["203.0.113.9"] };
+const card = (name, ...ips) => ({ name, mac: "02:00:00:00:00:01", ips });
+for (const [addresses, ip, mac] of [
+  [[vpn, card("eth0", "2001:db8::7", "192.0.2.7"), card("eth1", "198.51.100.7")], "192.0.2.7", "02:00:00:00:00:01"],
+  [[card("eth0", "2001:db8::7"), vpn], "203.0.113.9", undefined],
+  [[card("eth0", "2001:db8::7")], "2001:db8::7", "02:00:00:00:00:01"],
+  [[{ name: "eth0", ips: [] }], undefined, undefined], [undefined, undefined, undefined],
+]) {
+  const seen = observedFrom({ host: { name: "web-01", cpus: 4, addresses } });
+  assert.deepEqual([seen.hostname, seen.vcpu, seen.ip, seen.mac], ["web-01", 4, ip, mac]);
+  assert.equal(Object.values(seen).includes(undefined), false);
+}
+
+// Containers: only known fields, and a version only where it is certain.
+const listed = readReport({ ...good, host: { programs: { nginx: "1.26.3", "<b>": "1", docker: 28 } }, docker: { state: "on", engine: "28.4.0", total: 300,
+  containers: [{ name: "web", image: "nginx:1.27", state: "running", env: ["TOKEN=secret"], exitCode: "0" }, { state: "running" },
+    ...[...Array(299)].map((_, i) => ({ name: "c" + i, state: "exited", exitCode: 137 }))] } });
+assert.deepEqual(listed.host, { programs: { nginx: "1.26.3" } });
+assert.equal(listed.docker.containers.length, 199);
+assert.deepEqual(listed.docker.containers[0], { name: "web", image: "nginx:1.27", state: "running" });
+assert.deepEqual(readReport({ ...good, docker: { state: "off", containers: [{ name: "x", state: "running" }] } }).docker, { state: "off" });
+assert.equal("docker" in readReport({ ...good, docker: { state: "rooted" } }), false);
+
+for (const [image, program] of [["nginx:1.27", "nginx"], ["docker.io/library/redis", "redis"], ["lscr.io/linuxserver/jellyfin:stable", "jellyfin"],
+  ["ghcr.io/home-assistant/home-assistant:2026.1", "homeassistant"], ["quay.io/prometheus/prometheus:v3.1.0", "prometheus"],
+  ["example/nginx:7", undefined], ["registry.example.com:5000/nginx", undefined], [undefined, undefined]]) {
+  assert.equal(programOf(image), program, image);
+}
+for (const [image, label, version] of [
+  ["nginx:1.27.3-alpine", undefined, "1.27.3"], ["traefik:v3.2", "v3.2.1", "3.2.1"], ["traefik:v3.2", "24.04", "3.2"], ["redis:7", undefined, "7"],
+  ["jellyfin/jellyfin:stable", "10.10.3", "10.10.3"], ["linuxserver/jellyfin", "10.10.3ubu2404-ls45", "10.10.3"],
+  ["grafana/grafana:main", undefined, undefined], ["app:20260101", undefined, undefined], ["localhost:5000/app", undefined, undefined], ["app:stable", "stable", undefined],
+]) assert.equal(versionOf(image, label), version, image + " " + label);
+const run = (...images) => ({ state: "on", engine: "28.4.0", containers: images.map((image, i) => ({ name: "c" + i, image, state: "running" })) });
+assert.deepEqual(versionsOf({ docker: "28.3.0", kubelet: "1.33.1" }, run("nginx:1.27.3", "redis:7.4", "redis:7.2")), { docker: "28.4.0", kubelet: "1.33.1", nginx: "1.27.3" });
+assert.deepEqual(versionsOf({ nginx: "1.26.3" }, run("nginx:1.26.3", "redis:7.4", "redis:stable")), { docker: "28.4.0", nginx: "1.26.3" });
+assert.deepEqual(versionsOf(undefined, { state: "off" }), {});
+
+const follow = { type: "system", transport: "container", hostUid: "0190aaaa-0000-7000-8000-000000000001", container: "web" };
+assert.equal(containerProbeError(follow), undefined);
+for (const wrong of [{ hostUid: "x" }, { container: "a/b" }, { container: "" }, { host: "192.0.2.7" }]) assert.ok(containerProbeError({ ...follow, ...wrong }));
+const of = (more, state = "ok", docker = {}) => containerState("web", { state: "on", containers: [{ name: "web", state: "running", ...more }], ...docker }, state);
+assert.deepEqual(of({}), { status: "ok", message: "container running" });
+assert.equal(of({ health: "starting" }).status, "ok");
+assert.deepEqual([{ health: "unhealthy" }, { state: "restarting", exitCode: 1 }, { state: "paused" }].map(c => of(c).status), ["warn", "warn", "warn"]);
+assert.deepEqual(of({ state: "exited", exitCode: 137 }), { status: "err", message: "container stopped (exit 137)" });
+assert.deepEqual(of({ state: "exited", exitCode: 0 }), { status: "err", message: "container stopped" });
+assert.equal(of({ name: "db" }).message, "container not found");
+assert.equal(of({ name: "db" }, "ok", { total: 300 }).status, "unknown");
+assert.equal(of({}, "ok", { state: "down" }).status, "err");
+// Its host raises the alert; and nobody guesses before the first report.
+assert.deepEqual(["lost", "stopped", "disconnected"].map(host => of({ state: "exited" }, host).status), ["unknown", "unknown", "unknown"]);
+assert.equal(of({}, "waiting"), null);
+assert.deepEqual(["off", "stopped"].map(state => of({}, "ok", { state }).status), ["unknown", "unknown"]);
+
+// Readings are saved once a minute, so they must stay valid for longer than that.
+const now = Date.parse("2026-01-01T00:02:00Z");
+const health = { status: "ok", source: "agent", lastCheckedAt: "2026-01-01T00:00:30Z" };
+const policy = { enabled: true, intervalMs: 30_000, freshnessMultiplier: 2 };
+assert.equal(currentHealth({ probe: agent, observed: { health } }, policy, now).status, "ok");
+assert.equal(currentHealth({ probe: follow, observed: { health } }, policy, now).status, "ok");
+assert.equal(currentHealth({ probe: { type: "system" }, observed: { health } }, policy, now).reason, "stale");
+console.log("ok: silence, restarts, copied keys, untrusted reports, containers, versions, observed shape and freshness");

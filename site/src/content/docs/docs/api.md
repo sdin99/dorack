@@ -1,101 +1,99 @@
 ---
 title: API keys
-description: Calling the sorack api from a script with a bearer key.
+description: How scripts and other services can read the status counts of the nodes you choose.
 ---
 
-Everything the web UI does goes through `/api/*`. Scripts can call the same
-API with an API key. Use a key for sync jobs, reconcilers, and other tools that
-run without a person at a browser.
+With an API key, a script or another dashboard can read how many of your chosen nodes are in each status. It does not
+receive node names, addresses, connections or runbooks, and it cannot add or change nodes.
+
+AI apps use [AI connections](/docs/ai/) instead of API keys.
+
+## Set up the server
+
+External access is off by default. It uses the same domain and settings as AI connections.
+
+1. Follow [Set up the server](/docs/ai/#set-up-the-server) for AI connections to prepare the domain, the proxy and the
+   environment variables. If you use API keys only, you do not need `DORACK_MCP_UI_ORIGIN`.
+2. In the proxy, forward `/api/v1/status-summary` to Dorack too.
+
+With Caddy, add this to the `mcp.example.com` block and run `docker compose restart caddy`:
+
+```txt
+	handle /api/v1/status-summary {
+		reverse_proxy dorack:3001
+	}
+```
+
+With nginx, add this to the `server` block of `mcp.example.com`:
+
+```nginx
+    location = /api/v1/status-summary {
+        proxy_pass http://127.0.0.1:18301;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For $remote_addr;
+    }
+```
+
+Dorack can also answer over HTTPS itself, without a proxy.
+[Direct HTTPS](https://github.com/sdin99/dorack/blob/main/scripts/summary-access.md#direct-https) in the repository
+explains how to provide and renew the certificate.
 
 ## Issue a key
 
-Go to **Settings → API keys** and select **New key**. Choose a scope, give the
-key a name you will recognize later, and copy the value. sorack stores only
-`sha256(key + AUTH_SECRET)`, so the value cannot be shown again.
+1. Select **Issue key** in **Settings → API keys**.
+2. Enter a name, then choose the lifetime and the nodes. A key can last up to 90 days.
+3. Select **Review access** to see the response that will be shared. Agree to it and select **Issue key**.
+4. Copy the key and store it safely. You cannot see it again after you close this page.
+5. Open the key in the list and select **Allow external access**. Review it and select **Allow this key**.
 
-You can create keys only from a signed-in session. A key cannot create or
-revoke other keys.
+The key does not work until you finish the last step.
 
-## Send it
-
-```bash
-curl -H "Authorization: Bearer $SORACK_API_KEY" \
-     https://sorack.example.com/api/inventory
-```
-
-## Scopes
-
-| Scope | Allows |
-|---|---|
-| `read` | `GET`, `HEAD`, `OPTIONS` |
-| `write` | Every API operation |
-
-Scopes are checked by HTTP method, not by a list of routes, so new routes are
-covered automatically.
-
-`POST /api/nodes/:id/probe/test` requires `write` even though it does not change
-stored data, because it opens a connection to an address supplied by the
-caller.
-
-## Telling the two failures apart
-
-```
-401  {"error":"unauthorized"}
-403  {"error":"this API key is read-only","scope":"read"}
-```
-
-`401` means the key is missing, malformed, or revoked, or that
-`SORACK_AUTH_SECRET` has changed since the key was created (see
-[Configuration](/docs/configuration/#auth)); create a new key. `403`
-means the key is valid but its scope does not allow the request; change the
-scope or use a different key. Do not retry on `403`: the result will not
-change.
-
-## Checking that requests arrive at all
-
-Each successful request updates the key's **last used** time, shown next to
-the key in Settings. If a key you just set up still shows *never used*, your
-requests are not reaching sorack. A common cause is an identity proxy in front
-of sorack that returns its login page with status `200`, which most clients
-treat as success.
-
-## Attaching software to a node
-
-Software that runs on a host or VM is not a separate node. It is stored on the
-node it runs on, in `meta.software` (the list of software ids) and
-`meta.softwareProbes` (the probe for each one). Set both with a `PATCH` to the
-node:
+## Read the status
 
 ```bash
-curl -X PATCH .../api/nodes/k8s-master -H 'content-type: application/json' -d '{
-  "meta": {
-    "software": ["containerd", "kubelet", "cnpg"],
-    "softwareProbes": { "cnpg": { "type": "tcp", "host": "10.0.0.10", "port": 5432 } }
-  }
-}'
+curl -H "Authorization: Bearer <API key>" https://mcp.example.com/api/v1/status-summary
 ```
 
-`PATCH` merges `meta`, so keys you do not send are kept. Two exceptions matter
-for scripts:
+```json
+{"ok":11,"warn":2,"err":1,"unknown":0,"unmonitored":1,"maintenance":1}
+```
 
-- `meta.software` is an array and is replaced as a whole.
-- When you send `meta.software`, sorack deletes the probes of any software not
-  in the new list. This matches the UI, where unchecking software also removes
-  its probe and collected metrics.
+| Field | [Status](/docs/monitoring/#statuses) |
+| --- | --- |
+| `ok` | Healthy |
+| `warn` | Warning |
+| `err` | Error |
+| `unknown` | Unknown |
+| `unmonitored` | Not monitored |
+| `maintenance` | Maintenance |
 
-Because of this, one `PATCH` per software item does not add up. For example,
-sending `{"software":["containerd"],…}` and then `{"software":["kubelet"],…}`
-leaves only `kubelet`, with no error. Send the complete list for a node in a
-single `PATCH`.
+Each key can make 6 requests a minute.
 
-You do not need to send `meta.observed.*`. The collector owns it, and sorack
-keeps the stored value on every write.
+| Response | What to check |
+| --- | --- |
+| `401` | The key is correct, and has not expired or been revoked. |
+| `403` | Open the key and finish **Allow external access**. |
+| `404` | External access is off or was stopped. [Check](/docs/ai/#when-a-connection-fails) the domain and the IP address of the proxy too. |
+| `429` | The key reached its limit. Try again after the number of seconds in the `Retry-After` header. |
+| `503` | Dorack cannot reach the database. Check its log. |
 
-## Notes for callers
+## Manage keys
 
-- Keys do not expire. To stop using one, revoke it. Check its **last used**
-  time before you revoke it.
-- Validation errors return `400` and name the field. `409` means a duplicate:
-  the id for nodes, or the `(source, target, type)` combination for edges.
-- Keys created before this feature was renamed from "API tokens" start with
-  `sorack_pat_`. New keys start with `sorack_key_`. Both are accepted.
+Open a key to see its activity for the last 30 days.
+
+- **To change the nodes**: issue a new key, then revoke the old one.
+- **When you archive a node**: archiving any node of a key suspends the key. Restoring the node does not bring the key
+  back. Issue a new one.
+- **If a key leaks**: open the key and select **Revoke key**. The next request is blocked.
+
+**Pause all external reads** stops all API keys and AI connections at once. Select **Review access** and then **Resume
+reads** to let the API keys you allowed before work again. AI connections have to be approved again from the app.
+
+## Keys from earlier versions
+
+API keys from earlier versions, which could read and change nodes, no longer work. Requests with them return `401`.
+Move jobs that need only status counts to a new key. There is no replacement for keys that read or changed the list of
+nodes.
+
+The key records stay in the database. If you go back to such a version of Dorack, the keys can work again.

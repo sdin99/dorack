@@ -9,15 +9,12 @@
 // into. A node with no probe at all is something to set up. Both were grey,
 // and on an install where most nodes have no probe yet, grey stops carrying
 // information: five of nine on the infra team's map sat unknown forever.
-export type NodeTone = "ok" | "warn" | "err" | "unknown" | "unmonitored";
+export type NodeTone = "ok" | "warn" | "err" | "unknown" | "unmonitored" | "maintenance";
 
 export function nodeTone(node: { status?: string; monitored?: boolean } | null | undefined): NodeTone {
   if (!node) return "unknown";
-  // Only `unknown` splits. A node with no probe cannot be ok/warn/err — but
-  // if it somehow carries one (a probe removed after the last sweep, say),
-  // the recorded judgement is still the more informative answer, and calling
-  // it "not monitored" would throw that away.
-  if (node.status === "unknown" && node.monitored === false) return "unmonitored";
+  if (node.status === "maintenance") return "maintenance";
+  if (node.monitored === false) return "unmonitored";
   return (node.status as NodeTone) ?? "unknown";
 }
 
@@ -31,6 +28,7 @@ const TONE_COLOR: Record<NodeTone, string> = {
   err: "var(--err)",
   unknown: "var(--fg-3)",
   unmonitored: "var(--fg-4)",
+  maintenance: "var(--fg-2)",
 };
 
 export function toneColor(tone: NodeTone): string {
@@ -39,4 +37,19 @@ export function toneColor(tone: NodeTone): string {
 
 export function nodeToneColor(node: { status?: string; monitored?: boolean } | null | undefined): string {
   return toneColor(nodeTone(node));
+}
+
+// The dot describes the primary check. Inventory buckets count affected
+// nodes once, even if more than one program is down.
+export function inventoryTone(node: {
+  status?: string; monitored?: boolean; currentHealth?: { extraFailures?: string[] };
+}): NodeTone {
+  return node.currentHealth?.extraFailures?.length ? "err" : nodeTone(node);
+}
+
+// Include a software primary exactly once. An infrastructure primary already
+// has its own status dot. A secondary infrastructure failure still needs a label.
+export function failureKeys(health?: import("./data-source/api").ApiNode["currentHealth"]) {
+  return Object.entries(health?.checks ?? {}).filter(([id, check]) =>
+    check.status === "err" && (id !== "infra" || health?.primary !== "infra")).map(([id]) => id);
 }

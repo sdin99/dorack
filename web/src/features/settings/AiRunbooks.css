@@ -1,0 +1,72 @@
+.ab { display: grid; gap: 16px; container-type: inline-size; }
+.ab-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 20px; }
+.ab-grid, .ab-modes, .ab-grid section { min-width: 0; }
+fieldset.ab-grid { margin: 0; padding: 0; border: none; }
+.ab-grid section > h3 { margin: 0 0 12px; }
+.ai-settings .ab .sk-block, .ab-review, .ab-history {
+  display: grid; gap: 0; background: var(--surface-1); padding: 0 18px;
+  border-radius: var(--radius-md); border: 1px solid var(--border);
+}
+.ab-section { display: grid; gap: 8px; min-width: 0; padding: 14px 0; }
+.ab-section + .ab-section, .ab-doc, .ab-history details { border-top: 1px solid var(--border); }
+.ab small { color: var(--fg-3); font-size: var(--text-sm); line-height: 1.6; word-break: keep-all; }
+.ab-line, .ab-doc { display:flex; align-items:center; justify-content: space-between; gap: 12px; }
+.ab-modes {
+  display: flex; align-items: stretch; border: 1px solid var(--border);
+  border-radius: var(--radius-md); background: var(--surface-1); padding: 3px; gap: 3px;
+}
+.ab-modes button {
+  flex: 1; padding: 8px 5px; min-height: 34px; background: transparent;
+  font: inherit; font-size: var(--text-sm); border-radius: 4px; color: var(--fg-2); cursor: pointer;
+}
+.ab-modes button:hover { background: var(--hover-bg); }
+.ab-modes button[aria-pressed=true] { color: var(--accent); background: var(--accent-soft); font-weight: 650; }
+.ab-modes button:disabled { cursor: default; opacity: .55; }
+.ab input.ab-switch {
+  appearance: none; cursor: pointer; width: 36px; height: 20px; background: var(--fg-3);
+  border-radius: 12px; padding: 3px; margin: 0; border: 0; flex: none;
+}
+.ab-switch::before { content:""; display:block; height:14px; width:14px; border-radius:50%; background:var(--surface-1); }
+.ab input.ab-switch:checked { background: var(--accent); }
+.ab-switch:checked::before { transform: translateX(16px); }
+.ab input:disabled { opacity:.5; cursor:default; }
+.ab :focus-visible, .ab-modes button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.ab details { min-width: 0; }
+.ab summary { font-weight: 600; cursor:pointer; line-height:1.5; }
+.ab-input { background: var(--surface-1); border: 1px solid var(--border); border-radius: 5px;
+  min-height: 38px; padding: 8px 10px; color: inherit; font:inherit; max-width:100%; min-width:0; }
+.ab-nodes .ab-input { width: 100%; margin: 12px 0; }
+.ab-tags { display:flex; gap:6px; flex-wrap:wrap; }
+.ab-tags:empty { display:none; }
+.ab-tags span { border:1px solid var(--border); padding:4px 8px; font-size:var(--text-sm); border-radius:5px; }
+.ab-list { max-height: 174px; overflow:auto; margin-top:10px; }
+.ab-list label, .ab-doc label { display:flex; align-items:center; gap:8px; min-height:34px; cursor:pointer; }
+.ab-doc label { flex:none; font-size: var(--text-sm); }
+.ab-list input, .ab-doc input { accent-color:var(--accent); }
+.ab-doc { padding:10px 0; align-items:baseline; }
+.ab-doc p, .ab-history p { white-space:pre-wrap; margin:10px 0; }
+.ab-doc details[open] summary { margin-bottom:10px; }
+.ab-review h3, .ab-history .ab-line { margin:16px 0 8px; }
+.ab-review small { margin-bottom:12px; }
+.ab-history details { padding:14px 0; }
+.ab-footer { justify-content:flex-end; }
+.ab-result { display:grid; gap:12px; scroll-margin:16px; min-width:0; }
+.ab-result:empty { display:none; }
+.ab-grid > section { display:grid; grid-template-rows:auto 1fr; }
+.ai-settings .ab-grid .sk-block { align-content:stretch; }
+.ab-grid > section:last-child .sk-block { grid-template-rows: auto 1fr auto; }
+.ab-section { align-content:center; }
+.ab .sk-top h2 { margin:0; }
+.ab .sk-top p { margin:4px 0 0; }
+.ab .sk-info, .ab .sk-warning { padding:12px 16px; }
+.ab .ab-doc p { user-select:text; }
+@container (min-width: 721px) {
+  .ab-result:has(> .ab-footer:only-child) { position:sticky; bottom:0; background:var(--surface-1);
+    padding:8px; border:1px solid var(--border); border-radius:var(--radius-md); z-index:1; }
+}
+@container (max-width: 720px) {
+  .ab-grid { grid-template-columns:minmax(0,1fr); }
+  .ai-settings .ab .sk-block, .ab-review, .ab-history { padding:0 12px; }
+  .ab-doc { flex-wrap: wrap; gap:4px; }
+  .ab-footer > * { flex:1 0 100%; }
+}

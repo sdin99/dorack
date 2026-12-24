@@ -12,12 +12,20 @@
 // PATCH route strips incoming meta.observed so a stale UI write can never
 // clobber what we persist here.
 
-import { eq } from "drizzle-orm";
+import { isDeepStrictEqual } from "node:util";
+import { and, eq, isNull } from "drizzle-orm";
+import { recordChecks } from "./incidents.js";
+import { emitEvent } from "../events.js";
+import { collectorPolicy } from "../lib/node-write.js";
+import { currentHealth, primaryCheck } from "./current.js";
+import { isProbeConfig } from "../lib/monitored.js";
+import { isReported } from "../agents/policy.js";
+import { countFailures, due, softwareReading } from "./software-policy.js";
 import { db } from "../db/index.js";
 import { nodes } from "../db/schema.js";
 import { env } from "../lib/env.js";
 import { getAdapter } from "./registry.js";
-import type { DiscoveredNode, HealthRecord, ProbeConfig } from "./types.js";
+import type { DiscoveredNode, HealthRecord, HealthStatus, ProbeConfig } from "./types.js";
 import { reconcileDiscovered } from "./discovery.js";
 
 type NodeRow = typeof nodes.$inferSelect;
@@ -27,7 +35,7 @@ let running = false; // re-entrancy guard: skip a tick if the previous sweep is 
 
 export function startCollector(): void {
   if (!env.HEALTH_ENABLED) {
-    console.log("[health] collector disabled (SORACK_HEALTH_ENABLED=false)");
+    console.log("[health] collector disabled (DORACK_HEALTH_ENABLED=false)");
     return;
   }
   if (timer) return; // idempotent — never double-start
@@ -45,12 +53,12 @@ async function tick(): Promise<void> {
   if (running) return; // previous sweep still going → skip this beat
   running = true;
   try {
-    const rows = await db.select().from(nodes);
+    const rows = await db.select().from(nodes).where(isNull(nodes.archivedAt));
     // A node is a target if it has EITHER an infra probe or any software
     // probe set. Both are polled in the same sweep.
     const targets = rows.filter((n) => {
       const meta = (n.meta ?? {}) as Record<string, unknown>;
-      if (isProbeConfig(meta.probe)) return true;
+      if (isProbeConfig(meta.probe) && !isReported(meta.probe)) return true;
       const sw = (meta.softwareProbes ?? {}) as Record<string, unknown>;
       return Object.values(sw).some(isProbeConfig);
     });
@@ -62,9 +70,6 @@ async function tick(): Promise<void> {
   }
 }
 
-function isProbeConfig(p: unknown): p is ProbeConfig {
-  return !!p && typeof p === "object" && typeof (p as { type?: unknown }).type === "string";
-}
 
 // Run one probe (infra or one software's). Returns the health record plus any
 // adapter-provided observed extras (e.g. observed.k8s for the k8s adapter,
@@ -108,16 +113,36 @@ async function probeNode(node: NodeRow): Promise<void> {
   if (meta.maintenance) return;
   const swProbes = (meta.softwareProbes ?? {}) as Record<string, unknown>;
 
-  const infraTask = isProbeConfig(meta.probe)
-    ? runProbe(node, meta.probe as ProbeConfig)
-    : Promise.resolve(undefined);
   const swEntries = Object.entries(swProbes).filter(([, cfg]) => isProbeConfig(cfg));
-  const swTasks = swEntries.map(([swId, cfg]) =>
-    runProbe(node, cfg as ProbeConfig).then((r) => [swId, r] as const),
-  );
+  const observed = meta.observed as { health?: HealthRecord; software?: Record<string, { health?: HealthRecord }> } | undefined;
+  // An agent reports by itself; agents/monitor.ts judges it.
+  const base = isProbeConfig(meta.probe) && !isReported(meta.probe) ? meta.probe : undefined;
+  const infraTask = base && runProbe(node, base)
+    .then(r => ({ ...r, record: countFailures(base, observed?.health, r.record) }));
+  const startedAt = Date.now();
+  let checked = false;
+  const swTasks = swEntries.map(async ([swId, cfg]) => {
+    const probe = cfg as ProbeConfig;
+    const previous = observed?.software?.[swId];
+    if (previous?.health && !due(probe, previous.health, startedAt, env.HEALTH_INTERVAL_MS)) {
+      return [swId, { record: previous.health, extra: previous, skipped: true }] as const;
+    }
+    checked = true;
+    const result = await runProbe(node, probe);
+    const record = softwareReading(probe, previous?.health, result.record, startedAt);
+    // Keep the last successful snapshot (and its original timestamp) during an outage.
+    const extra = result.extra ?? (probe.type === "postgresql" ? previous : undefined);
+    return [swId, { extra, record }] as const;
+  });
 
   const [infra, ...swResults] = await Promise.all([infraTask, ...swTasks]);
-  await persist(node, infra, swResults as Array<readonly [string, { record: HealthRecord; extra?: Record<string, unknown> }]>);
+  if (!infra && !checked) return;
+  if (!await persist(node, infra, swResults)) {
+    // An agent's reading may have been saved during this sweep. That changes
+    // the row but not what these checks measured, so save them beside it.
+    const fresh = isReported(meta.probe) && await sameTargets(node);
+    if (!fresh || !await persist(fresh, infra, swResults)) return;
+  }
 
   // Reconcile after persisting, and never instead of it: a discovery that
   // throws must not cost this node its health reading. Failures are logged
@@ -125,7 +150,7 @@ async function probeNode(node: NodeRow): Promise<void> {
   // construction, since ids come from coordinates.
   if (infra?.discovered?.nodes) {
     try {
-      const r = await reconcileDiscovered(node.id, infra.discovered.nodes, infra.discovered.kindsRead ?? []);
+      const r = await reconcileDiscovered(node.id, infra.discovered.nodes, infra.discovered.kindsRead ?? [], node.uid);
       const changed = r.created.length + r.equipped.length + r.returned.length + r.gone.length;
       if (changed > 0) {
         // eslint-disable-next-line no-console
@@ -140,6 +165,13 @@ async function probeNode(node: NodeRow): Promise<void> {
   }
 }
 
+async function sameTargets(node: NodeRow): Promise<NodeRow | false> {
+  const [row] = await db.select().from(nodes).where(and(eq(nodes.uid, node.uid), isNull(nodes.archivedAt)));
+  const measured = ({ id, name, meta: { observed, ...settings } }: NodeRow) =>
+    ({ id, name, settings, software: (observed as { software?: unknown } | undefined)?.software });
+  return !!row && isDeepStrictEqual(measured(row), measured(node)) && row;
+}
+
 // Persist all aspects' results in one write. observed.* is owned entirely
 // by the collector so we can replace its keys without merging — anything the
 // UI tried to send was already stripped by the PATCH route.
@@ -148,11 +180,11 @@ async function probeNode(node: NodeRow): Promise<void> {
 //   - meta.observed.software[swId] → { health, ...extras } per software probe
 //   - node.status                  → PRIMARY aspect's status (statusPrimary,
 //                                    fallback infra → first software)
-async function persist(
+export async function persist(
   node: NodeRow,
   infra: { record: HealthRecord; extra?: Record<string, unknown> } | undefined,
-  swResults: Array<readonly [string, { record: HealthRecord; extra?: Record<string, unknown> }]>,
-): Promise<void> {
+  swResults: Array<readonly [string, { record: HealthRecord; extra?: Record<string, unknown>; skipped?: boolean }]>,
+): Promise<boolean> {
   const meta = (node.meta ?? {}) as Record<string, unknown>;
   const observed = (meta.observed ?? {}) as Record<string, unknown>;
 
@@ -160,8 +192,12 @@ async function persist(
   // bag is REPLACED (not merged with current) so removing a software probe
   // is reflected here; the PATCH route already nulled it on its own path,
   // but a tick mid-removal still converges.
+  if (meta.maintenance) return false;
+  const results = new Map<string, HealthStatus>();
+  if (infra) results.set("infra", infra.record.status);
   const obsSoftware: Record<string, unknown> = {};
   for (const [swId, r] of swResults) {
+    if (!r.skipped) results.set(swId, r.record.status);
     obsSoftware[swId] = { ...(r.extra ?? {}), health: r.record };
   }
 
@@ -173,26 +209,32 @@ async function persist(
     newObserved.health = infra.record;
   }
   newObserved.software = obsSoftware;
+  delete newObserved.recheckRequestedAt;
 
-  // Primary aspect — what node.status reflects. Default: infra if it ran,
-  // else first software, else current status (no flip).
-  const primaryKey = typeof meta.statusPrimary === "string" ? (meta.statusPrimary as string) : undefined;
-  const primaryRecord: HealthRecord | undefined =
-    (primaryKey === "infra" && infra?.record)
-    || (primaryKey && primaryKey !== "infra"
-        ? swResults.find(([id]) => id === primaryKey)?.[1].record
-        : undefined)
-    || infra?.record
-    || swResults[0]?.[1].record;
+  const primaryKey = primaryCheck(meta);
+  const primaryRecord = primaryKey === "infra" ? infra?.record
+    : swResults.find(([id]) => id === primaryKey)?.[1].record;
 
   const statusChanged = primaryRecord && node.status !== primaryRecord.status;
 
-  await db
-    .update(nodes)
-    .set({
+  const committed = await db.transaction(async tx => {
+    // Reject a delayed sweep before it can create a phantom alert.
+    const [saved] = await tx.update(nodes).set({
       ...(statusChanged ? { status: primaryRecord.status } : {}),
-      meta: { ...meta, observed: newObserved },
-      updatedAt: new Date(),
-    })
-    .where(eq(nodes.id, node.id));
+      meta: { ...meta, observed: newObserved }, updatedAt: new Date(),
+    }).where(and(isNull(nodes.archivedAt), eq(nodes.uid, node.uid), eq(nodes.id, node.id),
+      eq(nodes.name, node.name), eq(nodes.meta, node.meta))).returning({ uid: nodes.uid });
+    if (!saved) return null;
+    // A slow sibling probe can outlive the validity of an earlier sample.
+    // Use the same freshness and target checks as the inventory, under lock.
+    const { checks } = currentHealth({ ...meta, observed: newObserved }, collectorPolicy, Date.now());
+    const fresh = new Map([...results].filter(([key]) => checks[key]?.reason === "result"));
+    return { incident: await recordChecks(tx, node, fresh) };
+  });
+  if (!committed) return false;
+  const previous = observed.software as Record<string, { health?: HealthRecord }> | undefined;
+  const changed = Array.from(results).some(([key, status]) =>
+    (key === "infra" ? (observed.health as HealthRecord | undefined) : previous?.[key]?.health)?.status !== status);
+  if (changed || committed.incident || observed.recheckRequestedAt) emitEvent({ type: "health.changed" });
+  return true;
 }

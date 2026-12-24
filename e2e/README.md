@@ -22,28 +22,34 @@ wrong here so far has been the second kind.
 
 ## Running it
 
-You need sorack running somewhere and its admin password.
+You need Dorack running somewhere and its admin password.
 
 ```bash
 pnpm install --ignore-workspace     # ‼ the flag is not optional, see below
 pnpm exec playwright install chromium
 
-SORACK_E2E_URL=http://localhost:3001 \
-SORACK_E2E_PASS=<the admin password> \
+DORACK_E2E_URL=http://localhost:3001 \
+DORACK_E2E_PASS=<the admin password> \
 pnpm test
 ```
 
+To repeat the touch interaction and storage tests on WebKit, install the
+optional browser with `pnpm exec playwright install webkit`, set the environment
+variable `DORACK_E2E_WEBKIT` to `1`, and run
+`pnpm exec playwright test --project=mobile-webkit`. Use the same disposable
+database as for the Chromium tests.
+
 | variable | default |
 |---|---|
-| `SORACK_E2E_URL` | `http://localhost:3001` |
-| `SORACK_E2E_USER` | `admin` |
-| `SORACK_E2E_PASS` | `e2e-password-not-a-secret` |
+| `DORACK_E2E_URL` | `http://localhost:3001` |
+| `DORACK_E2E_USER` | `admin` |
+| `DORACK_E2E_PASS` | `e2e-password-not-a-secret` |
 
 ‼ **The tests write.** `02-first-node` deletes every node before it runs, so
 point this at a throwaway database, never at anything you care about. There is
 no guard for that — the suite cannot tell your instance from a scratch one.
 
-Serving over plain `http`? Start the app with `SORACK_COOKIE_SECURE=false`.
+Serving over plain `http`? Start the app with `DORACK_COOKIE_SECURE=false`.
 The default is `true`, the browser drops a secure cookie on an insecure
 origin, and the result is that `POST /api/auth/login` returns `200` while
 every request after it is `401` — with nothing on screen to say so.
@@ -96,7 +102,7 @@ result meaning "did not look". It now resets the map itself.
 Both claims above were checked by breaking the thing on purpose:
 
 - removing the empty-state button fails `02` on **both** projects,
-- starting the app without `SORACK_COOKIE_SECURE=false` fails `01` with
+- starting the app without `DORACK_COOKIE_SECURE=false` fails `01` with
   `session was not accepted by the server`.
 
 If you add a test, do this. A test that has never failed has not been shown to

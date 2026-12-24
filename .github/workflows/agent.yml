@@ -1,0 +1,110 @@
+# Builds dorack-agent, installs it on the runner for real, and releases it.
+#
+# The app shows an install command that names one release (see
+# scripts/check-agent-version.mjs), so publish agent-vX.Y.Z before the app
+# version that names it reaches main.
+#
+# Tags are agent-v*, not v*: release.yml publishes the app image on v*.
+name: agent
+
+on:
+  push:
+    branches: [main]
+    # Path filters do not apply to tags.
+    paths:
+      - "agent/**"
+      - "api/src/agents/**"
+      - "api/src/routes/agent.ts"
+      - "web/src/features/lab/agent.ts"
+      - "scripts/*agent*"
+      - ".github/workflows/agent.yml"
+    tags: ["agent-v*"]
+  pull_request:
+    paths:
+      - "agent/**"
+      - "api/src/agents/**"
+      - "api/src/routes/agent.ts"
+      - "web/src/features/lab/agent.ts"
+      - "scripts/*agent*"
+      - ".github/workflows/agent.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+
+      # On a tag the app and the docs must name exactly this version.
+      - name: Choose the version
+        id: version
+        run: |
+          set -euo pipefail
+          version=0.0.0
+          if [ "$GITHUB_REF_TYPE" = tag ]; then version="${GITHUB_REF_NAME#agent-v}"; fi
+          if [ "$version" = 0.0.0 ]; then node scripts/check-agent-version.mjs
+          else node scripts/check-agent-version.mjs "$version"; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # Formatting, vet and the unit tests are part of this build.
+      - name: Build the agent
+        run: |
+          docker build --build-arg "VERSION=${{ steps.version.outputs.version }}" --output dist agent
+          cp LICENSE dist/
+
+      - name: Start Dorack
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/dorack.env" <<'ENV'
+          POSTGRES_PASSWORD=ci-not-a-secret
+          DORACK_AUTH_SECRET=ci-auth-secret-not-a-secret
+          DORACK_ADMIN_PASSWORD=ci-password-not-a-secret
+          DORACK_HEALTH_ENABLED=true
+          ENV
+          docker compose -p dorack-ci --env-file "$RUNNER_TEMP/dorack.env" -f compose.test.yaml up -d --build --wait
+
+      - name: Install, connect, update and remove the agent
+        run: |
+          sudo CI=true DORACK_ADMIN_PASSWORD=ci-password-not-a-secret \
+            "$(command -v node)" scripts/test-agent-install.mjs dist http://127.0.0.1:18301
+
+      - name: Dorack log
+        if: failure()
+        run: docker compose -p dorack-ci --env-file "$RUNNER_TEMP/dorack.env" -f compose.test.yaml logs dorack
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: github.ref_type == 'tag'
+        with:
+          name: dorack-agent
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  # Releases the files that were just tested, not a second build of them.
+  release:
+    needs: check
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the release; nothing else runs in this job
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dorack-agent
+          path: dist
+
+      # Fails if the release exists: a published version is never replaced.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --latest=false \
+            --title "dorack-agent ${GITHUB_REF_NAME#agent-v}" \
+            --notes "Install it from the monitoring settings of a node in Dorack. Documentation: https://dorack.dev/docs/agent/"

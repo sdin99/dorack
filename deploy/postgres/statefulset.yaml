@@ -4,20 +4,20 @@
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
-  name: sorack-postgres
-  namespace: sorack
+  name: dorack-postgres
+  namespace: dorack
   labels:
-    app: sorack-postgres
+    app: dorack-postgres
 spec:
-  serviceName: sorack-postgres-headless
+  serviceName: dorack-postgres-headless
   replicas: 1
   selector:
     matchLabels:
-      app: sorack-postgres
+      app: dorack-postgres
   template:
     metadata:
       labels:
-        app: sorack-postgres
+        app: dorack-postgres
     spec:
       securityContext:
         # postgres image runs as uid 70 (alpine) — fsGroup so PVC writable.
@@ -45,15 +45,15 @@ spec:
             - name: POSTGRES_USER
               valueFrom:
                 secretKeyRef:
-                  name: sorack-db
+                  name: dorack-db
                   key: POSTGRES_USERNAME
             - name: POSTGRES_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: sorack-db
+                  name: dorack-db
                   key: POSTGRES_PASSWORD
             - name: POSTGRES_DB
-              value: sorack
+              value: dorack
             - name: PGDATA
               # PGDATA in a subdir so the mount root can hold lost+found etc.
               value: /var/lib/postgresql/data/pgdata
@@ -73,7 +73,7 @@ spec:
               command:
                 - sh
                 - -c
-                - "pg_isready -U $POSTGRES_USER -d sorack"
+                - "pg_isready -U $POSTGRES_USER -d dorack"
             initialDelaySeconds: 10
             periodSeconds: 5
           livenessProbe:
@@ -81,7 +81,7 @@ spec:
               command:
                 - sh
                 - -c
-                - "pg_isready -U $POSTGRES_USER -d sorack"
+                - "pg_isready -U $POSTGRES_USER -d dorack"
             initialDelaySeconds: 30
             periodSeconds: 15
             failureThreshold: 5

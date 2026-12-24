@@ -1,0 +1,13 @@
+---
+// A picture of the app in the language and theme of the page. The files are
+// src/assets/shots/<name>-<language>-<theme>.webp, at twice the shown size.
+interface Props { name: string; alt: string; width?: number }
+const { name, alt, width } = Astro.props;
+const files = import.meta.glob<{ default: ImageMetadata }>("../assets/shots/*.webp", { eager: true });
+const lang = Astro.currentLocale === "ko" ? "ko" : "en";
+const shots = (["dark", "light"] as const).map((theme) => ({ theme, image: files[`../assets/shots/${name}-${lang}-${theme}.webp`].default }));
+---
+{shots.map(({ theme, image }) => (
+  <img class:list={["shot", theme === "dark" ? "light:sl-hidden" : "dark:sl-hidden"]} src={image.src} alt={alt}
+    width={width ?? image.width / 2} height={Math.round(image.height * (width ?? image.width / 2) / image.width)} loading="lazy" />
+))}

@@ -1,0 +1,64 @@
+/* Starlight's --sl-* variables on the colors and fonts of the Dorack app. */
+@import "./tokens.css";
+
+:root,
+:root[data-theme="light"] {
+  --sl-font: var(--sans);
+  --sl-font-mono: var(--mono);
+
+  --sl-color-accent-low: var(--accent-soft);
+  --sl-color-accent: var(--primary);
+  --sl-color-accent-high: var(--accent);
+  --sl-color-text-accent: var(--accent);
+  --sl-color-text-invert: var(--on-primary);
+
+  /* Starlight names these after the dark theme: white is the strongest text. */
+  --sl-color-white: var(--fg-1);
+  --sl-color-gray-1: var(--fg-1);
+  --sl-color-gray-2: var(--fg-2);
+  --sl-color-gray-3: var(--fg-3);
+  --sl-color-gray-4: var(--tree);
+  --sl-color-gray-5: var(--line-strong);
+  --sl-color-gray-6: var(--line);
+  --sl-color-gray-7: var(--surface-2);
+  --sl-color-black: var(--bg);
+
+  --sl-color-bg: var(--bg);
+  --sl-color-bg-nav: var(--surface-1);
+  --sl-color-bg-sidebar: var(--surface-1);
+  --sl-color-bg-inline-code: var(--surface-2);
+  --sl-color-hairline-light: var(--line);
+  --sl-color-hairline: var(--line);
+  --sl-color-hairline-shade: var(--line);
+}
+
+:lang(ko) .sl-markdown-content { word-break: keep-all; overflow-wrap: break-word; }
+
+/* The logo is taller than one line of text. */
+.site-title img { height: 33px; }
+
+/* Room for "밝은 테마". */
+starlight-theme-select label { --sl-select-width: 7.5em !important; }
+
+/* Inline code, like the values in the app. */
+.sl-markdown-content :not(pre) > code { border: 1px solid var(--line); border-radius: 4px; }
+
+/* Headings closer to the size of Korean and English body text. */
+.content-panel h1 { font-size: 2.125rem; }
+.sl-markdown-content h2 { font-size: 1.5rem; }
+.sl-markdown-content h3 { font-size: 1.1875rem; }
+.sl-markdown-content h4 { font-size: 1.0625rem; }
+
+/* Options such as --rm break at the hyphens. Long values still wrap on phones,
+   except in tables, which scroll. */
+.sl-markdown-content :not(pre) > code { overflow-wrap: anywhere; }
+.sl-markdown-content td code { white-space: nowrap; }
+/* Short names in the first column stay on one line. */
+.sl-markdown-content :is(th, td):first-child { min-width: 6rem; }
+@media (min-width: 50rem) { .sl-markdown-content :not(pre) > code { white-space: nowrap; } }
+
+/* Keep a title with code in it on one flow of text. */
+.starlight-aside__title { display: block; }
+.starlight-aside__icon { display: inline; vertical-align: -0.2em; margin-inline-end: 0.5rem; }
+
+.sl-markdown-content .shot { border: 1px solid var(--line); border-radius: 8px; }

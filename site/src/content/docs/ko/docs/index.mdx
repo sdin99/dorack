@@ -1,0 +1,83 @@
+---
+title: 빠른 시작
+description: Dorack을 설치하고 서버 한 대를 지도에 추가해 상태를 확인합니다.
+---
+
+import Shot from "../../../../components/Shot.astro";
+
+Docker Compose로 Dorack을 설치하고, 서버 한 대를 지도에 추가해 상태를 확인합니다.
+쿠버네티스를 사용한다면 [쿠버네티스](/ko/docs/kubernetes/) 문서대로 설치한 뒤 3단계부터 진행합니다.
+
+## 요구 사항
+
+- Docker와 Docker Compose v2를 설치한 x86-64 서버
+- 상태를 확인할 다른 서버나 장비의 IP 주소
+
+## 1. 설치
+
+서버에서 실행합니다. Windows에서는 [PowerShell 명령](/ko/docs/compose/#windows에-설치)을 사용합니다.
+
+```bash
+mkdir -m 700 dorack && cd dorack
+curl -fsSLO https://github.com/sdin99/dorack/releases/latest/download/compose.yaml
+docker compose run --rm init >> .env
+docker compose up -d --wait
+```
+
+`init`은 데이터베이스 비밀번호, 암호화 키, 관리자 비밀번호를 만들어 `.env` 파일에 저장합니다.
+이 파일이 없으면 저장된 토큰과 API 키를 다시 사용할 수 없으므로 [백업](/ko/docs/backup/)에
+포함합니다.
+
+## 2. 로그인
+
+설치한 서버에서 [http://localhost:18301](http://localhost:18301)을 엽니다. 사용자 이름은
+`admin`이고, 비밀번호는 다음 명령으로 확인합니다.
+
+```bash
+grep ADMIN_PASSWORD .env
+```
+
+기본 설정에서는 설치한 서버에서만 열립니다. 다른 컴퓨터에서 열려면 먼저
+[접속 주소를 설정](/ko/docs/compose/#다른-컴퓨터에서-접속)합니다.
+
+## 3. 서버 추가
+
+1. **첫 노드 만들기**를 누릅니다.
+2. 유형은 **물리 호스트**로 두고, 서버의 이름과 IP 주소를 입력합니다.
+3. **추가 후 에이전트 연결**을 끄고 **노드 추가**를 누릅니다.
+
+<Shot name="add" width={472} alt="노드 추가 창에 이름과 IP 주소를 입력한 화면" />
+
+## 4. 상태 확인
+
+1. 추가한 노드를 열고 **모니터링** 탭에서 **인프라** 검사를 엽니다.
+2. **상태 검사 사용**을 켜고 검사 방식을 **TCP**로 바꿉니다.
+3. 서버에서 열려 있는 포트(예: SSH의 22)를 입력하고 **연결 테스트**를 누릅니다.
+4. **정상**이 나오면 **모니터링 저장**을 누릅니다.
+
+첫 검사가 끝나면 지도의 노드에 초록색 점이 표시됩니다. 검사는 30초마다 실행됩니다.
+
+<Shot name="first" alt="지도에 추가한 서버가 정상으로 표시된 화면" />
+
+CPU, 메모리, 디스크 사용량까지 보려면 서버에 [에이전트](/ko/docs/agent/)를 설치합니다.
+
+## 5. 런북 작성
+
+1. 사이드바에서 **런북**을 열고 **새 런북**을 누릅니다.
+2. 제목을 입력하고 템플릿에서 **운영 절차**를 고릅니다.
+3. **연결된 노드**에 추가한 서버를 넣고 **만들고 편집**을 누릅니다.
+
+이제 지도에서 서버를 열면 **런북** 탭에 이 문서가 나옵니다.
+
+## 다음 단계
+
+| 하려는 일 | 문서 |
+| --- | --- |
+| 다른 컴퓨터와 휴대폰에서 안전하게 접속 | [리버스 프록시와 HTTPS](/ko/docs/reverse-proxy/) |
+| 서버와 서비스를 지도에 정리 | [지도와 노드](/ko/docs/map/) |
+| 검사 방식을 고르고 장애 알림 확인 | [모니터링과 알림](/ko/docs/monitoring/) |
+| 서버의 사용량과 컨테이너 수집 | [에이전트](/ko/docs/agent/) |
+| Proxmox, 쿠버네티스, PostgreSQL에서 상태 수집 | [외부 시스템 연동](/ko/docs/adapters/) |
+| 운영 절차와 장애 기록 작성 | [런북](/ko/docs/runbooks/) |
+| Claude, Codex에서 상태 조회와 런북 작성 | [AI 연결](/ko/docs/ai/) |
+| 데이터 백업과 새 버전 설치 | [백업과 업데이트](/ko/docs/backup/) |

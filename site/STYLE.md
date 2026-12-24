@@ -11,7 +11,7 @@ references for tone.
 
 Write for the reader who is doing the task now.
 
-- Use present tense. Describe what sorack does, not what it used to do.
+- Use present tense. Describe what Dorack does, not what it used to do.
 - Put the action first. Explanation follows only if the reader needs it.
 - Address the reader directly in English ("you"). In Korean, see [Korean](#korean).
 - One paragraph, one idea.
@@ -62,16 +62,16 @@ Before:
 
 After:
 
-> Discovery does not delete nodes. When a discovered object disappears, sorack
+> Discovery does not delete nodes. When a discovered object disappears, Dorack
 > sets `meta.discovered.goneAt` on its node and leaves the node in place. You
 > remove it.
 >
-> sorack cannot tell a deleted object from one it failed to read, for example
+> Dorack cannot tell a deleted object from one it failed to read, for example
 > when RBAC denies access or the API server is unavailable. Deleting on absence
 > would remove nodes during a temporary outage.
 >
-> - If the object comes back, sorack clears `goneAt`.
-> - If sorack cannot read a kind at all, it does not mark nodes of that kind.
+> - If the object comes back, Dorack clears `goneAt`.
+> - If Dorack cannot read a kind at all, it does not mark nodes of that kind.
 
 The facts are unchanged. The `‼`, the bold sentence, and the anecdote are gone.
 The reason stays because a reader who sees stale nodes will ask why.
@@ -197,22 +197,43 @@ list the old and new anchors in the pull request.
 
 ### 용어
 
-이미 쿠버네티스·클라우드 커뮤니티에서 굳은 표기는 따르고, sorack 고유 개념만 옮깁니다.
+이미 쿠버네티스·클라우드 커뮤니티에서 굳은 표기는 따르고, Dorack 고유 개념만 옮깁니다.
 기능 이름을 한국어 명사 하나로 억지로 옮기기보다, 문장에서 무엇을 하는지 풀어 씁니다.
 
 | 영어 | 한국어 | 비고 |
 |---|---|---|
 | node | 노드 | |
-| probe | 프로브 | |
-| overlay | 오버레이 | Kustomize 용어 |
-| sync | 동기화 | |
-| collector | 수집기 | |
-| adapter | 어댑터 | |
+| node type | 유형 | "타입"으로 쓰지 않습니다 |
+| parent, child node | 상위 노드, 하위 노드 | |
+| archive | 보관 | 삭제와 구분합니다. 완전히 지우는 것은 "영구 삭제"입니다 |
+| check, probe | 검사 | 화면에 나오는 말입니다. "프로브"는 쿠버네티스의 readiness probe 등에만 씁니다 |
+| infra, software | 인프라, 소프트웨어 | "축"으로 묶어 부르지 않습니다 |
+| primary check | 지도 대표 검사 | "StatusLine"은 코드 이름입니다 |
+| healthy, warning, error | 정상, 경고, 장애 | "주의"로 쓰지 않습니다 |
+| unknown (상태) | 상태 미확인 | |
+| maintenance mode | 점검 모드 | |
+| alert | 알림 | |
+| edge | 연결 | |
+| map | 지도 | "토폴로지"는 화면 제목을 가리킬 때만 씁니다 |
+| integration, adapter | 연동 | "어댑터"는 코드를 설명할 때만 씁니다 |
+| agent | 에이전트 | |
 | runbook | 런북 | |
+| version, working copy | 버전, 작업본 | 저장해 둔 런북의 내용이 버전, 편집 중인 내용이 작업본입니다. "확정판"으로 쓰지 않습니다 |
+| sync | 동기화 | |
 | discovery | 자동 탐지 | "발견"은 사건을 뜻해 기능 이름으로 어색합니다. 문장에서는 "탐지된 노드"처럼 씁니다 |
-| topology | 토폴로지 | |
+| AI connection | AI 연결 | 원격 MCP로 연결한 AI 앱. 처음 나올 때 MCP를 함께 적습니다 |
+| external access, external reads | 외부 조회 | AI 연결과 API 키로 Dorack 밖에서 조회하는 것. "수신부"로 쓰지 않습니다 |
+| MCP domain, MCP endpoint | MCP 도메인, MCP 엔드포인트 | 관리 화면의 주소와 구분합니다 |
+| API key | API 키 | |
+| status counts | 상태별 개수 | |
+| environment variable | 환경 변수 | 띄어 씁니다 |
+| secrets | 비밀번호, 암호화 키 | 무엇인지 적습니다. 쿠버네티스 리소스는 Secret으로 씁니다 |
+| reverse proxy | 리버스 프록시 | |
+| sign-in limit | 로그인 시도 제한 | "로그인 횟수 제한"은 로그인한 횟수로 읽힙니다 |
+| requirements | 요구 사항 | |
+| overlay | 오버레이 | Kustomize 용어 |
 
-이 표는 초안입니다. 용어를 확정하면 이 표를 고치고, 모든 페이지를 한 번에 맞춥니다.
+새 페이지와 고치는 페이지는 이 표에 맞춥니다.
 
 ## Checks
 

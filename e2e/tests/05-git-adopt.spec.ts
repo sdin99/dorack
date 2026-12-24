@@ -48,14 +48,14 @@ test.describe.serial("git adopt", () => {
     // Adoption is one-way: it turns the server's runbook directory into a
     // repository and there is no un-adopt. So the spec resets that directory
     // to the state it describes, when it is allowed to — CI points
-    // SORACK_E2E_RUNBOOKS_DIR at the same path it gave the server.
+    // DORACK_E2E_RUNBOOKS_DIR at the same path it gave the server.
     //
     // Without it the spec still runs, but only against an instance whose
     // runbook directory is not yet a repository. A rerun on the same instance
     // then fails on its own precondition, which is the correct outcome: it
     // cannot test adoption on something already adopted, and saying so beats
     // passing vacuously.
-    const serverDir = process.env.SORACK_E2E_RUNBOOKS_DIR;
+    const serverDir = process.env.DORACK_E2E_RUNBOOKS_DIR;
     if (serverDir) rmSync(join(serverDir, ".git"), { recursive: true, force: true });
 
     root = mkdtempSync(join(tmpdir(), "e2e-git-"));

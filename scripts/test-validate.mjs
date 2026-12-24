@@ -29,6 +29,28 @@ const rejects = (name, fn, expect) => {
   }
 };
 
+rejects("edit version is server assigned", () => validateNode({ editVersion: "fake" }, { partial: true }), "editVersion");
+rejects("node identity is server assigned", () => validateNode({ uid: "override" }, { partial: true }), "uid");
+rejects("archive only via lifecycle routes", () => validateNode({ archivedAt: null }, { partial: true }), "archivedAt");
+const patchModes = fieldModes => validateNode({
+  meta: { softwareSettings: { postgresql: { fieldModes } } },
+}, { partial: true });
+accepts("mixed field modes", () => patchModes({ pgVersion: "manual", pgDatabase: "auto", dbSize: "unset" }));
+rejects("unrecognized mode", () => patchModes({ pgVersion: "automatic" }), "fieldModes");
+rejects("invalid mode map", () => patchModes(["auto"]), "fieldModes");
+
+const pg = { type: "postgresql", host: "db.example.com", port: 5432, database: "app" };
+const patchPg = (probe) => validateNode({ meta: { softwareProbes: { postgresql: probe } } }, { partial: true });
+accepts("PostgreSQL public endpoint", () => patchPg({ ...pg, intervalMs: 30000, failureThreshold: 3 }));
+accepts("remove PostgreSQL monitoring", () => patchPg(null));
+rejects("no PostgreSQL password", () => patchPg({ ...pg, password: "sample" }), "PostgreSQL");
+rejects("no PostgreSQL URL", () => patchPg({ ...pg, host: "postgresql://db.example.com" }), "PostgreSQL");
+rejects("no PostgreSQL SQL override", () => patchPg({ ...pg, query: "SELECT 1" }), "PostgreSQL");
+rejects("no PostgreSQL invalid port", () => patchPg({ ...pg, port: 65536 }), "PostgreSQL");
+rejects("no login on inactive profile", () => validateNode({
+  meta: { softwareSettings: { postgresql: { endpoint: { ...pg, username: "sample" } } } },
+}, { partial: true }), "PostgreSQL");
+
 accepts("minimal node", () => validateNode({ id: "k8s-master", type: "host", name: "k8s-master" }));
 accepts("full node", () => validateNode({
   id: "ns-app", type: "k8s_namespace", name: "app", parentId: "k8s-cluster",
@@ -37,6 +59,14 @@ accepts("full node", () => validateNode({
 accepts("partial patch", () => validateNode({ name: "renamed" }, { partial: true }));
 accepts("null parentId clears it", () => validateNode({ parentId: null }, { partial: true }));
 accepts("minimal edge", () => validateEdge({ sourceId: "a", targetId: "b" }));
+const patchLinks = edgeIds => validateNode({
+  meta: { softwareSettings: { postgresql: { edgeIds } } },
+}, { partial: true });
+accepts("clear software links", () => patchLinks([]));
+accepts("canonical edge reference", () => patchLinks(["00000000-0000-4000-8000-000000000001"]));
+rejects("malformed link list", () => patchLinks("not-an-array"), "edgeIds");
+rejects("malformed link id", () => patchLinks(["not-a-uuid"]), "edgeIds");
+rejects("non-string link id", () => patchLinks([null]), "edgeIds");
 
 rejects("missing id", () => validateNode({ type: "host", name: "x" }), "id is required");
 rejects("uppercase id", () => validateNode({ id: "K8s", type: "host", name: "x" }), "lowercase");
@@ -173,7 +203,7 @@ accepts("a short-form type", () => validateNode({ id: "a", type: "svc", name: "x
   }
 
   // ── the same list again, from the third place that holds it ──────────────
-  // INFRA_META is what the type picker is built from (buildInfraGalleryItems
+  // INFRA_META is what the type picker is built from (InfraTypeDialog
   // maps over it). NODE_TYPES vs TYPE_DETAIL above says a type has a detail
   // schema; it says nothing about whether anyone can choose it. All three of
   // k8s_cronjob, external_service and hosted_app shipped accepted by the api,
@@ -205,20 +235,20 @@ accepts("a short-form type", () => validateNode({ id: "a", type: "svc", name: "x
         pass++;
       }
 
-      // A category the order list doesn't know sinks to the end of the
-      // gallery. That looks like a layout decision, so nobody reports it.
+      // A category missing from the order list is omitted from the
+      // picker, so check every declared category.
       const detailSrc = readFileSync(
-        new URL("../web/src/features/lab/LabDetail.tsx", import.meta.url), "utf8");
-      const orderLine = detailSrc.match(/const CATEGORY_ORDER = \[([^\]]*)\]/);
+        new URL("../web/src/features/lab/InfraTypeDialog.tsx", import.meta.url), "utf8");
+      const orderLine = detailSrc.match(/const categories = \[([^\]]*)\]/);
       if (!orderLine) {
-        failures.push("picker drift: CATEGORY_ORDER not found in LabDetail.tsx — cannot check category order");
+        failures.push("picker drift: categories not found in InfraTypeDialog.tsx — cannot check category order");
       } else {
         const known = [...orderLine[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
         const cats = [...new Set([...metaBlock.slice(0, metaBlock.indexOf("\n};"))
           .matchAll(/category:\s*"([^"]+)"/g)].map((m) => m[1]))];
         const unordered = cats.filter((c) => !known.includes(c));
         if (unordered.length) {
-          failures.push(`picker drift: category ${unordered.join(", ")} is not in CATEGORY_ORDER — those cards sink to the end of the gallery`);
+          failures.push(`picker drift: category ${unordered.join(", ")} is not in categories — those options are missing from the picker`);
         } else {
           pass++;
         }

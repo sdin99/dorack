@@ -1,0 +1,11 @@
+# No collector, scheduled worker, product server or published port. The
+# preview and reader evaluate only synthetic observations in the fixture DB.
+services:
+  tests:
+    environment:
+      MCP_FIRST_READ_TEST: "1"
+      DORACK_HEALTH_ENABLED: "true"
+    volumes:
+      - ../test-mcp-first-read.mjs:/app/test-mcp-first-read.mjs:ro
+      - ./first-read.mjs:/app/first-read.mjs:ro
+      - ./resume-review.mjs:/app/resume-review.mjs:ro

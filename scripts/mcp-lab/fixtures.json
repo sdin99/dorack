@@ -1,0 +1,103 @@
+[
+  {
+    "label": "success",
+    "body": "{\"ok\":4,\"warn\":1,\"err\":1,\"unknown\":1,\"unmonitored\":1,\"maintenance\":0}"
+  },
+  {
+    "label": "unapproved",
+    "body": "{\"ok\":4,\"warn\":1,\"err\":1,\"unknown\":1,\"unmonitored\":1,\"maintenance\":0}",
+    "approved": false
+  },
+  {
+    "label": "revoked",
+    "body": "{\"ok\":4,\"warn\":1,\"err\":1,\"unknown\":1,\"unmonitored\":1,\"maintenance\":0}",
+    "revoked": true
+  },
+  {
+    "label": "expired",
+    "body": "{\"ok\":4,\"warn\":1,\"err\":1,\"unknown\":1,\"unmonitored\":1,\"maintenance\":0}",
+    "expiresAt": 0
+  },
+  {
+    "label": "wrong-scope",
+    "body": "{\"ok\":4,\"warn\":1,\"err\":1,\"unknown\":1,\"unmonitored\":1,\"maintenance\":0}",
+    "scope": "invalid"
+  },
+  {
+    "label": "paused",
+    "body": "{\"ok\":4,\"warn\":1,\"err\":1,\"unknown\":1,\"unmonitored\":1,\"maintenance\":0}",
+    "paused": true
+  },
+  {
+    "label": "audit-failed",
+    "body": "{\"ok\":4,\"warn\":1,\"err\":1,\"unknown\":1,\"unmonitored\":1,\"maintenance\":0}",
+    "audit": false
+  },
+  {
+    "label": "rate-limited",
+    "body": "{\"ok\":4,\"warn\":1,\"err\":1,\"unknown\":1,\"unmonitored\":1,\"maintenance\":0}",
+    "status": 429
+  },
+  {
+    "label": "timeout",
+    "body": "{\"ok\":4,\"warn\":1,\"err\":1,\"unknown\":1,\"unmonitored\":1,\"maintenance\":0}",
+    "delay": 200
+  },
+  {
+    "label": "unknownField",
+    "body": "{\"ok\":4,\"warn\":1,\"err\":1,\"unknown\":1,\"unmonitored\":1,\"maintenance\":0,\"node\":\"DO_NOT_RETURN\"}"
+  },
+  {
+    "label": "negative",
+    "body": "{\"ok\":-1,\"warn\":6,\"err\":1,\"unknown\":1,\"unmonitored\":1,\"maintenance\":0}"
+  },
+  {
+    "label": "rounded-fraction",
+    "body": "{\"ok\":4.0000000000000001,\"warn\":1,\"err\":1,\"unknown\":1,\"unmonitored\":1,\"maintenance\":0}"
+  },
+  {
+    "label": "fraction",
+    "body": "{\"ok\":3.5,\"warn\":1.5,\"err\":1,\"unknown\":1,\"unmonitored\":1,\"maintenance\":0}"
+  },
+  {
+    "label": "string",
+    "body": "{\"ok\":\"4\",\"warn\":1,\"err\":1,\"unknown\":1,\"unmonitored\":1,\"maintenance\":0}"
+  },
+  {
+    "label": "missing",
+    "body": "{\"ok\":4,\"warn\":1,\"err\":1,\"unknown\":1,\"unmonitored\":1}"
+  },
+  {
+    "label": "bool",
+    "body": "{\"ok\":4,\"warn\":true,\"err\":1,\"unknown\":1,\"unmonitored\":1,\"maintenance\":0}"
+  },
+  {
+    "label": "null",
+    "body": "{\"ok\":4,\"warn\":1,\"err\":1,\"unknown\":1,\"unmonitored\":1,\"maintenance\":null}"
+  },
+  {
+    "label": "large",
+    "body": "{\"ok\":10001,\"warn\":1,\"err\":1,\"unknown\":1,\"unmonitored\":1,\"maintenance\":0}"
+  },
+  {
+    "label": "sum",
+    "body": "{\"ok\":3,\"warn\":1,\"err\":1,\"unknown\":1,\"unmonitored\":1,\"maintenance\":0}"
+  },
+  {
+    "label": "duplicate",
+    "body": "{\"ok\":0,\"ok\":4,\"warn\":1,\"err\":1,\"unknown\":1,\"unmonitored\":1,\"maintenance\":0}"
+  },
+  {
+    "label": "truncated",
+    "body": "{\"ok\":4,\"warn\":1,\"err\":1,\"unknown\":1,\"unmonitored\":1,\"maintenance\":0"
+  },
+  {
+    "label": "oversize",
+    "body": "{\"ok\":4,\"warn\":1,\"err\":1,\"unknown\":1,\"unmonitored\":1,\"maintenance\":0}",
+    "oversize": true
+  },
+  {
+    "label": "recovery",
+    "body": "{\"ok\":4,\"warn\":1,\"err\":1,\"unknown\":1,\"unmonitored\":1,\"maintenance\":0}"
+  }
+]

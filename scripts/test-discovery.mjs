@@ -16,8 +16,9 @@
 // The other is `kindsRead`. An earlier version of this file tested it against
 // an inventory node, which the reconciler never touches, so "did not mark it
 // gone" was true for the wrong reason and the branch was never entered.
-process.env.SORACK_AUTH_SECRET ??= "test-only";
-process.env.SORACK_HEALTH_ENABLED = "false";
+import assert from "node:assert/strict";
+process.env.DORACK_AUTH_SECRET ??= "test-only";
+process.env.DORACK_HEALTH_ENABLED = "false";
 const { db } = await import("../api/dist/db/index.js");
 const { nodes } = await import("../api/dist/db/schema.js");
 const { runMigrations } = await import("../api/dist/db/migrate.js");
@@ -95,7 +96,9 @@ console.log("   probe:", JSON.stringify(probed?.meta?.probe), "| probeAttached:"
 console.log("10) a node discovered before probes existed gets one; one whose probe was removed does not");
 await db.insert(nodes).values([
   { id: "old/service/legacy", type: "k8s_service", name: "legacy", status: "unknown",
-    meta: { discovered: { by: "ns-old", coordinate: { namespace: "old", kind: "service", name: "legacy" } } } },
+    meta: { discovered: { by: "ns-old", coordinate: { namespace: "old", kind: "service", name: "legacy" } },
+      software: ["grafana"], softwareSettings: { grafana: { memo: "manual" } },
+      softwareProbes: { grafana: { type: "http", url: "https://dash.example.com/api/health" } } } },
   { id: "old/service/deliberate", type: "k8s_service", name: "deliberate", status: "unknown",
     meta: { discovered: { by: "ns-old", coordinate: { namespace: "old", kind: "service", name: "deliberate" }, probeAttached: true } } },
 ]);
@@ -105,6 +108,12 @@ r = await reconcileDiscovered("ns-old", [
 console.log("   equipped:", JSON.stringify(r.equipped));
 for (const id of ["old/service/legacy", "old/service/deliberate"]) {
   const n = (await db.select().from(nodes)).find(x => x.id === id);
+  if (id === "old/service/legacy") {
+    assert.equal(n.meta.probe.type, "k8s");
+    assert.deepEqual(n.meta.software, ["grafana"]);
+    assert.equal(n.meta.softwareSettings.grafana.memo, "manual");
+    assert.equal(n.meta.softwareProbes.grafana.url, "https://dash.example.com/api/health");
+  } else assert.equal(n.meta.probe, undefined);
   console.log(`   ${id}: probe=${JSON.stringify(n?.meta?.probe ?? null)}`);
 }
 process.exit(0);

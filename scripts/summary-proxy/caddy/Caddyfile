@@ -1,0 +1,76 @@
+# Isolated contract fixture. The runner inspects access and runtime logs.
+{
+	admin off
+	persist_config off
+	auto_https off
+	servers {
+		protocols h1
+		strict_sni_host
+	}
+	log default {
+		level ERROR
+		output stderr
+		format filter {
+			request delete
+			resp_headers delete
+			wrap json
+		}
+	}
+}
+
+(forward) {
+	log_append <source proxy
+	reverse_proxy http://198.51.100.3:3001 {
+		transport http {
+			dial_timeout 2s
+			versions 1.1
+		}
+		handle_response {
+			log_append <origin {rp.status_code}
+			copy_response
+		}
+	}
+}
+
+https://:8443 {
+	bind 192.0.2.2 203.0.113.2
+	tls /tls/cert.pem /tls/key.pem
+	log contract {
+		output stdout
+		format filter {
+			request delete
+			resp_headers delete
+			duration delete
+			bytes_read delete
+			user_id delete
+			size delete
+			wrap json
+		}
+	}
+
+	@summary {
+		expression `{http.request.local.host} == '192.0.2.2' && {hostport} == 'summary.example.com:8443' && ({orig_uri} == '/api/v1/status-summary' || {orig_uri}.startsWith('/api/v1/status-summary?'))`
+		not header Proxy-Authorization *
+		file {
+			root /tls
+			try_files allow
+		}
+	}
+	@management {
+		expression `{http.request.local.host} == '203.0.113.2' && {hostport} == 'admin.example.com:8443'`
+		path /api/*
+		not path /api/v1*
+	}
+	route {
+		handle @summary {
+			import forward
+		}
+		handle @management {
+			import forward
+		}
+		handle {
+			log_append <source edge
+			respond "closed" 404
+		}
+	}
+}

@@ -4,7 +4,7 @@
 
 import * as React from "react";
 import { useState as useStateRB, useMemo as useMemoRB } from "react";
-import { useSorack } from "@/lib/data-source/SorackData";
+import { useDorack } from "@/lib/data-source/DorackData";
 
 // Tiny markdown renderer — enough for the SOPs we ship.
 // Custom: [[node-id]] becomes a button that jumps to that node.
@@ -152,7 +152,7 @@ function RunbookTreeItem({ rb, active, onClick }) {
 }
 
 export function RunbookViewer({ runbookId, onClose, onJumpNode, onJumpRunbook }) {
-  const { NODES, RUNBOOKS } = useSorack();
+  const { NODES, RUNBOOKS } = useDorack();
   const [filterCat, setFilterCat] = useStateRB('all');
   const [filterState, setFilterState] = useStateRB('all');
   const [query, setQuery] = useStateRB('');

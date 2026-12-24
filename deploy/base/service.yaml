@@ -1,13 +1,13 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: sorack
+  name: dorack
   labels:
-    app: sorack
+    app: dorack
 spec:
   type: ClusterIP
   selector:
-    app: sorack
+    app: dorack
   ports:
     - name: http
       port: 80

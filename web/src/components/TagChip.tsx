@@ -7,11 +7,13 @@
 // toggle the tag in/out of the active filter. Stage 1 doesn't pass onClick.
 
 import * as React from "react";
+import { useTranslation } from "react-i18next";
 import { tagHue } from "@/lib/tag-color";
 
 export interface TagChipProps {
   value: string;
   onRemove?: () => void;
+  disabled?: boolean;
   onClick?: () => void;
   // Smaller pill for dense places (sidebar tree, future graph card). Default
   // false = the comfortable NodeDetail size.
@@ -23,7 +25,8 @@ export interface TagChipProps {
   title?: string;
 }
 
-export function TagChip({ value, onRemove, onClick, compact, active, className, title }: TagChipProps) {
+export function TagChip({ value, onRemove, onClick, compact, active, className, title, disabled }: TagChipProps) {
+  const { t } = useTranslation();
   // CSS reads --tg-h and constructs HSL with theme-aware lightness.
   const style = { "--tg-h": tagHue(value) } as React.CSSProperties;
   const cn = [
@@ -49,8 +52,8 @@ export function TagChip({ value, onRemove, onClick, compact, active, className, 
           type="button"
           className="tag-chip-x"
           onClick={(e) => { e.stopPropagation(); onRemove(); }}
-          aria-label="remove tag"
-          tabIndex={-1}
+          aria-label={t("nd.removeTag", { tag: value })}
+          disabled={disabled}
         >
           ×
         </button>

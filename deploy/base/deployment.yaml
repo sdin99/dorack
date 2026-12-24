@@ -1,4 +1,4 @@
-# Sorack production Deployment — one container serving /api/* and the built
+# Dorack production Deployment — one container serving /api/* and the built
 # web bundle on a single port (see the repo Dockerfile).
 #
 # This is the generic base. It deliberately carries NO namespace, NO image
@@ -7,9 +7,9 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: sorack
+  name: dorack
   labels:
-    app: sorack
+    app: dorack
 spec:
   replicas: 1
   # The runbooks PVC is RWO and the api holds a file watcher plus a git
@@ -19,17 +19,17 @@ spec:
     type: Recreate
   selector:
     matchLabels:
-      app: sorack
+      app: dorack
   template:
     metadata:
       labels:
-        app: sorack
+        app: dorack
     spec:
       # The k8s health adapter reads workload state cluster-wide, so the
       # token IS needed here — this is the documented exception to the
       # "automountServiceAccountToken: false" default. The bound role is
       # strictly get/list on non-secret resources (rbac.yaml).
-      serviceAccountName: sorack
+      serviceAccountName: dorack
       automountServiceAccountToken: true
       securityContext:
         runAsNonRoot: true
@@ -44,11 +44,11 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       containers:
-        - name: sorack
+        - name: dorack
           # Placeholder on purpose: an overlay or CI must pin a digest or a
           # sha-<git> tag. Left deliberately invalid so a missing pin fails
           # the pull instead of silently resolving to a mutable tag.
-          image: ghcr.io/sdin99/sorack:REPLACE_ME
+          image: ghcr.io/sdin99/dorack:REPLACE_ME
           ports:
             - name: http
               containerPort: 3001
@@ -65,10 +65,10 @@ spec:
           envFrom:
             # The two differ on purpose, and the difference is the point.
             #
-            # sorack-db holds POSTGRES_USERNAME / POSTGRES_PASSWORD, which
+            # dorack-db holds POSTGRES_USERNAME / POSTGRES_PASSWORD, which
             # env.ts marks required() — there is no sensible default for
             # them. NOT optional, so a missing secret fails at admission with
-            # `CreateContainerConfigError: secret "sorack-db" not found`,
+            # `CreateContainerConfigError: secret "dorack-db" not found`,
             # which names what is missing in `kubectl get pods`. Marking it
             # optional moves the failure into the app: the pod starts, throws
             # on the first read, and shows up as a CrashLoopBackOff you have
@@ -76,14 +76,14 @@ spec:
             # required() happens to be there — any future env read without it
             # would quietly see undefined.
             - secretRef:
-                name: sorack-db
-            # sorack-app is genuinely optional: SORACK_AUTH_SECRET and
-            # SORACK_GIT_TOKEN_KEY generate a random value when unset (logged,
+                name: dorack-db
+            # dorack-app is genuinely optional: DORACK_AUTH_SECRET and
+            # DORACK_GIT_TOKEN_KEY generate a random value when unset (logged,
             # and sessions/stored PATs then do not survive a restart), and the
             # Proxmox variables only matter if you use that adapter. A minimal
             # install can run without this secret existing at all.
             - secretRef:
-                name: sorack-app
+                name: dorack-app
                 optional: true
           securityContext:
             allowPrivilegeEscalation: false
@@ -133,6 +133,6 @@ spec:
       volumes:
         - name: runbooks
           persistentVolumeClaim:
-            claimName: sorack-runbooks
+            claimName: dorack-runbooks
         - name: tmp
           emptyDir: {}

@@ -1,137 +1,94 @@
 ---
-title: 프로브와 어댑터
-description: 내장 프로브 어댑터와 설정 방법, 어댑터를 직접 만드는 방법.
+title: 외부 시스템 연동
+description: Proxmox VE, node_exporter, 쿠버네티스, PostgreSQL에서 상태를 수집하는 방법.
 ---
 
-프로브는 UI에서 노드의 축마다 하나씩 붙입니다. 각 프로브는 **어댑터**를 사용합니다.
-어댑터는 한 종류의 대상을 확인하는 작은 모듈입니다.
+TCP와 HTTP 검사는 바로 사용할 수 있습니다. 이 페이지에서는 접속 정보나 설치가 필요한 검사를 설정합니다.
+systemd를 사용하는 Linux 서버에는 [에이전트](/ko/docs/agent/)를 권장합니다.
 
-## 내장 어댑터
+| 검사 방식 | 수집하는 것 | 필요한 것 |
+| --- | --- | --- |
+| [PROXMOX](#proxmox-ve) | Proxmox VE 버전, VM·컨테이너 수 | API 토큰 |
+| [시스템](#node_exporter) | CPU·메모리·디스크 사용량, 가동 시간 | node_exporter |
+| [K8S](#쿠버네티스) | 네임스페이스에 있는 워크로드의 준비 상태 | 클러스터 안에 설치한 Dorack |
+| [PostgreSQL](#postgresql) | 버전, 데이터베이스 크기, 연결 수 | 읽기 전용 계정 |
 
-| 어댑터    | 확인하는 것                               | 자격 증명                  |
-| --------- | ----------------------------------------- | -------------------------- |
-| `tcp`     | 호스트와 포트로 TCP 연결                  | 없음                       |
-| `http`    | HTTP(S) 요청의 상태 코드와 지연 시간      | 없음                       |
-| `k8s`     | 클러스터 안에서 본 쿠버네티스 리소스      | 클러스터 내 ServiceAccount |
-| `proxmox` | Proxmox VE 노드와 게스트 상태             | API 토큰                   |
-| `system`  | `node_exporter` 메트릭(`:9100/metrics`)   | 없음                       |
+접속 정보는 환경 변수로 설정합니다. Docker Compose에서는 `.env` 파일에 적은 뒤 `docker compose up -d`
+명령으로 적용합니다. 쿠버네티스에서는 `dorack-app` Secret에 적고 Pod를 다시 시작합니다.
 
-어댑터에 필요한 환경이 설정되지 않았으면 오류 대신 `unknown`을 돌려줍니다.
+## Proxmox VE
 
-## 설정
+1. Proxmox의 **Datacenter → Permissions**에서 `dorack@pve` 사용자를 만들고, `/` 경로에
+   `PVEAuditor` 역할을 줍니다.
+2. **API Tokens**에서 그 사용자의 토큰을 만듭니다. **Privilege Separation**은 켜 두고, 토큰에도 `/`
+   경로의 `PVEAuditor` 역할을 줍니다.
+3. Dorack의 환경 변수를 설정합니다.
 
-### Proxmox VE
+   ```bash
+   DORACK_PROXMOX_USER=dorack@pve!dorack
+   DORACK_PROXMOX_TOKEN=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+   DORACK_PROXMOX_INSECURE=true   # Proxmox가 자체 서명 인증서를 쓸 때만
+   ```
 
-전용 사용자를 만든 뒤, Proxmox의 **Datacenter → Permissions → API Tokens**에서 그
-사용자의 API 토큰을 만듭니다.
+4. Proxmox 서버의 노드에 소프트웨어 **Proxmox VE**를 등록합니다.
+5. **모니터링** 탭에서 Proxmox VE를 열고 검사 방식을 **PROXMOX**로 고릅니다.
+6. **PVE 노드 이름**에 Proxmox 화면 왼쪽 목록에 나오는 서버 이름을 입력합니다. 노드에 IP 주소가 있으면
+   **호스트**는 비워 둡니다.
 
-```bash
-SORACK_PROXMOX_USER=sorack@pve!tokenid
-SORACK_PROXMOX_TOKEN=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
-SORACK_PROXMOX_INSECURE=true   # PVE가 자체 서명 인증서를 쓸 때만
-```
-
-:::danger[`root@pam` 토큰을 쓰지 말고 Privilege Separation을 켜 두십시오]
-sorack은 Proxmox에서 읽기만 합니다. 사용자에게 `/` 경로의 `PVEAuditor` 역할만 주고
-다른 권한은 주지 않습니다.
-
-자기 ACL 항목이 없는 토큰이라고 해서 안전한 것은 아닙니다. Privilege Separation이
-켜져 있으면(`privsep=1`, 기본값) 그런 토큰에는 권한이 없습니다. 꺼져 있으면 토큰이
-사용자의 권한을 모두 가지며, `root@pam`이라면 클러스터 전체 권한입니다. 두 경우 모두
-ACL 항목이 없게 보이므로 권한 목록만으로는 구분할 수 없습니다.
-
-sorack 인스턴스마다 토큰을 따로 씁니다. 그래야 개발용 토큰이 유출되어도 운영 환경에
-접근할 수 없습니다.
+:::danger[`root@pam` 토큰을 사용하지 마십시오]
+Privilege Separation을 끈 토큰은 사용자의 권한을 모두 가집니다. `root@pam` 토큰이 유출되면 클러스터
+전체를 제어할 수 있습니다. Dorack은 읽기만 하므로 `PVEAuditor` 역할이면 충분합니다.
 :::
 
-### node_exporter (system 프로브)
+## node_exporter
 
-자격 증명이 필요 없습니다. 호스트에
-[node_exporter](https://github.com/prometheus/node_exporter)를 설치하면 system
-프로브가 `:9100/metrics`를 읽습니다.
+검사할 서버에 [node_exporter](https://github.com/prometheus/node_exporter)를 설치하고, Dorack에서
+9100 포트로 접속할 수 있게 합니다. 노드의 검사 방식을 **시스템**으로 고릅니다. 포트를 비워 두면 9100을
+사용합니다.
 
-### 쿠버네티스
+node_exporter는 로그인 없이 응답하므로 9100 포트는 내부 네트워크에만 엽니다.
 
-어댑터는 클러스터 내 ServiceAccount를 사용하므로 설정할 환경변수가 없습니다. RBAC은
-`deploy/base/rbac.yaml` 파일에 있으며, Secret을 제외한 리소스에 대한 읽기 전용 `get`,
-`list` 권한입니다.
+## 쿠버네티스
 
-프로브는 설정에 따라 세 가지 중 하나를 확인합니다.
+[클러스터 안에 설치한 Dorack](/ko/docs/kubernetes/)은 그 클러스터의 네임스페이스를 검사할 수
+있습니다. 설치 매니페스트에 필요한 읽기 권한이 들어 있어 따로 설정할 값은 없습니다. Secret을 읽는
+권한은 포함하지 않습니다.
 
-```jsonc
-{ "type": "k8s", "namespace": "alpha" }                         // 네임스페이스
-{ "type": "k8s", "namespace": "alpha", "service": "gateway" }    // Service 하나
-{ "type": "k8s", "namespace": "alpha", "cronjob": "db-backup" }  // CronJob 하나
-```
+1. 유형이 **네임스페이스**인 노드를 만듭니다.
+2. **모니터링** 탭에서 검사 방식을 **K8S**로 고르고 네임스페이스 이름을 입력합니다. 비워 두면 노드
+   이름을 사용합니다.
 
-**네임스페이스**: `namespace` 값만 있거나 아무 값도 없으면(노드 이름을 사용) 네임스페이스를
-보고합니다. Pod, Deployment, StatefulSet의 준비 상태와 Service, Ingress 개수, 길이가
-제한된 워크로드 목록을 보여 줍니다. 아무것도 찾지 못하면 `ok`가 아니라 `unknown`을
-보고합니다. 빈 네임스페이스는 건강한 네임스페이스와 다르고, 프로브가 리소스를 읽지 못했을
-수도 있기 때문입니다.
+| 상태 | 조건 |
+| --- | --- |
+| 정상 | Deployment, StatefulSet과 Pod가 모두 준비되었습니다. |
+| 경고 | 준비되지 않은 워크로드가 있습니다. |
+| 상태 미확인 | 네임스페이스가 비어 있거나 읽을 수 없습니다. |
 
-**Service**: `service` 값이 있으면 `svc_type`, `clusterIP`, `ports`, `selector`,
-`endpoints` 값을 채우고, 준비된 엔드포인트가 있으면 `ok`를 보고합니다.
+클러스터 밖에 설치한 Dorack에서는 이 방식을 사용할 수 없습니다. 서비스의 주소를 HTTP나 TCP로 검사합니다.
 
-Service에 `ownerReferences` 값이 있으면, 즉 오퍼레이터 같은 다른 리소스가 만든 Service라면,
-엔드포인트가 없을 때 `unknown`을 보고하고 소유자를 알려 줍니다. 인스턴스를 몇 개 둘지는
-소유자가 정하기 때문입니다. 예를 들어 인스턴스가 하나인 데이터베이스에는 읽기 복제본이
-없으므로 읽기 전용 Service에 엔드포인트가 없는 것이 정상입니다. 0으로 스케일된
-Deployment를 준비된 상태로 보는 것과 같은 규칙입니다.
+## PostgreSQL
 
-**CronJob**: `cronjob` 값이 있으면 `schedule`, `suspend`, `lastScheduleTime`,
-`lastSuccessfulTime`, `lastStatus` 값을 채우고, 마지막 실행 결과만으로 판정합니다.
-CronJob이 늦었다고는 보고하지 않습니다. 늦었는지 판단하려면 스케줄에 맞는 기준이
-필요한데, 고정된 기준은 주간 작업이나 시간 단위 작업 중 한쪽에는 맞지 않습니다.
-타임스탬프를 보여 주므로 직접 판단할 수 있습니다.
+TCP 검사는 포트의 응답만 확인합니다. 로그인할 수 있는지와 데이터베이스 크기까지 확인하려면 이 방식을
+사용합니다.
 
-쿠버네티스는 이력 한도를 넘은 완료된 Job을 지웁니다(기본값: 성공 3개, 실패 1개). 그래서
-실행 사이에는 확인할 Job이 남아 있지 않은 경우가 많습니다. 이때 sorack은 CronJob 자체의
-status를 사용합니다. `lastSuccessfulTime` 값이 `lastScheduleTime` 값과 같거나 그
-이후라면 가장 최근 실행이 성공한 것이므로 `ok`를 보고합니다.
+1. 검사할 데이터베이스에 전용 계정을 만듭니다. 접속 권한만 있으면 됩니다.
 
-실행이 마지막 성공 이후에 시작됐고 그 Job이 지워졌다면, 실패했는지, 아직 실행 중인지,
-정리된 것인지 구분할 수 없습니다. 이때 프로브는 `unknown`을 보고하고 메시지에 그 이유를
-적습니다.
+   ```sql
+   CREATE ROLE dorack LOGIN PASSWORD '새 비밀번호';
+   GRANT CONNECT ON DATABASE app TO dorack;
+   ```
 
-### 자동 탐지
+2. Dorack에서 데이터베이스 서버의 노드를 열고 **개요**에서 **노드 ID**를 확인합니다.
+3. 환경 변수에 접속 대상을 한 줄로 적습니다. 데이터베이스가 여러 개면 목록에 항목을 추가합니다.
 
-자동 탐지는 기본적으로 꺼져 있습니다. 네임스페이스 프로브에 `discover: true`를 넣으면
-네임스페이스의 Service와 CronJob마다 노드를 만듭니다.
+   ```bash
+   DORACK_PG_TARGETS='[{"nodeId":"db-01","host":"192.0.2.21","port":5432,"database":"app","username":"dorack","password":"새 비밀번호"}]'
+   ```
 
-```jsonc
-{ "type": "k8s", "namespace": "apps", "discover": true }
-```
+4. 노드에 소프트웨어 **PostgreSQL**을 등록하고, 검사 방식을 **PostgreSQL**로 고릅니다.
 
-프로브가 단독으로 확인할 수 있는 종류만 노드로 만듭니다. Deployment에는 프로브 모드가
-없으므로 네임스페이스 집계에만 나타납니다. `ownerReferences` 값이 있는 Service도 위에서
-설명한 이유로 건너뜁니다. 이런 Service는 네임스페이스 보고에서 그것을 만든 리소스별로
-묶여 표시됩니다.
+Dorack은 TLS로 접속하고 서버 인증서를 확인합니다. 데이터베이스가 TLS를 지원하지 않으면 항목에
+`"tls": false`를 추가합니다. 이때는 비밀번호와 조회 결과가 암호화되지 않으므로 신뢰하는 네트워크에서만
+사용합니다.
 
-탐지된 노드에는 해당 객체를 확인하는 프로브가 이미 설정되어 있습니다.
-
-탐지된 노드의 id는 클러스터 좌표입니다(예: `apps/cronjob/nightly-backup`). 그래서 다음
-확인 때 새 노드를 만들지 않고 같은 노드를 찾습니다. 기존 노드에 그 객체를 확인하는 프로브가
-이미 있으면 노드를 새로 만들지 않습니다. 노드 이름은 클러스터의 이름과 다를 수 있으므로
-sorack은 이름이 아니라 프로브로 노드를 맞춥니다.
-
-자동 탐지는 노드를 지우지 않습니다. 탐지된 객체가 사라지면 sorack은 그 노드에
-`meta.discovered.goneAt` 값을 기록하고 노드는 그대로 둡니다. 노드는 직접 지웁니다.
-
-sorack은 삭제된 객체와 읽지 못한 객체를 구분할 수 없습니다. 예를 들어 RBAC이 접근을
-거부하거나 API 서버를 쓸 수 없는 경우입니다. 없어졌다고 지우면 일시적인 장애 중에 노드가
-지워집니다.
-
-- 객체가 다시 나타나면 sorack이 `goneAt` 값을 지웁니다.
-- 어떤 종류를 아예 읽지 못하면 그 종류의 노드에는 표시하지 않습니다.
-
-## 어댑터 만들기
-
-새 소스를 추가하려면 `api/src/health/adapters/` 아래에 파일 하나를 추가하고 한 번
-등록합니다. 어댑터는 노드의 프로브 설정을 받아 상태와 선택적 메트릭을 돌려주는 프로브
-함수를 export합니다. 등록하면 UI에서 그 프로브 타입을 고를 수 있습니다.
-
-:::tip
-설정되지 않은 어댑터는 `unknown`을 돌려주므로, 새 어댑터를 배포한 뒤 노드 하나씩 켜 나갈
-수 있습니다.
-:::
+노드마다 항목을 하나만 적습니다. 형식이 잘못된 항목이 하나라도 있으면 목록 전체를 사용하지 않습니다.

@@ -1,0 +1,9 @@
+# Only the integration suite needs the Rust stdio executable.
+services:
+  runtime:
+    build: ../..
+  tests:
+    build:
+      context: .
+      additional_contexts:
+        runtime: service:runtime

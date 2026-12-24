@@ -1,32 +1,32 @@
-# Headless service for stable Pod DNS (sorack-postgres-0.sorack-postgres-headless...).
+# Headless service for stable Pod DNS (dorack-postgres-0.dorack-postgres-headless...).
 apiVersion: v1
 kind: Service
 metadata:
-  name: sorack-postgres-headless
-  namespace: sorack
+  name: dorack-postgres-headless
+  namespace: dorack
   labels:
-    app: sorack-postgres
+    app: dorack-postgres
 spec:
   clusterIP: None
   selector:
-    app: sorack-postgres
+    app: dorack-postgres
   ports:
     - name: postgres
       port: 5432
       targetPort: postgres
 ---
-# Regular ClusterIP — apps connect via sorack-postgres.sorack.svc.cluster.local:5432
+# Regular ClusterIP — apps connect via dorack-postgres.dorack.svc.cluster.local:5432
 apiVersion: v1
 kind: Service
 metadata:
-  name: sorack-postgres
-  namespace: sorack
+  name: dorack-postgres
+  namespace: dorack
   labels:
-    app: sorack-postgres
+    app: dorack-postgres
 spec:
   type: ClusterIP
   selector:
-    app: sorack-postgres
+    app: dorack-postgres
   ports:
     - name: postgres
       port: 5432

@@ -12,14 +12,18 @@
 //   - parent_id: hierarchy for drill-down (also represented in edges as
 //     type='contains' once it matters)
 
+import { sql } from "drizzle-orm";
 import {
+  uniqueIndex,
   pgSchema,
+  index,
   text,
   jsonb,
   timestamp,
   uuid,
   varchar,
   integer,
+  bigint,
   boolean,
 } from "drizzle-orm/pg-core";
 
@@ -59,10 +63,21 @@ export const alertSeverityEnum = monitoring.enum("alert_severity", [
   "err",
 ]);
 
+// Duplicate node writes share a receipt. Never persist the request or node metadata.
+export const nodeWrites = inventory.table("node_writes", {
+  key: uuid("key").primaryKey(),
+  fingerprint: text("fingerprint").notNull(),
+  result: text("result").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, table => [index("node_writes_created_at_idx").on(table.createdAt)]);
+
 // ── inventory.nodes ──────────────────────────────────────────────────
 
 export const nodes = inventory.table("nodes", {
   id: varchar("id", { length: 128 }).primaryKey(),
+  // The human-readable id can change. Future grants and approvals bind to uid.
+  uid: uuid("uid").notNull().defaultRandom().unique(),
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
   // node kind — router/host/vm/container/k8s_cluster/k8s_namespace/k8s_service/k8s_pvc/...
   type: varchar("type", { length: 64 }).notNull(),
   parentId: varchar("parent_id", { length: 128 }),
@@ -113,6 +128,9 @@ export const runbooks = docs.table("runbooks", {
   }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  // A database trigger (0016) renews it when the content changes. Editors send
+  // it back in If-Match, so a save cannot undo an edit they have not seen.
+  revision: uuid("draft_revision").notNull().defaultRandom(),
 });
 
 // ── monitoring.alerts ────────────────────────────────────────────────
@@ -125,6 +143,38 @@ export const alerts = monitoring.table("alerts", {
   nodeId: varchar("node_id", { length: 128 }),
   age: varchar("age", { length: 32 }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
+  // Null on legacy alerts. UID survives renames and separates reused IDs.
+  nodeUid: uuid("node_uid"),
+  checkKey: text("check_key"),
+  incidentId: uuid("incident_id"),
+  eventKind: text("event_kind").$type<"opened" | "recovered" | "ended">(),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
+}, table => [
+  uniqueIndex("alerts_one_open_check").on(table.nodeUid, table.checkKey)
+    .where(sql`${table.eventKind} = 'opened' AND ${table.closedAt} IS NULL`),
+  index("alerts_created_idx").on(table.createdAt),
+]);
+
+// ── monitoring.agents ────────────────────────────────────────────────
+// Only the public half of a key made on the host. Reports live in memory
+// (agents/store.ts) and are copied here when they change or once a minute.
+
+export const agents = monitoring.table("agents", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  nodeUid: uuid("node_uid").notNull().references(() => nodes.uid, { onDelete: "cascade" }),
+  publicKey: text("public_key").notNull().unique(),
+  report: jsonb("report").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+}, table => [uniqueIndex("agents_one_per_node").on(table.nodeUid).where(sql`${table.revokedAt} IS NULL`)]);
+
+export const agentEnrollments = monitoring.table("agent_enrollments", {
+  nodeUid: uuid("node_uid").primaryKey().references(() => nodes.uid, { onDelete: "cascade" }),
+  codeHash: text("code_hash").notNull().unique(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  agentId: uuid("agent_id").references(() => agents.id, { onDelete: "set null" }),
+  usedAt: timestamp("used_at", { withTimezone: true }),
 });
 
 // ── auth.users / auth.sessions ───────────────────────────────────────
@@ -150,38 +200,131 @@ export const sessions = auth.table("sessions", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
-// ── auth.api_tokens ─────────────────────────────────────────────────
-// Long-lived tokens for programmatic callers (sync scripts, other tools).
-// Same storage discipline as sessions: only the hash is kept, so a DB leak
-// cannot be replayed. Unlike sessions these do not expire — revocation is
-// the deletion of the row, which is why lastUsedAt exists: an operator
-// needs to see which keys are actually in use before removing one.
-// ‼ The symbol says key, the table says token, and that is on purpose. The
-// table was created as `api_tokens` and is in use; renaming it would mean an
-// older image cannot find it, and rolling back to a pinned digest is how this
-// deployment recovers from a bad release. See api/src/lib/api-key.ts.
-export const apiKeys = auth.table("api_tokens", {
+// No row means two-factor authentication is off.
+export const twoFactor = auth.table("two_factor", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  secret: text("secret").notNull(),
+  recovery: text("recovery").array().notNull(),
+  lastStep: bigint("last_step", { mode: "number" }).notNull(),
+  enabledAt: timestamp("enabled_at", { withTimezone: true }).notNull().defaultNow(),
+  failures: integer("failures").notNull().default(0),
+  failedAt: timestamp("failed_at", { withTimezone: true }),
+});
+
+// Retain the historical table mapping so schema tools won't propose
+// dropping existing installations' data. No management route reads it.
+export const retiredApiTokens = auth.table("api_tokens", {
   id: uuid("id").primaryKey().defaultRandom(),
-  // Operator-facing label. The raw key is shown once at creation and never
-  // again, so this is the only way to tell two keys apart.
   name: varchar("name", { length: 128 }).notNull(),
   keyHash: text("token_hash").notNull().unique(),
-  // "read" | "write". Deliberately two levels: the callers that exist are a
-  // sync script (write) and a reconciler (read). Per-resource scopes would
-  // be combinations nobody uses yet, and narrowing later is easier than
-  // removing a permission somebody started relying on.
   scope: varchar("scope", { length: 16 }).notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   lastUsedAt: timestamp("last_used_at"),
 });
 
+// A pending confirmation becomes an issued key in one conditional UPDATE.
+// UIDs survive deletion as a snapshot. Never cascade to a smaller grant.
+export const summaryKeys = auth.table("summary_keys", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  issuerId: uuid("issuer_id").notNull(),
+  name: varchar("name", { length: 128 }).notNull(),
+  scope: text("scope").notNull(),
+  policyVersion: integer("policy_version").notNull(),
+  nodeUids: uuid("node_uids").array().notNull(),
+  previewHash: text("preview_hash"),
+  externalAllowedAt: timestamp("external_allowed_at", { withTimezone: true }),
+  attemptTimes: bigint("attempt_times", { mode: "number" }).array().notNull().default([]),
+  previewUntil: timestamp("preview_until", { withTimezone: true }).notNull(),
+  keyHash: text("key_hash").unique(),
+  issuedAt: timestamp("issued_at", { withTimezone: true }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  suspendedAt: timestamp("suspended_at", { withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+});
+
+// Single-row stop shared by every summary reader.
+export const summaryControl = auth.table("summary_control", {
+  stopGeneration: integer("stop_generation").notNull().default(0),
+  id: integer("id").primaryKey(),
+  revision: integer("revision").notNull().default(0),
+  paused: boolean("paused").notNull().default(false),
+  stoppedAt: timestamp("stopped_at", { withTimezone: true }),
+  stoppedBy: uuid("stopped_by"),
+  resumedAt: timestamp("resumed_at", { withTimezone: true }),
+  resumedBy: uuid("resumed_by"),
+});
+
+// MCP registrations have a separate credential namespace and recovery state.
+export const mcpConnections = auth.table("mcp_connections", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  issuerId: uuid("issuer_id").notNull(),
+  peerHash: text("peer_hash").notNull().unique(),
+  scope: text("scope").notNull(),
+  policyVersion: integer("policy_version").notNull(),
+  nodeUids: uuid("node_uids").array().notNull(),
+  issuedAt: timestamp("issued_at", { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  revision: integer("revision").notNull().default(1),
+  approvedGeneration: integer("approved_generation"),
+  suspendedAt: timestamp("suspended_at", { withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  attemptTimes: bigint("attempt_times", { mode: "number" }).array().notNull().default([]),
+}, t => [index("mcp_connections_targets").using("gin", t.nodeUids)]);
+
+export const mcpSessions = auth.table("mcp_sessions", {
+  tokenHash: text("token_hash").primaryKey(),
+  connectionId: uuid("connection_id").notNull().references(() => mcpConnections.id),
+  revision: integer("revision").notNull(),
+  generation: integer("generation").notNull(),
+  issuedAt: timestamp("issued_at", { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+}, t => [index("mcp_sessions_expiry").on(t.expiresAt)]);
+
+export const mcpReads = auth.table("mcp_reads", {
+  requestId: uuid("request_id").primaryKey().defaultRandom(),
+  connectionId: uuid("connection_id"),
+  revision: integer("revision"),
+  policyVersion: integer("policy_version"),
+  occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+  reason: text("reason").notNull(),
+  minute: timestamp("minute", { withTimezone: true }),
+  attempts: integer("attempts").notNull().default(1),
+}, t => [index("mcp_reads_expiry").on(t.occurredAt)]);
+
+export const mcpActions = auth.table("mcp_actions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  connectionId: uuid("connection_id").notNull(),
+  actorId: uuid("actor_id").notNull(),
+  revision: integer("revision").notNull(),
+  action: text("action").notNull(),
+  occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+});
+
+// One row per successful external read. Rejections share a minute bucket.
+export const summaryReads = auth.table("summary_reads", {
+  operation: text("operation").notNull().default("read"),
+  requestId: uuid("request_id").primaryKey().defaultRandom(),
+  keyId: uuid("key_id"),
+  policyVersion: integer("policy_version"),
+  occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
+  reason: text("reason").notNull(),
+  minute: timestamp("minute", { withTimezone: true }),
+  attempts: integer("attempts").notNull().default(1),
+}, t => [
+  index("summary_reads_by_key").on(t.keyId, t.occurredAt.desc()),
+  index("summary_reads_expiry").on(t.occurredAt),
+  // Partial unique index with NULLS NOT DISTINCT lives in migration 0011.
+]);
+
 // ── docs.git_config ─────────────────────────────────────────────────
 // Single-row table holding the operator's Git settings (remote URL,
 // branch, PAT, commit author). "Single row" is enforced by a CHECK on
 // id=1 in the migration; an upsert on id=1 always writes the existing
-// row. Env vars (SORACK_GIT_*) take precedence — see git/config.ts.
+// row. Env vars (DORACK_GIT_*) take precedence — see git/config.ts.
 //
-// Token is stored plaintext here: v1 assumes a single-tenant Sorack
+// Token is stored plaintext here: v1 assumes a single-tenant Dorack
 // instance and a self-hosted Postgres the operator already trusts. A
 // later round can swap to an env-injected encryption key.
 

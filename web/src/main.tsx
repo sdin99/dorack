@@ -6,6 +6,7 @@ import { AuthProvider } from "./lib/auth/AuthProvider";
 import { AuthGate } from "./features/auth/AuthGate";
 import "./i18n";
 import "./styles/global.css";
+import "./styles/topology.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

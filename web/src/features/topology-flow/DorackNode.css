@@ -1,0 +1,146 @@
+/* Keep handles and the external branch button aligned with the Dagre footprint. */
+.dorack-node-card {
+  --card-bg: #20242a;
+  --card-border: #373c44;
+  --card-ok: #7dbea5;
+  --card-warn: #e5a64e;
+  --card-error: #f16e76;
+  --card-selection: #78b3ff;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 200px;
+  height: 64px;
+  padding: 0 10px 0 12px;
+  color: var(--fg-1);
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 9px;
+  font-family: var(--sans);
+  transition: background 0.1s, box-shadow 0.1s, opacity 0.15s;
+}
+
+.dorack-node-card.is-virtual {
+  --card-bg: #222438;
+  --card-light: #eff0fb;
+  --card-border: #65707d;
+  border-style: dashed;
+}
+
+:root[data-theme="light"] .dorack-node-card {
+  --card-bg: var(--card-light, var(--surface-2));
+  --card-border: var(--border-strong);
+  --card-ok: var(--ok);
+  --card-warn: var(--warn);
+  --card-error: var(--err);
+  --card-selection: var(--accent);
+}
+
+.dorack-node-copy { flex: 1; min-width: 0; }
+.dorack-node-meta,
+.dorack-node-software,
+.dorack-node-tags {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 14px;
+}
+.dorack-node-meta { color: var(--fg-2); }
+.dorack-node-meta .node-tier {
+  margin-left: 5px; font: 11px/14px var(--sans); color: var(--fg-2);
+}
+.dorack-node-kind {
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 14px;
+  letter-spacing: 0.08em;
+}
+.dorack-node-software {
+  min-width: 0;
+  overflow: hidden;
+  padding-left: 4px;
+  border-left: 1px solid var(--card-border);
+  font-size: 10.5px;
+  line-height: 13px;
+  gap: 2px;
+}
+.dorack-node-software svg { display: block; }
+.dorack-node-tags { flex: none; gap: 2px; margin-left: auto; }
+.dorack-node-tags .tag-dot { width: 6px; height: 6px; }
+.dorack-node-truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dorack-node-name {
+  margin-top: 4px;
+  font-size: 14px;
+  line-height: 18px;
+  letter-spacing: -0.022em;
+  font-weight: 600;
+}
+
+.dorack-node-status {
+  flex: none;
+  margin-left: auto;
+  width: 7px;
+  height: 7px;
+  background: var(--card-ok);
+  border-radius: 50%;
+}
+.dorack-node-tags + .dorack-node-status { margin-left: 3px; }
+.dorack-node-card[data-tone="unknown"] .dorack-node-status { background: var(--fg-3); }
+.dorack-node-card[data-tone="unmonitored"] .dorack-node-status {
+  background: transparent;
+  border: 1px solid var(--fg-3);
+}
+.dorack-node-card[data-tone="maintenance"] .dorack-node-status {
+  background: none;
+  border-radius: 0;
+  height: 10px;
+  border-inline: 2px solid var(--fg-2);
+}
+.dorack-node-card[data-tone="maintenance"] {
+  background: repeating-linear-gradient(135deg, var(--fg-3) 0 3px, transparent 3px 6px)
+    left / 3px 100% no-repeat var(--card-bg);
+}
+.dorack-node-card[data-tone="warn"] { --issue: var(--card-warn); }
+.dorack-node-card[data-tone="err"] { --issue: var(--card-error); }
+/* One border pixel plus one inset pixel keeps handles, labels and toggles stationary. */
+.dorack-node-card:is([data-tone="warn"], [data-tone="err"]) {
+  border: 1px solid var(--issue);
+  box-shadow: inset 0 0 0 1px var(--issue);
+}
+.dorack-node-card:is([data-tone="warn"], [data-tone="err"]) .dorack-node-status {
+  color: var(--issue);
+  background: none;
+  width: 16px;
+  height: 16px;
+}
+.dorack-node-card[data-extra-failure] {
+  border-color: var(--card-error);
+  box-shadow: inset 0 0 0 1px var(--card-error);
+}
+.dorack-extra-failure {
+  border-left: 1px solid var(--card-border); padding-left: 5px; margin-left: 2px;
+  display: inline-flex; gap: 3px; min-width: 0; align-items: baseline;
+  color: var(--card-error); font: 600 10.5px/14px var(--sans); white-space: nowrap;
+}
+.dorack-node-card.is-selected,
+.dorack-node-card.is-drop-target {
+  outline: 2px solid var(--card-selection);
+  outline-offset: 3px;
+}
+.dorack-node-card.is-drop-target {
+  outline-style: dashed;
+  background-color: color-mix(in oklab, var(--card-selection) 10%, var(--card-bg));
+}
+
+.sw-failure-tip {
+  position: fixed; z-index: 1000; pointer-events: none; max-width: 216px; max-height: min(196px, 80vh); overflow: hidden;
+  font: 12px/19px var(--sans); color: var(--fg-1); padding: 8px 12px;
+  border-radius: var(--radius); border: 1px solid var(--border-strong);
+  background: var(--surface-1); box-shadow: var(--shadow-sm); overflow-wrap: anywhere;
+}
+.sw-failure-tip strong { display: block; color: var(--err); margin-bottom: 4px; }

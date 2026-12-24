@@ -35,6 +35,7 @@ jobs:
       - run: pnpm typecheck
 
       - run: pnpm build
+      - run: node scripts/check-licensing.mjs --built
 
       # Building is not running. tsc emits ESM that keeps import specifiers
       # verbatim, so `from "../lib/env"` compiles fine and then dies under
@@ -43,6 +44,21 @@ jobs:
       # Load the built entrypoint for real and fail on resolution errors.
       - name: validator tests
         run: node scripts/test-validate.mjs
+
+      # What a report may contain, and when silence counts as a failure.
+      - name: agent report rules
+        run: node scripts/test-agent-reports.mjs
+
+      # Who a request is counted against, authenticator codes and recovery codes.
+      - name: sign-in rules
+        run: node scripts/test-sign-in.mjs
+
+      - name: settings from before the rename stop the server
+        run: node scripts/test-renamed-settings.mjs
+
+      # The install command in the app and the docs names one agent release.
+      - name: agent version is the same everywhere
+        run: node scripts/check-agent-version.mjs
 
       # Not run in CI: it needs a cluster, and the whole point is that it
       # reads objects from a real one instead of fixtures I wrote. Listed here

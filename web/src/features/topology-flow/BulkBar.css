@@ -1,0 +1,30 @@
+/* Fixed so it stays put while the map pans and zooms. */
+.bulk-bar {
+  position: fixed; z-index: 200; left: 50%; bottom: 16px; transform: translateX(-50%);
+  width: max-content; max-width: calc(100vw - 24px); overflow: hidden;
+  background: var(--surface-1); border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg); box-shadow: var(--shadow-md); font: 13px/20px var(--sans);
+}
+.bulk-actions, .bulk-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.bulk-actions { padding: 8px 12px; }
+.bulk-buttons { margin-left: 8px; }
+.bulk-count { font-weight: 600; color: var(--fg-1); }
+.bulk-actions button {
+  min-width: 0; min-height: 32px; padding: 4px 10px; font: 13px/20px var(--sans); color: var(--fg-1);
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius);
+}
+.bulk-actions button:hover:enabled { border-color: var(--border-strong); }
+.bulk-actions .bulk-toggle, .bulk-actions .bulk-bar-clear { background: none; border-color: transparent; padding: 4px 6px; }
+.bulk-actions .bulk-toggle { color: var(--accent); font-weight: 600; }
+.bulk-actions .bulk-bar-clear { color: var(--fg-2); }
+.bulk-list { width: 0; min-width: 100%; border-bottom: 1px solid var(--border); }
+.bulk-list ul { list-style: none; margin: 0; padding: 6px 0; max-height: min(40dvh, 320px); overflow-y: auto; overscroll-behavior: contain; }
+.bulk-list li { display: flex; align-items: center; gap: 10px; padding: 5px 8px 5px 14px; }
+.bulk-list li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.bulk-list strong { display: block; font-weight: 550; color: var(--fg-1); }
+.bulk-list small { display: block; font-size: 12px; line-height: 18px; color: var(--fg-3); }
+.bulk-list em { font-style: normal; color: var(--fg-2); }
+.bulk-list button { flex: none; width: 32px; height: 32px; min-width: 0; min-height: 0; font-size: 18px; color: var(--fg-3); border-radius: var(--radius); }
+.bulk-list button:hover { color: var(--fg-1); background: var(--hover-bg); }
+.bulk-gone { margin: 0; padding: 8px 14px; font-size: 12px; color: var(--fg-2); border-bottom: 1px solid var(--border); }
+@media (max-width: 720px) { .bulk-buttons { margin-left: 0; } }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/lib/auth/AuthProvider";
@@ -6,185 +6,327 @@ import {
   changePassword,
   fetchGitConfig,
   updateGitConfig,
+  type GitConfigPatch,
   type GitConfigView,
   type GitFieldSource,
-  listApiKeys,
-  createApiKey,
-  revokeApiKey,
-  type ApiKey,
 } from "@/lib/data-source/api";
-import { useSorack } from "@/lib/data-source/SorackData";
+import { useDorack } from "@/lib/data-source/DorackData";
 import { CommitPushModal } from "@/features/git/CommitPushModal";
+import { gitErrorText } from "@/features/git/git-error";
+import { OverlapDialog } from "@/features/git/OverlapDialog";
 import { useGitActions } from "@/features/git/use-git-actions";
 import { BranchPicker } from "@/features/git/BranchPicker";
-import { SUPPORTED_LANGS, type Lang } from "@/i18n";
+import { LanguageSelect } from "@/components/LanguageSelect";
+import { GuideLink } from "@/components/GuideLink";
+import { LicenseLinks } from "@/components/LicenseLinks";
+import { dismissChild, GuardSettings, useSettingsGuard } from "./SettingsGuard";
+import { SummaryKeys } from "./SummaryKeys";
+import { Agents } from "./Agents";
+import { AiConnections } from "./AiConnections";
+import { TwoFactor } from "./TwoFactor";
 
-export type SettingsCategory = "appearance" | "account" | "runbook" | "api-keys";
+export type SettingsCategory = "appearance" | "account" | "runbook" | "agents" | "api-keys" | "mcp";
 
-const KNOWN_CATEGORIES: SettingsCategory[] = ["appearance", "account", "runbook", "api-keys"];
+const KNOWN_CATEGORIES: SettingsCategory[] = ["appearance", "account", "runbook", "agents", "api-keys", "mcp"];
 
 interface Props {
   theme: "dark" | "light";
   setTheme: (t: "dark" | "light") => void;
-  // The active category is owned by the URL (`/settings/:category`),
-  // so the parent (router wrapper) feeds it in and gets a callback
-  // when the user clicks another category.
+  // Each category is addressable, but all share one history entry.
   category: SettingsCategory;
+  initialList: boolean;
   onCategoryChange: (c: SettingsCategory) => void;
   onClose: () => void;
 }
 
-// Grafana-style settings: fills the main (map) pane rather than a modal.
-// Left rail picks a category; the panel on the right shows its fields.
-export function SettingsView({ theme, setTheme, category, onCategoryChange, onClose }: Props) {
+const icons = {
+  appearance: "M3 6h6m5 0h7M3 18h10m5 0h3M9 3h5v6H9zM13 15h5v6h-5z",
+  account: "M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21q0-6 8-6t8 6",
+  runbook: "M5 2h9l5 5v15H5zM14 2v6h5M9 12h6m-6 4h4",
+  agents: "M4 4h16v6H4zM4 14h16v6H4zM8 7h.5M8 17h.5",
+  "api-keys": "M14 4a6 6 0 1 1-1 10l-3 3H7v3H3v-4l6-6a6 6 0 0 1 5-6M16 8h.5",
+  mcp: "M8 3v5m8-5v5M5 8h14v2a7 7 0 0 1-14 0zM12 17v4",
+  search: "M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0M16 16l6 6",
+  back: "M4 12h16M11 5l-7 7 7 7", close: "M5 5l14 14M19 5 5 19",
+  expand: "M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5",
+  restore: "M3 8h13v13H3zM8 8V3h13v13h-5",
+};
+function Icon({ name }: { name: keyof typeof icons }) {
+  return <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
+    stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+    <path d={icons[name]} />
+  </svg>;
+}
+
+export function SettingsView({ theme, setTheme, category, initialList, onCategoryChange, onClose }: Props) {
   const { t } = useTranslation();
-  // Unknown category in the URL falls back to appearance — easier than a
-  // route guard, and means typoed deep links still land somewhere useful.
-  const cat: SettingsCategory = KNOWN_CATEGORIES.includes(category) ? category : "appearance";
-
-  const cats: { key: SettingsCategory; label: string }[] = [
-    { key: "appearance", label: t("settings.appearance") },
-    { key: "account", label: t("settings.account") },
-    { key: "runbook", label: t("settings.runbook") },
-    { key: "api-keys", label: t("settings.apiKeys.nav", { defaultValue: "API keys" }) },
+  const root = useRef<HTMLDialogElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const menuTitle = useRef<HTMLElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const outside = useRef(false);
+  const [list, setList] = useState(initialList);
+  const [expanded, setExpanded] = useState(false);
+  const [backSlot, setBackSlot] = useState<HTMLDivElement | null>(null);
+  const [query, setQuery] = useState("");
+  const { guard, confirmation } = useSettingsGuard(root);
+  const cat = KNOWN_CATEGORIES.includes(category) ? category :
+    String(category) === "automation" ? "api-keys" : "appearance";
+  const items: [SettingsCategory, string, string, string][] = [
+    ["appearance", "personal", t("settings.window.appearance"), t("settings.theme") + " " + t("lang.label")],
+    ["account", "personal", t("settings.account"), [t("settings.changePassword"), t("auth.signOut"), t("twoFactor.title"), "2FA OTP"].join(" ")],
+    ["runbook", "operations", t("settings.window.storage"), "Git " + t("runbook.storageMode")],
+    ["agents", "operations", t("agent.title"), "agent " + t("sw.monitor")],
+    ["api-keys", "access", t("restricted.tab"), "API TLS HTTPS " + t("restricted.external")],
+    ["mcp", "access", t("mcp.title"), "MCP AI " + t("mcp.device")],
   ];
+  const current = items.find(([key]) => key === cat)!;
+  const matches = items.filter(([, group, title, words]) =>
+    [title, words, t("settings.window." + group)].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
 
-  return (
-    <div className="settings-view">
-      <header className="settings-topbar">
-        <div className="settings-topbar-title">{t("settings.title")}</div>
-        <button className="settings-close" onClick={onClose} aria-label={t("action.close")}>✕</button>
-      </header>
+  useLayoutEffect(() => {
+    const modal = root.current!;
+    modal.showModal();
+    return () => modal.close();
+  }, []);
+  useLayoutEffect(() => {
+    if (list && window.matchMedia("(max-width: 759px)").matches) menuTitle.current?.focus();
+    else {
+      content.current?.scrollTo(0, 0);
+      content.current?.focus({ preventScroll: true });
+    }
+  }, [cat, list]);
+
+  function choose(key: SettingsCategory) {
+    if (key !== cat) onCategoryChange(key);
+    setQuery("");
+    setList(false);
+  }
+
+  return <GuardSettings.Provider value={guard}>
+    <dialog className="settings-view" ref={root} aria-label={t("settings.title")}
+      data-expanded={expanded} data-list={list} data-testid="settings-window"
+      onKeyDownCapture={e => {
+        // Browsers can group multiple native close requests under one Escape.
+        // Resolve just the innermost settings dialog before native dismissal.
+        if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
+        const child = (e.target as Element).closest<HTMLDialogElement>("dialog[open]");
+        if (child && child !== e.currentTarget) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!e.repeat) dismissChild(child);
+        }
+      }}
+      onKeyDown={e => {
+        e.stopPropagation();
+        if (e.key === "Escape" && !e.defaultPrevented && !e.nativeEvent.isComposing) {
+          e.preventDefault();
+          if (e.repeat) return;
+          if (e.target === search.current && query) setQuery("");
+          else onClose();
+        }
+      }}
+      onCancel={e => {
+        if (e.target !== e.currentTarget) return;
+        e.preventDefault();
+        onClose();
+      }}
+      onPointerDown={e => { outside.current = e.target === e.currentTarget; }}
+      onClick={e => {
+        if (outside.current && e.target === e.currentTarget) onClose();
+        outside.current = false;
+      }}>
       <div className="settings-shell">
-        <nav className="settings-nav">
-          {cats.map((c) => (
-            <button
-              key={c.key}
-              className={`settings-nav-item ${cat === c.key ? "settings-nav-item--on" : ""}`}
-              onClick={() => onCategoryChange(c.key)}
-            >
-              {c.label}
+        <nav className="settings-nav" aria-label={t("settings.title")}>
+          <div className="settings-nav-title">
+            <strong ref={menuTitle} tabIndex={-1}>{t("settings.title")}</strong>
+            <button className="settings-mobile" onClick={onClose}>{t("settings.window.return")}</button>
+          </div>
+          <label className="settings-search">
+            <Icon name="search" />
+            <input ref={search} aria-label={t("settings.window.search")} placeholder={t("settings.window.search")}
+              value={query} onChange={e => setQuery(e.target.value)}
+              onKeyDown={e => {
+                if (!e.nativeEvent.isComposing && e.key === "Enter" && matches[0]) choose(matches[0][0]);
+              }} />
+          </label>
+          {!matches.length && <p role="status">{t("restricted.noMatch")}</p>}
+          {matches.map(([key, group, title], i) => <Fragment key={key}>
+            {group !== matches[i - 1]?.[1] && <div className="settings-group">{t("settings.window." + group)}</div>}
+            <button className={"settings-nav-item" + (cat === key ? " settings-nav-item--on" : "")}
+              data-testid={"settings-" + key}
+              aria-current={cat === key ? "page" : undefined} onClick={() => choose(key)}>
+              <Icon name={key} />{title}
             </button>
-          ))}
+          </Fragment>)}
+          <button className="settings-return" onClick={onClose}><Icon name="back" />{t("settings.window.return")}</button>
+          <LicenseLinks guide={<GuideLink />} />
         </nav>
-        <div className="settings-content">
-          {cat === "appearance" && <AppearancePanel theme={theme} setTheme={setTheme} />}
-          {cat === "account" && <AccountPanel />}
-          {cat === "runbook" && <RunbookPanel />}
-          {cat === "api-keys" && <ApiKeysPanel />}
+        <div className="settings-main">
+          <div className="settings-tools">
+            <span className="settings-path">{t("settings.window." + current[1])}　›　{current[2]}</span>
+            <div className="settings-subpage" ref={setBackSlot} />
+            <button className="settings-mobile" onClick={() => setList(true)}>
+              <Icon name="back" />{t("settings.title")}
+            </button>
+            <button className="settings-mobile" onClick={onClose}>{t("settings.window.close")}</button>
+            <button className="settings-size" data-testid="settings-size" aria-pressed={expanded}
+              title={t(expanded ? "settings.window.restore" : "settings.window.maximize")}
+              aria-label={t(expanded ? "settings.window.restore" : "settings.window.maximize")}
+              onClick={() => setExpanded(!expanded)}><Icon name={expanded ? "restore" : "expand"} /></button>
+            <button className="settings-close" onClick={onClose} aria-label={t("action.close")}>
+              <kbd>Esc</kbd><Icon name="close" />
+            </button>
+          </div>
+          <div className="settings-content" ref={content} tabIndex={-1}>
+            {cat === "appearance" && <AppearancePanel theme={theme} setTheme={setTheme} />}
+            {cat === "account" && <AccountPanel />}
+            {cat === "runbook" && <RunbookPanel />}
+            {cat === "agents" && <Agents />}
+            {cat === "api-keys" && <SummaryKeys />}
+            {cat === "mcp" && <AiConnections backSlot={backSlot} />}
+          </div>
         </div>
       </div>
-    </div>
-  );
+      {confirmation}
+    </dialog>
+  </GuardSettings.Provider>;
 }
 
 // ── Appearance ───────────────────────────────────────────────────────
 function AppearancePanel({ theme, setTheme }: { theme: "dark" | "light"; setTheme: (t: "dark" | "light") => void }) {
-  const { t, i18n } = useTranslation();
-  const lang = (i18n.resolvedLanguage || i18n.language || "en").slice(0, 2) as Lang;
+  const { t } = useTranslation();
 
   return (
-    <section className="settings-panel">
-      <h2 className="settings-panel-title">{t("settings.appearance")}</h2>
-
-      <div className="settings-field">
-        <div className="settings-field-text">
-          <div className="settings-field-label">{t("settings.theme")}</div>
-          <div className="settings-field-hint">{t("settings.themeHint")}</div>
+    <section className="settings-panel settings-appearance">
+      <h2 className="settings-panel-title">{t("settings.window.appearance")}</h2>
+      <div>
+        <div className="settings-field">
+          <div className="settings-field-text">
+            <div className="settings-field-label">{t("settings.theme")}</div>
+            <div className="settings-field-hint">{t("settings.themeHint")}</div>
+          </div>
+          <div className="settings-seg">
+            <button aria-pressed={theme === "light"} className={`settings-seg-btn ${theme === "light" ? "settings-seg-btn--on" : ""}`} onClick={() => setTheme("light")}>
+              {t("settings.themeLight")}
+            </button>
+            <button aria-pressed={theme === "dark"} className={`settings-seg-btn ${theme === "dark" ? "settings-seg-btn--on" : ""}`} onClick={() => setTheme("dark")}>
+              {t("settings.themeDark")}
+            </button>
+          </div>
         </div>
-        <div className="settings-seg">
-          <button className={`settings-seg-btn ${theme === "light" ? "settings-seg-btn--on" : ""}`} onClick={() => setTheme("light")}>
-            {t("settings.themeLight")}
-          </button>
-          <button className={`settings-seg-btn ${theme === "dark" ? "settings-seg-btn--on" : ""}`} onClick={() => setTheme("dark")}>
-            {t("settings.themeDark")}
-          </button>
+
+        <div className="settings-field">
+          <div className="settings-field-text">
+            <div className="settings-field-label">{t("lang.label")}</div>
+            <div className="settings-field-hint">{t("settings.langHint")}</div>
+          </div>
+          <LanguageSelect className="settings-select" />
         </div>
       </div>
-
-      <div className="settings-field">
-        <div className="settings-field-text">
-          <div className="settings-field-label">{t("lang.label")}</div>
-          <div className="settings-field-hint">{t("settings.langHint")}</div>
+      <aside className="settings-preview">
+        <strong>{t("settings.window.preview")}</strong>
+        <div className="settings-sample">
+          <div><Icon name="search" />{t("stats.nodes")}</div>
+          <div><Icon name="appearance" />core-api <span>{t("status.ok")}</span></div>
         </div>
-        <div className="settings-select-wrap">
-          <select
-            className="settings-select"
-            value={lang}
-            onChange={(e) => i18n.changeLanguage(e.target.value)}
-          >
-            {SUPPORTED_LANGS.map((lng) => (
-              <option key={lng} value={lng}>{t(`lang.${lng}`)}</option>
-            ))}
-          </select>
-          <span className="settings-select-chev">▾</span>
-        </div>
-      </div>
+      </aside>
     </section>
   );
 }
 
 // ── Account ──────────────────────────────────────────────────────────
 function AccountPanel() {
+  const guard = useContext(GuardSettings);
   const { t } = useTranslation();
   const { username, logout } = useAuth();
   const [cur, setCur] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [state, setState] = useState<"idle" | "busy" | "ok">("idle");
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [err, setErr] = useState("");
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErr("");
-    if (next !== confirm) { setErr(t("settings.passwordMismatch")); return; }
-    setState("busy");
-    try {
-      await changePassword(cur, next);
-      setState("ok");
-      setCur(""); setNext(""); setConfirm("");
-      setTimeout(() => setState("idle"), 2500);
-    } catch (ex: any) {
-      setState("idle");
-      setErr(ex?.status === 400 ? t("settings.passwordTooShort") : t("settings.currentWrong"));
-    }
+  const [shown, setShown] = useState<string[]>([]);
+  const dirty = !!(cur || next || confirm);
+  const valid = cur && next.length >= 8 && next === confirm;
+  const reset = () => {
+    setCur(""); setNext(""); setConfirm(""); setShown([]); setSaved(false); setErr("");
   };
 
-  return (
-    <section className="settings-panel">
-      <h2 className="settings-panel-title">{t("settings.account")}</h2>
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy || !valid) return;
+    setBusy(true);
+    setErr("");
+    setShown([]);
+    try {
+      await changePassword(cur, next);
+      reset();
+      setSaved(true);
+    } catch (ex) {
+      const status = (ex as { status?: number })?.status;
+      setErr(t(status === 400 ? "settings.passwordTooShort" :
+        status === 401 ? "settings.currentWrong" :
+        status === 429 ? "auth.tooManyAttempts" : "settings.passwordFailed"));
+    } finally { setBusy(false); }
+  }
 
-      <div className="settings-field">
-        <div className="settings-field-text">
-          <div className="settings-field-label">{t("auth.username")}</div>
-        </div>
-        <div className="settings-field-value">{username}</div>
+  function field(key: string, value: string, update: (v: string) => void, hint?: string, invalid = false) {
+    const visible = shown.includes(key);
+    const name = t("settings." + key);
+    return <div className="account-field">
+      <label htmlFor={key}>{name}</label>
+      <div className="account-input">
+        <input className="settings-input" id={key} name={key} required disabled={busy}
+          type={visible ? "text" : "password"} autoComplete={key === "currentPassword" ? "current-password" : "new-password"}
+          aria-invalid={invalid} aria-describedby={hint ? key + "-hint" : undefined}
+          value={value} onChange={e => { setErr(""); setSaved(false); update(e.target.value); }} />
+        <button type="button" disabled={busy}
+          aria-label={t(visible ? "settings.hidePassword" : "settings.showPassword", { name })}
+          onClick={() => setShown(list => visible ? list.filter(item => item !== key) : [...list, key])}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+            <path d="M2 12Q12 -4 22 12Q12 28 2 12Z" /><circle cx="12" cy="12" r="3" />
+            {visible && <path d="M3 3l18 18" />}
+          </svg>
+        </button>
       </div>
+      {hint && <div id={key + "-hint"} className={invalid ? "settings-err" :
+        key === "confirmPassword" ? "settings-ok" : "settings-field-hint"} aria-live="polite">{hint}</div>}
+    </div>;
+  }
 
-      <form className="settings-subcard" onSubmit={submit}>
-        <div className="settings-subcard-title">{t("settings.changePassword")}</div>
-        <label className="settings-input-row">
-          <span className="settings-input-label">{t("settings.currentPassword")}</span>
-          <input className="settings-input" type="password" autoComplete="current-password" value={cur} onChange={(e) => setCur(e.target.value)} />
-        </label>
-        <label className="settings-input-row">
-          <span className="settings-input-label">{t("settings.newPassword")}</span>
-          <input className="settings-input" type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
-        </label>
-        <label className="settings-input-row">
-          <span className="settings-input-label">{t("settings.confirmPassword")}</span>
-          <input className="settings-input" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
-        </label>
-        {err && <div className="settings-err">{err}</div>}
-        {state === "ok" && <div className="settings-ok">{t("settings.passwordChanged")}</div>}
+  return (
+    <section className="settings-panel settings-account">
+      <h2 className="settings-panel-title">{t("settings.account")}</h2>
+      <div className="account-side">
+      <aside className="account-identity">
+        <div className="account-user">
+          <span className="account-avatar"><Icon name="account" /></span>
+          <div><div className="settings-field-hint">{t("settings.signedInAs")}</div><strong>{username}</strong></div>
+          <button className="settings-btn" disabled={busy} onClick={() => guard(() => logout())}>{t("auth.signOut")}</button>
+        </div>
+        <p className="account-note">{t("settings.loginImpact")}</p>
+      </aside>
+      <TwoFactor />
+      </div>
+      <form className="account-password" onSubmit={submit}
+        data-leave={busy ? "busy" : dirty ? "draft" : undefined}>
+        <h3>{t("settings.changePassword")}</h3>
+        <input type="hidden" name="username" autoComplete="username" value={username ?? ""} />
+        {field("currentPassword", cur, setCur)}
+        {field("newPassword", next, setNext, t("settings.passwordTooShort"), !!next && next.length < 8)}
+        {field("confirmPassword", confirm, setConfirm, confirm && (confirm !== next || next.length >= 8) ?
+          t(confirm === next ? "settings.passwordMatch" : "settings.passwordMismatch") : undefined,
+          !!confirm && confirm !== next)}
+        {err && <div role="alert" className="settings-err">{err}</div>}
+        {saved && <div role="status" className="settings-ok">{t("settings.passwordChanged")}</div>}
         <div className="settings-subcard-actions">
-          <button className="settings-btn settings-btn--primary" type="submit" disabled={state === "busy" || !cur || !next || !confirm}>
-            {state === "busy" ? "…" : t("settings.changePassword")}
+          <button className="settings-btn" type="button" disabled={busy || !dirty} onClick={reset}>{t("settings.clearPassword")}</button>
+          <button className="settings-btn settings-btn--primary" type="submit" disabled={busy || !valid}>
+            {busy ? "…" : t("settings.changePassword")}
           </button>
         </div>
       </form>
-
-      <button className="settings-signout" onClick={() => logout()}>{t("auth.signOut")}</button>
     </section>
   );
 }
@@ -195,39 +337,49 @@ function AccountPanel() {
 // category leaves room for retention / template-source / attachment
 // settings without piling onto Appearance or Account.
 function RunbookPanel() {
+  const guard = useContext(GuardSettings);
   const { t } = useTranslation();
   const qc = useQueryClient();
   const cfgQ = useQuery({ queryKey: ["git-config"], queryFn: fetchGitConfig });
   const enabled = cfgQ.data?.enabled ?? false;
   const envPinnedMode = cfgQ.data?.source.enabled === "env";
 
-  const setMode = async (next: boolean) => {
-    if (envPinnedMode || next === enabled) return;
-    // Optimistic: flip the cached enabled immediately so the segmented
-    // toggle (and the conditional GitPanel mount below) react in one
-    // frame instead of waiting for the PATCH + refetch round-trip
-    // (~1.5s on dev). On failure we roll back to the prior snapshot.
-    //
-    // cancelQueries first — without it, a still-in-flight initial fetch
-    // (or anyone else's fetch on this key) lands AFTER our setQueryData
-    // and stomps the optimistic value, producing a visible "git → local
-    // → git" flicker before the invalidate's refetch catches up.
-    await qc.cancelQueries({ queryKey: ["git-config"] });
-    const prev = qc.getQueryData<typeof cfgQ.data>(["git-config"]);
-    if (prev) qc.setQueryData(["git-config"], { ...prev, enabled: next });
-    try {
-      await updateGitConfig({ enabled: next });
-    } catch (e) {
-      if (prev) qc.setQueryData(["git-config"], prev);
-      return;
-    }
-    qc.invalidateQueries({ queryKey: ["git-config"] });
-    qc.invalidateQueries({ queryKey: ["git-status"] });
+  // Browsing either mode must never alter installation-wide configuration.
+  const [preview, setPreview] = useState<boolean | null>(null);
+  const [stopping, setStopping] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const showGit = envPinnedMode ? enabled : preview ?? enabled;
+
+  const choose = (next: boolean) => {
+    if (envPinnedMode || stopping || next === showGit) return;
+    guard(() => {
+      setFailed(false);
+      setPreview(next === enabled ? null : next);
+    });
   };
+
+  async function stopSync() {
+    if (envPinnedMode || stopping || !enabled) return;
+    setStopping(true);
+    setFailed(false);
+    try {
+      await updateGitConfig({ enabled: false });
+      await qc.invalidateQueries({ queryKey: ["git-config"] });
+      await qc.invalidateQueries({ queryKey: ["git-status"] });
+      setPreview(null);
+    } catch {
+      setFailed(true);
+    } finally {
+      setStopping(false);
+    }
+  }
 
   return (
     <section className="settings-panel">
-      <h2 className="settings-panel-title">{t("settings.runbook")}</h2>
+      <div className="settings-panel-title settings-panel-head">
+        <h2>{t("settings.window.storage")}</h2>
+        <GuideLink page="git-sync/" />
+      </div>
 
       <div className="settings-field">
         <div className="settings-field-text">
@@ -241,19 +393,34 @@ function RunbookPanel() {
         </div>
         <div className="settings-seg">
           <button
-            className={`settings-seg-btn ${!enabled ? "settings-seg-btn--on" : ""}`}
-            onClick={() => setMode(false)}
-            disabled={envPinnedMode}
+            className={`settings-seg-btn ${!showGit ? "settings-seg-btn--on" : ""}`}
+            aria-pressed={!showGit}
+            onClick={() => choose(false)}
+            disabled={envPinnedMode || !cfgQ.data || stopping}
           >{t("runbook.storageLocal")}</button>
           <button
-            className={`settings-seg-btn ${enabled ? "settings-seg-btn--on" : ""}`}
-            onClick={() => setMode(true)}
-            disabled={envPinnedMode}
+            className={`settings-seg-btn ${showGit ? "settings-seg-btn--on" : ""}`}
+            aria-pressed={showGit}
+            onClick={() => choose(true)}
+            disabled={envPinnedMode || !cfgQ.data || stopping}
           >{t("runbook.storageGit")}</button>
         </div>
       </div>
 
-      {enabled && <GitPanel />}
+      {cfgQ.isError && <div className="settings-err" role="alert">{t("runbook.storageError")}</div>}
+      {showGit && <GitPanel onSaved={() => setPreview(null)} />}
+      {!showGit && enabled && (
+        <div className="settings-subcard" data-leave={stopping ? "busy" : undefined}>
+          <p className="settings-field-hint">{t("runbook.stopHint")}</p>
+          {failed && <div className="settings-err" role="alert">{t("runbook.storageError")}</div>}
+          <div className="settings-subcard-actions">
+            <button className="settings-btn" onClick={() => choose(true)} disabled={stopping}>{t("runbook.ui.cancel")}</button>
+            <button className="settings-btn settings-btn--primary" disabled={stopping} onClick={stopSync}>
+              {stopping ? "…" : t("runbook.stopSync")}
+            </button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
@@ -264,23 +431,35 @@ function RunbookPanel() {
 // understands why they can't change the value from the UI. Nested
 // inside RunbookPanel — git is one storage mechanism, not its own
 // top-level category.
-function GitPanel() {
+function GitPanel({ onSaved }: { onSaved: () => void }) {
   const { t } = useTranslation();
-  const { gitStatus } = useSorack();
+  const { gitStatus } = useDorack();
   const qc = useQueryClient();
   const cfgQ = useQuery({ queryKey: ["git-config"], queryFn: fetchGitConfig });
   const [draft, setDraft] = useState<GitConfigView | null>(null);
   const [tokenDraft, setTokenDraft] = useState<string>("");
   const [savingState, setSavingState] = useState<"idle" | "busy" | "ok" | "err">("idle");
   const [saveErr, setSaveErr] = useState<string>("");
-  const { pulling, pullMsg, pull, adopt } = useGitActions();
+  const [unreachable, setUnreachable] = useState(false);
+  const { busy, message, pull, overlap, keep, dismissOverlap, push, clone, adopt } = useGitActions();
   const [commitOpen, setCommitOpen] = useState(false);
 
-  // Mirror server state into the form once on first load (and again when
-  // the user discards). After that the form owns its draft.
+  // The form follows the server until a field is edited. Switching branches
+  // below changes the saved branch; an untouched field must take that over,
+  // or the next save would put the old branch back.
+  const shown = useRef<GitConfigView | null>(null);
   useEffect(() => {
-    if (cfgQ.data && !draft) setDraft(cfgQ.data);
-  }, [cfgQ.data, draft]);
+    const next = cfgQ.data, last = shown.current;
+    if (!next || next === last) return;
+    shown.current = next;
+    setDraft(draft => {
+      if (!draft || !last) return next;
+      const kept = { ...next };
+      for (const k of ["remote", "branch", "username", "authorName", "authorEmail"] as const)
+        if (draft[k] !== last[k]) kept[k] = draft[k];
+      return kept;
+    });
+  }, [cfgQ.data]);
 
   if (!cfgQ.data || !draft) {
     return <div className="settings-field-hint">…</div>;
@@ -289,27 +468,36 @@ function GitPanel() {
   const src = draft.source;
   const isEnv = (k: keyof typeof src): boolean => src[k] === "env";
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const enabling = !cfgQ.data.enabled;
+  const canSave = savingState !== "busy" && (!enabling || (!isEnv("enabled") && !!draft.remote?.trim()));
+  const submit = async () => {
+    if (!canSave) return;
     setSaveErr("");
+    setUnreachable(false);
     setSavingState("busy");
     try {
-      const patch: any = {};
+      const patch: GitConfigPatch = enabling ? { enabled: true } : {};
       // Only send fields the user actually owns (UI side); env-pinned
       // fields are skipped both here and server-side.
-      if (!isEnv("remote")) patch.remote = draft.remote || null;
+      if (!isEnv("remote")) patch.remote = draft.remote?.trim() || null;
       if (!isEnv("branch")) patch.branch = draft.branch || null;
       if (!isEnv("username")) patch.username = draft.username || null;
       if (!isEnv("authorName")) patch.authorName = draft.authorName || null;
       if (!isEnv("authorEmail")) patch.authorEmail = draft.authorEmail || null;
       // Token only if user typed a new value; empty string clears it.
       if (!isEnv("token") && tokenDraft) patch.token = tokenDraft;
-      await updateGitConfig(patch);
+      const { check } = await updateGitConfig(patch);
       setTokenDraft("");
       await qc.invalidateQueries({ queryKey: ["git-config"] });
       await qc.invalidateQueries({ queryKey: ["git-status"] });
+      onSaved();
+      if (check?.ok === false) {
+        setUnreachable(true);
+        setSavingState("idle");
+        return;
+      }
       setSavingState("ok");
-      setTimeout(() => setSavingState("idle"), 2000);
+      setTimeout(() => setSavingState("idle"), 4000);
     } catch (ex: any) {
       setSaveErr(String(ex?.message ?? ex));
       setSavingState("err");
@@ -328,9 +516,15 @@ function GitPanel() {
     return parts.join(" · ");
   })();
 
+  const dirty = gitStatus?.dirty ?? 0;
+  const repo = Boolean(gitStatus?.configured && gitStatus.repo);
+  // Everything is committed, but an earlier push did not get through.
+  const pushOnly = repo && dirty === 0 && (gitStatus?.ahead ?? 0) > 0;
+  const diverged = repo && (gitStatus?.ahead ?? 0) > 0 && (gitStatus?.behind ?? 0) > 0;
+
   return (
     <>
-      <div className="settings-subcard">
+      {!enabling && <div className="settings-subcard">
         <div className="settings-subcard-title">{t("git.status")}</div>
         <div className="settings-field">
           <div className="settings-field-text">
@@ -342,46 +536,54 @@ function GitPanel() {
           </div>
           <div className="settings-field-value">{statusLabel}</div>
         </div>
-        {gitStatus?.error && <div className="settings-err">{gitStatus.error}</div>}
+        {gitStatus?.error && <div className="settings-err" role="alert">{gitErrorText(t, { reason: gitStatus.error, code: gitStatus.errorCode })}</div>}
+        {diverged && !message?.failed && <div className="settings-field-hint">{t("git.error.diverged")}</div>}
         <div className="settings-subcard-actions">
-          {/* Only when there is something to adopt: a remote is set, the
-              directory is not a repository yet. Hidden rather than disabled —
-              a greyed-out button that can never apply to you is a permanent
-              question, and this state is one an installation leaves for good
-              the first time it is used. */}
-          {gitStatus?.configured && !gitStatus?.repo && (
+          {/* The first connection: bring the remote's runbooks here, or put
+              the ones already here into it. An installation leaves this state
+              for good, so its button then makes way for the everyday two. */}
+          {gitStatus?.configured && !gitStatus.repo ? (
             <button
               className="settings-btn settings-btn--primary"
-              onClick={adopt}
-              disabled={pulling}
-              title={t("git.adoptHint", {
-                defaultValue: "Put the runbooks already on disk into the configured remote",
-              })}
-            >{pulling ? "…" : t("git.adopt", { defaultValue: "Adopt into remote" })}</button>
-          )}
-          <button
-            className="settings-btn"
-            onClick={pull}
-            disabled={pulling || !gitStatus?.configured || !gitStatus?.repo || (gitStatus?.dirty ?? 0) > 0}
-            title={(gitStatus?.dirty ?? 0) > 0 ? t("git.pullBlockedDirty") : undefined}
-          >{pulling ? "…" : t("git.pull")}</button>
-          <button
-            className="settings-btn settings-btn--primary"
-            onClick={() => setCommitOpen(true)}
-            disabled={!gitStatus?.configured || !gitStatus?.repo || (gitStatus?.dirty ?? 0) === 0}
-          >{t("git.commitAndPush")}</button>
+              onClick={gitStatus.empty ? clone : adopt}
+              disabled={busy}
+              title={t(gitStatus.empty ? "git.cloneHint" : "git.adoptHint")}
+            >{busy ? "…" : t(gitStatus.empty ? "git.clone" : "git.adopt")}</button>
+          ) : <>
+            <button
+              className={`settings-btn ${diverged ? "settings-btn--primary" : ""}`}
+              onClick={pull}
+              disabled={busy || !repo || dirty > 0}
+              title={dirty > 0 ? t("git.pullBlockedDirty") : undefined}
+            >{busy ? "…" : t("git.pull")}</button>
+            <button
+              className={`settings-btn ${diverged ? "" : "settings-btn--primary"}`}
+              onClick={pushOnly ? push : () => setCommitOpen(true)}
+              disabled={busy || !repo || (dirty === 0 && (!pushOnly || diverged))}
+              title={pushOnly && diverged ? t("git.pullFirst") : undefined}
+            >{t(pushOnly ? "git.push" : "git.commitAndPush")}</button>
+          </>}
         </div>
-        {pullMsg && <div className="settings-field-hint">{pullMsg}</div>}
-      </div>
+        {message && !(message.failed && gitStatus?.error) &&
+          <div className={message.failed ? "settings-err" : "settings-ok"} role={message.failed ? "alert" : "status"}>{message.text}</div>}
+        {overlap && <OverlapDialog key={overlap.at} files={overlap.files} busy={busy} onKeep={keep} onClose={dismissOverlap} />}
+      </div>}
 
-      <form className="settings-subcard" onSubmit={submit}>
+      <form className="settings-subcard" onSubmit={event => {
+        event.preventDefault();
+        if (!enabling) void submit();
+      }}
+        data-leave={savingState === "busy" ? "busy" :
+          tokenDraft || (["remote", "branch", "username", "authorName", "authorEmail"] as const)
+            .some(k => (draft[k] ?? "") !== (cfgQ.data?.[k] ?? "")) ? "draft" : undefined}>
         <div className="settings-subcard-title">{t("git.config")}</div>
+        {enabling && <div className="settings-field-hint">{t("runbook.startHint")}</div>}
 
         <GitField
           label={t("git.remote")} hint={t("git.remoteHint")}
           value={draft.remote} src={src.remote}
           onChange={(v) => setDraft({ ...draft, remote: v })}
-          placeholder="https://github.com/user/repo.git"
+          placeholder="https://git.example.com/ops/guides.git"
         />
         <GitField
           label={t("git.branch")} value={draft.branch} src={src.branch}
@@ -402,26 +604,28 @@ function GitPanel() {
         <GitField
           label={t("git.authorName")} value={draft.authorName} src={src.authorName}
           onChange={(v) => setDraft({ ...draft, authorName: v })}
-          placeholder="sorack"
+          placeholder="dorack"
         />
         <GitField
           label={t("git.authorEmail")} value={draft.authorEmail} src={src.authorEmail}
           onChange={(v) => setDraft({ ...draft, authorEmail: v })}
-          placeholder="sorack@localhost"
+          placeholder="dorack@localhost"
         />
 
         {saveErr && <div className="settings-err">{saveErr}</div>}
-        {savingState === "ok" && <div className="settings-ok">{t("git.saved")}</div>}
+        {savingState === "ok" && <div className="settings-ok" role="status">{t("git.saved")}</div>}
+        {unreachable && gitStatus?.error && <div className="settings-err" role="alert">{t("git.savedUnreachable")}</div>}
         <div className="settings-subcard-actions">
           <button
-            type="submit"
+            type={enabling ? "button" : "submit"}
             className="settings-btn settings-btn--primary"
-            disabled={savingState === "busy"}
-          >{savingState === "busy" ? "…" : t("git.save")}</button>
+            onClick={enabling ? submit : undefined}
+            disabled={!canSave}
+          >{savingState === "busy" ? "…" : t(enabling ? "runbook.startSync" : "git.save")}</button>
         </div>
       </form>
 
-      <BranchPicker />
+      {!enabling && <BranchPicker />}
 
       {commitOpen && <CommitPushModal onClose={() => setCommitOpen(false)} />}
     </>
@@ -495,124 +699,3 @@ function GitTokenField({
 
 // CommitPushModal moved to @/features/git/CommitPushModal — also used by
 // the runbook-screen inline git actions.
-
-// ── API keys ─────────────────────────────────────────────────────────
-// For callers that are not a person with a browser: sync scripts,
-// reconcilers, other tools. Issued here because a key must not be able to
-// mint another one — otherwise revoking the key you know about does not
-// actually revoke access.
-//
-// The copy here follows web/src/i18n/README.md. It used to be one paragraph
-// answering three questions (how to send it, what the scopes mean, whether
-// it expires), which meant someone looking for one of the three had to read
-// all three. Each answer now sits where its question is asked.
-function ApiKeysPanel() {
-  const { t } = useTranslation();
-  const [keys, setKeys] = useState<ApiKey[]>([]);
-  const [name, setName] = useState("");
-  const [scope, setScope] = useState<"read" | "write">("read");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  // Held in state, never re-fetchable: the server stores only a hash.
-  const [issued, setIssued] = useState<{ name: string; key: string } | null>(null);
-
-  const reload = () => { listApiKeys().then(setKeys).catch(() => setKeys([])); };
-  useEffect(reload, []);
-
-  const create = async () => {
-    setBusy(true); setErr(null);
-    try {
-      const r = await createApiKey(name.trim(), scope);
-      setIssued({ name: r.name, key: r.key });
-      setName("");
-      reload();
-    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
-    finally { setBusy(false); }
-  };
-
-  const revoke = async (id: string) => {
-    try { await revokeApiKey(id); reload(); }
-    catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
-  };
-
-  return (
-    <div className="settings-panel">
-      <div className="settings-panel-title">{t("settings.apiKeys.title", { defaultValue: "API keys" })}</div>
-      <p className="settings-field-hint">
-        {t("settings.apiKeys.intro", {
-          defaultValue: "Credentials for callers that are not a person: sync scripts, reconcilers.",
-        })}
-      </p>
-
-      {issued && (
-        <div className="settings-subcard settings-key-issued">
-          <div className="settings-subcard-title">
-            {t("settings.apiKeys.issued", { defaultValue: "Copy this now — it is not shown again" })}
-          </div>
-          <code className="settings-key-value" data-testid="apikey-value">{issued.key}</code>
-          <div className="settings-key-header">
-            <span className="settings-key-header-label">
-              {t("settings.apiKeys.headerLabel", { defaultValue: "header" })}
-            </span>
-            {/* Not translated: this is the literal text that goes on the
-                wire, so localising the placeholder would only invite someone
-                to type it. */}
-            <code>Authorization: Bearer &lt;key&gt;</code>
-          </div>
-          <button className="settings-btn" onClick={() => setIssued(null)}>
-            {t("action.close", { defaultValue: "Close" })}
-          </button>
-        </div>
-      )}
-
-      <div className="settings-subcard">
-        <div className="settings-subcard-title">{t("settings.apiKeys.new", { defaultValue: "New key" })}</div>
-        <label className="settings-field">
-          <span className="settings-input-label">{t("settings.apiKeys.name", { defaultValue: "name" })}</span>
-          <input className="settings-input" data-testid="apikey-name"
-            value={name} onChange={(e) => setName(e.target.value)}
-            placeholder={t("settings.apiKeys.namePlaceholder", { defaultValue: "e.g. topology-sync" })} />
-        </label>
-        <label className="settings-field">
-          <span className="settings-input-label">{t("settings.apiKeys.scope", { defaultValue: "scope" })}</span>
-          <select className="settings-input" data-testid="apikey-scope"
-            value={scope} onChange={(e) => setScope(e.target.value as "read" | "write")}>
-            <option value="read">read</option>
-            <option value="write">write</option>
-          </select>
-          <span className="settings-field-hint">
-            {t("settings.apiKeys.scopeHint", { defaultValue: "read = GET only · write = any change" })}
-          </span>
-        </label>
-        <button className="settings-btn" data-testid="apikey-create"
-          disabled={busy || !name.trim()} onClick={create}>
-          {t("settings.apiKeys.create", { defaultValue: "Create" })}
-        </button>
-        {err && <div className="settings-err">{err}</div>}
-      </div>
-
-      {keys.length > 0 && (
-        <div className="settings-subcard">
-          <div className="settings-subcard-title">{t("settings.apiKeys.existing", { defaultValue: "Issued" })}</div>
-          <span className="settings-field-hint">
-            {t("settings.apiKeys.existingHint", { defaultValue: "No expiry · revoking cuts access at once" })}
-          </span>
-          {keys.map((k) => (
-            <div key={k.id} className="settings-key-row">
-              <span className="settings-key-name">{k.name}</span>
-              <span className="settings-key-scope">{k.scope}</span>
-              <span className="settings-key-used">
-                {k.lastUsedAt
-                  ? t("settings.apiKeys.lastUsed", { date: new Date(k.lastUsedAt).toLocaleString(), defaultValue: "last used {{date}}" })
-                  : t("settings.apiKeys.neverUsed", { defaultValue: "never used" })}
-              </span>
-              <button className="settings-btn" onClick={() => revoke(k.id)}>
-                {t("settings.apiKeys.revoke", { defaultValue: "Revoke" })}
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}

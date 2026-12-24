@@ -1,12 +1,13 @@
 // Git operations exposed to the UI: status (for the topbar badge),
 // config get/set (for the Settings panel), and the two write actions
-// (pull = fetch + ff-merge, commit-push = stage all + commit + push).
+// (pull = fetch + merge, commit-push = stage all + commit + push).
 //
 // All write actions return a structured `{ok, ...}` payload instead of
 // throwing on known failures (non-ff, nothing to commit, auth errors) so
 // the UI can render them as in-place messages rather than generic 500s.
 
 import { Hono } from "hono";
+import { gitFailure, type Keep } from "../git/client.js";
 import { getGitClient } from "../git/runtime.js";
 import { getConfigSource, getDisplayConfig, isGitEnabled, loadGitConfig, saveGitConfig, type SaveablePatch } from "../git/config.js";
 import { encryptToken } from "../git/crypto.js";
@@ -65,23 +66,42 @@ gitRoutes.patch("/config", async (c) => {
   }
   if (body.authorName !== undefined && source.authorName !== "env") safe.authorName = body.authorName;
   if (body.authorEmail !== undefined && source.authorEmail !== "env") safe.authorEmail = body.authorEmail;
+  const client = await getGitClient();
+  // Last chance to ask the old remote for anything. It may be gone already.
+  if (safe.remote && safe.remote !== client.cfg?.remote) await client.completeHistory().catch(() => {});
   await saveGitConfig(safe);
   // Refresh the live client's config so a subsequent action uses the new
   // values without waiting for the next background tick.
-  const client = await getGitClient();
   client.setConfig(await loadGitConfig());
-  return c.json({ ok: true });
+  if (!client.cfg) return c.json({ ok: true });
+  await client.syncRemoteUrl();
+  // Saved either way. A wrong address or token is reported now, not at the
+  // next background fetch.
+  const check = await client.check();
+  if (check.ok && (await client.isRepo())) await client.fetch().catch(() => {});
+  return c.json({ ok: true, check: check.ok ? { ok: true } : check });
 });
 
 gitRoutes.post("/pull", async (c) => {
   const client = await getGitClient();
   if (!client.cfg) return c.json({ ok: false, reason: "not configured" }, 412);
+  // The body is only there when it answers an earlier "overlap" result.
+  const body = (await c.req.json().catch(() => null)) as Partial<Keep> | null;
+  const files = Object.entries(body?.files ?? {}).filter(([, side]) => side === "here" || side === "remote");
+  const keep = typeof body?.at === "string" ? { at: body.at, files: Object.fromEntries(files) } : undefined;
   try {
-    const r = await client.pull();
+    const r = await client.pull(keep);
     return c.json(r);
   } catch (e) {
-    return c.json({ ok: false, reason: String((e as Error)?.message ?? e) }, 500);
+    return c.json(gitFailure(e));
   }
+});
+
+// Clone the configured remote into an app that has no runbooks yet.
+gitRoutes.post("/clone", async (c) => {
+  const client = await getGitClient();
+  if (!client.cfg) return c.json({ ok: false, reason: "not configured" }, 412);
+  return c.json(await client.connect());
 });
 
 // Promote a directory that already has runbooks into a repo on the configured
@@ -161,6 +181,17 @@ gitRoutes.post("/commit-push", async (c) => {
     const r = await client.commitAndPush(message);
     return c.json(r);
   } catch (e) {
-    return c.json({ ok: false, reason: String((e as Error)?.message ?? e) }, 500);
+    return c.json(gitFailure(e));
+  }
+});
+
+// Retry for commits an earlier push could not deliver.
+gitRoutes.post("/push", async (c) => {
+  const client = await getGitClient();
+  if (!client.cfg) return c.json({ ok: false, reason: "not configured" }, 412);
+  try {
+    return c.json(await client.push());
+  } catch (e) {
+    return c.json(gitFailure(e));
   }
 });

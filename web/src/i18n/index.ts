@@ -8,6 +8,11 @@ import koCommon from "./locales/ko/common.json";
 export const SUPPORTED_LANGS = ["en", "ko"] as const;
 export type Lang = (typeof SUPPORTED_LANGS)[number];
 
+// Match pronunciation and native font fallback to the active UI language.
+i18n.on("languageChanged", (language) => {
+  document.documentElement.lang = i18n.resolvedLanguage ?? language;
+});
+
 i18n
   .use(LanguageDetector)
   .use(initReactI18next)
@@ -23,7 +28,7 @@ i18n
     interpolation: { escapeValue: false },
     detection: {
       order: ["localStorage", "navigator"],
-      lookupLocalStorage: "sorack-lang",
+      lookupLocalStorage: "dorack-lang",
       caches: ["localStorage"],
     },
   });

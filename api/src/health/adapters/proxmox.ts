@@ -13,21 +13,21 @@
 //
 // Endpoint: the PVE host address comes from the node's own manual.ip (set in
 // the inventory), so no per-node IP wrangling — falls back to
-// SORACK_PROXMOX_HOST when the node has no ip. Auth comes from the environment
+// DORACK_PROXMOX_HOST when the node has no ip. Auth comes from the environment
 // so the adapter stays credential-neutral:
-//   - SORACK_PROXMOX_USER  = "user@realm!tokenid"   (token id, no secret)
-//   - SORACK_PROXMOX_TOKEN = the token secret (UUID)
+//   - DORACK_PROXMOX_USER  = "user@realm!tokenid"   (token id, no secret)
+//   - DORACK_PROXMOX_TOKEN = the token secret (UUID)
 // joined into the PVEAPIToken header as "user@realm!tokenid=secret". When auth
 // is unset the adapter degrades to "unknown" instead of erroring.
 //
 // Zero runtime deps (node:https). Proxmox ships a self-signed cert by default;
-// TLS verification stays ON unless SORACK_PROXMOX_INSECURE=true.
+// TLS verification stays ON unless DORACK_PROXMOX_INSECURE=true.
 
 import https from "node:https";
 import type { HealthStatus, ProbeAdapter, ProbeConfig, ProbeContext, ProbeResult } from "../types.js";
 
 interface ProxmoxProbe extends ProbeConfig {
-  node?: string; // PVE node name; falls back to SORACK_PROXMOX_NODE
+  node?: string; // PVE node name; falls back to DORACK_PROXMOX_NODE
   host?: string; // optional explicit endpoint; else node.meta.manual.ip / env
 }
 
@@ -39,10 +39,10 @@ interface PveAuth {
 // Auth from env (user id + secret kept separate per request). Returns null
 // when not configured so the adapter degrades gracefully.
 function pveAuth(): PveAuth | null {
-  const user = process.env.SORACK_PROXMOX_USER;
-  const secret = process.env.SORACK_PROXMOX_TOKEN;
+  const user = process.env.DORACK_PROXMOX_USER;
+  const secret = process.env.DORACK_PROXMOX_TOKEN;
   if (!user || !secret) return null;
-  return { token: `${user}=${secret}`, insecure: process.env.SORACK_PROXMOX_INSECURE === "true" };
+  return { token: `${user}=${secret}`, insecure: process.env.DORACK_PROXMOX_INSECURE === "true" };
 }
 
 // GET /api2/json{path}, returns the unwrapped `data` payload. Rejects on
@@ -87,7 +87,7 @@ function pveGet<T = any>(
       },
     );
     req.on("timeout", () => req.destroy(new Error(`proxmox timeout after ${timeoutMs}ms`)));
-    req.on("error", reject);
+    req.on("error", (e) => reject(signal.aborted ? new Error(`proxmox timeout after ${timeoutMs}ms`) : e));
     req.end();
   });
 }
@@ -113,19 +113,19 @@ export const proxmoxAdapter: ProbeAdapter = {
   async probe(config: ProbeConfig, ctx: ProbeContext): Promise<ProbeResult> {
     const auth = pveAuth();
     if (!auth) {
-      return { status: "unknown", message: "proxmox not configured (set SORACK_PROXMOX_USER + SORACK_PROXMOX_TOKEN)" };
+      return { status: "unknown", message: "proxmox not configured (set DORACK_PROXMOX_USER + DORACK_PROXMOX_TOKEN)" };
     }
     const c = config as ProxmoxProbe;
-    const node = c.node || process.env.SORACK_PROXMOX_NODE;
+    const node = c.node || process.env.DORACK_PROXMOX_NODE;
     if (!node) {
-      return { status: "unknown", message: "proxmox probe needs a node (config.node or SORACK_PROXMOX_NODE)" };
+      return { status: "unknown", message: "proxmox probe needs a node (config.node or DORACK_PROXMOX_NODE)" };
     }
     // Endpoint: explicit probe.host → node's own manual.ip → env fallback.
     const manual = ((ctx.node.meta as Record<string, unknown>)?.manual ?? {}) as Record<string, unknown>;
     const endpoint =
-      c.host || (typeof manual.ip === "string" ? manual.ip : undefined) || process.env.SORACK_PROXMOX_HOST;
+      c.host || (typeof manual.ip === "string" ? manual.ip : undefined) || process.env.DORACK_PROXMOX_HOST;
     if (!endpoint) {
-      return { status: "unknown", message: "proxmox probe needs a host (node ip, probe.host, or SORACK_PROXMOX_HOST)" };
+      return { status: "unknown", message: "proxmox probe needs a host (node ip, probe.host, or DORACK_PROXMOX_HOST)" };
     }
 
     const start = performance.now();

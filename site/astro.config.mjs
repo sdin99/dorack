@@ -4,14 +4,18 @@ import starlight from '@astrojs/starlight';
 
 // https://astro.build/config
 export default defineConfig({
-  site: 'https://sorack.com',
+  site: 'https://dorack.dev',
   integrations: [
     starlight({
-      title: 'sorack',
+      title: 'Dorack',
       description:
-        'Self-hosted homelab control plane — topology, per-axis monitoring and node-linked runbooks.',
-      logo: { src: './src/assets/sorack-mark.svg', alt: 'sorack' },
-      customCss: ['./src/styles/sorack.css'],
+        'Self-hosted homelab map with status, connections and node-linked runbooks.',
+      logo: { light: './src/assets/dorack-light.svg', dark: './src/assets/dorack-dark.svg', alt: 'Dorack', replacesTitle: true },
+      customCss: [
+        '@fontsource-variable/pretendard/dynamic-subset.css',
+        '@fontsource-variable/jetbrains-mono',
+        './src/styles/dorack.css',
+      ],
       favicon: '/favicon.svg',
       // English stays at the root (`/docs/...`), Korean sits under `/ko/`.
       // ‼ `root` is load-bearing. The other way to write this is
@@ -25,46 +29,49 @@ export default defineConfig({
         ko: { label: '한국어', lang: 'ko' },
       },
       social: [
-        { icon: 'github', label: 'GitHub', href: 'https://github.com/sdin99/sorack' },
-      ],
-      // Inter + JetBrains Mono, matching the app UI.
-      head: [
-        { tag: 'link', attrs: { rel: 'preconnect', href: 'https://fonts.googleapis.com' } },
-        { tag: 'link', attrs: { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: true } },
-        {
-          tag: 'link',
-          attrs: {
-            rel: 'stylesheet',
-            href: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap',
-          },
-        },
+        { icon: 'github', label: 'GitHub', href: 'https://github.com/sdin99/dorack' },
       ],
       // Docs live under /docs/* (content/docs/docs/**). The site root /
       // is a custom landing page (src/pages/index.astro).
+      // Entries take the title of the page, in the language of the page.
       sidebar: [
         {
-          label: 'Start here',
+          label: 'Get started',
+          translations: { ko: '시작하기' },
+          items: ['docs', 'docs/concepts'],
+        },
+        {
+          label: 'Install and operate',
+          translations: { ko: '설치와 운영' },
           items: [
-            { label: 'Quickstart', slug: 'docs' },
-            { label: 'Concepts', slug: 'docs/concepts' },
+            'docs/compose',
+            'docs/kubernetes',
+            'docs/reverse-proxy',
+            'docs/sign-in',
+            'docs/backup',
           ],
         },
         {
-          label: 'Deploy',
-          items: [{ label: 'Kubernetes', slug: 'docs/kubernetes' }],
+          label: 'Use Dorack',
+          translations: { ko: '사용하기' },
+          items: [
+            'docs/map',
+            'docs/monitoring',
+            'docs/agent',
+            'docs/adapters',
+            'docs/runbooks',
+            'docs/git-sync',
+          ],
         },
         {
-          label: 'Adapters',
-          items: [{ label: 'Probes & adapters', slug: 'docs/adapters' }],
+          label: 'AI and API',
+          translations: { ko: 'AI와 API' },
+          items: ['docs/ai', 'docs/api'],
         },
         {
           label: 'Reference',
-          items: [
-            { label: 'Node types & meta', slug: 'docs/nodes' },
-            { label: 'Configuration', slug: 'docs/configuration' },
-            { label: 'API keys', slug: 'docs/api' },
-            { label: 'Troubleshooting', slug: 'docs/troubleshooting' },
-          ],
+          translations: { ko: '참고' },
+          items: ['docs/configuration', 'docs/nodes', 'docs/troubleshooting'],
         },
       ],
     }),

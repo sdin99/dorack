@@ -66,7 +66,7 @@ function k8sGet<T = any>(path: string, signal: AbortSignal, timeoutMs: number): 
       },
     );
     req.on("timeout", () => req.destroy(new Error(`k8s timeout after ${timeoutMs}ms`)));
-    req.on("error", reject);
+    req.on("error", (e) => reject(signal.aborted ? new Error(`k8s timeout after ${timeoutMs}ms`) : e));
     req.end();
   });
 }
@@ -111,6 +111,18 @@ function jobOutcome(j: any): "succeeded" | "failed" | "active" {
 
 // The namespace tally, separated from the fetching so it can be checked
 // against objects pulled from a real cluster.
+// Reads an optional `dorack.dev/tier` label off a Namespace document so
+// platform namespaces (ingress, cert-manager, argocd, monitoring, ...) can
+// group themselves on the topology map without hard-coding names. Returned
+// only when explicitly set on the Namespace; absence stays undefined rather
+// than guessing from the namespace's name.
+export function extractNamespaceTier(nsDoc: any): string | undefined {
+  const raw = nsDoc?.metadata?.labels?.["dorack.dev/tier"];
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim().toLowerCase();
+  return trimmed ? trimmed : undefined;
+}
+
 export function tallyNamespace(podItems: any[], depItems: any[], stsItems: any[], jobItems: any[]) {
   const servicePods = podItems.filter((p) => !isJobPod(p));
   const jobPods = podItems.length - servicePods.length;
@@ -389,9 +401,14 @@ export const k8sAdapter: ProbeAdapter = {
       // itself, on clusters where nothing is wrong. A permission we do not
       // have has to read as "not observed", never as zero and never as an
       // outage.
+      // Namespace metadata is fetched here alongside batch/v1 so an install
+      // whose ClusterRole only grants namespaced workload resources (no `get`
+      // on cluster-scoped `namespaces`) degrades gracefully instead of failing
+      // the entire namespace probe.
       const batch = await Promise.allSettled([
         g<any>(`/apis/batch/v1/namespaces/${ns}/cronjobs`),
         g<any>(`/apis/batch/v1/namespaces/${ns}/jobs`),
+        g<any>(`/api/v1/namespaces/${ns}`),
       ]);
       const batchOf = (i: number): { items: any[] } | { denied: string } => {
         const r = batch[i];
@@ -404,6 +421,13 @@ export const k8sAdapter: ProbeAdapter = {
       const cronItems: any[] = "items" in cronRes ? cronRes.items : [];
       const jobItems: any[] = "items" in jobRes ? jobRes.items : [];
       const batchDenied = "denied" in cronRes || "denied" in jobRes;
+      const nsDoc = batch[2].status === "fulfilled" ? batch[2].value : null;
+      // An unreadable Namespace says nothing about its labels. Retain the
+      // previous reading, but explicitly clear both copies on confirmed removal.
+      const previous = ctx.node.meta?.observed as { k8s?: { tier?: unknown }; tier?: unknown } | undefined;
+      const lastTier = previous?.k8s?.tier ?? previous?.tier;
+      const observedTier = nsDoc?.metadata ? extractNamespaceTier(nsDoc) ?? null
+        : typeof lastTier === "string" ? lastTier : null;
 
       const podItems: any[] = pods.items ?? [];
       const depItems: any[] = deploys.items ?? [];
@@ -451,6 +475,8 @@ export const k8sAdapter: ProbeAdapter = {
       }
 
       const k8s = {
+        tier: observedTier,
+        tierReadable: !!nsDoc?.metadata,
         pods: { ready: podReadyN, total: servicePods.length, fromJobs: jobPods },
         deployments: { ready: depReadyN, total: depItems.length },
         statefulsets: { ready: stsReadyN, total: stsItems.length },
@@ -495,7 +521,7 @@ export const k8sAdapter: ProbeAdapter = {
       };
 
       // Discovery is opt-in per probe. Pointing a probe at a namespace and
-      // having sorack start creating nodes would be a surprise, and one that
+      // having Dorack start creating nodes would be a surprise, and one that
       // writes to the map. Off unless asked.
       //
       // Only kinds a probe can judge on their own become nodes: a Service
@@ -532,7 +558,7 @@ export const k8sAdapter: ProbeAdapter = {
         discovered = { nodes: found, kindsRead };
       }
 
-      return { status, latencyMs: latency(), message, observed: { k8s }, discovered };
+      return { status, latencyMs: latency(), message, observed: { k8s, tier: observedTier }, discovered };
     } catch (e) {
       return { status: "err", latencyMs: latency(), message: e instanceof Error ? e.message : String(e) };
     }

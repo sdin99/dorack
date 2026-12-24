@@ -1,0 +1,27 @@
+# Size the bundled handler separately from the unbundled timing runs.
+services:
+  tools:
+    build:
+      context: ../..
+      target: build
+  runtime:
+    build:
+      context: ../..
+  paired:
+    build:
+      context: ./rust
+      additional_contexts:
+        runtime: service:runtime
+  bench:
+    build:
+      context: .
+      additional_contexts:
+        tools: service:tools
+        paired: service:paired
+      dockerfile_inline: |
+        FROM tools AS bundle
+        WORKDIR /src/api
+        COPY server.mjs lab/server.mjs
+        RUN --network=none node /src/node_modules/.pnpm/esbuild@0.25.12/node_modules/esbuild/bin/esbuild lab/server.mjs --platform=node --target=node22 --bundle --format=esm --minify --legal-comments=external --banner:js="import {createRequire as __makeRequire} from 'node:module';const require=__makeRequire(import.meta.url);" --outfile=/isolated/server.mjs
+        FROM paired
+        COPY --from=bundle /isolated /isolated

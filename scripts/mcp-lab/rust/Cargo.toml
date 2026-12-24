@@ -1,0 +1,59 @@
+[package]
+name = "dorack-mock"
+version = "0.0.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+[dependencies]
+rmcp = { version = "=3.16.0", default-features = false, features = ["server", "transport-io"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt", "io-std", "io-util", "time"] }
+
+http-body-util = { version = "0.1", optional = true }
+hyper = { version = "1", features = ["client", "http1"], optional = true }
+hyper-util = { version = "0.1", features = ["tokio"], optional = true }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring"], optional = true }
+rcgen = { version = "=0.14.12", default-features = false, features = ["ring", "zeroize"], optional = true }
+x509-parser = { version = "=0.18.1", features = ["verify"], optional = true }
+yasna = { version = "0.6", optional = true }
+ring = { version = "0.17", optional = true }
+uuid = { version = "1", optional = true }
+time = { version = "0.3", default-features = false, features = ["std"], optional = true }
+tokio-postgres = { version = "0.7", optional = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.61.2", optional = true, features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_Threading"] }
+
+[features]
+windows-live = ["windows-recovery","dep:http-body-util","dep:hyper","dep:hyper-util","tokio/net","tokio/sync","tokio/fs"]
+windows-recovery = ["windows-key", "windows-profile"]
+windows-profile = ["dep:windows-sys", "windows-sys/Win32_Security_Authorization", "windows-sys/Win32_Storage_FileSystem", "dep:rcgen", "dep:x509-parser", "dep:yasna", "dep:ring", "dep:time", "rcgen/x509-parser"]
+windows-key = ["dep:windows-sys", "dep:tokio-rustls", "dep:rcgen", "dep:x509-parser", "dep:yasna", "dep:ring", "dep:uuid", "dep:time", "rcgen/x509-parser"]
+issuer = ["proof", "dep:time", "dep:tokio-postgres", "rcgen/x509-parser"]
+proof = ["transport", "dep:rcgen", "dep:x509-parser", "dep:yasna", "dep:ring", "dep:uuid"]
+transport = ["dep:http-body-util", "dep:hyper", "dep:hyper-util", "dep:tokio-rustls", "tokio/net", "tokio/sync"]
+
+[[test]]
+name = "windows-profile"
+path = "src/profile_lab.rs"
+required-features = ["windows-profile"]
+
+[[bin]]
+name = "dorack-windows-key"
+path = "src/windows_key.rs"
+required-features = ["windows-key"]
+
+[[bin]]
+name = "dorack-proof"
+path = "src/proof.rs"
+required-features = ["proof"]
+
+[[bin]]
+name = "dorack-issuer"
+path = "src/issuer.rs"
+required-features = ["issuer"]
+
+[profile.release]
+strip = true

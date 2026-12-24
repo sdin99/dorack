@@ -1,0 +1,90 @@
+.rw-dialog[open]:has(> .create-node, > .create-places) {
+  display: flex; flex-direction: column; max-height: calc(100dvh - 32px); overflow: visible;
+}
+.rw-dialog:has(> .create-node, > .create-places) > :is(header, footer) { flex: none; }
+.rw-dialog:has(> .create-node, > .create-places) > footer button { min-width: 76px; }
+.create-node, .create-node > label, .create-field, .create-id, .create-node fieldset { display: grid; min-width: 0; gap: 8px; }
+.create-node {
+  gap: 16px; color: var(--fg-1); font: 500 14px/1.5 var(--sans); grid-auto-rows: max-content;
+  min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px; margin: -4px;
+}
+.create-node fieldset { border: 0; padding: 0; margin: 0; }
+.create-node legend { padding: 0; margin-bottom: 8px; }
+.create-node h3 { margin: 6px 0; color: var(--fg-2); font-size: 12px; font-weight: 500; }
+.create-node input:not([type=radio], [type=checkbox]), .create-places input {
+  width: 100%; min-width: 0; height: 42px; padding: 0 12px; color: var(--fg-1);
+  border: 1px solid var(--border-strong); background: var(--surface-2); border-radius: var(--radius); font: inherit;
+}
+.create-node input:focus-visible, .create-places input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.create-node p { margin: 0; color: var(--fg-2); font-size: 13px; font-weight: 400; }
+.create-node [role=alert] { font-size: 13px; color: var(--err); }
+.create-node [role=alert] button { margin-left: 8px; }
+
+.create-place {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-width: 0; padding: 4px 4px 4px 12px;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); font-size: 13px;
+}
+.create-place > span { color: var(--fg-2); font-weight: 400; }
+.create-place strong { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.create-place small { width: 100%; padding-bottom: 4px; }
+.create-place button, .create-id button, .create-link { padding: 6px 8px; color: var(--accent); font-size: 13px; font-weight: 500; }
+.create-link { justify-self: start; margin: 0 -8px -6px; }
+.create-label { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.create-label button { margin: -6px -8px; }
+
+.create-types { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.create-types label {
+  position: relative; display: grid; justify-items: center; align-content: center; gap: 5px; min-height: 78px; padding: 9px 4px;
+  color: var(--fg-2); font-size: 13px; line-height: 1.35; text-align: center; word-break: keep-all; cursor: pointer;
+  border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-2);
+}
+.create-types input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: inherit; }
+.create-types label:hover { border-color: var(--border-strong); }
+.create-types label:has(:checked) { color: var(--fg-1); font-weight: 600; border-color: var(--accent); background: var(--accent-soft); }
+.create-types label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.create-found { max-height: 220px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius); }
+.create-found label { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 6px 12px; background: var(--surface-2); cursor: pointer; }
+.create-found label + label { border-top: 1px solid var(--border); }
+.create-found label:has(:checked) { background: var(--accent-soft); }
+.create-found input, .create-next input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.create-found span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.create-found small { max-width: 50%; color: var(--fg-2); font-size: 12px; font-weight: 400; text-align: right; overflow-wrap: anywhere; }
+
+.create-id { margin-top: -10px; gap: 4px; }
+.create-id p { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.create-id span { overflow-wrap: anywhere; }
+.create-id .create-label { margin-top: 12px; }
+.create-node .create-next { padding-top: 14px; border-top: 1px solid var(--border); }
+.create-node label.create-next { grid-template-columns: 18px minmax(0, 1fr); align-items: start; gap: 10px; cursor: pointer; }
+.create-next input { margin-top: 1px; }
+.create-next small { display: block; margin-top: 2px; color: var(--fg-2); font-size: 13px; font-weight: 400; }
+
+.create-places { display: flex; flex-direction: column; gap: 12px; min-height: 0; font: 500 14px/1.5 var(--sans); }
+.create-places input { flex: none; }
+.create-places-list { min-height: 0; height: 420px; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: var(--radius); }
+.create-places-list button {
+  display: flex; align-items: center; justify-content: flex-start; gap: 9px; width: 100%; min-height: 40px; padding: 6px 12px;
+  color: var(--fg-1); text-align: left;
+}
+.create-places-list button:hover { background: var(--surface-2); }
+.create-places-list button[aria-pressed=true] { background: var(--accent-soft); font-weight: 600; }
+.create-places-list button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.create-place-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.create-place-name small { display: block; }
+.create-places small { flex: none; color: var(--fg-2); font-size: 12px; font-weight: 400; }
+.create-places p { margin: 0; padding: 14px; color: var(--fg-2); font-size: 13px; }
+
+@media (max-width: 720px) {
+  .create-node input:not([type=radio], [type=checkbox]), .create-places input { height: 44px; font-size: 16px; }
+  .create-node { gap: 14px; }
+  .create-types { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .create-found label, .create-places-list button { min-height: 44px; }
+  .create-place button, .create-id button, .create-link { min-height: 40px; min-width: 44px; }
+  .rw-dialog:has(> .create-node, > .create-places, [data-testid="create-discard"]) > footer button { min-height: 44px; min-width: 76px; }
+  .rw-dialog:has([data-testid="create-discard"]) h2 { font-size: 16px; word-break: keep-all; }
+}
+@media (max-height: 610px) {
+  .rw-dialog:has(> .create-node, > .create-places) > header { margin-bottom: 10px; }
+  .rw-dialog:has(> .create-node, > .create-places) > footer { margin-top: 10px; padding-top: 10px; }
+}
