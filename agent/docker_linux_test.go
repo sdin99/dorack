@@ -151,19 +151,16 @@ Package: redis-server
 Status: deinstall ok config-files
 Version: 5:7.0.15-1
 
+Package: postgresql-17
+Status: install ok installed
+Version: 17.11-1.pgdg13+1
+
 Package: secret-tool
 Status: install ok installed
 Version: 1.0
 `))
-	if want := map[string]string{"docker-ce": "5:28.4.0-1~debian.13~trixie"}; !reflect.DeepEqual(found, want) {
+	if want := map[string]string{"docker-ce": "5:28.4.0-1~debian.13~trixie", "postgresql-17": "17.11-1.pgdg13+1"}; !reflect.DeepEqual(found, want) {
 		t.Errorf("%v", found)
-	}
-	for packaged, want := range map[string]string{
-		"5:28.4.0-1~debian.13~trixie": "28.4.0", "1.26.3-3+deb13u1": "1.26.3", "v2.1": "2.1", "20.10.24+dfsg1-1": "20.10.24", "": "", "git": "",
-	} {
-		if got := plainVersion(packaged); got != want {
-			t.Errorf("%q: %q, want %q", packaged, got, want)
-		}
 	}
 }
 

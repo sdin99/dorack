@@ -39,7 +39,7 @@ export const landing = {
     mapHint: "Select a node to see its connections.",
     agentTitle: "Servers report in every 5 seconds",
     agentBody:
-      "Install dorack-agent on a Linux server, and its CPU, memory and disk use appear on the node along with its containers. The agent opens no port and accepts no remote commands.",
+      "Install dorack-agent on a Linux or Windows server, and its CPU, memory and disk use appear on the node. On Linux, Docker containers can be listed as well. The agent opens no port and accepts no remote commands.",
     agentShotSum: "Node overview: the agent is reporting, CPU 18%, memory 33%, disk 44%",
     agentShotCheck:
       "Monitoring settings: the agent is reporting, with the server name and operating system",
@@ -116,7 +116,7 @@ export const landing = {
     mapHint: "노드를 누르면 연결이 보입니다.",
     agentTitle: "서버가 5초마다 상태를 보냅니다",
     agentBody:
-      "Linux 서버에 dorack-agent를 설치하면 CPU, 메모리, 디스크 사용량과 컨테이너가 노드에 바로 나타납니다. 에이전트는 포트를 열지 않고 원격 명령도 받지 않습니다.",
+      "Linux나 Windows 서버에 dorack-agent를 설치하면 CPU, 메모리, 디스크 사용량이 노드에 바로 나타납니다. Linux에서는 Docker 컨테이너도 볼 수 있습니다. 에이전트는 포트를 열지 않고 원격 명령도 받지 않습니다.",
     agentShotSum: "노드 개요: 에이전트 정상 수신 중, CPU 18%, 메모리 33%, 디스크 44%",
     agentShotCheck: "모니터링 설정: 에이전트 정상 수신 중, 서버 이름과 운영체제",
     agentFact1: "설치할 수 없는 장비",

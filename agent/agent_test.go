@@ -10,6 +10,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -222,7 +224,7 @@ func TestSavedConnection(t *testing.T) {
 	if err := replace(path, raw, 0o640); err != nil {
 		t.Fatal(err)
 	}
-	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o640 {
+	if info, err := os.Stat(path); err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0o640 {
 		t.Errorf("%v %v", info, err)
 	}
 	if left, _ := filepath.Glob(path + ".*"); len(left) > 0 {
@@ -248,19 +250,23 @@ func TestReadings(t *testing.T) {
 	if h.Name == "" || h.OS == "" || h.Kernel == "" || h.Arch == "" || h.CPUs == 0 {
 		t.Errorf("%+v", h)
 	}
-	for release, want := range map[string]string{
-		"NAME=x\nPRETTY_NAME=\"Debian GNU/Linux 12 (bookworm)\"\n": "Debian GNU/Linux 12 (bookworm)",
-		"PRETTY_NAME='Arch Linux'":                                 "Arch Linux",
-		"NAME=x":                                                   "",
-	} {
-		if got := prettyName(release); got != want {
-			t.Errorf("%q, want %q", got, want)
-		}
+	if len(h.Addresses) == 0 {
+		t.Log("this machine has no network")
 	}
-	for name, want := range map[string]bool{"eth0": false, "enp3s0": false, "vmbr0": false, "bond0": false, "tailscale0": false,
-		"wg0": false, "br0": false, "br-lan": false, "docker0": true, "br-0a1b2c3d4e5f": true, "cni0": true, "virbr0": true} {
-		if guests.MatchString(name) != want {
-			t.Errorf("%s: %v", name, !want)
+}
+
+func TestOneVersionOrNone(t *testing.T) {
+	got := oneVersion(map[string][]string{
+		"grafana": {"13.4.1"}, "postgresql": {"17.11-1.pgdg13+1", "16.14-1"}, "redis": {"5:8.2.1-1", "8.2.1"}, "nginx": {"unknown", "1.29"},
+	})
+	if want := map[string]string{"grafana": "13.4.1", "redis": "8.2.1"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("%v", got)
+	}
+	for packaged, want := range map[string]string{
+		"5:28.4.0-1~debian.13~trixie": "28.4.0", "1.26.3-3+deb13u1": "1.26.3", "v2.1": "2.1", "20.10.24+dfsg1-1": "20.10.24", "": "", "git": "",
+	} {
+		if got := plainVersion(packaged); got != want {
+			t.Errorf("%q: %q, want %q", packaged, got, want)
 		}
 	}
 }

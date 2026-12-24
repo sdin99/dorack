@@ -7,7 +7,7 @@ const files = [
   "site/src/content/docs/docs/agent.md",
   "site/src/content/docs/ko/docs/agent.md",
 ];
-const link = /\/releases\/download\/agent-v([^/\s]+)\/install\.sh/g;
+const link = /\/releases\/download\/agent-v([^/\s]+)\//g;
 const found = files.flatMap(file => {
   const text = readFileSync(new URL("../" + file, import.meta.url), "utf8");
   const versions = [...text.matchAll(link)].map(match => match[1]);

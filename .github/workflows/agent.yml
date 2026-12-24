@@ -1,4 +1,5 @@
-# Builds dorack-agent, installs it on the runner for real, and releases it.
+# Builds dorack-agent, installs it on Linux and Windows runners for real, and
+# releases it.
 #
 # The app shows an install command that names one release (see
 # scripts/check-agent-version.mjs), so publish agent-vX.Y.Z before the app
@@ -53,7 +54,7 @@ jobs:
           else node scripts/check-agent-version.mjs "$version"; fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      # Formatting, vet and the unit tests are part of this build.
+      # Formatting, vet and the unit tests for Linux are part of this build.
       - name: Build the agent
         run: |
           docker build --build-arg "VERSION=${{ steps.version.outputs.version }}" --output dist agent
@@ -80,16 +81,57 @@ jobs:
         run: docker compose -p dorack-ci --env-file "$RUNNER_TEMP/dorack.env" -f compose.test.yaml logs dorack
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: github.ref_type == 'tag'
         with:
           name: dorack-agent
           path: dist/
           if-no-files-found: error
           retention-days: 7
 
+  # Dorack's image needs Linux, so here a stand-in takes the reports.
+  windows:
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.x"
+          cache: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dorack-agent
+          path: dist
+
+      - name: Unit tests
+        run: cd agent && go test ./...
+
+      - name: Build a program that does not stay up
+        run: |
+          cp -r agent broken
+          sed -i 's|^func run() error {|&\nif version != "" { return errors.New("broken on purpose") }|' broken/install_windows.go
+          grep -q "broken on purpose" broken/install_windows.go
+          cd broken && CGO_ENABLED=0 go build -o ../broken.exe .
+
+      - name: Install, connect, update and remove the agent
+        run: CI=true node scripts/test-agent-install-windows.mjs dist broken.exe
+
   # Releases the files that were just tested, not a second build of them.
   release:
-    needs: check
+    needs: [check, windows]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:

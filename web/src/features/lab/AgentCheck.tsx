@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useNow } from "@/lib/use-now";
 import { copyText } from "@/lib/copy-text";
 import type { AgentView } from "@/lib/data-source/api";
-import { agentAddress, CODE_LASTS_MS, installCommand, type AgentSetup } from "./agent";
+import { agentAddress, CODE_LASTS_MS, installCommand, isWindows, type AgentSetup } from "./agent";
 import { HealthAge } from "./HealthAge";
 
 function TimeLeft({ until }: { until: number }) {
@@ -12,9 +12,10 @@ function TimeLeft({ until }: { until: number }) {
   return <>{t("agent.left", { minutes: Math.floor(seconds / 60), seconds: String(seconds % 60).padStart(2, "0") })}</>;
 }
 
-function Command({ setup, name }: { setup: AgentSetup; name: string }) {
+function Command({ setup, name, os }: { setup: AgentSetup; name: string; os: unknown }) {
   const { t } = useTranslation();
   const [address, setAddress] = useState(location.origin);
+  const [windows, setWindows] = useState(isWindows(setup.agent?.host?.os ?? os));
   const [docker, setDocker] = useState(setup.agent?.docker?.state === "on");
   const [copied, setCopied] = useState("");
   const { code, state, busy } = setup;
@@ -27,18 +28,26 @@ function Command({ setup, name }: { setup: AgentSetup; name: string }) {
     <div className="agent-actions">{renew}</div>
   </section>;
   const target = agentAddress(address);
-  const command = target && installCommand(target.url, code.code, docker);
+  const command = target && installCommand(windows, target.url, code.code, docker);
   return <section className="agent-command" data-code={state}>
     {about}
+    <div className="agent-os">{t("agent.os")}
+      <div className="settings-seg" role="group" aria-label={t("agent.os")}>
+        {[false, true].map(value => <button key={String(value)} type="button" aria-pressed={windows === value}
+          className={"settings-seg-btn" + (windows === value ? " settings-seg-btn--on" : "")}
+          onClick={() => { setWindows(value); setCopied(""); }}>{value ? "Windows" : "Linux"}</button>)}
+      </div>
+      {windows && <p>{t("agent.windows")}</p>}
+    </div>
     <label>{t("agent.address")}<input className="nf-input" type="url" autoComplete="off" spellCheck={false}
       value={address} aria-invalid={!target} onChange={e => { setAddress(e.target.value); setCopied(""); }} /></label>
     {!target ? <p role="alert" className="node-monitor-error">{t("agent.addressInvalid")}</p>
       : (target.local || target.plain) && <p className="agent-warning">{t(target.local ? "agent.addressLocal" : "agent.addressPlain")}</p>}
-    <label className="agent-docker"><input type="checkbox" checked={docker}
+    {!windows && <label className="agent-docker"><input type="checkbox" checked={docker}
       onChange={e => { setDocker(e.target.checked); setCopied(""); }} />
-      <span>{t("agent.docker.include")}<small>{t("agent.docker.why")}</small></span></label>
+      <span>{t("agent.docker.include")}<small>{t("agent.docker.why")}</small></span></label>}
     {command && <>
-      <p>{t("agent.run", { name })}</p>
+      <p>{t(windows ? "agent.runWindows" : "agent.run", { name })}</p>
       <pre tabIndex={0} aria-label={t("agent.command")}><code>{command}</code></pre>
       <div className="agent-actions">
         <button type="button" className="nf-btn nf-btn--primary" onClick={async event => {
@@ -66,15 +75,16 @@ function Agent({ agent, checkPort }: { agent: AgentView; checkPort: boolean }) {
       ? <time dateTime={lastSeenAt}>{new Date(lastSeenAt).toLocaleString(i18n.language)}</time>
       : <HealthAge iso={lastSeenAt} />}
       {quiet && checkPort && " · " + t(state === "lost" ? "agent.portSilent" : "agent.portAnswers")}</p>}
-    {["late", "duplicate", "stopped", "lost"].includes(state) && <p>{t("agent.hint." + state)}</p>}
+    {["late", "duplicate", "stopped", "lost"].includes(state) && <p>
+      {t(state === "stopped" && isWindows(host?.os) ? "agent.hint.stoppedWindows" : "agent.hint." + state)}</p>}
     <dl>{facts.map(([label, value]) => value && <div key={label}><dt>{t(label)}</dt><dd>{value}</dd></div>)}</dl>
     {!quiet && docker === "off" && <p>{t("agent.docker.turnOn")} <code>sudo dorack-agent docker on</code></p>}
     {!quiet && docker === "stopped" && <p>{t("agent.docker.look")} <code>systemctl status dorack-agent-docker</code></p>}
   </section>;
 }
 
-export function AgentCheck({ setup, name, checkPort, replaces, onDisconnect }: {
-  setup: AgentSetup; name: string; checkPort: boolean; replaces?: string; onDisconnect: () => void;
+export function AgentCheck({ setup, name, os, checkPort, replaces, onDisconnect }: {
+  setup: AgentSetup; name: string; os: unknown; checkPort: boolean; replaces?: string; onDisconnect: () => void;
 }) {
   const { t } = useTranslation();
   const { agent, code, busy } = setup;
@@ -88,7 +98,7 @@ export function AgentCheck({ setup, name, checkPort, replaces, onDisconnect }: {
         {t(code ? "agent.keep" : "agent.reconnect")}</button>
       <button type="button" className="nf-btn agent-off" onClick={onDisconnect}>{t("agent.disconnect")}</button>
     </div>}
-    {(!agent || code) && <Command setup={setup} name={name} />}
+    {(!agent || code) && <Command setup={setup} name={name} os={os} />}
     {agent && code && <p>{t("agent.reconnectHint")}</p>}
     {!agent && replaces && <p>{t("agent.replaces", { method: replaces })}</p>}
     {setup.failed && <p role="alert" className="node-monitor-error">{t("agent.failed")}</p>}
