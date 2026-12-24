@@ -16,20 +16,8 @@ import (
 // Set by the release build.
 var version = "dev"
 
-const usage = `dorack-agent reports the state of this host to Dorack.
-
-  dorack-agent install --url https://dorack.example.com --code XXXX-XXXX-XXXX
-                          connect this host and start the service
-                          add --docker to list this host's containers as well
-  dorack-agent install    start the service again after an update
-  dorack-agent docker on  list this host's containers; "docker off" stops that
-  dorack-agent uninstall  stop the service and remove everything
-  dorack-agent show       print what would be sent
-  dorack-agent version
-`
-
 func main() {
-	log.SetFlags(0) // the journal adds the time
+	log.SetFlags(0) // the system's log adds the time
 	command := ""
 	if len(os.Args) > 1 {
 		command = os.Args[1]
@@ -37,15 +25,9 @@ func main() {
 	var err error
 	switch command {
 	case "run":
-		err = serve()
-	case "list-containers": // the second service
-		ctx, stop := untilStopped()
-		defer stop()
-		err = listContainers(ctx)
+		err = run()
 	case "install":
 		err = install(os.Args[2:])
-	case "docker":
-		err = switchDocker(os.Args[2:])
 	case "uninstall":
 		err = uninstall()
 	case "show":
@@ -55,8 +37,12 @@ func main() {
 	case "help", "--help", "-h":
 		fmt.Print(usage)
 	default:
-		fmt.Fprint(os.Stderr, usage)
-		os.Exit(2)
+		only := more[command] // what this system alone has
+		if only == nil {
+			fmt.Fprint(os.Stderr, usage)
+			os.Exit(2)
+		}
+		err = only(os.Args[2:])
 	}
 	if err != nil {
 		log.Println("dorack-agent:", err)
@@ -64,17 +50,17 @@ func main() {
 	}
 }
 
-func untilStopped() (context.Context, context.CancelFunc) {
-	return signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+func untilStopped(work func(context.Context) error) error {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	return work(ctx)
 }
 
-func serve() error {
+func serve(ctx context.Context) error {
 	saved, err := readConfig(configFile)
 	if err != nil {
 		return err
 	}
-	ctx, stop := untilStopped()
-	defer stop()
 	log.Printf("dorack-agent %s, reporting to %s", version, saved.URL)
 	return newAgent(saved).run(ctx)
 }

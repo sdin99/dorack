@@ -2,10 +2,10 @@ package main
 
 import (
 	"bufio"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
-	"regexp"
 	"slices"
 	"strings"
 )
@@ -23,11 +23,21 @@ var packages = map[string][]string{
 	"redis":      {"redis-server", "redis"},
 }
 
-func readPrograms() map[string]string {
-	installed := map[string]string{}
+// PostgreSQL packages carry their major version in the name: postgresql-17 on
+// Debian, postgresql17-server from postgresql.org for Red Hat.
+func init() {
+	names := []string{"postgresql-server"}
+	for major := 10; major < 30; major++ {
+		names = append(names, fmt.Sprintf("postgresql-%d", major), fmt.Sprintf("postgresql%d-server", major))
+	}
+	packages["postgresql"] = names
+}
+
+func installed() map[string][]string {
+	versions := map[string]string{}
 	if file, err := os.Open("/var/lib/dpkg/status"); err == nil {
 		defer file.Close()
-		installed = dpkgVersions(file)
+		versions = dpkgVersions(file)
 	} else if _, err := os.Stat("/usr/bin/rpm"); err == nil {
 		args := []string{"-q", "--qf", "%{NAME} %{VERSION}\n"}
 		for _, names := range packages {
@@ -37,16 +47,15 @@ func readPrograms() map[string]string {
 		out, _ := exec.Command("/usr/bin/rpm", args...).Output()
 		for line := range strings.Lines(string(out)) {
 			if parts := strings.Fields(line); len(parts) == 2 {
-				installed[parts[0]] = parts[1]
+				versions[parts[0]] = parts[1]
 			}
 		}
 	}
-	found := map[string]string{}
+	found := map[string][]string{}
 	for program, names := range packages {
 		for _, name := range names {
-			if v := plainVersion(installed[name]); v != "" {
-				found[program] = v
-				break
+			if v := versions[name]; v != "" {
+				found[program] = append(found[program], v)
 			}
 		}
 	}
@@ -80,14 +89,4 @@ func dpkgVersions(list io.Reader) map[string]string {
 		}
 	}
 	return found
-}
-
-// 5:28.4.0-1~debian.13~trixie is version 28.4.0, packaged for Debian.
-var upstream = regexp.MustCompile(`^(?:\d+:)?v?(\d+(?:\.\d+)*)`)
-
-func plainVersion(packaged string) string {
-	if m := upstream.FindStringSubmatch(packaged); m != nil {
-		return m[1]
-	}
-	return ""
 }

@@ -18,8 +18,6 @@ import (
 	"time"
 )
 
-const configFile = "/etc/dorack-agent/agent.json"
-
 // The key is made on this host and never leaves it.
 type config struct {
 	URL     string `json:"url"`

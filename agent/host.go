@@ -1,14 +1,10 @@
 package main
 
 import (
-	"net"
 	"os"
 	"regexp"
-	"strconv"
-	"strings"
 
 	"github.com/shirou/gopsutil/v4/cpu"
-	"github.com/shirou/gopsutil/v4/disk"
 	"github.com/shirou/gopsutil/v4/host"
 	"github.com/shirou/gopsutil/v4/mem"
 )
@@ -48,6 +44,25 @@ type metrics struct {
 	UptimeSeconds float64  `json:"uptimeSeconds,omitempty"`
 }
 
+type dockerInfo struct {
+	// none: no Docker here, off: not turned on, on, down: Docker does not
+	// answer, stopped: the service that asks it is not running
+	State      string      `json:"state"`
+	Engine     string      `json:"engine,omitempty"`
+	Total      int         `json:"total,omitempty"`
+	Containers []container `json:"containers,omitempty"`
+}
+
+type container struct {
+	Name     string `json:"name"`
+	Project  string `json:"project,omitempty"`
+	Image    string `json:"image,omitempty"`
+	Label    string `json:"label,omitempty"` // the version its image claims
+	State    string `json:"state"`
+	Health   string `json:"health,omitempty"`
+	ExitCode *int   `json:"exitCode,omitempty"`
+}
+
 // A value that cannot be read is left out. Being alive is the main message.
 func readMetrics() metrics {
 	var m metrics
@@ -59,75 +74,45 @@ func readMetrics() metrics {
 	if v, err := mem.VirtualMemory(); err == nil && v.Total >= v.Available {
 		m.MemoryUsed, m.MemoryTotal = v.Total-v.Available, v.Total
 	}
-	if d, err := disk.Usage("/"); err == nil && d.Total >= d.Free {
-		m.DiskUsed, m.DiskTotal = d.Total-d.Free, d.Total
-	}
-	// Not host.Uptime: inside an LXC container that is the uptime of its host.
-	if raw, err := os.ReadFile("/proc/uptime"); err == nil {
-		first, _, _ := strings.Cut(string(raw), " ")
-		m.UptimeSeconds, _ = strconv.ParseFloat(first, 64)
-	}
+	m.DiskUsed, m.DiskTotal = readDisk()
+	m.UptimeSeconds = readUptime()
 	return m
 }
 
 func readHost() hostInfo {
 	var h hostInfo
 	h.Name, _ = os.Hostname()
-	raw, err := os.ReadFile("/etc/os-release")
-	if err != nil {
-		raw, _ = os.ReadFile("/usr/lib/os-release")
-	}
-	h.OS = prettyName(string(raw))
-	h.Kernel, _ = host.KernelVersion()
+	h.OS, h.Kernel, h.Virtualization = readSystem()
 	h.Arch, _ = host.KernelArch()
 	h.CPUs, _ = cpu.Counts(true)
-	// systemd leaves the kind of container here, readable by everyone.
-	if kind, err := os.ReadFile("/run/systemd/container"); err == nil {
-		h.Virtualization = strings.TrimSpace(string(kind))
-	} else if kind, role, err := host.Virtualization(); err == nil && role == "guest" {
-		h.Virtualization = kind
-	}
 	h.Addresses = readAddresses()
-	h.Programs = readPrograms()
+	h.Programs = oneVersion(installed())
 	return h
 }
 
-func prettyName(release string) string {
-	for line := range strings.Lines(release) {
-		if value, found := strings.CutPrefix(strings.TrimSpace(line), "PRETTY_NAME="); found {
-			return strings.Trim(value, `"'`)
+// oneVersion leaves out a program that is installed in several versions. Which
+// of them runs is not known, and a wrong version is worse than none.
+func oneVersion(found map[string][]string) map[string]string {
+	single := map[string]string{}
+	for program, versions := range found {
+		for _, packaged := range versions {
+			v := plainVersion(packaged)
+			if known := single[program]; v == "" || known != "" && known != v {
+				delete(single, program)
+				break
+			}
+			single[program] = v
 		}
+	}
+	return single
+}
+
+// 5:28.4.0-1~debian.13~trixie is version 28.4.0, packaged for Debian.
+var upstream = regexp.MustCompile(`^(?:\d+:)?v?(\d+(?:\.\d+)*)`)
+
+func plainVersion(packaged string) string {
+	if m := upstream.FindStringSubmatch(packaged); m != nil {
+		return m[1]
 	}
 	return ""
 }
-
-func readAddresses() []address {
-	interfaces, err := net.Interfaces()
-	if err != nil {
-		return nil
-	}
-	var all []address
-	for _, i := range interfaces {
-		if i.Flags&net.FlagUp == 0 || i.Flags&net.FlagLoopback != 0 || guests.MatchString(i.Name) {
-			continue
-		}
-		found, err := i.Addrs()
-		if err != nil {
-			continue
-		}
-		var ips []string
-		for _, a := range found {
-			if n, ok := a.(*net.IPNet); ok && n.IP.IsGlobalUnicast() {
-				ips = append(ips, n.IP.String())
-			}
-		}
-		if len(ips) > 0 {
-			all = append(all, address{Name: i.Name, MAC: i.HardwareAddr.String(), IPs: ips})
-		}
-	}
-	return all
-}
-
-// Networks that containers and guests bring along. There can be many, and none
-// is an address of this host. A bridge somebody named, such as vmbr0, is one.
-var guests = regexp.MustCompile("^(docker|br-[0-9a-f]{12}$|podman|cni|flannel|cali|cilium|lxcbr|lxdbr|virbr|kube-|nodelocaldns)")

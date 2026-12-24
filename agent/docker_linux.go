@@ -33,25 +33,6 @@ const (
 	containersBytes = 40 << 10
 )
 
-type dockerInfo struct {
-	// none: no Docker here, off: not turned on, on, down: Docker does not
-	// answer, stopped: the service that asks it is not running
-	State      string      `json:"state"`
-	Engine     string      `json:"engine,omitempty"`
-	Total      int         `json:"total,omitempty"`
-	Containers []container `json:"containers,omitempty"`
-}
-
-type container struct {
-	Name     string `json:"name"`
-	Project  string `json:"project,omitempty"`
-	Image    string `json:"image,omitempty"`
-	Label    string `json:"label,omitempty"` // the version its image claims
-	State    string `json:"state"`
-	Health   string `json:"health,omitempty"`
-	ExitCode *int   `json:"exitCode,omitempty"`
-}
-
 type docker struct {
 	http   *http.Client
 	images map[string]string // names of images that lost their tag
