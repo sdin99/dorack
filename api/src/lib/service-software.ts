@@ -1,4 +1,5 @@
-import { customAllowed, customId, customOf, nameKey, softwareLabel } from "./custom-software.js";
+import { customAllowed, customId, customOf, nameKey, softwareLabel, type CustomSoftware } from "./custom-software.js";
+import { mcpUrl } from "./mcp-servers.js";
 import { programApi, programApis, programUrl } from "./program-apis.js";
 
 // Shared by the node writer and web editors. A Service exposes these
@@ -13,7 +14,9 @@ export function serviceType(type?: string) {
   return type === "k8s_service" || type === "svc" || type === "hosted_app";
 }
 
-export function serviceProtocols(id: string) {
+export function serviceProtocols(id: string, custom?: CustomSoftware) {
+  // With stdio there is no address to ask.
+  if (custom?.mcp) return custom.mcp.transport === "stdio" ? [] : ["mcp"];
   if (customId(id)) return ["http", "tcp"];
   if (!servicePrograms.has(id)) return [];
   if (programApi(id)) return [id, "http", "tcp"];
@@ -43,8 +46,8 @@ function signature(value: unknown, ip: unknown) {
     const host = (typeof p.host === "string" && p.host.trim()) || (typeof ip === "string" && ip.trim());
     if (host) return JSON.stringify(["tcp", host.toLowerCase(), p.port]);
   }
-  if (programApi(p.type)) {
-    const url = programUrl(p.url);
+  if (p.type === "mcp" || programApi(p.type)) {
+    const url = p.type === "mcp" ? mcpUrl(p.url) : programUrl(p.url);
     return url && JSON.stringify([p.type, url]);
   }
   if (p.type === "http") {
@@ -116,12 +119,12 @@ export function serviceSoftwareError(type: string, after: Bag, before: Bag = {})
       const probe = group === "softwareProbes" ? value : bag(value).endpoint;
       if (probe == null) continue;
       const protocol = bag(probe).type;
-      if (typeof protocol !== "string" || !serviceProtocols(id).includes(protocol)) {
+      if (typeof protocol !== "string" || !serviceProtocols(id, customOf(after, id)).includes(protocol)) {
         return "unsupported software probe for this node type";
       }
       if (customId(id)) {
         const allowedKeys = ["type", "intervalMs", "failureThreshold", "freshnessMultiplier", "timeoutMs",
-          ...(protocol === "http" ? ["url", "expect"] : ["host", "port"])];
+          ...(protocol === "mcp" ? ["url"] : protocol === "http" ? ["url", "expect"] : ["host", "port"])];
         if (Object.keys(bag(probe)).some(k => !allowedKeys.includes(k))) return "invalid custom check options";
         for (const k of ["intervalMs", "failureThreshold", "timeoutMs"]) {
           if (k in bag(probe) && (!Number.isSafeInteger(bag(probe)[k]) || Number(bag(probe)[k]) < 1)) return "invalid check policy";

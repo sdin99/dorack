@@ -21,6 +21,8 @@ export class ValidationError extends Error {
 import { agentProbeError, containerProbeError, isAgentProbe, isContainerProbe } from "../agents/policy.js";
 import { validMultiplier } from "../health/current.js";
 import { NODE_TYPES } from "./node-types.js";
+import { customId } from "./custom-software.js";
+import { mcpUrl } from "./mcp-servers.js";
 import { programApi, programUrl } from "./program-apis.js";
 import { serviceSoftwareError } from "./service-software.js";
 
@@ -103,6 +105,11 @@ function checkProbePolicy(value: unknown, key?: string) {
   if (probe && programApi(probe.type) && (key !== probe.type || !programUrl(probe.url) || badPolicy(probe) ||
     Object.keys(probe).some(k => !["type", "url", ...policyKeys].includes(k)))) {
     throw new ValidationError(`Invalid ${probe.type} check. It takes only that program's own address, without a login.`);
+  }
+  // The check of a registered MCP server, or a node's own.
+  if (probe?.type === "mcp" && ((key && !customId(key)) || !mcpUrl(probe.url) || badPolicy(probe) ||
+    Object.keys(probe).some(k => !["type", "url", ...policyKeys].includes(k)))) {
+    throw new ValidationError("Invalid mcp check. It takes only the server's own address, without a login.");
   }
   if (probe?.type !== "postgresql") return;
   const allowed = ["type", "host", "port", "database", ...policyKeys];

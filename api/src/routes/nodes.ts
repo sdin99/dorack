@@ -341,7 +341,7 @@ nodesRoutes.post("/:id/probe/test", async (c) => {
     const r = await adapter.probe(config, { node, signal: ac.signal, timeoutMs });
     return c.json({
       status: r.status, latencyMs: r.latencyMs, message: r.message,
-      observed: config.type === "postgresql" ? r.observed : undefined,
+      observed: ["postgresql", "mcp"].includes(config.type) ? r.observed : undefined,
     });
   } catch (e) {
     return c.json({ status: "err", message: e instanceof Error ? e.message : String(e) });
