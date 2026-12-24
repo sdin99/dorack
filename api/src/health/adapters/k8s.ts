@@ -12,6 +12,7 @@
 
 import https from "node:https";
 import { readFileSync } from "node:fs";
+import { cnpgFailure, cnpgPath, cnpgShort, cnpgSummary, probeCnpg } from "./cnpg.js";
 import type { DiscoveredNode, HealthStatus, ProbeAdapter, ProbeConfig, ProbeContext, ProbeResult } from "../types.js";
 
 const SA_DIR = "/var/run/secrets/kubernetes.io/serviceaccount";
@@ -360,10 +361,18 @@ export const k8sAdapter: ProbeAdapter = {
     const g = <T,>(path: string): Promise<T> => k8sGet<T>(path, ctx.signal, ctx.timeoutMs);
     const latency = (): number => Math.round(performance.now() - start);
 
-    // Three shapes, chosen by what the config names. `namespace` alone keeps
+    // The shape is chosen by what the config names. `namespace` alone keeps
     // the original behaviour, so nothing that exists today changes.
     const cronjob = (config as any).cronjob;
     const service = (config as any).service;
+    const cnpg = (config as any).cnpg;
+    if (cnpg) {
+      try {
+        return await probeCnpg(ns, String(cnpg), g, latency);
+      } catch (e) {
+        return { ...cnpgFailure(e instanceof Error ? e.message : String(e)), latencyMs: latency() };
+      }
+    }
     if (cronjob || service) {
       const name = String(cronjob || service);
       try {
@@ -409,6 +418,9 @@ export const k8sAdapter: ProbeAdapter = {
         g<any>(`/apis/batch/v1/namespaces/${ns}/cronjobs`),
         g<any>(`/apis/batch/v1/namespaces/${ns}/jobs`),
         g<any>(`/api/v1/namespaces/${ns}`),
+        // Most clusters have no such operator, and most installs from before
+        // this have no permission to look. Neither is a fault.
+        g<any>(cnpgPath(ns)),
       ]);
       const batchOf = (i: number): { items: any[] } | { denied: string } => {
         const r = batch[i];
@@ -420,6 +432,7 @@ export const k8sAdapter: ProbeAdapter = {
       const jobRes = batchOf(1);
       const cronItems: any[] = "items" in cronRes ? cronRes.items : [];
       const jobItems: any[] = "items" in jobRes ? jobRes.items : [];
+      const dbRes = batchOf(3);
       const batchDenied = "denied" in cronRes || "denied" in jobRes;
       const nsDoc = batch[2].status === "fulfilled" ? batch[2].value : null;
       // An unreadable Namespace says nothing about its labels. Retain the
@@ -449,8 +462,10 @@ export const k8sAdapter: ProbeAdapter = {
       // this adapter could not enumerate. Finding nothing is not a clean
       // bill of health; it is the absence of an observation, and it has to
       // say so.
+      const dbItems = "denied" in dbRes ? [] : dbRes.items;
+      const dbShort = dbItems.filter((c) => cnpgShort(c, podItems)).length;
       const observedCount =
-        podItems.length + depItems.length + stsItems.length + cronItems.length + jobItems.length;
+        podItems.length + depItems.length + stsItems.length + cronItems.length + jobItems.length + dbItems.length;
 
       let status: HealthStatus;
       let message: string;
@@ -460,7 +475,7 @@ export const k8sAdapter: ProbeAdapter = {
           ? `nothing observed in ${ns} (and batch/v1 was denied — the ClusterRole may need cronjobs/jobs)`
           : `nothing observed in ${ns} — the namespace is empty, or holds only kinds this probe does not read`;
       } else {
-        status = notReady > 0 ? "warn" : "ok";
+        status = notReady + dbShort > 0 ? "warn" : "ok";
         // Two sentences, because they answer two questions: how much of this
         // namespace is serving, and how its scheduled work went. Merging them
         // was what let 39 finished Job pods read as "ready".
@@ -471,6 +486,7 @@ export const k8sAdapter: ProbeAdapter = {
         if (jobs.succeeded > 0) jobBits.push(`${jobs.succeeded} succeeded`);
         if (jobBits.length > 0) message += ` · jobs: ${jobBits.join(", ")}`;
         if (cronItems.length > 0) message += ` · ${cronItems.length} cronjob(s)`;
+        if (dbShort > 0) message += ` · ${dbShort} database cluster(s) not ready`;
         if (batchDenied) message += " (cronjobs not readable)";
       }
 
@@ -514,6 +530,9 @@ export const k8sAdapter: ProbeAdapter = {
                 lastSuccessfulTime: cj?.status?.lastSuccessfulTime ?? null,
               })),
             },
+        // To pick from when somebody adds one to the map.
+        databases: !("denied" in dbRes) ? { observed: true, items: dbRes.items.map((c) => cnpgSummary(c, podItems)) }
+          : /^k8s 403 /.test(dbRes.denied) ? { observed: false, reason: "forbidden" } : undefined,
         jobs: "denied" in jobRes
           ? { observed: false, reason: "forbidden" }
           : { observed: true, total: jobItems.length, ...jobs },
@@ -524,11 +543,11 @@ export const k8sAdapter: ProbeAdapter = {
       // having Dorack start creating nodes would be a surprise, and one that
       // writes to the map. Off unless asked.
       //
-      // Only kinds a probe can judge on their own become nodes: a Service
-      // and a CronJob each have a probe mode, a Deployment does not. A node
-      // nothing can say anything about sits grey forever, and a map that is
-      // mostly grey is one nobody reads — see the counts above, which is
-      // where Deployments and StatefulSets stay.
+      // Only kinds a probe can judge on their own become nodes: a Service, a
+      // CronJob and a database cluster have a probe mode, a Deployment does
+      // not. A node nothing can say anything about sits grey forever, and a
+      // map that is mostly grey is one nobody reads — see the counts above,
+      // which is where Deployments and StatefulSets stay.
       let discovered: ProbeResult["discovered"];
       if ((config as { discover?: unknown }).discover === true) {
         const found: DiscoveredNode[] = [];
@@ -553,6 +572,12 @@ export const k8sAdapter: ProbeAdapter = {
           for (const cj of cronItems) {
             const name = cj?.metadata?.name;
             if (name) found.push({ coordinate: { namespace: ns, kind: "cronjob", name }, type: "k8s_cronjob", name });
+          }
+        }
+        if (!("denied" in dbRes)) {
+          kindsRead.push("cnpg");
+          for (const { name } of dbRes.items.map((c) => cnpgSummary(c))) {
+            found.push({ coordinate: { namespace: ns, kind: "cnpg", name }, type: "k8s_database", name });
           }
         }
         discovered = { nodes: found, kindsRead };
