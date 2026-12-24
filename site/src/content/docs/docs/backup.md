@@ -20,7 +20,7 @@ Keep these files together on another server or storage device:
 
 | File | Contents |
 | --- | --- |
-| `dorack.dump` | Nodes, connections, monitoring settings and history, accounts, and confirmed versions of runbooks. |
+| `dorack.dump` | Nodes, connections, monitoring settings and history, accounts, and saved versions of runbooks. |
 | `runbooks.tar` | Runbooks and their attachments. |
 | `.env` | Passwords, encryption keys, and settings. |
 | `compose.yaml`, `compose.override.yaml` | The installed version and your container setup. |
