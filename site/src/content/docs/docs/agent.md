@@ -87,9 +87,9 @@ tampering, but others on the network can read the reports.
 
 ### Good to know on Windows
 
-- The program is not code-signed yet. Windows 11 with **Smart App Control** turned
-  on blocks it. Smart App Control has no exceptions for single apps, so use a TCP
-  or HTTP check for such a computer.
+- The program is not code-signed yet, so Windows 11 with **Smart App Control**
+  turned on may block it. Smart App Control has no exceptions for single apps. If
+  it blocks the agent, use a TCP or HTTP check for that computer.
 - When the computer goes to sleep, the reports stop and Dorack reports the signal
   as lost. Use the agent on computers that are always on.
 - Containers in Docker Desktop are not listed.
