@@ -6,7 +6,7 @@ import { useDorack } from "@/lib/data-source/DorackData";
 import type { BellNotice } from "@/lib/data-source/summary-keys";
 import { timeLeft } from "@/lib/tls-time";
 import { checkMessage } from "@/lib/check-message";
-import { channelError } from "@/lib/channel-error";
+import { channelError, messengerNames } from "@/lib/channel-error";
 import { program } from "@/features/lab/node-detail-schema";
 import { dockerDown } from "../../../../api/src/agents/policy";
 import { customId } from "../../../../api/src/lib/custom-software";
@@ -98,8 +98,8 @@ export function AlertsOverlay({ notice, channels, failed, checking, retry, onPic
       title: t("tls." + kind), detail: [detail, paused && t("tls.stillPaused")].filter(Boolean).join(" · ") });
   }
   // People may count on these messages, so say here that none arrive.
-  for (const { id, name, failing } of channels) if (failing) groups.open.push({ id, testId: "channel-notice", route: t("notify.settings"), tone: "warn",
-    at: Date.parse(failing.since), pick: onChannels, title: t("notify.failing", { name }), detail: t(channelError(failing.error)) });
+  for (const { id, kind, name, failing } of channels) if (failing) groups.open.push({ id, testId: "channel-notice", route: t("notify.settings"), tone: "warn",
+    at: Date.parse(failing.since), pick: onChannels, title: t("notify.failing", { name }), detail: t(channelError(failing.error), { app: messengerNames[kind] }) });
   // Keep failures above warnings even when the last certificate check is newer.
   groups.open.sort((a, b) => Number(b.tone === "err") - Number(a.tone === "err") || b.at - a.at);
   groups.history.sort((a, b) => b.at - a.at);

@@ -1,0 +1,147 @@
+import { useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { Trans, useTranslation } from "react-i18next";
+import { GuideLink } from "@/components/GuideLink";
+import { useDorack } from "@/lib/data-source/DorackData";
+import {
+  deleteChannel, saveChannel, testChannel,
+  type ChannelInput, type ChannelTarget, type ChannelView, type Messenger, type TelegramChat,
+} from "@/lib/data-source/api";
+import { channelError, messengerNames } from "@/lib/channel-error";
+import { Choice, codeOf, Logo, Step } from "./ConnectParts";
+import { TelegramSteps } from "./TelegramSteps";
+
+// Errors about the place belong next to it. The others are about the rest of the form.
+const ofForm = ["name", "tags", "secret", "many", "missing", "failed"].map(code => "notify.error." + code);
+
+export function ChannelForm({ kind, channel, onCancel, onDone }: {
+  kind: Messenger; channel?: ChannelView; onCancel: () => void; onDone: () => Promise<void>;
+}) {
+  const { t, i18n } = useTranslation();
+  const { NODES } = useDorack();
+  const id = useId(), app = messengerNames[kind];
+  const [initialLang] = useState<"ko" | "en">(channel?.lang ?? (i18n.resolvedLanguage === "ko" ? "ko" : "en"));
+  const [name, setName] = useState(channel?.name ?? "");
+  // The webhook address, or the bot token. Telegram checks a token before anything else can be done with it.
+  const [typed, setTyped] = useState("");
+  const [bot, setBot] = useState<{ token: string; username: string } | null>(null);
+  const [chat, setChat] = useState<TelegramChat | null>(null);
+  const [some, setSome] = useState(!!channel?.tags);
+  const [tags, setTags] = useState<string[]>(channel?.tags ?? []);
+  const [lang, setLang] = useState(initialLang);
+  const [busy, setBusy] = useState<"test" | "save" | "delete" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [tested, setTested] = useState(false);
+  const confirm = useRef<HTMLDialogElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+
+  // A tag may be gone from every node and still be chosen here.
+  const all = useMemo(() => [...new Set([...Object.values(NODES).flatMap(node => node.tags as string[]), ...(channel?.tags ?? [])])]
+    .sort((a, b) => a.localeCompare(b)), [NODES, channel]);
+  const secret = typed.trim() || undefined;
+  const target: ChannelTarget = kind === "discord" ? { address: secret } : { token: bot?.token, chat: chat ?? undefined };
+  // Without a saved chat, only its name would be missing here. Its key was changed.
+  const keeps = !!channel && channel.chat !== null;
+  const placed = kind === "discord" ? !!channel || !!secret : secret === bot?.token && (keeps || (!!bot && !!chat));
+  const ready = !!name.trim() && placed && (!some || tags.length > 0);
+  const dirty = !!typed || !!chat || name !== (channel?.name ?? "") || lang !== initialLang || some !== !!channel?.tags
+    || (some && [...tags].sort().join("\n") !== [...channel?.tags ?? []].sort().join("\n"));
+  const input: ChannelInput = { kind, name: name.trim(), ...target, tags: some ? tags : null, lang };
+  const changed = <T,>(set: (value: T) => void) => (value: T) => { setError(null); set(value); };
+  // A result is about the place it was for.
+  const moved = <T,>(set: (value: T) => void) => (value: T) => { setTested(false); changed(set)(value); };
+
+  async function run(what: "test" | "save" | "delete", task: () => Promise<unknown>) {
+    if (busy) return;
+    setBusy(what); setError(null);
+    if (what === "test") setTested(false);
+    try {
+      await task();
+      if (what !== "test") return await onDone();
+      setTested(true);
+    } catch (e) {
+      const key = channelError(codeOf(e));
+      setError(key);
+      if (what === "save" && !ofForm.includes(key)) field.current?.focus();
+    }
+    setBusy(null);
+  }
+  const submit = (e: FormEvent) => { e.preventDefault(); if (ready) void run("save", () => saveChannel(input, channel?.id)); };
+  const test = <button type="button" className="settings-btn" data-testid="channel-test" disabled={!!busy || !placed}
+    onClick={() => void run("test", () => testChannel({ kind, ...target, lang, id: channel?.id }))}>{t(busy === "test" ? "notify.testing" : "notify.test")}</button>;
+  const result = error && !ofForm.includes(error) ? <p role="alert" className="settings-err">{t(error, { app })}</p>
+    : tested && <p role="status" className="settings-ok">{t("notify.tested", { app })}</p>;
+
+  return <form onSubmit={submit} data-testid="channel-form" aria-labelledby={id} data-leave={busy ? "busy" : dirty ? "draft" : undefined}>
+    <div className="settings-panel-title settings-panel-head">
+      <Logo kind={kind} />
+      <h2 id={id} tabIndex={-1}>{channel ? t("notify.editNamed", { name: channel.name }) : t("notify.connectTitle", { app })}</h2>
+      <GuideLink page="notifications/" />
+    </div>
+    <ol className="nc-steps">
+      {kind === "telegram" ? <TelegramSteps channel={channel} typed={typed} onTyped={moved(setTyped)} bot={bot} onBot={next => {
+          moved(setBot)(next);
+          // Another bot is not in the chat that was found for this one.
+          if (bot && bot.username !== next.username) setChat(null);
+        }}
+        chat={chat ?? channel?.chat ?? null} onChat={found => {
+          moved(setChat)(found);
+          // A group brings a good name with it.
+          if (!name.trim()) setName(found.type === "private" ? t("notify.telegram.mine") : found.title.slice(0, 60));
+        }} field={field} test={test} result={result} /> : <>
+        {!channel && <Step no={1} done={tested} title={t("notify.step.make")}>
+          <p><Trans t={t} i18nKey="notify.step.makeHint" components={{ b: <b /> }} /></p>
+          <a className="settings-btn" href="https://discord.com/channels/@me" target="_blank" rel="noopener noreferrer">{t("notify.step.open")} ↗</a>
+        </Step>}
+        <Step no={channel ? undefined : 2} done={tested} title={t(channel ? "notify.address" : "notify.step.paste")}>
+          <div className="nc-line">
+            <input ref={field} className="settings-input" type="password" autoComplete="off" spellCheck={false} data-testid="channel-address"
+              aria-label={t("notify.address")} aria-describedby={id + "-url"} value={typed}
+              placeholder={channel ? t("notify.kept") : "https://discord.com/api/webhooks/…"} onChange={e => moved(setTyped)(e.target.value)} />
+            {test}
+          </div>
+          {result}
+          <p className="settings-field-hint" id={id + "-url"}>{t("notify.addressHint")}</p>
+        </Step>
+      </>}
+      <Step no={channel ? undefined : kind === "telegram" ? 4 : 3} title={t("notify.step.choose")}>
+        <div className="nc-fields">
+          <label className="settings-input-row">
+            <span className="settings-input-label">{t("notify.name")}</span>
+            <input className="settings-input" value={name} maxLength={60} placeholder={t("notify.nameSample")} data-testid="channel-name"
+              onChange={e => changed(setName)(e.target.value)} />
+          </label>
+          <div className="settings-input-row">
+            <span className="settings-input-label">{t("notify.lang")}</span>
+            <Choice label={t("notify.lang")} value={lang} onPick={changed(setLang)} options={[["ko", "한국어"], ["en", "English"]]} />
+          </div>
+          <div className="settings-input-row nc-scope">
+            <span className="settings-input-label">{t("notify.scope")}</span>
+            <Choice label={t("notify.scope")} value={some} onPick={changed(setSome)} options={[[false, t("notify.all")], [true, t("notify.some")]]} />
+            <span className="settings-field-hint">{t(some ? "notify.someHint" : "notify.allHint")}</span>
+            {some && <div className="nc-tags" role="group" aria-label={t("notify.some")}>
+              {all.map(tag => <button key={tag} type="button" aria-pressed={tags.includes(tag)}
+                onClick={() => changed(setTags)(tags.includes(tag) ? tags.filter(one => one !== tag) : [...tags, tag])}>#{tag}</button>)}
+              {!all.length && <p className="settings-field-hint">{t("notify.noTags")}</p>}
+            </div>}
+          </div>
+        </div>
+        {error && ofForm.includes(error) && <p role="alert" className="settings-err">{t(error, { app })}</p>}
+        <div className="settings-subcard-actions">
+          {channel && <button type="button" className="settings-btn nc-delete" disabled={!!busy} onClick={() => confirm.current?.showModal()}>{t("notify.delete")}</button>}
+          <button type="button" className="settings-btn" disabled={!!busy} onClick={onCancel}>{t("action.cancel")}</button>
+          <button className="settings-btn settings-btn--primary" data-testid="channel-save" disabled={!!busy || !ready}>
+            {t(channel ? busy === "save" ? "action.saving" : "action.save" : busy === "save" ? "notify.connecting" : "notify.connect")}</button>
+        </div>
+      </Step>
+    </ol>
+    {channel && <dialog ref={confirm} className="sk-dialog" aria-labelledby={id + "-delete"}>
+      <h2 id={id + "-delete"}>{t("notify.deleteTitle", { name: channel.name })}</h2>
+      <p>{t("notify.deleteHint." + kind)}</p>
+      <div className="settings-subcard-actions">
+        <button type="button" className="settings-btn" onClick={() => confirm.current?.close()}>{t("action.cancel")}</button>
+        <button type="button" className="settings-btn settings-btn--primary" data-testid="channel-delete"
+          onClick={() => { confirm.current?.close(); void run("delete", () => deleteChannel(channel.id)); }}>{t("notify.delete")}</button>
+      </div>
+    </dialog>}
+  </form>;
+}
