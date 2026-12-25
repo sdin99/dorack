@@ -1,0 +1,82 @@
+# Takes the pictures of the README, from the root of the repository:
+#   docker compose -f e2e/readme-shots.yaml run --build --rm shots
+#   docker compose -f e2e/readme-shots.yaml down -v
+# readme-shots.mjs drives the app and also plays the example servers.
+# No port is published, so the passwords below protect nothing.
+name: dorack-readme-shots
+
+x-host: &host
+  image: node:22.24.0-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
+  volumes: ["./readme-shots.mjs:/readme-shots.mjs:ro"]
+  entrypoint: [node, /readme-shots.mjs, serve]
+
+services:
+  router:
+    <<: *host
+    command: ["443"]
+    networks: { lab: { ipv4_address: 192.0.2.1 } }
+  nas:
+    <<: *host
+    command: ["22", "445", "2049"]
+    networks: { lab: { ipv4_address: 192.0.2.10 } }
+  pve-01:
+    <<: *host
+    command: ["8006", "9100"]
+    networks: { lab: { ipv4_address: 192.0.2.11 } }
+  gpu-01:
+    <<: *host
+    command: ["22", "11434"]
+    networks: { lab: { ipv4_address: 192.0.2.12 } }
+  db-01:
+    <<: *host
+    command: ["22", "5432"]
+    networks: { lab: { ipv4_address: 192.0.2.21 } }
+  jellyfin:
+    <<: *host
+    command: ["8096"]
+    networks: { lab: { ipv4_address: 192.0.2.23 } }
+  immich:
+    <<: *host
+    command: ["2283"]
+    networks: { lab: { ipv4_address: 192.0.2.24 } }
+
+  postgres:
+    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    environment: { POSTGRES_USER: dorack, POSTGRES_DB: dorack, POSTGRES_PASSWORD: readme-shots }
+    healthcheck: { test: [CMD, pg_isready, -U, dorack, -d, dorack], interval: 2s, retries: 30 }
+
+  dorack:
+    build: ..
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: dorack
+      POSTGRES_USERNAME: dorack
+      POSTGRES_PASSWORD: readme-shots
+      DORACK_ADMIN_PASSWORD: readme-shots
+      DORACK_COOKIE_SECURE: "false"
+      DORACK_RUNBOOKS_DIR: /tmp/runbooks
+    healthcheck: { test: [CMD, node, -e, "fetch('http://127.0.0.1:3001/api/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"], interval: 2s, retries: 60 }
+    depends_on: { postgres: { condition: service_healthy } }
+    networks: { default: {}, lab: { ipv4_address: 192.0.2.200 } }
+
+  shots:
+    image: mcr.microsoft.com/playwright:v1.63.0-noble
+    ipc: host
+    working_dir: /work
+    command: sh -c "npm install --silent --no-audit --no-fund @playwright/test@1.63.0 && cp /repo/e2e/readme-shots.mjs . && node readme-shots.mjs"
+    environment: { BASE_URL: "http://dorack:3001", ADMIN_PASSWORD: readme-shots, OUT: /repo/readme/images }
+    volumes: ["..:/repo"]
+    depends_on:
+      dorack: { condition: service_healthy }
+      router: &started { condition: service_started }
+      nas: *started
+      pve-01: *started
+      gpu-01: *started
+      db-01: *started
+      jellyfin: *started
+      immich: *started
+    networks: { default: {}, lab: { ipv4_address: 192.0.2.250 } }
+
+networks:
+  lab:
+    ipam: { config: [{ subnet: 192.0.2.0/24, gateway: 192.0.2.254 }] }
