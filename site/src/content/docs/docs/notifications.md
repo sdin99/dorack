@@ -314,6 +314,7 @@ Dorack tries again at growing intervals. After three failed attempts, the reason
 | Could not reach the ntfy server. Could not reach the Webhook server. | Check the address and the port. The Dorack container has to reach it, so `localhost` does not work. |
 | Could not reach the mail server. The mail server did not answer in time. | Check the firewall of the server for outgoing connections on port 587 or 465. Some cloud and internet providers block mail ports. |
 | The saved connection cannot be decrypted. | [`DORACK_AUTH_SECRET`](/docs/configuration/#auth) has changed. Enter the URL, the token or the mail password again. |
+| This version of Dorack does not support this connection. | It was created in a newer version, and Dorack has gone back to an older one. After you update again, Dorack sends the messages that are less than 24 hours old. If you no longer need the connection, delete it. |
 
 When Dorack stops, its messages stop too. Use a monitoring tool that runs elsewhere to watch the server
 that Dorack runs on.
