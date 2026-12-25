@@ -5,6 +5,7 @@ on:
     branches: [main]
   schedule:
     - cron: "40 6 * * 1"   # re-scan weekly with a fresh CVE database even if the code did not change
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -16,3 +17,21 @@ jobs:
   # The job name 'scan' becomes the check name 'scan / ...' that the main branch ruleset requires.
   scan:
     uses: ./.github/workflows/security-scan.yml
+
+  # The image that people install today. It ages without any change here.
+  published:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    env:
+      TRIVY_VERSION: "0.70.0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Known vulnerabilities in the latest release
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/compose.yaml" "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/compose.yaml"
+          image=$(sed -n 's/^  image: \(ghcr\.io.*\)$/\1/p' "$RUNNER_TEMP/compose.yaml")
+          echo "$image"
+          rc=0
+          node scripts/check-base-versions.mjs --image "$image" || rc=1
+          bash scripts/scan-image.sh "$image" || rc=1
+          exit $rc

@@ -192,6 +192,9 @@ Count an opening as active only while `closedAt` is null and
 disabled collection, warnings and expired readings leave resolution pending.
 Changing the primary check preserves open incidents.
 
+The app shows failures that share a cause as one alert. The API returns each
+check on its own.
+
 Subscribe to server-sent events at `GET /api/events`. The server sends
 `health.changed` after saving a check transition or incident and
 `inventory.changed` after saving a node edit. Refresh inventory and alerts

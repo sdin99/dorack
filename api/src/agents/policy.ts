@@ -97,6 +97,7 @@ export function agentState(now: {
 export const CONTAINER_DOWN_AFTER_MS = 30_000;
 
 type Reading = { status: HealthStatus; message: string };
+export const dockerDown: Reading = { status: "err", message: "Docker does not answer" };
 
 // Null means nothing is known yet, so the last reading stays.
 export function containerState(name: string, docker: DockerFacts | undefined, host: AgentState): Reading | null {
@@ -104,7 +105,7 @@ export function containerState(name: string, docker: DockerFacts | undefined, ho
   if (host === "disconnected") return agentStatus.disconnected;
   // The host itself raises the alert. One for each of its containers would not help.
   if (host === "lost" || host === "stopped") return { status: "unknown", message: "the agent on its host is silent" };
-  if (docker?.state === "down") return { status: "err", message: "Docker does not answer" };
+  if (docker?.state === "down") return dockerDown;
   if (docker?.state !== "on") return { status: "unknown", message: "containers are not listed" };
   const found = docker.containers?.find(c => c.name === name);
   if (!found) return (docker.total ?? 0) > (docker.containers?.length ?? 0)

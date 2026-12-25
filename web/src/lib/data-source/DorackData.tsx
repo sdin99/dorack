@@ -35,6 +35,7 @@ import { history, inverse, identity, recordEdit } from "@/lib/history";
 import { siblingSort } from "@/lib/sort";
 import { slugify, uniqueSlug } from "@/lib/slug";
 import { getOverride, setOverride } from "@/lib/data";
+import { findOutages, type Outage } from "../../../../api/src/health/causes";
 
 // ──────────────────────────────────────────────────────────────────────
 
@@ -71,6 +72,8 @@ interface DorackData {
   runbookError: boolean;
   retryRunbooks: () => void;
   ALERTS: any[];
+  // The failures among them that need action, each below what caused it.
+  OUTAGES: Outage<any>[];
   FAVORITES: string[];
 
   // Git status (Phase 4) — read-only snapshot polled every 10s and
@@ -366,8 +369,9 @@ function DataInner({ children }: { children: ReactNode }) {
       const state = matches && a.checkKey && node.currentHealth?.checks[a.checkKey]?.status;
       return { ...a, open, paused: open && state !== "err",
         active: a.eventKind ? open && state === "err" : a.severity !== "ok",
-        target: matches ? a.nodeId : null };
+        target: matches ? a.nodeId : null, since: Date.parse(a.createdAt) };
     });
+    const OUTAGES = findOutages(NODES, inv.data?.edges ?? [], ALERTS.filter(a => a.active && a.eventKind) as any[], siblingSort);
     // lab mockup expects [{id, label}] for FAVORITES; legacy mock used string[]
     const FAVORITES = loadFavorites().filter(id => NODES[id]).map((id) => ({
       id,
@@ -443,6 +447,7 @@ function DataInner({ children }: { children: ReactNode }) {
       runbookError: rbs.isError,
       retryRunbooks: () => void rbs.refetch(),
       ALERTS,
+      OUTAGES,
       FAVORITES,
       gitStatus: gitQ.data,
       getNode,

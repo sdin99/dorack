@@ -1471,9 +1471,22 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 .alert-route { display: block; color: var(--accent); font-size: 13px; font-weight: 550; margin-top: 6px; }
 .alert-route span { margin-left: 3px; }
 .alert-age { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--fg-3); text-align: right; }
-.alerts-list .alert-row + .alert-row { border-top: 1px solid var(--border); }
+.alerts-list .alert-item + .alert-item { border-top: 1px solid var(--border); }
+/* What failed along with the row above it, in line with its text. */
+.alert-others { padding: 0 20px 12px 50px; margin-top: -4px; }
+.alert-others button { min-height: 32px; text-align: left; overflow-wrap: anywhere; }
+.alert-others > button { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); font: 500 13px/20px var(--sans); }
+.alert-others > button:hover { text-decoration: underline; }
+.alert-others > button[aria-expanded=true] svg { transform: rotate(180deg); }
+.alert-others ul { list-style: none; margin: 0; padding: 0; }
+.alert-others li button { display: flex; align-items: center; justify-content: flex-start; gap: 10px; width: 100%; font: 13px/20px var(--sans); color: var(--fg-2); }
+.alert-others li button::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--err); }
+.alert-others li button:hover { background: var(--hover-bg); color: var(--fg-1); }
 @media (max-width: 767px) {
   .alerts-list .alert-row { padding: 14px 18px; }
+  .alert-others { padding: 0 18px 12px 48px; }
+  .alert-others button { min-height: 44px; }
+  .alert-others > button, .alert-others li button { font-size: 14px; }
   .alert-title { font-size: 15px; }
   .alert-detail { font-size: 14px; line-height: 22px; }
 }

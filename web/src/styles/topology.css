@@ -212,6 +212,9 @@
   gap: 12px; overflow-x: auto; scrollbar-width: thin;
 }
 .sheet-tabs:has(> :nth-child(4)) button { flex: none; white-space: nowrap; font-size: 13px; }
+/* English words are wider: five tabs fit a narrow panel without their counts. */
+.sheet-tabs:lang(en):has(> :nth-child(5)) { container-type: inline-size; gap: 8px; }
+@container (max-width: 335px) { .sheet-tabs:lang(en):has(> :nth-child(5)) button span { display: none; } }
 .nd-overview-alert {
   padding: 10px 14px; gap: 4px; border-color: color-mix(in oklab, var(--err) 36%, var(--border));
   background: color-mix(in oklab, var(--err) 8%, var(--surface-1));
@@ -278,6 +281,13 @@
 .sheet .nd-rel-del { order: 2; width: 32px; height: 32px; }
 .sheet .nd-child-name { font: 500 14px var(--sans); }
 .sheet .nd-child { grid-template-columns: 20px minmax(0,1fr) auto 8px; }
+/* Two texts share the row, and both give way when it is too short. */
+.sheet .nd-impact .nd-child { display: flex; }
+.nd-impact .nd-child-name, .nd-impact-why { min-width: 0; }
+.nd-impact .nd-child > :not(.nd-child-name, .nd-impact-why) { flex: none; }
+.nd-impact > p { margin: 0; font-size: 13px; line-height: 20px; color: var(--fg-3); }
+.nd-impact-why { margin-left: auto; font-size: 13px; color: var(--fg-3); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nd-impact > .sw-link { justify-self: start; align-self: flex-start; }
 .sheet .nd-rel-node { justify-content: flex-start; }
 .sheet .nd-rel-node .nd-child-name { flex: 1; }
 .sheet .nd-rel > span[title] { width: 16px; text-align: center; }

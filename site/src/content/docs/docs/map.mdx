@@ -39,7 +39,7 @@ browser only.
 ## Connect nodes
 
 Drag from the dot at the edge of a node to another node, then choose the relationship. You can also open the
-**Connections** tab of a node and select **Add connection**. On a phone, use the tab.
+**Links** tab of a node and select **Add connection**. On a phone, use the tab.
 
 | Relationship | Meaning when you connect A to B | Example |
 | --- | --- | --- |
@@ -52,6 +52,19 @@ Select the line of a connection to change its relationship or direction, or to c
 the target node.
 
 Select **Connections** above the map to arrange nodes by their connections instead of their parents.
+
+## Check the impact
+
+**Impact** in the Overview tab of a node lists the nodes that are affected if that node stops. Check it before a
+restart or an update.
+
+<Shot name="impact" alt="The nodes that are affected if a NAS stops, each with its relationship" />
+
+The list has the child nodes, and follows the **depends on**, **mounts**, and **runs on** connections from there.
+It does not follow **routes to**. If no node is affected, the list is not shown.
+
+A node that runs in several places, such as a cluster, is shown as **1 of 3 hosts**. It may keep running in the
+other places, so the nodes that depend on it are not listed.
 
 ## Register software
 

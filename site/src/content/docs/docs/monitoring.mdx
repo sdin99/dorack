@@ -81,7 +81,8 @@ check of the node itself. If another check fails, the node shows the number of f
 
 Before you shut down or update a server, select **Maintenance** in the Monitoring tab and then
 **Start maintenance**. All checks of that node and its software stop, so they raise no alerts. Checks of child
-nodes continue. Put those nodes in maintenance too if you need to.
+nodes continue. Put those nodes in maintenance too if you need to. The Overview tab lists the other nodes that
+are affected under [Impact](/docs/map/#check-the-impact).
 
 When you are done, select **End maintenance**. Maintenance does not end by itself.
 
@@ -99,5 +100,26 @@ An error creates an alert. Open alerts with the bell button at the top.
 
 A failing check has one alert until it recovers. When the check succeeds again, the alert moves to
 **Recent history**. Select an alert to open its node.
+
+### Checks that fail together
+
+When several checks fail together, only the failure that looks like the cause is shown. If a server stops, its
+virtual machines and containers are grouped as **checks failed along with it**. Select that text to see the
+list. The number on the bell counts these groups.
+
+Dorack finds the cause by following the relationships on the map.
+
+| Relationship | Grouped when |
+| --- | --- |
+| parent, runs on | The parent, or the node it runs on, has failed too. |
+| depends on | The node it needs has failed too. If the connection names software, the check of that software decides. |
+| mounts | The node with the storage has failed too. |
+| routes to | Never. |
+
+- If a node in between is healthy, the nodes above it are not seen as the cause.
+- If a host is healthy but Docker on it has stopped, the containers of that host are grouped under Docker.
+- Failures that began more than 10 minutes apart are shown separately.
+- Dorack does not know about relationships that are not on the map. Checks that fail at the same time by
+  chance may be grouped.
 
 Alerts appear only in Dorack. Sending them by email or messenger is not supported yet.

@@ -1184,7 +1184,7 @@ const noTags: string[] = [];
 // ─── Main App ──────────────────────────────────────────────────────
 export function App() {
   const { t } = useTranslation();
-  const { NODES, EDGES, RUNBOOKS, ALERTS, getPath, createNode, updateNode, archivedNodes, refreshNodes,
+  const { NODES, EDGES, RUNBOOKS, ALERTS, OUTAGES, getPath, createNode, updateNode, archivedNodes, refreshNodes,
           saveConnection, bulkUpdate, inventoryRead, alertsRead } = useDorack();
   const isDesktop = useIsDesktop();
   const navigate = useNavigate();
@@ -1483,7 +1483,7 @@ export function App() {
 
   const alertsCount = {
     err: ALERTS.some(a => a.active && a.severity === 'err') || noticeSeverity(tlsNotice) === "err",
-    total: ALERTS.filter(a => a.active).length + (tlsNotice && tlsNotice.kind !== "recovered" ? 1 : 0),
+    total: OUTAGES.length + ALERTS.filter(a => a.active && !a.eventKind).length + (tlsNotice && tlsNotice.kind !== "recovered" ? 1 : 0),
   };
 
   // ── Phase 3B handlers ──────────────────────────────────────────────
