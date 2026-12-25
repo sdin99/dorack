@@ -1,5 +1,5 @@
 .nc p, .nc h3 { margin: 0; }
-.nc :is(p, h3, .settings-field-hint) { word-break: keep-all; }
+.nc :is(p, h3, .settings-field-hint, .settings-err) { word-break: keep-all; }
 .nc h3 { font-size: var(--text-body); font-weight: 650; color: var(--fg-1); }
 .nc .settings-panel-head h2 { flex: 1; min-width: 0; overflow-wrap: anywhere; outline: none; }
 .nc-back { align-self: flex-start; min-height: 32px; margin-bottom: 8px; color: var(--fg-3); font-size: var(--text-sm); }

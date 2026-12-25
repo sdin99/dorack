@@ -131,7 +131,7 @@ test("a bot is checked, a group is found by its link, and the token is never sho
 test("the messengers have cards of one height at every width", async ({ page }) => {
   await page.goto("/settings/notifications");
   const tiles = page.locator(".nc-tile");
-  await expect(tiles).toHaveCount(5);
+  await expect(tiles).toHaveCount(6);
   const heights = () => tiles.evaluateAll(all => new Set(all.map(one => Math.round(one.getBoundingClientRect().height))).size);
   for (const width of [320, 375, 620, 760, 900, 1024, 1280, 1600]) {
     await page.setViewportSize({ width, height: 800 });

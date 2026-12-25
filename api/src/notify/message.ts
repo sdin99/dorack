@@ -82,14 +82,18 @@ export function reasonFor(message?: string): Reason | null {
   return /^-?\d{1,6}$/.test(found!.value ?? "") ? { name, value: found!.value } : null;
 }
 
+/** After so many days without a message, a workflow in Teams gets one that keeps it on. */
+export const QUIET_DAYS = 45;
+
 const texts = {
   ko: {
     failed: (what: string) => what + " 장애", recovered: (what: string) => what + " 복구",
     since: "{{time}}부터", ago: (time: string) => time + " 전부터", now: "방금부터", back: "{{time}}", down: (time: string) => "장애 시간 " + time,
     others: (n: number) => `함께 실패한 노드 ${n}개`, alsoBack: (n: number) => `함께 복구된 노드 ${n}개`,
     remaining: (n: number) => `아직 복구되지 않은 노드 ${n}개`, more: (n: number) => `외 ${n}개`,
-    runbooks: "런북", open: "도락에서 열기", units: ["일", "시간", "분"], moment: "1분 미만",
+    runbook: "런북", runbooks: "런북", open: "도락에서 열기", units: ["일", "시간", "분"], moment: "1분 미만",
     test: ["테스트 알림", "장애와 복구 알림을 이곳으로 보냅니다.", "예시 노드"],
+    quiet: ["연결 확인", `${QUIET_DAYS}일 동안 보낸 알림이 없어 연결이 작동하는지 확인했습니다. 필요한 조치는 없습니다.`],
   },
   en: {
     failed: (what: string) => what + " is down", recovered: (what: string) => what + " recovered",
@@ -97,8 +101,9 @@ const texts = {
     others: (n: number) => `Failed along with it: ${n} ${n === 1 ? "node" : "nodes"}`,
     alsoBack: (n: number) => `Also recovered: ${n} ${n === 1 ? "node" : "nodes"}`,
     remaining: (n: number) => `Not recovered yet: ${n} ${n === 1 ? "node" : "nodes"}`, more: (n: number) => `and ${n} more`,
-    runbooks: "Runbooks", open: "Open in Dorack", units: [" d", " h", " min"], moment: "less than a minute",
+    runbook: "Runbook", runbooks: "Runbooks", open: "Open in Dorack", units: [" d", " h", " min"], moment: "less than a minute",
     test: ["Test alert", "Failures and recoveries will be sent here.", "Example node"],
+    quiet: ["Connection check", `There were no alerts for ${QUIET_DAYS} days, so Dorack checked that the connection works. There is nothing to do.`],
   },
 } satisfies Record<Lang, object>;
 export const textsOf = (lang: Lang) => texts[lang];
@@ -152,6 +157,11 @@ export function testNotice(lang: Lang): Notice {
   return { tone: "info", title, line, brief: line, lists: [], runbooks: [], id: "00000000-0000-0000-0000-000000000000",
     facts: { node: { id: "example-node", name, tags: ["example"], program: null }, reason: { code: "timeout", text: reasons.timeout[lang === "ko" ? 0 : 1] },
       since: Date.now(), recoveredAt: null, others: [], remaining: [] } };
+}
+
+export function quietNotice(lang: Lang): Notice {
+  const [title, line] = texts[lang].quiet;
+  return { ...testNotice(lang), title, line, brief: line };
 }
 
 /** Without any layout. `max` is how long each list of names may get. */

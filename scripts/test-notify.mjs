@@ -5,12 +5,13 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { discordMessage, discordWebhook, sendDiscord } from "../api/dist/notify/discord.js";
 import { mailAccount, mailAddress, mailMessage, mailPlace, mailProblem, readAccount, readPlace, sendMail } from "../api/dist/notify/mail.js";
-import { concerns, duration, noticeOf, reasonFor, testNotice } from "../api/dist/notify/message.js";
+import { concerns, duration, noticeOf, quietNotice, reasonFor, testNotice } from "../api/dist/notify/message.js";
 import { accessToken, ntfyMessage, readNtfy, sendNtfy, topicName } from "../api/dist/notify/ntfy.js";
 import { plan } from "../api/dist/notify/plan.js";
 import { programName } from "../api/dist/notify/programs.js";
 import { botToken, chatId, chatOf, findChat, readBot, readChat, readTarget, sendTelegram, telegramMessage, wordsOf } from "../api/dist/notify/telegram.js";
 import { webAddress } from "../api/dist/notify/send.js";
+import { sendTeams, teamsMessage, teamsWebhook } from "../api/dist/notify/teams.js";
 import { headerName, headerValue, readWebhook, sendWebhook, webhookBody, webhookUrl } from "../api/dist/notify/webhook.js";
 
 const S = 1000, TICK = 5 * S;
@@ -322,6 +323,49 @@ reply(200, taken);
 await sendNtfy({ ...phone, token: "tk_example" }, {});
 assert.equal(calls[0][1].headers.Authorization, "Bearer tk_example");
 
+// ── Teams ──
+{
+  const work = "https://example.westeurope.environment.api.powerplatform.com/workflows/x/triggers/manual/paths/invoke?api-version=1&sig=example";
+  assert.deepEqual(teamsWebhook(` ${work.replace(".com/", ".com:443/")}#x `), { url: work });
+  // Wherever Microsoft puts them next, they are signed.
+  assert.deepEqual(teamsWebhook("https://flows.example.com/x?sig=example"), { url: "https://flows.example.com/x?sig=example" });
+  for (const old of ["https://example.webhook.office.com/webhookb2/a@b/IncomingWebhook/c/d", "https://outlook.office.com/webhook/a", "https://outlook.office365.com/webhook/a?sig=x"]) assert.equal(teamsWebhook(old), "retired", old);
+  for (const wrong of [null, "", "x", "https://example.com/hook", hook, work.replace("https", "http"), work.replace("https://", "https://a:b@"), "https://example.com/?sig=", "https://api.powerplatform.com.example.com/x", work + "a".repeat(2000)])
+    assert.equal(teamsWebhook(wrong), "workflow", String(wrong));
+
+  const cardOf = message => { const [{ contentType, contentUrl, content }, ...more] = message.attachments;
+    assert.deepEqual([message.type, contentType, contentUrl, content.type, more], ["message", "application/vnd.microsoft.card.adaptive", null, "AdaptiveCard", []]); return content; };
+  const words = card => card.body.flatMap(block => block.items ?? block).map(block => block.text ?? block.inlines.map(({ text }) => text).join(""));
+  const down = cardOf(teamsMessage(noticeOf(ko, "o1", opened), "ko")), up = cardOf(teamsMessage(noticeOf(english, "o1", opened, done), "en"));
+  assert.deepEqual(words(down), ["pve-01 장애", "{{DATE(2025-12-25T05:22:00Z, SHORT)}} {{TIME(2025-12-25T05:22:00Z)}}부터 · 에이전트 연결 끊김", "함께 실패한 노드 2개", "media-vm, db-vm"]);
+  assert.deepEqual(down.actions, [{ type: "Action.OpenUrl", title: "도락에서 열기", url: "https://dorack.example.com/?node=pve%2001" },
+    { type: "Action.OpenUrl", title: "런북: 서버가 응답하지 않을 때", url: "https://dorack.example.com/runbooks/host-down" }]);
+  // Without the address of Dorack nothing can be opened. A runbook is still named.
+  assert.deepEqual([up.body[0].style, up.actions, words(up)[0]], ["good", undefined, "pve-01 recovered"]);
+  assert.deepEqual(words(cardOf(teamsMessage(noticeOf({ ...ko, baseUrl: null }, "o1", opened), "ko"))).slice(-2), ["런북", "서버가 응답하지 않을 때"]);
+  assert.equal(down.body[0].style, "attention");
+  const check = cardOf(teamsMessage(quietNotice("ko"), "ko"));
+  assert.deepEqual([check.body[0].style, ...words(check)], ["accent", "연결 확인", "45일 동안 보낸 알림이 없어 연결이 작동하는지 확인했습니다. 필요한 조치는 없습니다."]);
+  // Only our own words may be read as Markdown. A name stands where there is none.
+  const link = "[x](https://example.com) **big** {{DATE(2025-12-25T05:22:00Z)}}";
+  const odd = cardOf(teamsMessage(noticeOf(ko, "o1", { ...opened, cause: { ...opened.cause, name: link }, others: [node(link)] }), "ko"));
+  assert.ok(odd.body.flatMap(block => block.items ?? block).filter(block => block.type === "TextBlock").every(block => !block.text.includes("example.com")));
+  assert.equal(words(odd)[0], link + " 장애");
+  const crowded = teamsMessage(noticeOf(ko, "o1", { ...opened, others: crowd.map(one => ({ ...one, name: "가".repeat(120) + one.name })), runbooks: Array.from({ length: 3 }, (_, i) => ({ id: "x".repeat(200) + i, title: "가".repeat(300) })) },
+    { closed: { recovered: crowd.slice(0, 200), remaining: crowd.slice(200) }, at: done.at }), "ko");
+  assert.ok(Buffer.byteLength(JSON.stringify(crowded)) < 28_000, "Teams takes 28 KB");
+  assert.ok(Buffer.byteLength(JSON.stringify(teamsMessage(noticeOf(ko, "o1", { ...opened, others: crowd.map(one => ({ ...one, name: "가".repeat(120) + one.name })), runbooks: Array.from({ length: 3 }, (_, i) => ({ id: "x".repeat(200) + i, title: "가".repeat(300) })) }), "ko"))) < 28_000);
+
+  for (const [status, body, wanted, headers] of [[202, null, { ok: true }], [200, { ok: 1 }, { ok: true }], [404, { error: { code: "WorkflowNotFound" } }, { ok: false, error: "absent" }],
+    [400, { error: { code: "WorkflowTriggerIsNotEnabled" } }, { ok: false, error: "absent" }], [400, { error: { code: "InvalidJson" } }, { ok: false, error: "rejected" }], [401, { error: { code: "Unauthorized" } }, { ok: false, error: "denied" }],
+    [403, null, { ok: false, error: "denied" }], [502, "x", { ok: false, error: "server" }], [302, null, { ok: false, error: "moved" }, { Location: "https://example.com" }], [429, null, { ok: false, error: "limited", retryAfterMs: 9000 }, { "Retry-After": "9" }]]) {
+    reply(status, body, headers);
+    assert.deepEqual(await sendTeams(work, crowded), wanted, String(status));
+    assert.equal(calls.length, 1, "a redirect is not followed");
+  }
+  assert.deepEqual([calls[0][0], calls[0][1].method, calls[0][1].redirect, calls[0][1].headers.Authorization], [work, "POST", "manual", undefined]);
+}
+
 // ── Webhook ──
 for (const [value, wanted] of [["https://n8n.example.com/webhook/a?b=c#d", "https://n8n.example.com/webhook/a?b=c"], [" http://192.0.2.7:5678/webhook/x ", "http://192.0.2.7:5678/webhook/x"],
   ["n8n.example.com", null], ["https://a:b@n8n.example.com/x", null], ["file:///etc/passwd", null], ["https://example.com/" + "a".repeat(2000), null], [1, null]]) assert.equal(webhookUrl(value), wanted, String(value));
@@ -477,4 +521,4 @@ shut();
 assert.deepEqual(await sendMail({ ...box, host: "127.0.0.1", port: free, security: "none" }, readers, failed), { ok: false, error: "unreachable" });
 for (const [error, wanted] of [[{ code: "ESOCKET", message: "self-signed certificate" }, "certificate"], [{ code: "ESOCKET", message: "Hostname/IP does not match certificate's altnames: x" }, "certificate"],
   [{ code: "ETIMEDOUT", message: "Greeting never received" }, "timeout"], [{ code: "EDNS", message: "getaddrinfo ENOTFOUND x" }, "unreachable"], [null, "unreachable"]]) assert.deepEqual(mailProblem(error), { ok: false, error: wanted });
-console.log("ok: outages over time, their words, Discord, Telegram, ntfy, mail and webhooks");
+console.log("ok: outages over time, their words, Discord, Telegram, Teams, ntfy, mail and webhooks");
