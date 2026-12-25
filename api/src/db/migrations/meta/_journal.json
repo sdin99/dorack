@@ -148,6 +148,13 @@
       "when": 1798166741375,
       "tag": "0020_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798184475822,
+      "tag": "0021_mail_account",
+      "breakpoints": true
     }
   ]
 }

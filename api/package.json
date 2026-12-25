@@ -21,6 +21,7 @@
     "gray-matter": "^4.0.3",
     "hono": "^4.13.26",
     "isomorphic-git": "^1.38.8",
+    "nodemailer": "11.1.0",
     "postgres": "^3.4.5",
     "remark-directive": "4.0.0",
     "remark-gfm": "4.0.1",

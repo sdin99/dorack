@@ -2,7 +2,9 @@
 // about them, then how each messenger gets it. Nothing leaves this machine.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { discordMessage, discordWebhook, sendDiscord } from "../api/dist/notify/discord.js";
+import { mailAccount, mailAddress, mailMessage, mailPlace, mailProblem, readAccount, readPlace, sendMail } from "../api/dist/notify/mail.js";
 import { concerns, duration, noticeOf, reasonFor, testNotice } from "../api/dist/notify/message.js";
 import { accessToken, ntfyMessage, readNtfy, sendNtfy, topicName } from "../api/dist/notify/ntfy.js";
 import { plan } from "../api/dist/notify/plan.js";
@@ -351,4 +353,128 @@ assert.deepEqual([calls[0][0], calls[0][1].method, calls[0][1].redirect, calls[0
 globalThis.fetch = async () => { throw Object.assign(new TypeError("fetch failed"), { cause: { code: "DEPTH_ZERO_SELF_SIGNED_CERT" } }); };
 assert.deepEqual(await sendWebhook(flow, sent), { ok: false, error: "certificate" });
 globalThis.fetch = real;
-console.log("ok: outages over time, their words, Discord, Telegram, ntfy and webhooks");
+// ── Mail ──
+for (const [value, wanted] of [["me@example.com", "me@example.com"], [" a.b+c@mail.example.co.kr ", "a.b+c@mail.example.co.kr"], ["root@nas", "root@nas"], ["me", null], ["me@", null], ["a@b@example.com", null], ["a b@example.com", null],
+  ["me@example.com\r\nBcc: x@example.com", null], ['"a@evil.example"@example.com', null], ["Ada <me@example.com>", null], ["me@example.com, you@example.com", null], ["me@(x)example.com", null], ["me@-example.com", null],
+  ["me@example..com", null], ["나@example.com", null], ["a".repeat(65) + "@example.com", null], [["me@example.com"], null], [null, null]]) assert.equal(mailAddress(value), wanted, String(value));
+const box = { address: "alerts@example.com", host: "smtp.example.com", port: 587, security: "starttls" }, login = { user: "alerts@example.com", password: "example only" };
+assert.deepEqual(mailAccount({ ...box, password: login.password }), { ...box, login }, "the user is the address unless it is given");
+assert.deepEqual(mailAccount({ ...box, user: "relay", password: "x" }).login, { user: "relay", password: "x" });
+for (const empty of [{}, { user: "", password: null }, { user: null }]) assert.deepEqual(mailAccount({ ...box, ...empty }), box);
+for (const [change, wanted] of [[{ address: "x" }, "sender"], [{ host: "smtp.example.com/x" }, "smtp"], [{ host: "https://smtp.example.com" }, "smtp"], [{ host: "" }, "smtp"], [{ port: "587" }, "smtp"], [{ port: 0 }, "smtp"], [{ port: 65536 }, "smtp"],
+  [{ security: "ssl" }, "smtp"], [{ user: "relay" }, "password"], [{ password: "" }, "password"], [{ password: "a\r\nQUIT" }, "password"], [{ user: "a\u0000b", password: "x" }, "password"]]) assert.equal(mailAccount({ ...box, ...change }), wanted, JSON.stringify(change));
+for (const host of ["192.0.2.7", "2001:db8::7", "nas"]) assert.equal(mailAccount({ ...box, host }).host, host);
+for (const saved of [box, { ...box, login }]) assert.deepEqual(readAccount(JSON.stringify(saved)), saved);
+for (const wrong of ["", "null", "{}", JSON.stringify({ ...box, login: { user: "x" } })]) assert.equal(readAccount(wrong), null);
+const readers = { to: ["ada@example.com", "lin@example.com"], zone: "Asia/Seoul" };
+assert.deepEqual(mailPlace({ ...readers, to: [...readers.to, " ada@example.com "] }), readers);
+for (const [change, wanted] of [[{ to: [] }, "to"], [{ to: "ada@example.com" }, "to"], [{ to: ["ada"] }, "to"], [{ to: Array.from({ length: 11 }, (_, i) => `a${i}@example.com`) }, "to"], [{ zone: "Mars/Base" }, "zone"], [{ zone: undefined }, "zone"]])
+  assert.equal(mailPlace({ ...readers, ...change }), wanted, JSON.stringify(change));
+assert.deepEqual(readPlace(JSON.stringify(readers)), readers);
+assert.equal(readPlace(""), null);
+
+const failed = mailMessage(noticeOf(ko, "o1", opened), "ko", "Asia/Seoul", "내 메일"), over = mailMessage(noticeOf(english, "o1", opened, done), "en", "UTC", "My email");
+assert.equal(failed.subject, "[도락] pve-01 장애");
+assert.equal(failed.text, `pve-01 장애
+
+시작: 2025년 12월 25일 오후 2:22 (GMT+9)
+원인: 에이전트 연결 끊김
+함께 실패한 노드 2개: media-vm, db-vm
+런북: 서버가 응답하지 않을 때
+https://dorack.example.com/runbooks/host-down
+
+도락에서 열기: https://dorack.example.com/?node=pve%2001
+
+--\x20
+도락의 '내 메일' 연결에서 보냈습니다. 설정 → 외부 알림에서 바꿀 수 있습니다.`);
+assert.equal(over.subject, "[Dorack] pve-01 recovered");
+assert.equal(over.text, `pve-01 recovered
+
+Recovered: December 25, 2025 at 6:27 AM (GMT+0)
+Downtime: 1 h 5 min
+Also recovered: 1 node: media-vm
+Not recovered yet: 1 node: db-vm
+
+--\x20
+Sent by the connection "My email" in Dorack. Change it in Settings → Notifications.`);
+assert.ok(mailMessage(testNotice("ko"), "ko", "UTC").text.startsWith("테스트 알림\n\n장애와 복구 알림을 이곳으로 보냅니다.\n\n-- \n"));
+const sly = '</h1><script>x</script>\r\nBcc: x@example.com', tricky = mailMessage(noticeOf(ko, "o1", { ...opened, cause: { ...opened.cause, name: sly }, others: [node('"><img src=x>')] }), "ko", "UTC", "<b>");
+assert.ok(!/<script|<img|<b>/.test(tricky.html) && tricky.html.includes("&#60;script&#62;") && !/[\r\n]/.test(tricky.subject));
+
+// A server that says what the test tells it to.
+async function mailServer(answers = {}) {
+  const mails = [], sockets = new Set();
+  const server = createServer(socket => {
+    const mail = { to: [] }, say = text => socket.write(text + "\r\n");
+    let body = null, rest = "";
+    sockets.add(socket);
+    socket.on("error", () => {}).on("data", chunk => {
+      rest += chunk;
+      for (let at; (at = rest.indexOf("\r\n")) >= 0;) {
+        const line = rest.slice(0, at), verb = line.toUpperCase().split(/[\s:]/)[0];
+        rest = rest.slice(at + 2);
+        if (body !== null) {
+          if (line !== ".") { body += line + "\n"; continue; }
+          mails.push({ ...mail, body }); body = null; say(answers.END ?? "250 2.0.0 taken"); continue;
+        }
+        const own = typeof answers[verb] === "function" ? answers[verb](line) : answers[verb];
+        if (verb === "AUTH") mail.auth = Buffer.from(line.split(" ")[2] ?? "", "base64").toString().split("\0").slice(1);
+        if (verb === "MAIL") mail.from = line;
+        if (verb === "RCPT" && !own) mail.to.push(line.match(/<(.*)>/)[1]);
+        if (verb === "DATA" && !own) body = "";
+        say(own ?? { EHLO: "250-mail.example.com\r\n250 AUTH PLAIN", AUTH: "235 2.7.0 welcome", DATA: "354 go on", QUIT: "221 bye", STARTTLS: "502 5.5.1 not here" }[verb] ?? "250 ok");
+      }
+    });
+    say("220 mail.example.com ESMTP");
+  });
+  await new Promise(ready => server.listen(0, "127.0.0.1", ready));
+  return { mails, port: server.address().port, close: () => { for (const socket of sockets) socket.destroy(); server.close(); } };
+}
+async function trySending(answers, message = failed, more = {}) {
+  const { mails, port, close } = await mailServer(answers);
+  const got = await sendMail({ ...box, login, host: "127.0.0.1", port, security: "none", ...more }, readers, message);
+  close();
+  return { got, mails };
+}
+const parts = body => [...body.matchAll(/Content-Type: text\/(\w+)[^]*?Content-Transfer-Encoding: (\S+)\n(?:.+\n)*\n([^]*?)\n-{4}/g)].map(([, type, how, text]) => [type,
+  how === "base64" ? Buffer.from(text, "base64").toString() : Buffer.from(text.replace(/=\n/g, "").replace(/=([0-9A-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))), "latin1").toString()]);
+const header = (body, name) => body.split("\n\n")[0].replace(/\n[ \t]+/g, " ").match(new RegExp(`^${name}: (.*)$`, "mi"))?.[1];
+const plain = value => value.replace(/\?=\s+=\?/g, "?==?").replace(/=\?UTF-8\?B\?(.*?)\?=/gi, (_, text) => Buffer.from(text, "base64").toString());
+{
+  const { got, mails: [mail] } = await trySending();
+  assert.deepEqual(got, { ok: true });
+  assert.deepEqual([mail.auth, mail.to, mail.from.match(/<(.*)>/)[1]], [[login.user, login.password], readers.to, box.address]);
+  assert.deepEqual([plain(header(mail.body, "Subject")), plain(header(mail.body, "From")), header(mail.body, "To"), header(mail.body, "Auto-Submitted"), header(mail.body, "In-Reply-To")],
+    [failed.subject, "도락 <alerts@example.com>", readers.to.join(", "), "auto-generated", undefined]);
+  assert.deepEqual(parts(mail.body).map(([type, text]) => [type, text.replace(/\r\n/g, "\n").trim()]), [["plain", failed.text], ["html", failed.html]]);
+  // The recovery belongs to the failure, and the same mail is the same one when it is sent again.
+  const [again] = (await trySending()).mails, [recovered] = (await trySending({}, { ...over, brand: failed.brand })).mails, [test, other] = [(await trySending({}, mailMessage(testNotice("ko"), "ko", "UTC"))).mails[0], (await trySending({}, mailMessage(testNotice("ko"), "ko", "UTC"))).mails[0]];
+  const own = header(mail.body, "Message-ID");
+  assert.match(own, /^<dorack\.o1\.failure\.[0-9a-f]{16}@example\.com>$/);
+  assert.equal(header(again.body, "Message-ID"), own);
+  assert.deepEqual([header(recovered.body, "In-Reply-To"), header(recovered.body, "References"), header(recovered.body, "Message-ID") === own], [own, own, false]);
+  assert.notEqual(header(test.body, "Message-ID"), header(other.body, "Message-ID"));
+}
+assert.equal((await trySending({}, failed, { login: undefined })).mails[0].auth, undefined);
+for (const [answers, wanted, more] of [
+  [{ AUTH: "535 5.7.8 Username and Password not accepted" }, { error: "login", retryAfterMs: 1_800_000 }], [{ AUTH: "534 5.7.9 Application-specific password required" }, { error: "login", retryAfterMs: 1_800_000 }],
+  [{ AUTH: "454 4.7.0 Temporary authentication failure" }, { error: "server" }], [{ MAIL: "530 5.7.0 Authentication required" }, { error: "login", retryAfterMs: 1_800_000 }, { login: undefined }],
+  [{ MAIL: "553 5.7.1 Sender address rejected: not owned by user" }, { error: "from" }], [{ RCPT: "550 5.1.1 No such user" }, { error: "recipient" }], [{ RCPT: "450 4.2.0 Greylisted" }, { error: "server" }],
+  [{ DATA: "554 5.7.1 no" }, { error: "rejected" }], [{ END: "554 5.7.1 spam" }, { error: "rejected" }], [{ END: "550 5.4.5 Daily user sending limit exceeded" }, { error: "limited", retryAfterMs: 3_600_000 }],
+  [{ END: "452 4.3.1 Insufficient system storage" }, { error: "server" }], [{}, { error: "tls" }, { security: "starttls" }], [{}, { error: "tls" }, { security: "tls" }]]) {
+  assert.deepEqual((await trySending(answers, failed, more)).got, { ok: false, ...wanted }, JSON.stringify([answers, more]));
+}
+// One of them has it. Sending it again would only repeat it there.
+const alike = { to: ["da@example.com", "Ada@Example.com"], zone: "UTC" };
+{
+  const { port, close } = await mailServer({ RCPT: line => /<ada@/i.test(line) ? "550 5.1.1 No such user" : undefined });
+  assert.deepEqual(await sendMail({ ...box, host: "127.0.0.1", port, security: "none" }, alike, failed), { ok: true, refused: ["Ada@Example.com"] });
+  close();
+}
+assert.deepEqual((await trySending({ RCPT: line => line.includes("lin@") ? "550 5.1.1 No such user" : undefined })).got, { ok: true, refused: ["lin@example.com"] });
+const { port: free, close: shut } = await mailServer();
+shut();
+assert.deepEqual(await sendMail({ ...box, host: "127.0.0.1", port: free, security: "none" }, readers, failed), { ok: false, error: "unreachable" });
+for (const [error, wanted] of [[{ code: "ESOCKET", message: "self-signed certificate" }, "certificate"], [{ code: "ESOCKET", message: "Hostname/IP does not match certificate's altnames: x" }, "certificate"],
+  [{ code: "ETIMEDOUT", message: "Greeting never received" }, "timeout"], [{ code: "EDNS", message: "getaddrinfo ENOTFOUND x" }, "unreachable"], [null, "unreachable"]]) assert.deepEqual(mailProblem(error), { ok: false, error: wanted });
+console.log("ok: outages over time, their words, Discord, Telegram, ntfy, mail and webhooks");

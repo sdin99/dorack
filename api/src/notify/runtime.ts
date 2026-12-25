@@ -15,6 +15,7 @@ import type { Tx } from "../lib/software-links.js";
 import { discordMessage, sendDiscord } from "./discord.js";
 import { concerns, noticeOf, reasonFor, type Closed, type Lang, type Named, type Notice, type Opened } from "./message.js";
 import { plan, type Alert, type Cause } from "./plan.js";
+import { mailMessage, readAccount, readPlace, sendMail, type MailAccount } from "./mail.js";
 import { ntfyMessage, readNtfy, sendNtfy } from "./ntfy.js";
 import { programName } from "./programs.js";
 import type { Failure, Kind, SendError, Sent } from "./send.js";
@@ -28,7 +29,7 @@ const RETRY_MS = [15_000, 60_000, 5 * 60_000, 15 * 60_000, 30 * 60_000];
 /** Trying again cannot help. Only a change of the channel does. */
 export const isFinal = (error: string | null) => ["gone", "forum", "token", "unreadable"].includes(error ?? "");
 /** Whether the app should say so. A short break of the network is no news. */
-export const isFailing = (channel: { failures: number; error: string | null }) => channel.failures >= 3 || isFinal(channel.error);
+export const isFailing = (channel: { failures: number; error: string | null }) => channel.failures >= 3 || channel.error === "login" || isFinal(channel.error);
 
 let timer: NodeJS.Timeout | null = null;
 let running = false;
@@ -200,11 +201,12 @@ async function sendTo(waiting: Waiting[], baseUrl: string | null) {
   const { channel } = waiting[0];
   const notices = waiting.map(({ outage }) => noticeOf({ ...channel, baseUrl }, outage.id, outage.opened,
     outage.closedAt && outage.closed ? { closed: outage.closed, at: (outage.recoveredAt ?? outage.closedAt).getTime() } : undefined));
-  const { sent, count } = await deliver(channel.kind, openAddress(channel), notices, channel.lang);
+  const { sent, count } = await deliver(channel, openAddress(channel), notices);
   // The channel may have been changed meanwhile. Then this says nothing about it.
   const same = and(eq(channels.id, channel.id), eq(channels.secret, channel.secret));
   if (sent.ok) {
     await done(waiting.slice(0, count));
+    if (sent.refused) console.warn(`[notify] mail channel ${channel.id}: ${sent.refused.length} of its addresses refused`);
     await db.update(channels).set({ ...healthy, ...(sent.secret ? { secret: sealAddress(channel.id, sent.secret) } : {}), lastSentAt: new Date() }).where(same);
     return;
   }
@@ -217,8 +219,10 @@ async function sendTo(waiting: Waiting[], baseUrl: string | null) {
 /** The state of a channel that nothing is wrong with. */
 export const healthy = { failures: 0, failingSince: null, error: null, nextTryAt: null };
 
-type Delivered = Extract<Sent, { ok: true }> | Omit<Failure, "error"> & { error: SendError | "unreadable" };
-export async function deliver(kind: Kind, secret: string | null, notices: Notice[], lang: Lang): Promise<{ sent: Delivered; count: number }> {
+type Delivered = Extract<Sent, { ok: true }> & { refused?: string[] } | Omit<Failure, "error"> & { error: SendError | "unreadable" };
+/** Mail goes out with `account`, or with the saved one. */
+export async function deliver({ kind, lang, name }: { kind: Kind; lang: Lang; name?: string }, secret: string | null, notices: Notice[],
+  account?: MailAccount): Promise<{ sent: Delivered; count: number }> {
   if (secret && kind === "discord") {
     const { count, body } = discordMessage(notices, lang);
     return { sent: await sendDiscord(secret, body), count };
@@ -231,6 +235,10 @@ export async function deliver(kind: Kind, secret: string | null, notices: Notice
     const target = readNtfy(secret);
     if (target) return { sent: await sendNtfy(target, ntfyMessage(target, notices[0], lang)), count: 1 };
   }
+  if (secret && kind === "mail") {
+    const place = readPlace(secret), from = account ?? await openAccount();
+    if (place && from) return { sent: await sendMail(from, place, mailMessage(notices[0], lang, place.zone, name)), count: 1 };
+  }
   if (secret && kind === "webhook") {
     const target = readWebhook(secret);
     if (target) return { sent: await sendWebhook(target, webhookBody(notices[0], lang)), count: 1 };
@@ -241,4 +249,22 @@ export async function deliver(kind: Kind, secret: string | null, notices: Notice
 export async function readBaseUrl() {
   const [row] = await db.select().from(notifySettings);
   return row?.baseUrl ?? null;
+}
+
+// ── The account that sends all mail ──
+const MAIL = "mail account";
+export async function openAccount() {
+  const [row] = await db.select({ mail: notifySettings.mail }).from(notifySettings);
+  return readAccount(unseal(MAIL, row?.mail) ?? "");
+}
+
+/** Null removes it. */
+export async function saveAccount(tx: Tx, account: MailAccount | null) {
+  const mail = account && seal(MAIL, JSON.stringify(account));
+  await tx.insert(notifySettings).values({ id: 1, mail }).onConflictDoUpdate({ target: notifySettings.id, set: { mail } });
+  // Sealed again, a channel is another one to `sendTo`: what comes back from the old account says nothing about it.
+  for (const row of await tx.select().from(channels).where(eq(channels.kind, "mail"))) {
+    const place = openAddress(row);
+    await tx.update(channels).set({ ...healthy, ...(place ? { secret: sealAddress(row.id, place) } : {}) }).where(eq(channels.id, row.id));
+  }
 }

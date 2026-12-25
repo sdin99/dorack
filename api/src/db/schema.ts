@@ -184,6 +184,7 @@ export const deliveries = monitoring.table("deliveries", {
 export const notifySettings = monitoring.table("notify_settings", {
   id: integer("id").primaryKey().default(1),
   baseUrl: text("base_url"),
+  mail: text("mail"),
 });
 
 // ── monitoring.alerts ────────────────────────────────────────────────

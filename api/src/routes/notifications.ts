@@ -1,5 +1,5 @@
-// Channels that get messages about outages. A webhook address, a token or the
-// value of a header is a secret: it can be replaced, but never read back.
+// Channels that get messages about outages. A webhook address, a token, a password
+// or the value of a header is a secret: it can be replaced, but never read back.
 
 import { randomUUID } from "node:crypto";
 import { asc, count, eq } from "drizzle-orm";
@@ -10,7 +10,8 @@ import { env } from "../lib/env.js";
 import { rateLimit } from "../lib/ratelimit.js";
 import { discordWebhook } from "../notify/discord.js";
 import { testNotice, type Lang } from "../notify/message.js";
-import { deliver, healthy, isFailing, isFinal, openAddress, readBaseUrl, sealAddress } from "../notify/runtime.js";
+import { mailAccount, mailPlace, readPlace, type MailAccount } from "../notify/mail.js";
+import { deliver, healthy, isFailing, isFinal, openAccount, openAddress, readBaseUrl, saveAccount, sealAddress } from "../notify/runtime.js";
 import { accessToken, readNtfy, topicName } from "../notify/ntfy.js";
 import { webAddress, type Kind } from "../notify/send.js";
 import { botToken, chatId, chatOf, findChat, readBot, readChat, readTarget } from "../notify/telegram.js";
@@ -33,6 +34,7 @@ function placeOf(row: Row) {
     const saved = readNtfy(openAddress(row) ?? "");
     return { ntfy: saved && { server: saved.server, topic: saved.topic, signedIn: !!saved.token } };
   }
+  if (row.kind === "mail") return { mail: readPlace(openAddress(row) ?? "") };
   if (row.kind === "webhook") {
     const saved = readWebhook(openAddress(row) ?? "");
     return { webhook: saved && { host: new URL(saved.url).host, header: saved.header?.name ?? null } };
@@ -45,8 +47,11 @@ const view = (row: Row) => ({
   failing: isFailing(row) ? { error: row.error, since: row.failingSince, stopped: isFinal(row.error) } : null,
 });
 
-type Input = Partial<Record<"kind" | "name" | "address" | "token" | "chat" | "server" | "topic" | "header" | "tags" | "lang" | "id", unknown>>;
-const parts = { discord: ["address"], telegram: ["token", "chat"], ntfy: ["server", "topic", "token"], webhook: ["address", "header"] } satisfies Record<Kind, (keyof Input)[]>;
+const accountView = (account: MailAccount | null) => account && { address: account.address, host: account.host, port: account.port, security: account.security,
+  user: account.login?.user ?? null };
+
+type Input = Partial<Record<"kind" | "name" | "address" | "token" | "chat" | "server" | "topic" | "header" | "to" | "zone" | "account" | "tags" | "lang" | "id", unknown>>;
+const parts = { discord: ["address"], telegram: ["token", "chat"], ntfy: ["server", "topic", "token"], mail: ["to", "zone", "account"], webhook: ["address", "header"] } satisfies Record<Kind, (keyof Input)[]>;
 const isKind = (value: unknown): value is Kind => typeof value === "string" && Object.hasOwn(parts, value);
 const isLang = (value: unknown): value is Lang => value === "ko" || value === "en";
 
@@ -62,7 +67,7 @@ function settingsOf({ kind, name, tags, lang }: Input) {
 const gives = (input: Input) => isKind(input.kind) && parts[input.kind].some(part => input[part] !== undefined);
 
 /** What is sealed for a channel, or what is wrong with it. A part that is left out stays as it is saved. */
-function secretOf(input: Input, saved?: Row): { secret: string } | "address" | "token" | "chat" | "host" | "topic" | "access" | "url" | "header" | "again" {
+function secretOf(input: Input, saved?: Row): { secret: string } | "address" | "token" | "chat" | "host" | "topic" | "access" | "url" | "header" | "to" | "zone" | "again" {
   if (input.kind === "discord") {
     const secret = discordWebhook(input.address);
     return secret ? { secret } : "address";
@@ -77,6 +82,10 @@ function secretOf(input: Input, saved?: Row): { secret: string } | "address" | "
     if (input.token === undefined && old?.token && old.server !== server) return "again";
     const token = input.token === undefined ? old?.token : input.token === null ? undefined : accessToken(input.token);
     return token === null ? "access" : { secret: JSON.stringify({ server, topic, token }) };
+  }
+  if (input.kind === "mail") {
+    const place = mailPlace({ ...(saved && readPlace(openAddress(saved) ?? "")), ...(input.to === undefined ? {} : { to: input.to }), ...(input.zone === undefined ? {} : { zone: input.zone }) });
+    return typeof place === "string" ? place : { secret: JSON.stringify(place) };
   }
   if (input.kind === "webhook") {
     const old = saved && readWebhook(openAddress(saved) ?? "");
@@ -97,6 +106,18 @@ function secretOf(input: Input, saved?: Row): { secret: string } | "address" | "
   return !token ? "token" : !chat ? "chat" : { secret: JSON.stringify({ token, chat }) };
 }
 
+/** The account to send mail with, unless it is the saved one, or what is wrong with it. */
+async function accountOf({ kind, account }: Input): Promise<{ account?: MailAccount } | "account" | "again" | Extract<ReturnType<typeof mailAccount>, string>> {
+  if (kind !== "mail") return {};
+  const old = await openAccount();
+  if (account === undefined) return old ? {} : "account";
+  const given = (account ?? {}) as Record<string, unknown>, keeps = given.password === undefined && !!old?.login;
+  const next = mailAccount(keeps ? { ...given, password: old.login!.password } : given);
+  if (typeof next === "string") return next;
+  // A saved password belongs to the server and the user it was typed for.
+  return keeps && (["host", "port", "security"] as const).some(part => next[part] !== old[part]) || keeps && next.login!.user !== old.login!.user ? "again" : { account: next };
+}
+
 async function savedAs(id: unknown): Promise<Row | undefined> {
   return typeof id === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id)
     ? (await db.select().from(channels).where(eq(channels.id, id)))[0] : undefined;
@@ -104,7 +125,7 @@ async function savedAs(id: unknown): Promise<Row | undefined> {
 
 notificationsRoutes.get("/", async c => {
   const rows = await db.select().from(channels).orderBy(asc(channels.createdAt), asc(channels.id));
-  return c.json({ channels: rows.map(view), baseUrl: await readBaseUrl(), available: env.AUTH_SECRET_SET });
+  return c.json({ channels: rows.map(view), baseUrl: await readBaseUrl(), mail: accountView(await openAccount()), available: env.AUTH_SECRET_SET });
 });
 
 notificationsRoutes.post("/", async c => {
@@ -112,12 +133,16 @@ notificationsRoutes.post("/", async c => {
   const input = await c.req.json<Input>().catch(() => ({} as Input));
   const settings = settingsOf(input);
   if (typeof settings === "string") return c.json({ error: settings }, 400);
-  const place = secretOf(input);
+  const sender = await accountOf(input), place = secretOf(input);
+  if (typeof sender === "string") return c.json({ error: sender }, 400);
   if (typeof place === "string") return c.json({ error: place }, 400);
   const [{ value }] = await db.select({ value: count() }).from(channels);
   if (value >= MAX_CHANNELS) return c.json({ error: "many" }, 409);
   const made = randomUUID();
-  const [row] = await db.insert(channels).values({ id: made, ...settings, secret: sealAddress(made, place.secret) }).returning();
+  const row = await db.transaction(async tx => {
+    if (sender.account) await saveAccount(tx, sender.account);
+    return (await tx.insert(channels).values({ id: made, ...settings, secret: sealAddress(made, place.secret) }).returning())[0];
+  });
   return c.json(view(row), 201);
 });
 
@@ -129,16 +154,25 @@ notificationsRoutes.patch(`/:id${id}`, async c => {
   if (!saved) return c.json({ error: "missing" }, 404);
   // Another messenger is another channel.
   if (saved.kind !== settings.kind) return c.json({ error: "kind" }, 400);
-  const place = gives(input) ? secretOf(input, saved) : undefined;
+  const sender = await accountOf(input), place = gives(input) ? secretOf(input, saved) : undefined;
+  if (typeof sender === "string") return c.json({ error: sender }, 400);
   if (typeof place === "string") return c.json({ error: place }, 400);
   if (place && !env.AUTH_SECRET_SET) return c.json({ error: "secret" }, 409);
-  const [row] = await db.update(channels).set({ ...settings, ...(place ? { secret: sealAddress(saved.id, place.secret), ...healthy } : {}) })
-    .where(eq(channels.id, saved.id)).returning();
+  const row = await db.transaction(async tx => {
+    if (sender.account) await saveAccount(tx, sender.account);
+    return (await tx.update(channels).set({ ...settings, ...(place ? { secret: sealAddress(saved.id, place.secret), ...healthy } : {}) })
+      .where(eq(channels.id, saved.id)).returning())[0];
+  });
   return row ? c.json(view(row)) : c.json({ error: "missing" }, 404);
 });
 
 notificationsRoutes.delete(`/:id${id}`, async c => {
-  const [row] = await db.delete(channels).where(eq(channels.id, c.req.param("id"))).returning({ id: channels.id });
+  const row = await db.transaction(async tx => {
+    const [gone] = await tx.delete(channels).where(eq(channels.id, c.req.param("id"))).returning({ kind: channels.kind });
+    // Nobody keeps a password for nothing.
+    if (gone?.kind === "mail" && !(await tx.select({ id: channels.id }).from(channels).where(eq(channels.kind, "mail")).limit(1)).length) await saveAccount(tx, null);
+    return gone;
+  });
   return row ? c.json({ ok: true }) : c.json({ error: "missing" }, 404);
 });
 
@@ -149,15 +183,17 @@ notificationsRoutes.post("/test", async c => {
   const saved = await savedAs(input.id), fresh = gives(input);
   if (saved && saved.kind !== input.kind) return c.json({ error: "kind" }, 400);
   if (!saved && !fresh) return c.json({ error: "missing" }, 404);
-  const place = fresh ? secretOf(input, saved) : { secret: openAddress(saved!) };
+  const sender = await accountOf(input), place = fresh ? secretOf(input, saved) : { secret: openAddress(saved!) };
+  if (typeof sender === "string") return c.json({ error: sender }, 400);
   if (typeof place === "string") return c.json({ error: place }, 400);
   if (!rateLimit("notify-test", { windowMs: 60_000, max: 10 })) return c.json({ error: "limited" }, 429);
-  const { sent } = await deliver(input.kind, place.secret, [testNotice(input.lang)], input.lang);
+  const name = typeof input.name === "string" && input.name.trim().length <= 60 ? input.name.trim() : undefined;
+  const { sent } = await deliver({ kind: input.kind, lang: input.lang, name }, place.secret, [testNotice(input.lang)], sender.account);
   if (!sent.ok) return c.json({ error: sent.error }, 502);
   // It works, so stop waiting with what is left to send.
   if (saved && !fresh) await db.update(channels).set({ ...healthy, ...(sent.secret ? { secret: sealAddress(saved.id, sent.secret) } : {}) })
     .where(eq(channels.id, saved.id));
-  return c.json({ ok: true, status: sent.status });
+  return c.json({ ok: true, status: sent.status, refused: sent.refused });
 });
 
 // ── Telegram: which bot, and which chat ──

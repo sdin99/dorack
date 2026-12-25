@@ -1,6 +1,6 @@
 // What the messengers share: how a message is sent, and what can go wrong.
 
-export type Kind = "discord" | "telegram" | "ntfy" | "webhook";
+export type Kind = "discord" | "telegram" | "ntfy" | "mail" | "webhook";
 export type SendError =
   /** The address is gone or refuses. Discord blocks senders that keep trying, so wait for a new one. */
   | "gone"
@@ -21,6 +21,10 @@ export type SendError =
   /** The address sends us on. A secret must not follow it to wherever that is. */
   | "moved"
   | "certificate"
+  /** A mail server refuses the user or the password, the sender, or every reader. */
+  | "login" | "from" | "recipient"
+  /** The port and the way to encrypt do not go together. */
+  | "tls"
   | "rejected" | "limited" | "server" | "unreachable" | "timeout";
 export type Failure = { ok: false; error: SendError; retryAfterMs?: number };
 /** With `secret`, the messenger has moved the place. The next message goes there. */
