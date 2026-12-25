@@ -1,11 +1,12 @@
 // Run after the api build. Plays failures over time and checks what is said
-// about them, then how Discord gets it. Nothing leaves this machine.
+// about them, then how Discord and Telegram get it. Nothing leaves this machine.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { discordMessage, discordWebhook, sendDiscord } from "../api/dist/notify/discord.js";
 import { concerns, duration, noticeOf, reasonFor, testNotice } from "../api/dist/notify/message.js";
 import { plan } from "../api/dist/notify/plan.js";
 import { programName } from "../api/dist/notify/programs.js";
+import { botToken, chatId, chatOf, findChat, readBot, readChat, readTarget, sendTelegram, telegramMessage, wordsOf } from "../api/dist/notify/telegram.js";
 
 const S = 1000, TICK = 5 * S;
 const places = [["pve-01"], ["pve-02"], ["nas-01"], ["media-vm", "pve-01"], ["immich", "media-vm"], ["jellyfin", "media-vm"], ["db-vm", "pve-01"],
@@ -194,5 +195,83 @@ globalThis.fetch = async () => { throw new TypeError("fetch failed"); };
 assert.deepEqual(await sendDiscord(hook, {}), { ok: false, error: "unreachable" });
 globalThis.fetch = async () => { throw new DOMException("late", "TimeoutError"); };
 assert.deepEqual(await sendDiscord(hook, {}), { ok: false, error: "timeout" });
+
+// ── Telegram ──
+const bot = "123456789:" + "e2eExampleOnly_".repeat(2) + "00000", home = { id: -1001234567890, title: "홈랩 알림방", type: "group" };
+for (const [value, wanted] of [[bot, bot], [` ${bot}\n`, bot], ["", null], [undefined, null], ["123:x", null], [bot + "/../x", null], ["bot" + bot, null]]) assert.equal(botToken(value), wanted, String(value));
+for (const [value, wanted] of [["-1001234567890", -1001234567890], [" 42 ", 42], ["@homelab_alerts", "@homelab_alerts"], ["homelab", null], ["0", null], ["1.5", null], ["@a b", null], [7, null]]) assert.equal(chatId(value), wanted, String(value));
+assert.deepEqual(chatOf({ id: 42 }), { id: 42, title: "42", type: "private" });
+assert.deepEqual(chatOf({ ...home, title: " 홈랩\n알림방 ", more: 1 }), home);
+for (const wrong of [null, "x", {}, { id: "42" }, { id: 0 }, { id: 1.5 }, { id: 2 ** 60 }]) assert.equal(chatOf(wrong), null);
+assert.deepEqual(readTarget(JSON.stringify({ token: bot, chat: home })), { token: bot, chat: home });
+for (const wrong of ["", hook, "null", JSON.stringify({ token: bot }), JSON.stringify({ token: "x", chat: home })]) assert.equal(readTarget(wrong), null);
+
+assert.equal(telegramMessage([noticeOf(ko, opened)], "ko").html, `🔴 <b>pve-01 장애</b>
+<tg-time unix="1766640120" format="Dt">2025년 12월 25일 05:22 UTC</tg-time>부터 · 에이전트 연결 끊김
+
+<b>함께 실패한 노드 2개</b>
+media-vm, db-vm
+
+<b>런북</b>
+<a href="https://dorack.example.com/runbooks/host-down">서버가 응답하지 않을 때</a>
+
+<a href="https://dorack.example.com/?node=pve%2001">도락에서 열기</a>`);
+assert.equal(telegramMessage([noticeOf({ ...ko, lang: "en", baseUrl: null }, opened, { closed, at: opened.since + 65 * 60_000 })], "en").html, `🟢 <b>pve-01 recovered</b>
+<tg-time unix="1766644020" format="Dt">December 25, 2025 at 06:27 UTC</tg-time> · Down for 1 h 5 min
+
+<b>Also recovered: 1 node</b>
+media-vm
+
+<b>Not recovered yet: 1 node</b>
+db-vm`);
+assert.equal(telegramMessage([testNotice("ko")], "ko").html, "<b>테스트 알림</b>\n장애와 복구 알림을 이곳으로 보냅니다.");
+const odd = telegramMessage([noticeOf(ko, { ...opened, cause: { ...opened.cause, name: '</b><a href="https://example.com">x</a> & {{time}}' } })], "ko").html;
+assert.ok(odd.startsWith("🔴 <b>&lt;/b&gt;&lt;a href=&quot;https://example.com&quot;&gt;x&lt;/a&gt; &amp; {{time}} 장애</b>\n<tg-time"), odd.slice(0, 200));
+assert.ok(wordsOf(odd).startsWith('🔴 </b><a href="https://example.com">x</a> & {{time}} 장애\n2025년'));
+// Telegram refuses more than 4096 characters. The rest goes with the next one.
+const long = telegramMessage(many, "ko");
+assert.ok(long.count >= 2 && long.count <= 5 && wordsOf(long.html).length <= 4096);
+assert.equal(telegramMessage(Array(9).fill(testNotice("ko")), "ko").count, 5);
+
+const bodies = () => calls.map(([url, options]) => [url.replace("https://api.telegram.org/bot" + bot, ""), JSON.parse(options.body)]);
+const replies = (...list) => { calls.length = 0; globalThis.fetch = async (url, options) => { calls.push([String(url), options]); const [status, body] = list.length > 1 ? list.shift() : list[0]; return new Response(JSON.stringify(body), { status }); }; };
+const fine = [200, { ok: true, result: {} }], target = { token: bot, chat: home };
+const refuse = (status, description, parameters) => [status, { ok: false, error_code: status, description, parameters }];
+for (const [reply, error] of [[refuse(401, "Unauthorized"), "token"], [refuse(404, "Not Found"), "token"], [refuse(403, "Forbidden: bot was blocked by the user"), "blocked"],
+  [refuse(400, "Bad Request: chat not found"), "chat"], [refuse(400, "Bad Request: not enough rights to send text messages to the chat"), "blocked"],
+  [refuse(400, "Bad Request: message is too long"), "rejected"], [refuse(409, "Conflict"), "busy"], [refuse(502, "Bad Gateway"), "server"]]) {
+  replies(reply);
+  assert.deepEqual(await sendTelegram(target, "x"), { ok: false, error, retryAfterMs: undefined });
+}
+replies(refuse(429, "Too Many Requests: retry after 35", { retry_after: 35 }));
+assert.deepEqual(await sendTelegram(target, "x"), { ok: false, error: "limited", retryAfterMs: 35_000 });
+replies(fine);
+assert.deepEqual(await sendTelegram(target, "<b>x</b>"), { ok: true });
+assert.deepEqual(bodies(), [["/sendMessage", { chat_id: home.id, link_preview_options: { is_disabled: true }, text: "<b>x</b>", parse_mode: "HTML" }]]);
+assert.equal(calls[0][1].redirect, "error");
+// A group that became a supergroup, and a layout that Telegram does not take.
+replies(refuse(400, "Bad Request: group chat was upgraded to a supergroup chat", { migrate_to_chat_id: -1009876543210 }), fine);
+assert.deepEqual(readTarget((await sendTelegram(target, "x")).secret), { token: bot, chat: { ...home, id: -1009876543210 } });
+assert.deepEqual(bodies().map(([, body]) => body.chat_id), [home.id, -1009876543210]);
+replies(refuse(400, "Bad Request: can't parse entities"), fine);
+assert.deepEqual(await sendTelegram(target, "<b>a &amp; b</b>"), { ok: true });
+assert.deepEqual(bodies().map(([, body]) => [body.text, body.parse_mode]), [["<b>a &amp; b</b>", "HTML"], ["a & b", undefined]]);
+
+replies([200, { ok: true, result: { id: 1, is_bot: true, username: "example_homelab_bot" } }]);
+assert.deepEqual(await readBot(bot), { ok: true, username: "example_homelab_bot" });
+const update = (id, text, chat) => ({ update_id: id, message: { text, chat } }), me = { id: 42, type: "private", first_name: "Ada", last_name: "Kim" };
+const secretCode = "abcdefgh_ABCDEFGH-12345";
+const look = async list => { replies([200, { ok: true, result: list }]); return (await findChat(bot, secretCode)).chat; };
+assert.equal(await look([]), null);
+assert.equal(await look([update(1, "/start", me), update(2, "/start " + secretCode + "x", me), { update_id: 3 }]), null);
+assert.deepEqual(await look([update(1, "/start", me), update(2, "/start " + secretCode, me)]), { id: 42, title: "Ada Kim", type: "private" });
+assert.deepEqual(await look([update(1, "/start@example_homelab_bot " + secretCode, { id: home.id, type: "supergroup", title: home.title })]), home);
+// Asking does not throw away what others may still want to read, unless there is a long backlog.
+assert.equal(bodies()[0][1].offset, undefined);
+replies([200, { ok: true, result: Array.from({ length: 100 }, (_, i) => update(i + 1, "x", me)) }], [200, { ok: true, result: [update(101, "/start " + secretCode, me)] }]);
+assert.equal((await findChat(bot, secretCode)).chat.id, 42);
+assert.deepEqual(bodies().map(([, body]) => body.offset), [undefined, 101]);
+replies([200, { ok: true, result: { id: -1005, type: "channel", title: "Alerts" } }]);
+assert.deepEqual(await readChat(bot, "@alerts"), { ok: true, chat: { id: -1005, title: "Alerts", type: "channel" } });
 globalThis.fetch = real;
-console.log("ok: outages over time, their words, and Discord");
+console.log("ok: outages over time, their words, Discord and Telegram");

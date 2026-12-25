@@ -28,6 +28,7 @@ import {
   primaryKey,
 } from "drizzle-orm/pg-core";
 import type { Closed, Lang, Opened } from "../notify/message.js";
+import type { Kind } from "../notify/send.js";
 
 // ── schemas ──────────────────────────────────────────────────────────
 
@@ -157,7 +158,7 @@ export const outages = monitoring.table("outages", {
 
 export const channels = monitoring.table("channels", {
   id: uuid("id").primaryKey().defaultRandom(),
-  kind: text("kind").$type<"discord">().notNull(),
+  kind: text("kind").$type<Kind>().notNull(),
   name: text("name").notNull(),
   secret: text("secret").notNull(),
   // Null means every node.

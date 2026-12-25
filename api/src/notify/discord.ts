@@ -1,14 +1,7 @@
 // Discord: a webhook of one channel. https://docs.discord.com/developers/resources/webhook
 
 import { fit, textsOf, type Lang, type Notice } from "./message.js";
-
-export type SendError =
-  /** The address is gone or refuses. Discord blocks senders that keep trying, so wait for a new one. */
-  | "gone"
-  /** A forum needs the address of one post. */
-  | "forum"
-  | "rejected" | "limited" | "server" | "unreachable" | "timeout";
-export type Sent = { ok: true } | { ok: false; error: SendError; retryAfterMs?: number };
+import { limited, post, short, type Sent } from "./send.js";
 
 /** The canonical address, or null when it is no Discord webhook. */
 export function discordWebhook(value: unknown): string | null {
@@ -24,7 +17,6 @@ export function discordWebhook(value: unknown): string | null {
 }
 
 const plain = (text: string) => text.replace(/\s+/g, " ").replace(/[\\*_~`|>#[\]()<@:]/g, "\\$&").replace(/^([-+]|\d+\.)/, "\\$1");
-const short = (text: string, max: number) => text.length > max ? text.slice(0, max - 1) + "…" : text;
 const link = (title: string, url?: string) => url ? `[${plain(title)}](${url.replace(/\(/g, "%28").replace(/\)/g, "%29")})` : plain(title);
 const colors = { err: 0xd93f3f, ok: 0x2e9e5b, info: 0x4f7cff };
 
@@ -58,20 +50,12 @@ export function discordMessage(notices: Notice[], lang: Lang) {
 export async function sendDiscord(address: string, body: object): Promise<Sent> {
   const url = new URL(address);
   url.searchParams.set("wait", "true");
-  let response: Response;
-  try {
-    response = await fetch(url, { method: "POST", redirect: "error", signal: AbortSignal.timeout(10_000), body: JSON.stringify(body),
-      headers: { "Content-Type": "application/json", "User-Agent": "DiscordBot (https://dorack.dev, 1)" } });
-  } catch (e) {
-    return { ok: false, error: (e as Error).name === "TimeoutError" ? "timeout" : "unreachable" };
-  }
-  const answer = await response.json().catch(() => null) as { code?: number; retry_after?: number } | null;
-  if (response.ok) return { ok: true };
-  if (response.status === 429) {
-    const seconds = Number(answer?.retry_after ?? response.headers.get("retry-after"));
-    return { ok: false, error: "limited", retryAfterMs: Number.isFinite(seconds) && seconds > 0 ? Math.min(Math.ceil(seconds * 1000), 3_600_000) : undefined };
-  }
+  const got = await post<{ code?: number; retry_after?: number }>(url, body, { "User-Agent": "DiscordBot (https://dorack.dev, 1)" });
+  if (typeof got === "string") return { ok: false, error: got };
+  const { status, headers, answer } = got;
+  if (status >= 200 && status < 300) return { ok: true };
+  if (status === 429) return limited(Number(answer?.retry_after ?? headers.get("retry-after")));
   if (answer?.code === 220001) return { ok: false, error: "forum" };
-  if ([401, 403, 404].includes(response.status)) return { ok: false, error: "gone" };
-  return { ok: false, error: response.status >= 500 ? "server" : "rejected" };
+  if ([401, 403, 404].includes(status)) return { ok: false, error: "gone" };
+  return { ok: false, error: status >= 500 ? "server" : "rejected" };
 }

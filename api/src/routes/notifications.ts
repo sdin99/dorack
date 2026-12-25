@@ -1,5 +1,5 @@
-// Channels that get messages about outages. An address is a secret: it can be
-// replaced, but never read back.
+// Channels that get messages about outages. A webhook address or a bot token is
+// a secret: it can be replaced, but never read back.
 
 import { randomUUID } from "node:crypto";
 import { asc, count, eq } from "drizzle-orm";
@@ -11,6 +11,8 @@ import { rateLimit } from "../lib/ratelimit.js";
 import { discordWebhook } from "../notify/discord.js";
 import { testNotice, type Lang } from "../notify/message.js";
 import { deliver, healthy, isFailing, isFinal, openAddress, readBaseUrl, sealAddress } from "../notify/runtime.js";
+import type { Kind } from "../notify/send.js";
+import { botToken, chatId, chatOf, findChat, readBot, readChat, readTarget } from "../notify/telegram.js";
 
 export const notificationsRoutes = new Hono();
 notificationsRoutes.use("*", async (c, next) => {
@@ -20,21 +22,43 @@ notificationsRoutes.use("*", async (c, next) => {
 const id = "{[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}}";
 const MAX_CHANNELS = 20;
 
-const view = (row: typeof channels.$inferSelect) => ({
+type Row = typeof channels.$inferSelect;
+const targetOf = (row: Row) => readTarget(openAddress(row) ?? "");
+const view = (row: Row) => ({
   id: row.id, kind: row.kind, name: row.name, tags: row.tags, lang: row.lang, lastSentAt: row.lastSentAt,
+  ...(row.kind === "telegram" ? { chat: targetOf(row)?.chat ?? null } : {}),
   failing: isFailing(row) ? { error: row.error, since: row.failingSince, stopped: isFinal(row.error) } : null,
 });
 
-type Input = { kind?: unknown; name?: unknown; address?: unknown; tags?: unknown; lang?: unknown; id?: unknown };
+type Input = Partial<Record<"kind" | "name" | "address" | "token" | "chat" | "tags" | "lang" | "id", unknown>>;
+const isKind = (value: unknown): value is Kind => value === "discord" || value === "telegram";
 const isLang = (value: unknown): value is Lang => value === "ko" || value === "en";
 
 function settingsOf({ kind, name, tags, lang }: Input) {
-  if (kind !== "discord") return "kind";
+  if (!isKind(kind)) return "kind";
   if (typeof name !== "string" || !name.trim() || name.trim().length > 60 || /[\u0000-\u001f\u007f]/.test(name)) return "name";
   if (!isLang(lang)) return "lang";
   if (tags !== null && !(Array.isArray(tags) && tags.length > 0 && tags.length <= 50
     && tags.every(tag => typeof tag === "string" && tag.length > 0 && tag.length <= 128))) return "tags";
-  return { kind: "discord" as const, name: name.trim(), lang, tags: tags && [...new Set(tags as string[])] };
+  return { kind, name: name.trim(), lang, tags: tags && [...new Set(tags as string[])] };
+}
+
+const gives = ({ kind, address, token, chat }: Input) => (kind === "discord" ? [address] : [token, chat]).some(value => value !== undefined);
+
+/** What is sealed for a channel, or what is wrong with it. A part that is left out stays as it is saved. */
+function secretOf(input: Input, saved?: Row): { secret: string } | "address" | "token" | "chat" {
+  if (input.kind === "discord") {
+    const secret = discordWebhook(input.address);
+    return secret ? { secret } : "address";
+  }
+  const old = saved && targetOf(saved);
+  const token = input.token === undefined ? old?.token : botToken(input.token), chat = input.chat === undefined ? old?.chat : chatOf(input.chat);
+  return !token ? "token" : !chat ? "chat" : { secret: JSON.stringify({ token, chat }) };
+}
+
+async function savedAs(id: unknown): Promise<Row | undefined> {
+  return typeof id === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id)
+    ? (await db.select().from(channels).where(eq(channels.id, id)))[0] : undefined;
 }
 
 notificationsRoutes.get("/", async c => {
@@ -45,13 +69,14 @@ notificationsRoutes.get("/", async c => {
 notificationsRoutes.post("/", async c => {
   if (!env.AUTH_SECRET_SET) return c.json({ error: "secret" }, 409);
   const input = await c.req.json<Input>().catch(() => ({} as Input));
-  const settings = settingsOf(input), address = discordWebhook(input.address);
+  const settings = settingsOf(input);
   if (typeof settings === "string") return c.json({ error: settings }, 400);
-  if (!address) return c.json({ error: "address" }, 400);
+  const place = secretOf(input);
+  if (typeof place === "string") return c.json({ error: place }, 400);
   const [{ value }] = await db.select({ value: count() }).from(channels);
   if (value >= MAX_CHANNELS) return c.json({ error: "many" }, 409);
   const made = randomUUID();
-  const [row] = await db.insert(channels).values({ id: made, ...settings, secret: sealAddress(made, address) }).returning();
+  const [row] = await db.insert(channels).values({ id: made, ...settings, secret: sealAddress(made, place.secret) }).returning();
   return c.json(view(row), 201);
 });
 
@@ -59,13 +84,15 @@ notificationsRoutes.patch(`/:id${id}`, async c => {
   const input = await c.req.json<Input>().catch(() => ({} as Input));
   const settings = settingsOf(input);
   if (typeof settings === "string") return c.json({ error: settings }, 400);
-  const address = input.address === undefined ? undefined : discordWebhook(input.address);
-  if (address === null) return c.json({ error: "address" }, 400);
-  if (address && !env.AUTH_SECRET_SET) return c.json({ error: "secret" }, 409);
-  const { kind: _, ...change } = settings;
-  const [row] = await db.update(channels).set({ ...change,
-    ...(address ? { secret: sealAddress(c.req.param("id"), address), ...healthy } : {}) })
-    .where(eq(channels.id, c.req.param("id"))).returning();
+  const saved = await savedAs(c.req.param("id"));
+  if (!saved) return c.json({ error: "missing" }, 404);
+  // Another messenger is another channel.
+  if (saved.kind !== settings.kind) return c.json({ error: "kind" }, 400);
+  const place = gives(input) ? secretOf(input, saved) : undefined;
+  if (typeof place === "string") return c.json({ error: place }, 400);
+  if (place && !env.AUTH_SECRET_SET) return c.json({ error: "secret" }, 409);
+  const [row] = await db.update(channels).set({ ...settings, ...(place ? { secret: sealAddress(saved.id, place.secret), ...healthy } : {}) })
+    .where(eq(channels.id, saved.id)).returning();
   return row ? c.json(view(row)) : c.json({ error: "missing" }, 404);
 });
 
@@ -74,22 +101,51 @@ notificationsRoutes.delete(`/:id${id}`, async c => {
   return row ? c.json({ ok: true }) : c.json({ error: "missing" }, 404);
 });
 
-// With an address that is not saved yet, or with the one of a saved channel.
+// With a place that is not saved yet, or with the one of a saved channel.
 notificationsRoutes.post("/test", async c => {
   const input = await c.req.json<Input>().catch(() => ({} as Input));
-  if (input.kind !== "discord" || !isLang(input.lang)) return c.json({ error: "kind" }, 400);
-  let address = input.address === undefined ? null : discordWebhook(input.address);
-  if (input.address !== undefined && !address) return c.json({ error: "address" }, 400);
-  const saved = input.address === undefined && typeof input.id === "string" && /^[0-9a-f-]{36}$/.test(input.id)
-    ? (await db.select().from(channels).where(eq(channels.id, input.id)))[0] : undefined;
-  if (input.address === undefined && !saved) return c.json({ error: "missing" }, 404);
+  if (!isKind(input.kind) || !isLang(input.lang)) return c.json({ error: "kind" }, 400);
+  const saved = await savedAs(input.id), fresh = gives(input);
+  if (saved && saved.kind !== input.kind) return c.json({ error: "kind" }, 400);
+  if (!saved && !fresh) return c.json({ error: "missing" }, 404);
+  const place = fresh ? secretOf(input, saved) : { secret: openAddress(saved!) };
+  if (typeof place === "string") return c.json({ error: place }, 400);
   if (!rateLimit("notify-test", { windowMs: 60_000, max: 10 })) return c.json({ error: "limited" }, 429);
-  if (saved) address = openAddress(saved);
-  const { sent } = await deliver(address, [testNotice(input.lang)], input.lang);
+  const { sent } = await deliver(input.kind, place.secret, [testNotice(input.lang)], input.lang);
   if (!sent.ok) return c.json({ error: sent.error }, 502);
   // It works, so stop waiting with what is left to send.
-  if (saved) await db.update(channels).set(healthy).where(eq(channels.id, saved.id));
+  if (saved && !fresh) await db.update(channels).set({ ...healthy, ...(sent.secret ? { secret: sealAddress(saved.id, sent.secret) } : {}) })
+    .where(eq(channels.id, saved.id));
   return c.json({ ok: true });
+});
+
+// ── Telegram: which bot, and which chat ──
+// With a token that was just typed, or with the one of a saved channel.
+async function telegramToken({ token, id }: Input) {
+  if (token !== undefined) return botToken(token);
+  const saved = await savedAs(id);
+  return saved?.kind === "telegram" ? targetOf(saved)?.token ?? null : null;
+}
+// The page asks every two seconds while it waits for somebody to press Start.
+const mayAsk = () => rateLimit("notify-telegram", { windowMs: 60_000, max: 90 });
+
+notificationsRoutes.post("/telegram/bot", async c => {
+  const token = await telegramToken(await c.req.json<Input>().catch(() => ({} as Input)));
+  if (!token) return c.json({ error: "token" }, 400);
+  if (!mayAsk()) return c.json({ error: "limited" }, 429);
+  const got = await readBot(token);
+  return got.ok ? c.json({ username: got.username }) : c.json({ error: got.error }, 502);
+});
+
+notificationsRoutes.post("/telegram/chat", async c => {
+  const input = await c.req.json<Input & { code?: unknown }>().catch(() => ({} as Input & { code?: unknown }));
+  const token = await telegramToken(input), code = typeof input.code === "string" && /^[\w-]{16,64}$/.test(input.code) ? input.code : null;
+  const chat = code ? null : chatId(input.chat);
+  if (!token) return c.json({ error: "token" }, 400);
+  if (!code && !chat) return c.json({ error: "chat" }, 400);
+  if (!mayAsk()) return c.json({ error: "limited" }, 429);
+  const got = code ? await findChat(token, code) : await readChat(token, chat!);
+  return got.ok ? c.json({ chat: got.chat }) : c.json({ error: got.error }, 502);
 });
 
 notificationsRoutes.patch("/settings", async c => {

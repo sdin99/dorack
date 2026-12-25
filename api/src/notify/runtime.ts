@@ -12,17 +12,19 @@ import { customOf } from "../lib/custom-software.js";
 import { collectorPolicy } from "../lib/node-write.js";
 import { seal, unseal } from "../lib/seal.js";
 import type { Tx } from "../lib/software-links.js";
-import { discordMessage, sendDiscord, type SendError, type Sent } from "./discord.js";
+import { discordMessage, sendDiscord } from "./discord.js";
 import { concerns, noticeOf, reasonFor, type Closed, type Lang, type Named, type Notice, type Opened } from "./message.js";
 import { plan, type Alert, type Cause } from "./plan.js";
 import { programName } from "./programs.js";
+import type { Failure, Kind, SendError, Sent } from "./send.js";
+import { readTarget, sendTelegram, telegramMessage } from "./telegram.js";
 
 const EVERY_MS = 5_000;
 // Nobody needs yesterday's message.
 const OLD_MS = 24 * 60 * 60_000;
 const RETRY_MS = [15_000, 60_000, 5 * 60_000, 15 * 60_000, 30 * 60_000];
 /** Trying again cannot help. Only a change of the channel does. */
-export const isFinal = (error: string | null) => ["gone", "forum", "unreadable"].includes(error ?? "");
+export const isFinal = (error: string | null) => ["gone", "forum", "token", "unreadable"].includes(error ?? "");
 /** Whether the app should say so. A short break of the network is no news. */
 export const isFailing = (channel: { failures: number; error: string | null }) => channel.failures >= 3 || isFinal(channel.error);
 
@@ -196,12 +198,12 @@ async function sendTo(waiting: Waiting[], baseUrl: string | null) {
   const { channel } = waiting[0];
   const notices = waiting.map(({ outage }) => noticeOf({ ...channel, baseUrl }, outage.opened,
     outage.closedAt && outage.closed ? { closed: outage.closed, at: (outage.recoveredAt ?? outage.closedAt).getTime() } : undefined));
-  const { sent, count } = await deliver(openAddress(channel), notices, channel.lang);
+  const { sent, count } = await deliver(channel.kind, openAddress(channel), notices, channel.lang);
   // The channel may have been changed meanwhile. Then this says nothing about it.
   const same = and(eq(channels.id, channel.id), eq(channels.secret, channel.secret));
   if (sent.ok) {
     await done(waiting.slice(0, count));
-    await db.update(channels).set({ ...healthy, lastSentAt: new Date() }).where(same);
+    await db.update(channels).set({ ...healthy, ...(sent.secret ? { secret: sealAddress(channel.id, sent.secret) } : {}), lastSentAt: new Date() }).where(same);
     return;
   }
   const wait = sent.retryAfterMs ?? RETRY_MS[Math.min(channel.failures, RETRY_MS.length - 1)];
@@ -213,11 +215,16 @@ async function sendTo(waiting: Waiting[], baseUrl: string | null) {
 /** The state of a channel that nothing is wrong with. */
 export const healthy = { failures: 0, failingSince: null, error: null, nextTryAt: null };
 
-type Failed = { ok: false; error: SendError | "unreadable"; retryAfterMs?: number };
-export async function deliver(address: string | null, notices: Notice[], lang: Lang): Promise<{ sent: Extract<Sent, { ok: true }> | Failed; count: number }> {
-  if (!address) return { sent: { ok: false, error: "unreadable" }, count: 0 };
+type Delivered = Extract<Sent, { ok: true }> | Omit<Failure, "error"> & { error: SendError | "unreadable" };
+export async function deliver(kind: Kind, secret: string | null, notices: Notice[], lang: Lang): Promise<{ sent: Delivered; count: number }> {
+  const target = secret && kind === "telegram" ? readTarget(secret) : null;
+  if (!secret || (kind === "telegram" && !target)) return { sent: { ok: false, error: "unreadable" }, count: 0 };
+  if (target) {
+    const { count, html } = telegramMessage(notices, lang);
+    return { sent: await sendTelegram(target, html), count };
+  }
   const { count, body } = discordMessage(notices, lang);
-  return { sent: await sendDiscord(address, body), count };
+  return { sent: await sendDiscord(secret, body), count };
 }
 
 export async function readBaseUrl() {

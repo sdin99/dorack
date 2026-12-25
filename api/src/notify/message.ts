@@ -78,7 +78,7 @@ const texts = {
     others: (n: number) => `함께 실패한 노드 ${n}개`, alsoBack: (n: number) => `함께 복구된 노드 ${n}개`,
     remaining: (n: number) => `아직 복구되지 않은 노드 ${n}개`, more: (n: number) => `외 ${n}개`,
     runbooks: "런북", open: "도락에서 열기", units: ["일", "시간", "분"], moment: "1분 미만",
-    test: ["테스트 알림", "이 채널로 장애와 복구 알림을 보냅니다."],
+    test: ["테스트 알림", "장애와 복구 알림을 이곳으로 보냅니다."],
   },
   en: {
     failed: (what: string) => what + " is down", recovered: (what: string) => what + " recovered",

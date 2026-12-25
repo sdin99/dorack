@@ -203,13 +203,19 @@ periodically to catch expired results.
 
 Manage the channels that receive failures and recoveries under
 `/api/notifications`. `POST` creates a channel and `PATCH /:id` changes one.
-Both take `kind` (`discord`), `name`, `address` (the webhook URL), `tags` (a
-list, or null for every node) and `lang` (`ko` or `en`). Leave `address` out of
-a `PATCH` to keep the saved one. No response contains the address. When
-messages do not arrive, `failing` gives the reason and the time of the first
-failure. `POST /test` sends a test message to an `address`, or to a saved
-channel by its `id`. `PATCH /settings` with `baseUrl` sets the address that
-messages link to.
+Both take `kind` (`discord` or `telegram`), `name`, `tags` (a list, or null for
+every node) and `lang` (`ko` or `en`). Discord also needs `address` (the
+webhook URL). Telegram needs `token` (the bot token) and `chat` (an object with
+the numeric `id` of the chat). Leave these out of a `PATCH` to keep the saved
+ones. No response contains the address or the token. When messages do not
+arrive, `failing` gives the reason and the time of the first failure.
+`POST /test` sends a test message to a place given in the same fields, or to a
+saved channel by its `id`. `PATCH /settings` with `baseUrl` sets the address
+that messages link to.
+
+For Telegram, `POST /telegram/bot` with a `token` returns the `username` of the
+bot. `POST /telegram/chat` with a `token` and a `chat` (an ID or a public
+`@name`) returns the `chat` to save.
 
 ## PostgreSQL checks
 
