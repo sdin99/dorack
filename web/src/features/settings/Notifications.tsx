@@ -77,7 +77,7 @@ export function Notifications({ backSlot }: { backSlot: HTMLElement | null }) {
             <div className="settings-field-label">{channel.name}</div>
             <div className="settings-field-hint">{[messengerNames[channel.kind], channel.tags ? channel.tags.map(tag => "#" + tag).join(", ") : t("notify.all"),
               channel.lastSentAt ? t("notify.lastSent", { time: when(channel.lastSentAt) }) : t("notify.neverSent")].join(" · ")}</div>
-            {channel.failing && <div className="settings-err" role="alert">{t("notify.notSent", { time: when(channel.failing.since) })} · {t(channelError(channel.failing.error), { app: messengerNames[channel.kind] })}</div>}
+            {channel.failing && <div className="settings-err" role="alert">{t("notify.notSent", { time: when(channel.failing.since) })} · {t(channelError(channel.failing.error, channel.kind), { app: messengerNames[channel.kind] })}</div>}
           </div>
           <button id={"edit-" + channel.id} className="settings-btn" aria-label={t("notify.editNamed", { name: channel.name })}
             onClick={() => go({ page: "connect", kind: channel.kind, channel })}>{t("notify.edit")}</button>

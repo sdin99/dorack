@@ -444,13 +444,14 @@ export const gitCheckoutBranch = (name: string) =>
   sendJSON<{ ok: true } | GitFailure>("POST", "/api/git/checkout", { name });
 
 // ── Outside alerts ───────────────────────────────────────────────────
-export type Messenger = "discord" | "telegram";
+export type Messenger = "discord" | "telegram" | "ntfy" | "webhook";
 export type TelegramChat = { id: number; title: string; type: "private" | "group" | "channel" };
-/** Where to send. A part that is left out stays as it is saved. */
-export type ChannelTarget = { address?: string; token?: string; chat?: TelegramChat };
+/** Where to send. A part that is left out stays as it is saved, and null removes it. */
+export type ChannelTarget = { address?: string; token?: string | null; chat?: TelegramChat; server?: string; topic?: string; header?: { name: string; value?: string } | null };
 type ChannelSettings = { kind: Messenger; name: string; tags: string[] | null; lang: "ko" | "en" };
 export type ChannelInput = ChannelSettings & ChannelTarget;
 export type ChannelView = ChannelSettings & { id: string; lastSentAt: string | null; chat?: TelegramChat | null;
+  ntfy?: { server: string; topic: string; signedIn: boolean } | null; webhook?: { host: string; header: string | null } | null;
   failing: { error: string; since: string; stopped: boolean } | null };
 export type Notifications = { channels: ChannelView[]; baseUrl: string | null; available: boolean };
 export const notificationsKey = ["notifications"] as const;
@@ -459,7 +460,7 @@ export const saveChannel = (input: ChannelInput, id?: string) =>
   sendJSON<ChannelView>(id ? "PATCH" : "POST", "/api/notifications" + (id ? "/" + id : ""), input);
 export const deleteChannel = (id: string) => sendJSON<{ ok: true }>("DELETE", "/api/notifications/" + id);
 export const testChannel = (input: Pick<ChannelInput, "kind" | "lang"> & ChannelTarget & { id?: string }) =>
-  sendJSON<{ ok: true }>("POST", "/api/notifications/test", input);
+  sendJSON<{ ok: true; status?: number }>("POST", "/api/notifications/test", input);
 /** A token that was just typed, or the one of a saved channel. */
 export type BotSource = { token: string } | { id: string };
 export const readTelegramBot = (from: BotSource) => sendJSON<{ username: string }>("POST", "/api/notifications/telegram/bot", from);

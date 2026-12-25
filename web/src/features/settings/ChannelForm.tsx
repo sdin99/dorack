@@ -4,11 +4,13 @@ import { GuideLink } from "@/components/GuideLink";
 import { useDorack } from "@/lib/data-source/DorackData";
 import {
   deleteChannel, saveChannel, testChannel,
-  type ChannelInput, type ChannelTarget, type ChannelView, type Messenger, type TelegramChat,
+  type ChannelInput, type ChannelView, type Messenger, type TelegramChat,
 } from "@/lib/data-source/api";
 import { channelError, messengerNames } from "@/lib/channel-error";
-import { Choice, codeOf, Logo, Step } from "./ConnectParts";
+import { Choice, codeOf, Logo, Step, type Place } from "./ConnectParts";
+import { ntfyDraft, ntfyPlace, NtfySteps } from "./NtfySteps";
 import { TelegramSteps } from "./TelegramSteps";
+import { webhookDraft, webhookPlace, WebhookSteps } from "./WebhookSteps";
 
 // Errors about the place belong next to it. The others are about the rest of the form.
 const ofForm = ["name", "tags", "secret", "many", "missing", "failed"].map(code => "notify.error." + code);
@@ -20,17 +22,20 @@ export function ChannelForm({ kind, channel, onCancel, onDone }: {
   const { NODES } = useDorack();
   const id = useId(), app = messengerNames[kind];
   const [initialLang] = useState<"ko" | "en">(channel?.lang ?? (i18n.resolvedLanguage === "ko" ? "ko" : "en"));
-  const [name, setName] = useState(channel?.name ?? "");
+  const [initialName] = useState(channel?.name ?? (kind === "ntfy" ? t("notify.ntfy.mine") : ""));
+  const [name, setName] = useState(initialName);
   // The webhook address, or the bot token. Telegram checks a token before anything else can be done with it.
   const [typed, setTyped] = useState("");
   const [bot, setBot] = useState<{ token: string; username: string } | null>(null);
   const [chat, setChat] = useState<TelegramChat | null>(null);
+  const [firstNtfy] = useState(() => ntfyDraft(channel)), [ntfy, setNtfy] = useState(firstNtfy);
+  const [firstHook] = useState(() => webhookDraft(channel)), [hook, setHook] = useState(firstHook);
   const [some, setSome] = useState(!!channel?.tags);
   const [tags, setTags] = useState<string[]>(channel?.tags ?? []);
   const [lang, setLang] = useState(initialLang);
   const [busy, setBusy] = useState<"test" | "save" | "delete" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tested, setTested] = useState(false);
+  const [tested, setTested] = useState<{ status?: number } | null>(null);
   const confirm = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLInputElement>(null);
 
@@ -38,28 +43,34 @@ export function ChannelForm({ kind, channel, onCancel, onDone }: {
   const all = useMemo(() => [...new Set([...Object.values(NODES).flatMap(node => node.tags as string[]), ...(channel?.tags ?? [])])]
     .sort((a, b) => a.localeCompare(b)), [NODES, channel]);
   const secret = typed.trim() || undefined;
-  const target: ChannelTarget = kind === "discord" ? { address: secret } : { token: bot?.token, chat: chat ?? undefined };
-  // Without a saved chat, only its name would be missing here. Its key was changed.
-  const keeps = !!channel && channel.chat !== null;
-  const placed = kind === "discord" ? !!channel || !!secret : secret === bot?.token && (keeps || (!!bot && !!chat));
+  const places: Record<Messenger, () => Place> = {
+    discord: () => ({ target: { address: secret }, ready: !!channel || !!secret, dirty: !!typed }),
+    // Without a saved chat, only its name would be missing here. Its key was changed.
+    telegram: () => ({ target: { token: bot?.token, chat: chat ?? undefined }, dirty: !!typed || !!chat,
+      ready: secret === bot?.token && ((!!channel && channel.chat !== null) || (!!bot && !!chat)) }),
+    ntfy: () => ntfyPlace(ntfy, firstNtfy, channel),
+    webhook: () => webhookPlace(hook, firstHook, channel),
+  };
+  const { target, ready: placed, dirty: replaced } = places[kind]();
   const ready = !!name.trim() && placed && (!some || tags.length > 0);
-  const dirty = !!typed || !!chat || name !== (channel?.name ?? "") || lang !== initialLang || some !== !!channel?.tags
+  // Whoever has tested a new place has already set it up on the other side.
+  const dirty = replaced || (!channel && !!tested) || name !== initialName || lang !== initialLang || some !== !!channel?.tags
     || (some && [...tags].sort().join("\n") !== [...channel?.tags ?? []].sort().join("\n"));
   const input: ChannelInput = { kind, name: name.trim(), ...target, tags: some ? tags : null, lang };
   const changed = <T,>(set: (value: T) => void) => (value: T) => { setError(null); set(value); };
   // A result is about the place it was for.
-  const moved = <T,>(set: (value: T) => void) => (value: T) => { setTested(false); changed(set)(value); };
+  const moved = <T,>(set: (value: T) => void) => (value: T) => { setTested(null); changed(set)(value); };
 
-  async function run(what: "test" | "save" | "delete", task: () => Promise<unknown>) {
+  async function run(what: "test" | "save" | "delete", task: () => Promise<object>) {
     if (busy) return;
     setBusy(what); setError(null);
-    if (what === "test") setTested(false);
+    if (what === "test") setTested(null);
     try {
-      await task();
+      const got = await task();
       if (what !== "test") return await onDone();
-      setTested(true);
+      setTested(got);
     } catch (e) {
-      const key = channelError(codeOf(e));
+      const key = channelError(codeOf(e), kind);
       setError(key);
       if (what === "save" && !ofForm.includes(key)) field.current?.focus();
     }
@@ -69,7 +80,8 @@ export function ChannelForm({ kind, channel, onCancel, onDone }: {
   const test = <button type="button" className="settings-btn" data-testid="channel-test" disabled={!!busy || !placed}
     onClick={() => void run("test", () => testChannel({ kind, ...target, lang, id: channel?.id }))}>{t(busy === "test" ? "notify.testing" : "notify.test")}</button>;
   const result = error && !ofForm.includes(error) ? <p role="alert" className="settings-err">{t(error, { app })}</p>
-    : tested && <p role="status" className="settings-ok">{t("notify.tested", { app })}</p>;
+    : tested && <p role="status" className="settings-ok">{t(kind === "webhook" ? "notify.webhook.tested" : "notify.tested", { app, status: tested.status })}</p>;
+  const steps = { channel, field, tested: !!tested, test, result };
 
   return <form onSubmit={submit} data-testid="channel-form" aria-labelledby={id} data-leave={busy ? "busy" : dirty ? "draft" : undefined}>
     <div className="settings-panel-title settings-panel-head">
@@ -87,12 +99,14 @@ export function ChannelForm({ kind, channel, onCancel, onDone }: {
           moved(setChat)(found);
           // A group brings a good name with it.
           if (!name.trim()) setName(found.type === "private" ? t("notify.telegram.mine") : found.title.slice(0, 60));
-        }} field={field} test={test} result={result} /> : <>
-        {!channel && <Step no={1} done={tested} title={t("notify.step.make")}>
+        }} field={field} test={test} result={result} />
+      : kind === "ntfy" ? <NtfySteps {...steps} draft={ntfy} onDraft={moved(setNtfy)} />
+      : kind === "webhook" ? <WebhookSteps {...steps} draft={hook} onDraft={moved(setHook)} /> : <>
+        {!channel && <Step no={1} done={!!tested} title={t("notify.step.make")}>
           <p><Trans t={t} i18nKey="notify.step.makeHint" components={{ b: <b /> }} /></p>
           <a className="settings-btn" href="https://discord.com/channels/@me" target="_blank" rel="noopener noreferrer">{t("notify.step.open")} ↗</a>
         </Step>}
-        <Step no={channel ? undefined : 2} done={tested} title={t(channel ? "notify.address" : "notify.step.paste")}>
+        <Step no={channel ? undefined : 2} done={!!tested} title={t(channel ? "notify.address" : "notify.step.paste")}>
           <div className="nc-line">
             <input ref={field} className="settings-input" type="password" autoComplete="off" spellCheck={false} data-testid="channel-address"
               aria-label={t("notify.address")} aria-describedby={id + "-url"} value={typed}

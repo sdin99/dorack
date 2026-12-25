@@ -131,18 +131,20 @@ test("a bot is checked, a group is found by its link, and the token is never sho
 test("the messengers have cards of one height at every width", async ({ page }) => {
   await page.goto("/settings/notifications");
   const tiles = page.locator(".nc-tile");
-  await expect(tiles).toHaveCount(2);
+  await expect(tiles).toHaveCount(4);
   const heights = () => tiles.evaluateAll(all => new Set(all.map(one => Math.round(one.getBoundingClientRect().height))).size);
   for (const width of [320, 375, 620, 760, 900, 1024, 1280, 1600]) {
     await page.setViewportSize({ width, height: 800 });
     expect(await heights(), `${width}px`).toBe(1);
   }
-  // Also when one of them has more to say than the others.
-  await page.locator(".nc-tile small").last().evaluate(text => { text.textContent = "가나다라 ".repeat(20); });
+  // Also when one of them has more to say than the one next to it.
+  await page.locator(".nc-tile small").nth(1).evaluate(text => { text.textContent = "가나다라 ".repeat(20); });
+  const pair = async () => [(await tiles.nth(0).boundingBox())!, (await tiles.nth(1).boundingBox())!];
   for (const width of [620, 1280]) {
     await page.setViewportSize({ width, height: 800 });
-    await expect.poll(async () => (await tiles.first().boundingBox())!.y === (await tiles.last().boundingBox())!.y, `side by side at ${width}px`).toBe(true);
-    expect(await heights(), `long text at ${width}px`).toBe(1);
+    await expect.poll(async () => { const [one, two] = await pair(); return one.y === two.y; }, `side by side at ${width}px`).toBe(true);
+    const [one, two] = await pair();
+    expect(Math.round(one.height), `long text at ${width}px`).toBe(Math.round(two.height));
   }
 });
 

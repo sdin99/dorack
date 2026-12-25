@@ -99,7 +99,7 @@ export function AlertsOverlay({ notice, channels, failed, checking, retry, onPic
   }
   // People may count on these messages, so say here that none arrive.
   for (const { id, kind, name, failing } of channels) if (failing) groups.open.push({ id, testId: "channel-notice", route: t("notify.settings"), tone: "warn",
-    at: Date.parse(failing.since), pick: onChannels, title: t("notify.failing", { name }), detail: t(channelError(failing.error), { app: messengerNames[kind] }) });
+    at: Date.parse(failing.since), pick: onChannels, title: t("notify.failing", { name }), detail: t(channelError(failing.error, kind), { app: messengerNames[kind] }) });
   // Keep failures above warnings even when the last certificate check is newer.
   groups.open.sort((a, b) => Number(b.tone === "err") - Number(a.tone === "err") || b.at - a.at);
   groups.history.sort((a, b) => b.at - a.at);
