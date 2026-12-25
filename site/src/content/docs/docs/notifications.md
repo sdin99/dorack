@@ -1,14 +1,16 @@
 ---
 title: Notifications
-description: How to receive failures and recoveries in Discord, Telegram, ntfy or by email, or pass them to another program with a webhook.
+description: How to receive failures and recoveries in Discord, Telegram, Microsoft Teams, ntfy or by email, or pass them to another program with a webhook.
 ---
 
-Dorack can send a message to Discord, Telegram, ntfy or by email when something fails or recovers. With a
-webhook, it can also pass this on to another program such as n8n. Other messengers are not supported yet.
+Dorack can send a message to Discord, Telegram, Microsoft Teams, ntfy or by email when something fails or
+recovers. With a webhook, it can also pass this on to another program such as n8n. Other messengers are not
+supported yet.
 
 The Dorack server needs outgoing access to the place that receives the messages: `discord.com` for Discord,
-`api.telegram.org` for Telegram, and the address you enter for ntfy and webhooks. For email, it connects to the
-SMTP server of the account that sends the mail, on port 587 or 465. None of them connects to Dorack.
+`api.telegram.org` for Telegram, and the address you enter for Microsoft Teams, ntfy and webhooks. For email, it
+connects to the SMTP server of the account that sends the mail, on port 587 or 465. None of them connects to
+Dorack.
 
 ## Connect a Discord channel
 
@@ -57,6 +59,40 @@ chat ID** and enter the `@name` of a public channel or the chat ID. This also wo
 
 You can add several connections with the same token. Dorack cannot find the chat of a bot whose messages another
 program receives, so create a bot that only Dorack uses.
+
+## Connect Microsoft Teams
+
+The **Workflows** app in Teams takes the messages and posts them to a channel or a chat. You need Teams with a
+work or school account.
+
+1. In Dorack, open **Settings → Notifications** and select **Microsoft Teams**. If you already have a connection,
+   select **Add connection** first.
+2. In Teams, open the **Workflows** app and find the template **Send webhook alerts to a channel**. For a chat,
+   choose **Send webhook alerts to a chat**.
+3. Choose the team and the channel, or the chat, select **Save** and copy the URL. The
+   [Microsoft help](https://support.microsoft.com/en-us/office/create-incoming-webhooks-with-workflows-for-microsoft-teams-8ae491c7-0394-4861-ba59-055e33f75498) describes each screen.
+4. Paste the URL under **Paste the URL you copied** in Dorack and select **Send test**. Check that the message
+   was posted in Teams. The test does not save anything.
+5. Choose a name, the message language and the nodes, then select **Connect**.
+
+Templates for “specific people” or “people in an org” need a Microsoft sign-in, so they do not work with Dorack.
+The URLs of connectors (`webhook.office.com`), which were retired in May 2026, do not work either.
+
+:::caution[Treat the URL like a password]
+Anyone who knows this URL can post to the channel or chat. Dorack stores it encrypted and does not show it again.
+If it leaks, delete the workflow in Teams and create a new one.
+:::
+
+### When the test succeeds but no message appears
+
+Teams only confirms that it accepted the request. Dorack cannot tell whether the message was posted afterwards.
+Open the run history in the Workflows app to find the reason.
+
+### After 45 days without a message
+
+Microsoft [can turn off a workflow](https://learn.microsoft.com/en-us/power-automate/limits-and-config) that has not run for 90 days. To keep the connection
+working while nothing fails, Dorack sends one **Connection check** message after 45 days without a message. There
+is nothing to do when you receive it.
 
 ## Connect ntfy
 
@@ -260,6 +296,8 @@ Dorack tries again at growing intervals. After three failed attempts, the reason
 | Telegram refused this token. | The bot was deleted or its token was replaced. Dorack does not try again until you save a new token. |
 | The bot may not write there. | Unblock the bot in Telegram or add it to the group again. In a channel, the bot has to be an administrator. |
 | Another program uses this bot, so Dorack cannot find the chat. | Create a new bot or enter the chat ID. |
+| The workflow was turned off or deleted. | Turn it on again in the Workflows app of Teams, or save the URL of a new one. Once it is on, Dorack continues by itself. |
+| Teams refused this URL. | Check that you copied the whole URL. If the template was for “specific people” or “people in an org”, use another template. |
 | Dorack may not publish to this topic. | Check the access token on the ntfy server and that its user may write to the topic. |
 | A program other than ntfy answers at this address. | Check the address and the port of the server. ntfy under a path is not supported. |
 | The other program refused access. | Check the name and the value of the authentication header. |
@@ -272,6 +310,7 @@ Dorack tries again at growing intervals. After three failed attempts, the reason
 | The mail server has reached its sending limit. | Dorack sends the mail again after an hour. |
 | The certificate of the server is not trusted. | Check whether it has expired. For a private authority, pass its CA certificate to the Dorack container with `NODE_EXTRA_CA_CERTS`. |
 | Could not reach Discord. Could not reach Telegram. | Check DNS and the firewall of the server for outgoing HTTPS to `discord.com` or `api.telegram.org`. |
+| Could not reach Microsoft Teams. | Check DNS and the firewall of the server for outgoing HTTPS to the server in the workflow URL. |
 | Could not reach the ntfy server. Could not reach the Webhook server. | Check the address and the port. The Dorack container has to reach it, so `localhost` does not work. |
 | Could not reach the mail server. The mail server did not answer in time. | Check the firewall of the server for outgoing connections on port 587 or 465. Some cloud and internet providers block mail ports. |
 | The saved connection cannot be decrypted. | [`DORACK_AUTH_SECRET`](/docs/configuration/#auth) has changed. Enter the URL, the token or the mail password again. |
