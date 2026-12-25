@@ -40,7 +40,8 @@ pg_restore --clean -d app app.dump
 \`\`\`
 ` } },
 };
-const browser = await chromium.launch();
+// Without this, headless Chromium on Linux rounds every letter to whole pixels and spreads the words.
+const browser = await chromium.launch({ args: ["--font-render-hinting=none"] });
 const painter = await browser.newPage();
 
 async function save(name, png) {

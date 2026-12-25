@@ -100,6 +100,12 @@ for (const mode of ["structure","connections"]) {
     if (mode === "connections") await page.locator(".map-switch button").last().click();
     const viewport = page.locator(".react-flow__viewport").first();
     const camera = () => viewport.evaluate(el=>el.style.transform);
+    // The last frames of a motion move the map by thousandths of a pixel.
+    const settled = async () => {
+      let last = "", now = "";
+      await expect.poll(async () => { last = now; now = await camera(); return now === last; }, { intervals:[120] }).toBe(true);
+      return now;
+    };
     const card = (id:string) => page.locator('.react-flow__node[data-id="'+id+'"]');
     await expect(card("open")).toBeVisible();
     if (mode === "structure") {
@@ -118,6 +124,7 @@ for (const mode of ["structure","connections"]) {
       await expect.poll(async()=>Math.abs(await left("folded") - await left("open"))).toBeLessThan(1);
     }
     await page.locator(".react-flow__controls-fitview").click();
+    await settled();
     const target = card("root");
     // Fit can settle while Playwright waits for the card to become stable.
     // Sample before the selection handler, at the actual start of the gesture.
@@ -139,7 +146,7 @@ for (const mode of ["structure","connections"]) {
       const r = (await target.boundingBox())!, c = (await canvas.boundingBox())!;
       return Math.hypot(r.x+r.width/2-c.x-c.width/2, r.y+r.height/2-c.y-c.height/2);
     }).toBeLessThan(2);
-    const focused = await camera();
+    const focused = await settled();
     await page.locator(".sheet-close").click();
     await expect(page.locator(".sheet")).toHaveCount(0);
     await page.waitForTimeout(250);

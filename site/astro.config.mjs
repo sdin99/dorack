@@ -57,6 +57,7 @@ export default defineConfig({
           items: [
             'docs/map',
             'docs/monitoring',
+            'docs/notifications',
             'docs/agent',
             'docs/adapters',
             'docs/ai-servers',

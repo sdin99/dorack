@@ -25,7 +25,10 @@ import {
   integer,
   bigint,
   boolean,
+  primaryKey,
 } from "drizzle-orm/pg-core";
+import type { Closed, Lang, Opened } from "../notify/message.js";
+import type { Kind } from "../notify/send.js";
 
 // ── schemas ──────────────────────────────────────────────────────────
 
@@ -133,6 +136,57 @@ export const runbooks = docs.table("runbooks", {
   revision: uuid("draft_revision").notNull().defaultRandom(),
 });
 
+// ── monitoring.outages ───────────────────────────────────────────────
+// Failures with one cause, once people are told about them (notify/plan.ts).
+// The cause is a check of a node, not a row of `alerts`: it may fail again
+// before the outage is over, and nothing watches Docker itself.
+
+export const outages = monitoring.table("outages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  nodeUid: uuid("node_uid").notNull(),
+  checkKey: text("check_key").notNull(),
+  // What was known when it began and when it ended. Names may change later.
+  opened: jsonb("opened").$type<Opened>().notNull(),
+  closed: jsonb("closed").$type<Closed>(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  recoveredAt: timestamp("recovered_at", { withTimezone: true }),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
+}, table => [uniqueIndex("outages_one_open_cause").on(table.nodeUid, table.checkKey).where(sql`${table.closedAt} IS NULL`)]);
+
+// ── monitoring.channels ──────────────────────────────────────────────
+// Where outages are sent. The address is a secret and is encrypted.
+
+export const channels = monitoring.table("channels", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  kind: text("kind").$type<Kind>().notNull(),
+  name: text("name").notNull(),
+  secret: text("secret").notNull(),
+  // Null means every node.
+  tags: jsonb("tags").$type<string[]>(),
+  lang: text("lang").$type<Lang>().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  lastSentAt: timestamp("last_sent_at", { withTimezone: true }),
+  failures: integer("failures").notNull().default(0),
+  failingSince: timestamp("failing_since", { withTimezone: true }),
+  error: text("error"),
+  nextTryAt: timestamp("next_try_at", { withTimezone: true }),
+});
+
+// What a channel still has to hear, and what it has heard.
+export const deliveries = monitoring.table("deliveries", {
+  outageId: uuid("outage_id").notNull().references(() => outages.id, { onDelete: "cascade" }),
+  channelId: uuid("channel_id").notNull().references(() => channels.id, { onDelete: "cascade" }),
+  openedSentAt: timestamp("opened_sent_at", { withTimezone: true }),
+  closedSentAt: timestamp("closed_sent_at", { withTimezone: true }),
+}, table => [primaryKey({ columns: [table.outageId, table.channelId] })]);
+
+// One row. The address people open Dorack at, for the links in messages.
+export const notifySettings = monitoring.table("notify_settings", {
+  id: integer("id").primaryKey().default(1),
+  baseUrl: text("base_url"),
+  mail: text("mail"),
+});
+
 // ── monitoring.alerts ────────────────────────────────────────────────
 
 export const alerts = monitoring.table("alerts", {
@@ -149,7 +203,9 @@ export const alerts = monitoring.table("alerts", {
   incidentId: uuid("incident_id"),
   eventKind: text("event_kind").$type<"opened" | "recovered" | "ended">(),
   closedAt: timestamp("closed_at", { withTimezone: true }),
+  outageId: uuid("outage_id").references(() => outages.id, { onDelete: "set null" }),
 }, table => [
+  index("alerts_outage_idx").on(table.outageId),
   uniqueIndex("alerts_one_open_check").on(table.nodeUid, table.checkKey)
     .where(sql`${table.eventKind} = 'opened' AND ${table.closedAt} IS NULL`),
   index("alerts_created_idx").on(table.createdAt),

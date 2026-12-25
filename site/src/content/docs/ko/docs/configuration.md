@@ -13,7 +13,7 @@ Dorack의 서버 설정은 환경 변수로 정합니다. Docker Compose에서�
 
 | 변수 | 기본값 | 설명 |
 | --- | --- | --- |
-| `DORACK_AUTH_SECRET` | 무작위 | 로그인 세션, API 키, 2차 인증을 보호하는 암호화 키입니다. `openssl rand -base64 48`로 만듭니다. |
+| `DORACK_AUTH_SECRET` | 무작위 | 로그인 세션, API 키, 2차 인증, 외부 알림의 주소를 보호하는 암호화 키입니다. `openssl rand -base64 48`로 만듭니다. |
 | `DORACK_ADMIN_USERNAME` | `admin` | 처음 만드는 관리자의 사용자 이름 |
 | `DORACK_ADMIN_PASSWORD` | 무작위 | 처음 만드는 관리자의 비밀번호. 비워 두면 첫 시작 때 만들어 로그에 한 번 출력합니다. |
 | `DORACK_COOKIE_SECURE` | `true` | 로그인 세션을 HTTPS로만 전송합니다. HTTP로 접속할 때만 `false`로 바꿉니다. |
@@ -22,8 +22,8 @@ Dorack의 서버 설정은 환경 변수로 정합니다. Docker Compose에서�
 
 :::caution[`DORACK_AUTH_SECRET`을 고정합니다]
 이 값이 비어 있거나 예시 값이면 시작할 때마다 새로 만듭니다. 그러면 다시 시작할 때마다 모든 사용자가
-로그아웃되고, API 키와 [2차 인증](/ko/docs/sign-in/) 번호를 쓸 수 없게 됩니다. AI 연결과 API 키의 외부
-조회도 켜지지 않습니다.
+로그아웃되고, API 키와 [2차 인증](/ko/docs/sign-in/) 번호를 쓸 수 없게 됩니다. AI 연결, API 키의 외부
+조회, [외부 알림](/ko/docs/notifications/)도 켜지지 않습니다.
 
 나중에 값을 바꿔도 같은 일이 생기므로 설치할 때 한 번만 정합니다. Docker Compose로 설치하면 `init`이
 자동으로 만듭니다. Dorack을 여러 개 실행한다면 모두 같은 값을 사용합니다.

@@ -1,7 +1,7 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { encode } from "uqr";
+import { Qr } from "@/components/Qr";
 import { CodeInput } from "@/features/auth/CodeInput";
 import { errorKey, fetchTwoFactor, twoFactor, TwoFactorError } from "@/features/auth/two-factor";
 import "@/features/auth/two-factor.css";
@@ -132,7 +132,7 @@ function Steps({ task, onClose }: { task: Task; onClose: Done }) {
       </>}
       {step === "scan" && app && <>
         <div className="tf-scan">
-          <Qr text={appLink(username ?? "admin", app.key)} label={t("twoFactor.qr")} />
+          <Qr className="tf-qr" text={appLink(username ?? "admin", app.key)} label={t("twoFactor.qr")} />
           <div><p>{t("twoFactor.scan")}</p><p className="tf-quiet">{t("twoFactor.scanKey")}</p>
             <code data-testid="two-factor-key">{app.key.replace(/.{4}(?=.)/g, "$& ")}</code></div>
         </div>
@@ -154,16 +154,6 @@ function Steps({ task, onClose }: { task: Task; onClose: Done }) {
 function appLink(username: string, key: string) {
   return "otpauth://totp/" + encodeURIComponent("Dorack") + ":" + encodeURIComponent(username + "@" + location.hostname) +
     "?secret=" + key + "&issuer=Dorack";
-}
-
-function Qr({ text, label }: { text: string; label: string }) {
-  const { size, path } = useMemo(() => {
-    const { size, data } = encode(text, { ecc: "M", border: 4 });
-    return { size, path: data.flatMap((row, y) => row.map((dark, x) => dark ? `M${x} ${y}h1v1h-1z` : "")).join("") };
-  }, [text]);
-  return <svg className="tf-qr" viewBox={`0 0 ${size} ${size}`} role="img" aria-label={label} shapeRendering="crispEdges">
-    <rect width={size} height={size} fill="#fff" /><path d={path} fill="#000" />
-  </svg>;
 }
 
 function Codes({ codes, username, kept, setKept }: {

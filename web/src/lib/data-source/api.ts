@@ -3,6 +3,7 @@
 
 import type { ContainerView, DockerFacts } from "../../../../api/src/agents/containers";
 import type { McpReading } from "../../../../api/src/lib/mcp-servers";
+import type { MailServer } from "@/lib/mail-services";
 
 export type CurrentState = "ok" | "warn" | "err" | "unknown" | "maintenance" | "unmonitored";
 type Assessment = {
@@ -104,7 +105,7 @@ async function getJSON<T>(url: string): Promise<T> {
 }
 
 export class WriteError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  constructor(public status: number, message: string, public code = "") { super(message); }
 }
 
 export function writeKey(): string {
@@ -133,7 +134,7 @@ async function sendJSON<T>(method: Method, url: string, body?: unknown, guard?: 
   if (!r.ok) {
     let detail = "";
     try { detail = (await r.json()).error ?? ""; } catch { /* swallow */ }
-    throw new WriteError(r.status, `${method} ${url} ${r.status}${detail ? `: ${detail}` : ""}`);
+    throw new WriteError(r.status, `${method} ${url} ${r.status}${detail ? `: ${detail}` : ""}`, detail);
   }
   if (r.status === 204) return undefined as T;
   return r.json();
@@ -442,6 +443,37 @@ export const gitCreateBranch = (name: string) =>
   sendJSON<{ ok: true } | GitFailure>("POST", "/api/git/branches", { name });
 export const gitCheckoutBranch = (name: string) =>
   sendJSON<{ ok: true } | GitFailure>("POST", "/api/git/checkout", { name });
+
+// ── Outside alerts ───────────────────────────────────────────────────
+export type Messenger = "discord" | "telegram" | "ntfy" | "mail" | "webhook";
+/** The account that sends all mail. Without a user, its server asks for no sign-in. */
+export type MailAccount = MailServer & { address: string; user: string | null };
+export type TelegramChat = { id: number; title: string; type: "private" | "group" | "channel" };
+/** Where to send. A part that is left out stays as it is saved, and null removes it. */
+export type ChannelTarget = { address?: string; token?: string | null; chat?: TelegramChat; server?: string; topic?: string; header?: { name: string; value?: string } | null;
+  to?: string[]; zone?: string; account?: MailServer & { address: string; user?: string; password?: string | null } };
+type ChannelSettings = { kind: Messenger; name: string; tags: string[] | null; lang: "ko" | "en" };
+export type ChannelInput = ChannelSettings & ChannelTarget;
+export type ChannelView = ChannelSettings & { id: string; lastSentAt: string | null; chat?: TelegramChat | null;
+  ntfy?: { server: string; topic: string; signedIn: boolean } | null; webhook?: { host: string; header: string | null } | null;
+  mail?: { to: string[]; zone: string } | null;
+  failing: { error: string; since: string; stopped: boolean } | null };
+export type Notifications = { channels: ChannelView[]; baseUrl: string | null; mail: MailAccount | null; available: boolean };
+export const notificationsKey = ["notifications"] as const;
+export const fetchNotifications = () => getJSON<Notifications>("/api/notifications");
+export const saveChannel = (input: ChannelInput, id?: string) =>
+  sendJSON<ChannelView>(id ? "PATCH" : "POST", "/api/notifications" + (id ? "/" + id : ""), input);
+export const deleteChannel = (id: string) => sendJSON<{ ok: true }>("DELETE", "/api/notifications/" + id);
+export const testChannel = (input: Pick<ChannelInput, "kind" | "lang"> & ChannelTarget & { id?: string; name?: string }) =>
+  sendJSON<{ ok: true; status?: number; refused?: string[] }>("POST", "/api/notifications/test", input);
+/** A token that was just typed, or the one of a saved channel. */
+export type BotSource = { token: string } | { id: string };
+export const readTelegramBot = (from: BotSource) => sendJSON<{ username: string }>("POST", "/api/notifications/telegram/bot", from);
+/** By the code in a link that somebody opened, or by the ID or public name of a chat. */
+export const findTelegramChat = (ask: BotSource & ({ code: string } | { chat: string })) =>
+  sendJSON<{ chat: TelegramChat | null }>("POST", "/api/notifications/telegram/chat", ask);
+export const saveBaseUrl = (baseUrl: string | null) =>
+  sendJSON<{ baseUrl: string | null }>("PATCH", "/api/notifications/settings", { baseUrl });
 
 // ── Runbook attachments ──────────────────────────────────────────────
 export interface AttachmentUploaded {

@@ -201,6 +201,39 @@ Subscribe to server-sent events at `GET /api/events`. The server sends
 on either event and on `connected` after reconnecting. Refresh inventory
 periodically to catch expired results.
 
+Manage the channels that receive failures and recoveries under
+`/api/notifications`. `POST` creates a channel and `PATCH /:id` changes one.
+Both take `kind` (`discord`, `telegram`, `ntfy`, `mail` or `webhook`), `name`, `tags` (a list, or null for
+every node) and `lang` (`ko` or `en`). Discord also needs `address` (the
+webhook URL). Telegram needs `token` (the bot token) and `chat` (an object with
+the numeric `id` of the chat). ntfy needs `server` (its address
+without a path) and `topic`, and takes an access token as `token`. A webhook
+needs `address` and takes one `header` (an object with `name` and `value`).
+Leave these out of a `PATCH` to keep the saved ones. For ntfy and webhooks,
+null removes the token or the header, and both have to be sent again when the
+address leads to another server (`again`). No response contains an address,
+a token or the value of a header. When messages do not arrive, `failing` gives
+the reason and the time of the first failure.
+`POST /test` sends a test message to a place given in the same fields, or to a
+saved channel by its `id`. `PATCH /settings` with `baseUrl` sets the address
+that messages link to. The JSON that a webhook receives is described in the
+[guide](https://dorack.dev/docs/notifications/#json-format).
+
+Mail needs `to` (a list of up to 10 addresses) and `zone` (the time zone of the
+times in it, such as `Asia/Seoul`). Every mail channel sends from one `account`:
+`address`, `host`, `port`, `security` (`starttls`, `tls` or `none`), `user`
+(the address if left out) and `password`. Send it with the first mail channel, and
+later only to change it for all of them. Leave `password` out to keep the saved
+one, which has to be sent again when the server, the port, the security or the
+user changes (`again`), or pass null for a server without a sign-in. `GET`
+returns the account as `mail`, without the password. Deleting the last mail
+channel deletes the account. If a mail server takes only some of the addresses,
+`/test` lists the others in `refused`.
+
+For Telegram, `POST /telegram/bot` with a `token` returns the `username` of the
+bot. `POST /telegram/chat` with a `token` and a `chat` (an ID or a public
+`@name`) returns the `chat` to save.
+
 ## PostgreSQL checks
 
 For a preview, send this body to `POST /api/nodes/worker-02/probe/test`.

@@ -38,6 +38,9 @@ importers:
       isomorphic-git:
         specifier: ^1.38.8
         version: 1.38.8
+      nodemailer:
+        specifier: 11.1.0
+        version: 11.1.0
       postgres:
         specifier: ^3.4.5
         version: 3.4.9
@@ -2096,6 +2099,10 @@ packages:
   node-releases@2.0.69:
     resolution: {integrity: sha512-d5F42lBs2joQkGNrIMVwWvM9wfSqvU/a3Lg+1GJMbNhflgOE6riYjwjkfCyNzNpvblWPeLIUn5Z78Rx6mAGXBg==}
     engines: {node: '>=18'}
+
+  nodemailer@11.1.0:
+    resolution: {integrity: sha512-Bg69Z1Pb+k6fYoeoyJsNLmRWflW+sINpDq8+Ad5QDyEOT32qk/NpH6elDIqkrcEe7PHLrlRN+RJZp6z0nDFN0w==}
+    engines: {node: '>=20.0.0'}
 
   once@1.4.0:
     resolution: {integrity: sha512-lNaJgI+2Q5URQBkccEKHTQOPaXdUxnZZElQTZY0MFUAuaEqe1E+Nyvgdz/aIyNi6Z9MzO5dv1H8n58/GELp3+w==}
@@ -4589,6 +4596,8 @@ snapshots:
   nanoid@3.3.20: {}
 
   node-releases@2.0.69: {}
+
+  nodemailer@11.1.0: {}
 
   once@1.4.0:
     dependencies:

@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { ApiAlert } from "@/lib/data-source/api";
+import type { ApiAlert, ChannelView } from "@/lib/data-source/api";
 import { ReadNotice } from "@/components/ReadNotice";
 import { useDorack } from "@/lib/data-source/DorackData";
 import type { BellNotice } from "@/lib/data-source/summary-keys";
 import { timeLeft } from "@/lib/tls-time";
 import { checkMessage } from "@/lib/check-message";
+import { channelError, messengerName } from "@/lib/channel-error";
 import { program } from "@/features/lab/node-detail-schema";
 import { dockerDown } from "../../../../api/src/agents/policy";
 import { customId } from "../../../../api/src/lib/custom-software";
 
 type Tone = "err" | "warn" | "ok" | "muted";
 type Incident = ApiAlert & { active: boolean; paused: boolean; target: string | null };
-type Item = { id: string; at: number; tone: Tone; title: string; detail?: string; tls?: boolean; pick?: () => void;
+type Item = { id: string; at: number; tone: Tone; title: string; detail?: string; route?: string; testId?: string; pick?: () => void;
   others?: { id: string; name: string; pick: () => void }[] };
 
 export function noticeSeverity(notice?: BellNotice | null): Tone {
@@ -35,10 +36,10 @@ function Signal({ tone }: { tone: Tone }) {
   </svg>;
 }
 
-export function AlertsOverlay({ notice, failed, checking, retry, onPick, onSettings, onClose }: {
+export function AlertsOverlay({ notice, channels, failed, checking, retry, onPick, onSettings, onChannels, onClose }: {
   checking: boolean; retry: () => void;
   notice?: BellNotice | null; failed: boolean; onPick: (id: string) => void;
-  onSettings: () => void; onClose: () => void;
+  channels: ChannelView[]; onSettings: () => void; onChannels: () => void; onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const { ALERTS, OUTAGES, NODES, alertsRead } = useDorack();
@@ -93,9 +94,12 @@ export function AlertsOverlay({ notice, failed, checking, retry, onPick, onSetti
     const detail = kind === "replacement" ? t("tls.usingPrevious") + " · " + left
       : kind === "expiring" ? left : kind === "recovered" ? "" : t("tls.readsBlocked");
     const group = kind === "recovered" ? "history" : "open";
-    groups[group].push({ id: "tls", tls: true, at, tone: noticeSeverity(notice), pick: onSettings,
+    groups[group].push({ id: "tls", testId: "tls-notice", route: t("tls.settings"), at, tone: noticeSeverity(notice), pick: onSettings,
       title: t("tls." + kind), detail: [detail, paused && t("tls.stillPaused")].filter(Boolean).join(" · ") });
   }
+  // People may count on these messages, so say here that none arrive.
+  for (const { id, kind, name, failing } of channels) if (failing) groups.open.push({ id, testId: "channel-notice", route: t("notify.settings"), tone: "warn",
+    at: Date.parse(failing.since), pick: onChannels, title: t("notify.failing", { name }), detail: t(channelError(failing.error, kind), { app: messengerName(t, kind) }) });
   // Keep failures above warnings even when the last certificate check is newer.
   groups.open.sort((a, b) => Number(b.tone === "err") - Number(a.tone === "err") || b.at - a.at);
   groups.history.sort((a, b) => b.at - a.at);
@@ -126,7 +130,7 @@ export function AlertsOverlay({ notice, failed, checking, retry, onPick, onSetti
       {failed && <div className="read-notice" role="alert">{t("tls.unknown")}
         <button disabled={checking} onClick={() => refresh(retry)}>{t("readState.retry")}</button>
       </div>}
-      {!alertsRead.failed && !alertsRead.pending && !ALERTS.length && !notice && !failed && !checking && <p className="alert-empty">{t("alerts.empty")}</p>}
+      {!alertsRead.failed && !alertsRead.pending && !ALERTS.length && !notice && !channels.length && !failed && !checking && <p className="alert-empty">{t("alerts.empty")}</p>}
       {(["open", "paused", "history"] as const).map(group => groups[group].length > 0 &&
         <section key={group} data-alert-group={group}>
           <h3>{t("alerts." + group)}{group !== "history" && <span>{groups[group].length}</span>}</h3>
@@ -135,11 +139,11 @@ export function AlertsOverlay({ notice, failed, checking, retry, onPick, onSetti
             const time = when.toLocaleTimeString(i18n.language, { hourCycle: "h23", hour: "2-digit", minute: "2-digit" });
             const open = unfolded.includes(row.id);
             return <div key={row.id} className="alert-item"><button className="alert-row" disabled={!row.pick} onClick={row.pick}
-              data-testid={row.tls ? "tls-notice" : undefined}>
+              data-testid={row.testId}>
               <Signal tone={row.tone} />
               <span className="alert-content"><span className="alert-title">{row.title}</span>
                 {row.detail && <span className="alert-detail">{row.detail}</span>}
-                {row.tls && <span className="alert-route">{t("tls.settings")} <span aria-hidden="true">›</span></span>}
+                {row.route && <span className="alert-route">{row.route} <span aria-hidden="true">›</span></span>}
               </span>
               <time className="alert-age" dateTime={when.toISOString()} title={when.toLocaleString(i18n.language)}>
                 {when.toDateString() !== today && <span>{when.toDateString() === yesterday ? yesterdayLabel :

@@ -1,0 +1,234 @@
+// Channels that get messages about outages. A webhook address, a token, a password
+// or the value of a header is a secret: it can be replaced, but never read back.
+
+import { randomUUID } from "node:crypto";
+import { asc, count, eq } from "drizzle-orm";
+import { Hono } from "hono";
+import { db } from "../db/index.js";
+import { channels, notifySettings } from "../db/schema.js";
+import { env } from "../lib/env.js";
+import { rateLimit } from "../lib/ratelimit.js";
+import { discordWebhook } from "../notify/discord.js";
+import { testNotice, type Lang } from "../notify/message.js";
+import { mailAccount, mailPlace, readPlace, type MailAccount } from "../notify/mail.js";
+import { deliver, healthy, isFailing, isFinal, openAccount, openAddress, readBaseUrl, saveAccount, sealAddress } from "../notify/runtime.js";
+import { accessToken, readNtfy, topicName } from "../notify/ntfy.js";
+import { webAddress, type Kind } from "../notify/send.js";
+import { botToken, chatId, chatOf, findChat, readBot, readChat, readTarget } from "../notify/telegram.js";
+import { headerName, headerValue, readWebhook, webhookUrl } from "../notify/webhook.js";
+
+export const notificationsRoutes = new Hono();
+notificationsRoutes.use("*", async (c, next) => {
+  await next();
+  c.header("Cache-Control", "no-store");
+});
+const id = "{[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}}";
+const MAX_CHANNELS = 20;
+
+type Row = typeof channels.$inferSelect;
+const targetOf = (row: Row) => readTarget(openAddress(row) ?? "");
+/** What the settings may show of a place. */
+function placeOf(row: Row) {
+  if (row.kind === "telegram") return { chat: targetOf(row)?.chat ?? null };
+  if (row.kind === "ntfy") {
+    const saved = readNtfy(openAddress(row) ?? "");
+    return { ntfy: saved && { server: saved.server, topic: saved.topic, signedIn: !!saved.token } };
+  }
+  if (row.kind === "mail") return { mail: readPlace(openAddress(row) ?? "") };
+  if (row.kind === "webhook") {
+    const saved = readWebhook(openAddress(row) ?? "");
+    return { webhook: saved && { host: new URL(saved.url).host, header: saved.header?.name ?? null } };
+  }
+  return {};
+}
+const view = (row: Row) => ({
+  id: row.id, kind: row.kind, name: row.name, tags: row.tags, lang: row.lang, lastSentAt: row.lastSentAt,
+  ...placeOf(row),
+  failing: isFailing(row) ? { error: row.error, since: row.failingSince, stopped: isFinal(row.error) } : null,
+});
+
+const accountView = (account: MailAccount | null) => account && { address: account.address, host: account.host, port: account.port, security: account.security,
+  user: account.login?.user ?? null };
+
+type Input = Partial<Record<"kind" | "name" | "address" | "token" | "chat" | "server" | "topic" | "header" | "to" | "zone" | "account" | "tags" | "lang" | "id", unknown>>;
+const parts = { discord: ["address"], telegram: ["token", "chat"], ntfy: ["server", "topic", "token"], mail: ["to", "zone", "account"], webhook: ["address", "header"] } satisfies Record<Kind, (keyof Input)[]>;
+const isKind = (value: unknown): value is Kind => typeof value === "string" && Object.hasOwn(parts, value);
+const isLang = (value: unknown): value is Lang => value === "ko" || value === "en";
+
+function settingsOf({ kind, name, tags, lang }: Input) {
+  if (!isKind(kind)) return "kind";
+  if (typeof name !== "string" || !name.trim() || name.trim().length > 60 || /[\u0000-\u001f\u007f]/.test(name)) return "name";
+  if (!isLang(lang)) return "lang";
+  if (tags !== null && !(Array.isArray(tags) && tags.length > 0 && tags.length <= 50
+    && tags.every(tag => typeof tag === "string" && tag.length > 0 && tag.length <= 128))) return "tags";
+  return { kind, name: name.trim(), lang, tags: tags && [...new Set(tags as string[])] };
+}
+
+const gives = (input: Input) => isKind(input.kind) && parts[input.kind].some(part => input[part] !== undefined);
+
+/** What is sealed for a channel, or what is wrong with it. A part that is left out stays as it is saved. */
+function secretOf(input: Input, saved?: Row): { secret: string } | "address" | "token" | "chat" | "host" | "topic" | "access" | "url" | "header" | "to" | "zone" | "again" {
+  if (input.kind === "discord") {
+    const secret = discordWebhook(input.address);
+    return secret ? { secret } : "address";
+  }
+  // A saved token or header belongs to the server it was typed for. It must not
+  // go to another one just because the address was changed.
+  if (input.kind === "ntfy") {
+    const old = saved && readNtfy(openAddress(saved) ?? "");
+    const server = input.server === undefined ? old?.server : webAddress(input.server), topic = input.topic === undefined ? old?.topic : topicName(input.topic);
+    if (!server) return "host";
+    if (!topic) return "topic";
+    if (input.token === undefined && old?.token && old.server !== server) return "again";
+    const token = input.token === undefined ? old?.token : input.token === null ? undefined : accessToken(input.token);
+    return token === null ? "access" : { secret: JSON.stringify({ server, topic, token }) };
+  }
+  if (input.kind === "mail") {
+    const place = mailPlace({ ...(saved && readPlace(openAddress(saved) ?? "")), ...(input.to === undefined ? {} : { to: input.to }), ...(input.zone === undefined ? {} : { zone: input.zone }) });
+    return typeof place === "string" ? place : { secret: JSON.stringify(place) };
+  }
+  if (input.kind === "webhook") {
+    const old = saved && readWebhook(openAddress(saved) ?? "");
+    const url = input.address === undefined ? old?.url : webhookUrl(input.address);
+    if (!url) return "url";
+    if (input.header === null) return { secret: JSON.stringify({ url }) };
+    const given = input.header as { name?: unknown; value?: unknown } | undefined;
+    if (given?.value === undefined) {
+      if (!given && !old?.header) return { secret: JSON.stringify({ url }) };
+      if (!old?.header) return "header";
+      if (new URL(old.url).origin !== new URL(url).origin) return "again";
+    }
+    const name = given ? headerName(given.name) : old!.header!.name, value = given?.value === undefined ? old!.header!.value : headerValue(given.value);
+    return name && value ? { secret: JSON.stringify({ url, header: { name, value } }) } : "header";
+  }
+  const old = saved && targetOf(saved);
+  const token = input.token === undefined ? old?.token : botToken(input.token), chat = input.chat === undefined ? old?.chat : chatOf(input.chat);
+  return !token ? "token" : !chat ? "chat" : { secret: JSON.stringify({ token, chat }) };
+}
+
+/** The account to send mail with, unless it is the saved one, or what is wrong with it. */
+async function accountOf({ kind, account }: Input): Promise<{ account?: MailAccount } | "account" | "again" | Extract<ReturnType<typeof mailAccount>, string>> {
+  if (kind !== "mail") return {};
+  const old = await openAccount();
+  if (account === undefined) return old ? {} : "account";
+  const given = (account ?? {}) as Record<string, unknown>, keeps = given.password === undefined && !!old?.login;
+  const next = mailAccount(keeps ? { ...given, password: old.login!.password } : given);
+  if (typeof next === "string") return next;
+  // A saved password belongs to the server and the user it was typed for.
+  return keeps && (["host", "port", "security"] as const).some(part => next[part] !== old[part]) || keeps && next.login!.user !== old.login!.user ? "again" : { account: next };
+}
+
+async function savedAs(id: unknown): Promise<Row | undefined> {
+  return typeof id === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id)
+    ? (await db.select().from(channels).where(eq(channels.id, id)))[0] : undefined;
+}
+
+notificationsRoutes.get("/", async c => {
+  const rows = await db.select().from(channels).orderBy(asc(channels.createdAt), asc(channels.id));
+  return c.json({ channels: rows.map(view), baseUrl: await readBaseUrl(), mail: accountView(await openAccount()), available: env.AUTH_SECRET_SET });
+});
+
+notificationsRoutes.post("/", async c => {
+  if (!env.AUTH_SECRET_SET) return c.json({ error: "secret" }, 409);
+  const input = await c.req.json<Input>().catch(() => ({} as Input));
+  const settings = settingsOf(input);
+  if (typeof settings === "string") return c.json({ error: settings }, 400);
+  const sender = await accountOf(input), place = secretOf(input);
+  if (typeof sender === "string") return c.json({ error: sender }, 400);
+  if (typeof place === "string") return c.json({ error: place }, 400);
+  const [{ value }] = await db.select({ value: count() }).from(channels);
+  if (value >= MAX_CHANNELS) return c.json({ error: "many" }, 409);
+  const made = randomUUID();
+  const row = await db.transaction(async tx => {
+    if (sender.account) await saveAccount(tx, sender.account);
+    return (await tx.insert(channels).values({ id: made, ...settings, secret: sealAddress(made, place.secret) }).returning())[0];
+  });
+  return c.json(view(row), 201);
+});
+
+notificationsRoutes.patch(`/:id${id}`, async c => {
+  const input = await c.req.json<Input>().catch(() => ({} as Input));
+  const settings = settingsOf(input);
+  if (typeof settings === "string") return c.json({ error: settings }, 400);
+  const saved = await savedAs(c.req.param("id"));
+  if (!saved) return c.json({ error: "missing" }, 404);
+  // Another messenger is another channel.
+  if (saved.kind !== settings.kind) return c.json({ error: "kind" }, 400);
+  const sender = await accountOf(input), place = gives(input) ? secretOf(input, saved) : undefined;
+  if (typeof sender === "string") return c.json({ error: sender }, 400);
+  if (typeof place === "string") return c.json({ error: place }, 400);
+  if (place && !env.AUTH_SECRET_SET) return c.json({ error: "secret" }, 409);
+  const row = await db.transaction(async tx => {
+    if (sender.account) await saveAccount(tx, sender.account);
+    return (await tx.update(channels).set({ ...settings, ...(place ? { secret: sealAddress(saved.id, place.secret), ...healthy } : {}) })
+      .where(eq(channels.id, saved.id)).returning())[0];
+  });
+  return row ? c.json(view(row)) : c.json({ error: "missing" }, 404);
+});
+
+notificationsRoutes.delete(`/:id${id}`, async c => {
+  const row = await db.transaction(async tx => {
+    const [gone] = await tx.delete(channels).where(eq(channels.id, c.req.param("id"))).returning({ kind: channels.kind });
+    // Nobody keeps a password for nothing.
+    if (gone?.kind === "mail" && !(await tx.select({ id: channels.id }).from(channels).where(eq(channels.kind, "mail")).limit(1)).length) await saveAccount(tx, null);
+    return gone;
+  });
+  return row ? c.json({ ok: true }) : c.json({ error: "missing" }, 404);
+});
+
+// With a place that is not saved yet, or with the one of a saved channel.
+notificationsRoutes.post("/test", async c => {
+  const input = await c.req.json<Input>().catch(() => ({} as Input));
+  if (!isKind(input.kind) || !isLang(input.lang)) return c.json({ error: "kind" }, 400);
+  const saved = await savedAs(input.id), fresh = gives(input);
+  if (saved && saved.kind !== input.kind) return c.json({ error: "kind" }, 400);
+  if (!saved && !fresh) return c.json({ error: "missing" }, 404);
+  const sender = await accountOf(input), place = fresh ? secretOf(input, saved) : { secret: openAddress(saved!) };
+  if (typeof sender === "string") return c.json({ error: sender }, 400);
+  if (typeof place === "string") return c.json({ error: place }, 400);
+  if (!rateLimit("notify-test", { windowMs: 60_000, max: 10 })) return c.json({ error: "limited" }, 429);
+  const name = typeof input.name === "string" && input.name.trim().length <= 60 ? input.name.trim() : undefined;
+  const { sent } = await deliver({ kind: input.kind, lang: input.lang, name }, place.secret, [testNotice(input.lang)], sender.account);
+  if (!sent.ok) return c.json({ error: sent.error }, 502);
+  // It works, so stop waiting with what is left to send.
+  if (saved && !fresh) await db.update(channels).set({ ...healthy, ...(sent.secret ? { secret: sealAddress(saved.id, sent.secret) } : {}) })
+    .where(eq(channels.id, saved.id));
+  return c.json({ ok: true, status: sent.status, refused: sent.refused });
+});
+
+// ── Telegram: which bot, and which chat ──
+// With a token that was just typed, or with the one of a saved channel.
+async function telegramToken({ token, id }: Input) {
+  if (token !== undefined) return botToken(token);
+  const saved = await savedAs(id);
+  return saved?.kind === "telegram" ? targetOf(saved)?.token ?? null : null;
+}
+// The page asks every two seconds while it waits for somebody to press Start.
+const mayAsk = () => rateLimit("notify-telegram", { windowMs: 60_000, max: 90 });
+
+notificationsRoutes.post("/telegram/bot", async c => {
+  const token = await telegramToken(await c.req.json<Input>().catch(() => ({} as Input)));
+  if (!token) return c.json({ error: "token" }, 400);
+  if (!mayAsk()) return c.json({ error: "limited" }, 429);
+  const got = await readBot(token);
+  return got.ok ? c.json({ username: got.username }) : c.json({ error: got.error }, 502);
+});
+
+notificationsRoutes.post("/telegram/chat", async c => {
+  const input = await c.req.json<Input & { code?: unknown }>().catch(() => ({} as Input & { code?: unknown }));
+  const token = await telegramToken(input), code = typeof input.code === "string" && /^[\w-]{16,64}$/.test(input.code) ? input.code : null;
+  const chat = code ? null : chatId(input.chat);
+  if (!token) return c.json({ error: "token" }, 400);
+  if (!code && !chat) return c.json({ error: "chat" }, 400);
+  if (!mayAsk()) return c.json({ error: "limited" }, 429);
+  const got = code ? await findChat(token, code) : await readChat(token, chat!);
+  return got.ok ? c.json({ chat: got.chat }) : c.json({ error: got.error }, 502);
+});
+
+notificationsRoutes.patch("/settings", async c => {
+  const { baseUrl } = await c.req.json<{ baseUrl?: unknown }>().catch(() => ({ baseUrl: undefined }));
+  const address = baseUrl === null ? null : webAddress(baseUrl);
+  if (baseUrl !== null && !address) return c.json({ error: "baseUrl" }, 400);
+  await db.insert(notifySettings).values({ id: 1, baseUrl: address }).onConflictDoUpdate({ target: notifySettings.id, set: { baseUrl: address } });
+  return c.json({ baseUrl: address });
+});

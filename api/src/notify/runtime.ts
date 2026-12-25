@@ -1,0 +1,270 @@
+// Turns failures into outages and sends the messages about them. Everything
+// that matters is in the database: a restart neither loses nor repeats one.
+
+import { and, eq, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import { agentOf, stateOf } from "../agents/store.js";
+import { dockerDown } from "../agents/policy.js";
+import { db } from "../db/index.js";
+import { alerts, channels, deliveries, edges, nodes, notifySettings, outages, runbooks } from "../db/schema.js";
+import { currentHealth } from "../health/current.js";
+import type { LabNode } from "../health/causes.js";
+import { customOf } from "../lib/custom-software.js";
+import { collectorPolicy } from "../lib/node-write.js";
+import { seal, unseal } from "../lib/seal.js";
+import type { Tx } from "../lib/software-links.js";
+import { discordMessage, sendDiscord } from "./discord.js";
+import { concerns, noticeOf, reasonFor, type Closed, type Lang, type Named, type Notice, type Opened } from "./message.js";
+import { plan, type Alert, type Cause } from "./plan.js";
+import { mailMessage, readAccount, readPlace, sendMail, type MailAccount } from "./mail.js";
+import { ntfyMessage, readNtfy, sendNtfy } from "./ntfy.js";
+import { programName } from "./programs.js";
+import type { Failure, Kind, SendError, Sent } from "./send.js";
+import { readTarget, sendTelegram, telegramMessage } from "./telegram.js";
+import { readWebhook, sendWebhook, webhookBody } from "./webhook.js";
+
+const EVERY_MS = 5_000;
+// Nobody needs yesterday's message.
+const OLD_MS = 24 * 60 * 60_000;
+const RETRY_MS = [15_000, 60_000, 5 * 60_000, 15 * 60_000, 30 * 60_000];
+/** Trying again cannot help. Only a change of the channel does. */
+export const isFinal = (error: string | null) => ["gone", "forum", "token", "unreadable"].includes(error ?? "");
+/** Whether the app should say so. A short break of the network is no news. */
+export const isFailing = (channel: { failures: number; error: string | null }) => channel.failures >= 3 || channel.error === "login" || isFinal(channel.error);
+
+let timer: NodeJS.Timeout | null = null;
+let running = false;
+
+export function startNotifier() {
+  timer ??= setInterval(() => void tick(), EVERY_MS);
+}
+
+export function stopNotifier() {
+  if (timer) clearInterval(timer);
+  timer = null;
+}
+
+async function tick() {
+  if (running) return;
+  running = true;
+  try {
+    await db.transaction(update);
+    await sendAll();
+  } catch (e) {
+    console.error("[notify] tick failed:", e);
+  } finally {
+    running = false;
+  }
+}
+
+const context = (id: string) => "channel:" + id;
+export const sealAddress = (id: string, address: string) => seal(context(id), address);
+export const openAddress = (row: { id: string; secret: string }) => unseal(context(row.id), row.secret);
+
+type NodeRow = typeof nodes.$inferSelect;
+type Read = { status?: string; message?: string; consecutiveFailures?: number };
+const observedOf = (node: NodeRow) => (node.meta.observed ?? {}) as { health?: Read; software?: Record<string, { health?: Read }> };
+
+function named(node: NodeRow, checkKey: string, kept?: string | null): Named {
+  const program = checkKey === "infra" ? undefined : customOf(node.meta, checkKey)?.name ?? kept ?? programName(checkKey);
+  return { uid: node.uid, name: node.name, tags: node.tags, ...(program ? { program } : {}) };
+}
+
+// A host that is late, or whose check has not failed often enough yet.
+function undecided(node: NodeRow) {
+  const agent = agentOf(node.uid), health = observedOf(node).health;
+  return (!!agent && stateOf(agent, node.meta.probe) === "late") || (health?.status !== "err" && (health?.consecutiveFailures ?? 0) > 0);
+}
+
+async function update(tx: Tx) {
+  const live = await tx.select().from(outages).where(isNull(outages.closedAt));
+  const found = await tx.select({
+    id: alerts.id, nodeUid: alerts.nodeUid, checkKey: alerts.checkKey, detail: alerts.detail,
+    createdAt: alerts.createdAt, closedAt: alerts.closedAt, outageId: alerts.outageId,
+    ended: sql<boolean>`exists (select 1 from ${alerts} e where e.incident_id = ${alerts.incidentId} and e.event_kind = 'ended')`,
+  }).from(alerts).where(and(eq(alerts.eventKind, "opened"), isNotNull(alerts.nodeUid), isNotNull(alerts.checkKey), or(
+    isNull(alerts.closedAt), live.length ? inArray(alerts.outageId, live.map(row => row.id)) : undefined)));
+  if (!found.length && !live.length) return;
+
+  const now = Date.now();
+  const all = await tx.select().from(nodes).where(isNull(nodes.archivedAt));
+  const links = await tx.select().from(edges);
+  const byUid = new Map(all.map(node => [node.uid, node]));
+  const lab: Record<string, LabNode> = Object.fromEntries(all.map(node =>
+    [node.id, { ...node, currentHealth: currentHealth(node.meta, collectorPolicy, now) }]));
+  const steps = plan({
+    nodes: lab, edges: links, now, unsure: all.filter(undecided).map(node => node.id),
+    outages: live.map(row => ({ ...row, recoveredAt: row.recoveredAt?.getTime() ?? null })),
+    alerts: found.map((row): Alert => ({ ...row, nodeUid: row.nodeUid!, checkKey: row.checkKey!,
+      since: row.createdAt.getTime(), closedAt: row.closedAt?.getTime() ?? null })),
+  });
+  if (!steps.length) return;
+
+  const rows = new Map(found.map(row => [row.id, row]));
+  const people = await tx.select().from(channels);
+  // A node may be gone by now. Its last message names it.
+  const known = new Map(live.flatMap(row => [row.opened.cause, ...row.opened.others]).map(one => [one.uid, one]));
+  const name = (id: string): Named[] => {
+    const row = rows.get(id)!, node = byUid.get(row.nodeUid!), old = known.get(row.nodeUid!);
+    return node ? [named(node, row.checkKey!, row.detail)] : old ? [old] : [];
+  };
+  const others = (ids: string[], cause: Cause) => ids.filter(id => rows.get(id)!.nodeUid !== cause.nodeUid
+    || rows.get(id)!.checkKey !== cause.checkKey).flatMap(name);
+  const move = (ids: string[], outageId: string) =>
+    ids.length ? tx.update(alerts).set({ outageId }).where(inArray(alerts.id, ids)) : undefined;
+  const merge = async (ids: string[], outageId: string) => {
+    if (!ids.length) return;
+    await tx.update(alerts).set({ outageId }).where(inArray(alerts.outageId, ids));
+    await tx.delete(outages).where(inArray(outages.id, ids));
+  };
+  // `told` are the channels that have already read of it in an earlier message.
+  const announce = async (outageId: string, opened: Opened, told?: string[]) => {
+    const list = people.filter(channel => concerns(channel, opened) && (!told || told.includes(channel.id)));
+    if (list.length) await tx.insert(deliveries).values(list.map(channel =>
+      ({ outageId, channelId: channel.id, openedSentAt: told && new Date() }))).onConflictDoNothing();
+  };
+
+  for (const step of steps) {
+    if (step.do === "recovering") {
+      await tx.update(outages).set({ recoveredAt: step.at === null ? null : new Date(step.at) }).where(eq(outages.id, step.outage));
+    } else if (step.do === "join") {
+      const outage = live.find(row => row.id === step.outage)!;
+      // A check that comes and goes joins every time, but is named once.
+      const all = [...outage.opened.others, ...others(step.alerts, { nodeUid: outage.nodeUid, checkKey: outage.checkKey, since: 0 })];
+      const opened = { ...outage.opened, others: [...new Map(all.map(one => [one.uid + "\n" + one.program, one])).values()] };
+      outage.opened = opened;
+      await move(step.alerts, outage.id);
+      await merge(step.merged, outage.id);
+      await tx.update(outages).set({ opened }).where(eq(outages.id, outage.id));
+      // Someone who follows only the new ones has not heard of it.
+      await announce(outage.id, opened);
+    } else if (step.do === "open") {
+      const { cause } = step, node = byUid.get(cause.nodeUid)!, observed = observedOf(node);
+      const own = step.alerts.map(id => rows.get(id)!).find(row => row.nodeUid === cause.nodeUid && row.checkKey === cause.checkKey);
+      const message = !own ? dockerDown.message : cause.checkKey === "infra" ? observed.health?.message : observed.software?.[cause.checkKey]?.health?.message;
+      const help = await tx.select({ id: runbooks.id, title: runbooks.title }).from(runbooks)
+        .where(sql`${runbooks.nodeRefs} ? ${node.id}`).orderBy(sql`${runbooks.category} = 'incident' desc`, runbooks.title).limit(3);
+      const opened: Opened = { cause: { id: node.id, ...named(node, cause.checkKey, own?.detail) }, since: cause.since,
+        reason: reasonFor(message), others: others(step.alerts, cause), runbooks: help };
+      const told = step.told === undefined ? undefined
+        : (await tx.select().from(deliveries).where(eq(deliveries.outageId, step.told))).map(row => row.channelId);
+      const same = { nodeUid: cause.nodeUid, checkKey: cause.checkKey };
+      const [made] = await tx.insert(outages).values({ ...same, opened }).onConflictDoNothing().returning({ id: outages.id });
+      const { id } = made ?? (await tx.select({ id: outages.id }).from(outages)
+        .where(and(eq(outages.nodeUid, same.nodeUid), eq(outages.checkKey, same.checkKey), isNull(outages.closedAt))))[0];
+      await move(step.alerts, id);
+      await merge(step.merged, id);
+      await announce(id, opened, told);
+    } else {
+      const closed: Closed = { recovered: step.recovered.flatMap(name), remaining: step.remaining.flatMap(name) };
+      await tx.update(outages).set({ closed, recoveredAt: new Date(step.at), closedAt: new Date() }).where(eq(outages.id, step.outage));
+      // Whoever removed the check knows. The failures went away with it.
+      if (step.quiet) await tx.update(deliveries).set({ openedSentAt: sql`coalesce(opened_sent_at, now())`, closedSentAt: sql`now()` })
+        .where(eq(deliveries.outageId, step.outage));
+    }
+  }
+}
+
+type ChannelRow = typeof channels.$inferSelect;
+type Waiting = { channel: ChannelRow; delivery: typeof deliveries.$inferSelect; outage: typeof outages.$inferSelect };
+
+async function sendAll() {
+  const rows: Waiting[] = await db.select({ channel: channels, delivery: deliveries, outage: outages }).from(deliveries)
+    .innerJoin(channels, eq(channels.id, deliveries.channelId)).innerJoin(outages, eq(outages.id, deliveries.outageId))
+    .where(and(or(isNull(channels.nextTryAt), lte(channels.nextTryAt, sql`now()`)),
+      or(isNull(deliveries.openedSentAt), and(isNull(deliveries.closedSentAt), isNotNull(outages.closedAt)))))
+    .orderBy(outages.createdAt);
+  const now = Date.now(), byChannel = new Map<string, Waiting[]>(), old: Waiting[] = [];
+  for (const row of rows) {
+    if (now - (row.outage.closedAt ?? row.outage.createdAt).getTime() > OLD_MS) old.push(row);
+    // It works again, so wait and say both at once.
+    else if (!isFinal(row.channel.error) && !(row.outage.recoveredAt && !row.outage.closedAt)) {
+      byChannel.set(row.channel.id, [...(byChannel.get(row.channel.id) ?? []), row]);
+    }
+  }
+  if (old.length) await done(old);
+  if (!byChannel.size) return;
+  const baseUrl = await readBaseUrl();
+  // One that fails to save must not hide that the others are still sending.
+  for (const { status, reason } of (await Promise.allSettled([...byChannel.values()].map(waiting => sendTo(waiting, baseUrl))))
+    .filter(result => result.status === "rejected")) console.error("[notify] could not save what was sent:", status, reason);
+}
+
+async function done(rows: Waiting[]) {
+  for (const { delivery, outage } of rows) {
+    await db.update(deliveries).set({ openedSentAt: delivery.openedSentAt ?? new Date(), ...(outage.closedAt ? { closedSentAt: new Date() } : {}) })
+      .where(and(eq(deliveries.outageId, delivery.outageId), eq(deliveries.channelId, delivery.channelId)));
+  }
+}
+
+// One message per channel and round. What does not fit goes with the next one.
+async function sendTo(waiting: Waiting[], baseUrl: string | null) {
+  const { channel } = waiting[0];
+  const notices = waiting.map(({ outage }) => noticeOf({ ...channel, baseUrl }, outage.id, outage.opened,
+    outage.closedAt && outage.closed ? { closed: outage.closed, at: (outage.recoveredAt ?? outage.closedAt).getTime() } : undefined));
+  const { sent, count } = await deliver(channel, openAddress(channel), notices);
+  // The channel may have been changed meanwhile. Then this says nothing about it.
+  const same = and(eq(channels.id, channel.id), eq(channels.secret, channel.secret));
+  if (sent.ok) {
+    await done(waiting.slice(0, count));
+    if (sent.refused) console.warn(`[notify] mail channel ${channel.id}: ${sent.refused.length} of its addresses refused`);
+    await db.update(channels).set({ ...healthy, ...(sent.secret ? { secret: sealAddress(channel.id, sent.secret) } : {}), lastSentAt: new Date() }).where(same);
+    return;
+  }
+  const wait = sent.retryAfterMs ?? RETRY_MS[Math.min(channel.failures, RETRY_MS.length - 1)];
+  await db.update(channels).set({ failures: channel.failures + 1, failingSince: channel.failingSince ?? new Date(), error: sent.error,
+    nextTryAt: new Date(Date.now() + wait) }).where(same);
+  console.warn(`[notify] ${channel.kind} channel ${channel.id}: ${sent.error}`);
+}
+
+/** The state of a channel that nothing is wrong with. */
+export const healthy = { failures: 0, failingSince: null, error: null, nextTryAt: null };
+
+type Delivered = Extract<Sent, { ok: true }> & { refused?: string[] } | Omit<Failure, "error"> & { error: SendError | "unreadable" };
+/** Mail goes out with `account`, or with the saved one. */
+export async function deliver({ kind, lang, name }: { kind: Kind; lang: Lang; name?: string }, secret: string | null, notices: Notice[],
+  account?: MailAccount): Promise<{ sent: Delivered; count: number }> {
+  if (secret && kind === "discord") {
+    const { count, body } = discordMessage(notices, lang);
+    return { sent: await sendDiscord(secret, body), count };
+  }
+  if (secret && kind === "telegram") {
+    const target = readTarget(secret), { count, html } = telegramMessage(notices, lang);
+    if (target) return { sent: await sendTelegram(target, html), count };
+  }
+  if (secret && kind === "ntfy") {
+    const target = readNtfy(secret);
+    if (target) return { sent: await sendNtfy(target, ntfyMessage(target, notices[0], lang)), count: 1 };
+  }
+  if (secret && kind === "mail") {
+    const place = readPlace(secret), from = account ?? await openAccount();
+    if (place && from) return { sent: await sendMail(from, place, mailMessage(notices[0], lang, place.zone, name)), count: 1 };
+  }
+  if (secret && kind === "webhook") {
+    const target = readWebhook(secret);
+    if (target) return { sent: await sendWebhook(target, webhookBody(notices[0], lang)), count: 1 };
+  }
+  return { sent: { ok: false, error: "unreadable" }, count: 0 };
+}
+
+export async function readBaseUrl() {
+  const [row] = await db.select().from(notifySettings);
+  return row?.baseUrl ?? null;
+}
+
+// ── The account that sends all mail ──
+const MAIL = "mail account";
+export async function openAccount() {
+  const [row] = await db.select({ mail: notifySettings.mail }).from(notifySettings);
+  return readAccount(unseal(MAIL, row?.mail) ?? "");
+}
+
+/** Null removes it. */
+export async function saveAccount(tx: Tx, account: MailAccount | null) {
+  const mail = account && seal(MAIL, JSON.stringify(account));
+  await tx.insert(notifySettings).values({ id: 1, mail }).onConflictDoUpdate({ target: notifySettings.id, set: { mail } });
+  // Sealed again, a channel is another one to `sendTo`: what comes back from the old account says nothing about it.
+  for (const row of await tx.select().from(channels).where(eq(channels.kind, "mail"))) {
+    const place = openAddress(row);
+    await tx.update(channels).set({ ...healthy, ...(place ? { secret: sealAddress(row.id, place) } : {}) }).where(eq(channels.id, row.id));
+  }
+}
