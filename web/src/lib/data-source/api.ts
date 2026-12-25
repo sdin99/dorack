@@ -446,12 +446,14 @@ export const gitCheckoutBranch = (name: string) =>
 
 // ── Outside alerts ───────────────────────────────────────────────────
 export type Messenger = "discord" | "telegram" | "teams" | "ntfy" | "mail" | "webhook";
+/** An app that somebody has registered in Microsoft Entra, and the last day of its secret. */
+export type MicrosoftApp = { tenant: string; client: string; expires: string };
 /** The account that sends all mail. Without a user, its server asks for no sign-in. */
-export type MailAccount = MailServer & { address: string; user: string | null };
+export type MailAccount = { address: string } & (MailServer & { user: string | null } | MicrosoftApp);
 export type TelegramChat = { id: number; title: string; type: "private" | "group" | "channel" };
 /** Where to send. A part that is left out stays as it is saved, and null removes it. */
 export type ChannelTarget = { address?: string; token?: string | null; chat?: TelegramChat; server?: string; topic?: string; header?: { name: string; value?: string } | null;
-  to?: string[]; zone?: string; account?: MailServer & { address: string; user?: string; password?: string | null } };
+  to?: string[]; zone?: string; account?: { address: string } & (MailServer & { user?: string; password?: string | null } | MicrosoftApp & { clientSecret?: string }) };
 type ChannelSettings = { kind: Messenger; name: string; tags: string[] | null; lang: "ko" | "en" };
 export type ChannelInput = ChannelSettings & ChannelTarget;
 /** Its kind may be one that only a newer version knows. */

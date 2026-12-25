@@ -5,12 +5,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { GuideLink } from "@/components/GuideLink";
 import { deleteChannel, fetchNotifications, notificationsKey, saveBaseUrl, type ChannelView, type Messenger } from "@/lib/data-source/api";
 import { channelError, isMessenger, messengerName, messengers } from "@/lib/channel-error";
+import { secretEnds } from "@/lib/mail-services";
 import { ChannelForm } from "./ChannelForm";
 import { codeOf, DeleteDialog, Logo } from "./ConnectParts";
 import { GuardSettings } from "./SettingsGuard";
 import "./Notifications.css";
 
-type View = { page: "list" } | { page: "pick" } | { page: "connect"; kind: Messenger; channel?: ChannelView };
+type View = { page: "list" } | { page: "pick" } | { page: "connect"; kind: Messenger; channel?: ChannelView; renew?: boolean };
 
 export function Notifications({ backSlot }: { backSlot: HTMLElement | null }) {
   const { t, i18n } = useTranslation();
@@ -41,6 +42,7 @@ export function Notifications({ backSlot }: { backSlot: HTMLElement | null }) {
     const date = new Date(at), today = date.toDateString() === new Date().toDateString();
     return date.toLocaleString(i18n.language, { hourCycle: "h23", ...(today ? {} : { dateStyle: "medium" as const }), timeStyle: "short" });
   };
+  const ends = secretEnds(data?.mail), mail = data?.channels.find(channel => channel.kind === "mail");
   const picking = !!data && (view.page === "pick" || !data.channels.length);
 
   return <section ref={root} className="settings-panel nc">
@@ -48,7 +50,7 @@ export function Notifications({ backSlot }: { backSlot: HTMLElement | null }) {
       {backSlot && createPortal(<button onClick={back}>← {t("notify.title")}</button>, backSlot)}
       <button className="nc-back" onClick={back}>← {t("notify.title")}</button>
     </>}
-    {view.page === "connect" ? <ChannelForm kind={view.kind} channel={view.channel} account={data?.mail} onCancel={back} onDone={done} /> : <>
+    {view.page === "connect" ? <ChannelForm kind={view.kind} channel={view.channel} account={data?.mail} renew={view.renew} onCancel={back} onDone={done} /> : <>
       <div className="settings-panel-title settings-panel-head">
         <h2 tabIndex={-1}>{t(view.page === "pick" ? "notify.add" : "notify.title")}</h2>
         <GuideLink page="notifications/" />
@@ -64,6 +66,11 @@ export function Notifications({ backSlot }: { backSlot: HTMLElement | null }) {
         </li>)}</ul>
       </>}
       {data && !picking && <>
+        {ends && mail && <div className="nc-chat nc-ends" role="alert">
+          <div><b>{t(ends.over ? "notify.m365.over" : "notify.m365.soon")}</b>
+            <small>{ends.address} · {t(ends.over ? "notify.m365.overHint" : "notify.m365.soonHint", { date: ends.date.toLocaleDateString(i18n.language, { dateStyle: "medium" }) })}</small></div>
+          <button className="settings-btn" data-testid="mail-renew" disabled={!data.available} onClick={() => go({ page: "connect", kind: "mail", channel: mail, renew: true })}>{t("notify.m365.renew")}</button>
+        </div>}
         <div className="nc-top">
           <h3>{t("notify.connected")} <span>{data.channels.length}</span></h3>
           <button className="settings-btn" data-testid="channel-add" disabled={!data.available} onClick={() => go({ page: "pick" })}>{t("notify.add")}</button>

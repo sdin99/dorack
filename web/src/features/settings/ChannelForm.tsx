@@ -8,7 +8,7 @@ import {
 } from "@/lib/data-source/api";
 import { channelError, messengerName } from "@/lib/channel-error";
 import { Choice, codeOf, DeleteDialog, Logo, Step, type Place } from "./ConnectParts";
-import { mailDraft, mailPlace, MailSteps, MailZone } from "./MailSteps";
+import { mailDraft, mailPlace, mailRight, MailSteps, MailZone } from "./MailSteps";
 import { ntfyDraft, ntfyPlace, NtfySteps } from "./NtfySteps";
 import { TelegramSteps } from "./TelegramSteps";
 import { webhookDraft, webhookPlace, WebhookSteps } from "./WebhookSteps";
@@ -16,8 +16,10 @@ import { webhookDraft, webhookPlace, WebhookSteps } from "./WebhookSteps";
 // Errors about the place belong next to it. The others are about the rest of the form.
 const ofForm = ["name", "tags", "secret", "many", "missing", "failed"].map(code => "notify.error." + code);
 
-export function ChannelForm({ kind, channel, account, onCancel, onDone }: {
-  kind: Messenger; channel?: ChannelView; account?: MailAccount | null; onCancel: () => void; onDone: () => Promise<void>;
+export function ChannelForm({ kind, channel, account, renew, onCancel, onDone }: {
+  kind: Messenger; channel?: ChannelView; account?: MailAccount | null;
+  /** Opens with the mail account ready to be changed. */
+  renew?: boolean; onCancel: () => void; onDone: () => Promise<void>;
 }) {
   const { t, i18n } = useTranslation();
   const { NODES } = useDorack();
@@ -31,7 +33,7 @@ export function ChannelForm({ kind, channel, account, onCancel, onDone }: {
   const [chat, setChat] = useState<TelegramChat | null>(null);
   const [firstNtfy] = useState(() => ntfyDraft(channel)), [ntfy, setNtfy] = useState(firstNtfy);
   const [firstHook] = useState(() => webhookDraft(channel)), [hook, setHook] = useState(firstHook);
-  const [firstMail] = useState(() => mailDraft(channel, account)), [mail, setMail] = useState(firstMail);
+  const [firstMail] = useState(() => mailDraft(channel, account, renew)), [mail, setMail] = useState(firstMail);
   const [some, setSome] = useState(!!channel?.tags);
   const [tags, setTags] = useState<string[]>(channel?.tags ?? []);
   const [lang, setLang] = useState(initialLang);
@@ -84,7 +86,10 @@ export function ChannelForm({ kind, channel, account, onCancel, onDone }: {
   const submit = (e: FormEvent) => { e.preventDefault(); if (ready) void run("save", () => saveChannel(input, channel?.id)); };
   const test = <button type="button" className="settings-btn" data-testid="channel-test" disabled={!!busy || !placed}
     onClick={() => void run("test", () => testChannel({ kind, ...target, lang, id: channel?.id, ...(kind === "mail" ? { name: name.trim() } : {}) }))}>{t(busy === "test" ? "notify.testing" : "notify.test")}</button>;
-  const result = error && !ofForm.includes(error) ? <p role="alert" className="settings-err">{t(error, { app })}</p>
+  const result = error && !ofForm.includes(error) ? <>
+      <p role="alert" className="settings-err">{t(error, { app })}</p>
+      {!channel && error === "notify.error.permission" && <p className="settings-field-hint">{t("notify.m365.later")}</p>}
+    </>
     : tested?.refused ? <p role="alert" className="settings-err">{t("notify.mail.refused", { list: tested.refused.join(", ") })}</p>
     : tested && <p role="status" className="settings-ok">{t(kind === "webhook" || kind === "mail" || kind === "teams" ? `notify.${kind}.tested` : "notify.tested", { app, status: tested.status })}</p>;
   const own = kind === "teams" ? "notify.teams." : "notify.step.";
@@ -126,7 +131,7 @@ export function ChannelForm({ kind, channel, account, onCancel, onDone }: {
           <p className="settings-field-hint" id={id + "-url"}>{t("notify.addressHint")}</p>
         </Step>
       </>}
-      <Step no={channel ? undefined : kind === "telegram" ? 4 : 3} title={t("notify.step.choose")}>
+      <Step no={channel ? undefined : kind === "telegram" || (kind === "mail" && mailRight(mail, account)) ? 4 : 3} title={t("notify.step.choose")}>
         <div className="nc-fields">
           <label className="settings-input-row">
             <span className="settings-input-label">{t("notify.name")}</span>

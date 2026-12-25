@@ -7,6 +7,7 @@ import type { BellNotice } from "@/lib/data-source/summary-keys";
 import { timeLeft } from "@/lib/tls-time";
 import { checkMessage } from "@/lib/check-message";
 import { channelError, messengerName } from "@/lib/channel-error";
+import type { secretEnds } from "@/lib/mail-services";
 import { program } from "@/features/lab/node-detail-schema";
 import { dockerDown } from "../../../../api/src/agents/policy";
 import { customId } from "../../../../api/src/lib/custom-software";
@@ -36,10 +37,10 @@ function Signal({ tone }: { tone: Tone }) {
   </svg>;
 }
 
-export function AlertsOverlay({ notice, channels, failed, checking, retry, onPick, onSettings, onChannels, onClose }: {
+export function AlertsOverlay({ notice, channels, mailEnds, failed, checking, retry, onPick, onSettings, onChannels, onClose }: {
   checking: boolean; retry: () => void;
   notice?: BellNotice | null; failed: boolean; onPick: (id: string) => void;
-  channels: ChannelView[]; onSettings: () => void; onChannels: () => void; onClose: () => void;
+  channels: ChannelView[]; mailEnds: ReturnType<typeof secretEnds>; onSettings: () => void; onChannels: () => void; onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const { ALERTS, OUTAGES, NODES, alertsRead } = useDorack();
@@ -100,6 +101,9 @@ export function AlertsOverlay({ notice, channels, failed, checking, retry, onPic
   // People may count on these messages, so say here that none arrive.
   for (const { id, kind, name, failing } of channels) if (failing) groups.open.push({ id, testId: "channel-notice", route: t("notify.settings"), tone: "warn",
     at: Date.parse(failing.since), pick: onChannels, title: t("notify.failing", { name }), detail: t(channelError(failing.error, kind), { app: messengerName(t, kind) }) });
+  if (mailEnds) groups.open.push({ id: "mail-secret", testId: "mail-notice", route: t("notify.settings"), tone: "warn", at: mailEnds.since, pick: onChannels,
+    title: t(mailEnds.over ? "notify.m365.over" : "notify.m365.soon"),
+    detail: t(mailEnds.over ? "notify.m365.overHint" : "notify.m365.soonHint", { date: mailEnds.date.toLocaleDateString(i18n.language, { dateStyle: "medium" }) }) });
   // Keep failures above warnings even when the last certificate check is newer.
   groups.open.sort((a, b) => Number(b.tone === "err") - Number(a.tone === "err") || b.at - a.at);
   groups.history.sort((a, b) => b.at - a.at);
@@ -130,7 +134,7 @@ export function AlertsOverlay({ notice, channels, failed, checking, retry, onPic
       {failed && <div className="read-notice" role="alert">{t("tls.unknown")}
         <button disabled={checking} onClick={() => refresh(retry)}>{t("readState.retry")}</button>
       </div>}
-      {!alertsRead.failed && !alertsRead.pending && !ALERTS.length && !notice && !channels.length && !failed && !checking && <p className="alert-empty">{t("alerts.empty")}</p>}
+      {!alertsRead.failed && !alertsRead.pending && !ALERTS.length && !notice && !channels.length && !mailEnds && !failed && !checking && <p className="alert-empty">{t("alerts.empty")}</p>}
       {(["open", "paused", "history"] as const).map(group => groups[group].length > 0 &&
         <section key={group} data-alert-group={group}>
           <h3>{t("alerts." + group)}{group !== "history" && <span>{groups[group].length}</span>}</h3>

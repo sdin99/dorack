@@ -226,10 +226,13 @@ times in it, such as `Asia/Seoul`). Every mail channel sends from one `account`:
 (the address if left out) and `password`. Send it with the first mail channel, and
 later only to change it for all of them. Leave `password` out to keep the saved
 one, which has to be sent again when the server, the port, the security or the
-user changes (`again`), or pass null for a server without a sign-in. `GET`
-returns the account as `mail`, without the password. Deleting the last mail
-channel deletes the account. If a mail server takes only some of the addresses,
-`/test` lists the others in `refused`.
+user changes (`again`), or pass null for a server without a sign-in. An account that
+sends through Microsoft 365 has `address`, `tenant`, `client`, `clientSecret` and
+`expires` instead, the last day of the secret, such as `2027-06-23`. Its secret can
+be left out as long as the tenant and the client stay the same (`againApp`).
+`GET` returns the account as `mail`, without the password or the secret. Deleting
+the last mail channel deletes the account. If a mail server takes only some of the
+addresses, `/test` lists the others in `refused`.
 
 For Telegram, `POST /telegram/bot` with a `token` returns the `username` of the
 bot. `POST /telegram/chat` with a `token` and a `chat` (an ID or a public

@@ -8,7 +8,7 @@ export const isMessenger = (kind: string): kind is Messenger => Object.hasOwn(na
 /** One that only a newer version knows goes by the name it is saved with. */
 export const messengerName = (t: TFunction, kind: string) => isMessenger(kind) ? names[kind] ?? t("notify.mail.name") : kind;
 
-const known = ["name", "address", "workflow", "retired", "token", "chat", "blocked", "busy", "host", "topic", "access", "url", "header", "to", "zone", "account", "sender", "smtp", "password", "login", "from", "recipient", "tls", "stranger", "unsupported", "absent", "moved", "certificate", "tags", "secret", "many", "missing", "gone", "forum", "rejected", "limited", "server", "unreachable", "timeout", "unreadable", "baseUrl"];
+const known = ["name", "address", "workflow", "retired", "token", "chat", "blocked", "busy", "host", "topic", "access", "url", "header", "to", "zone", "account", "sender", "smtp", "password", "tenant", "app", "appSecret", "appExpired", "againApp", "expires", "signIn", "permission", "mailbox", "microsoft", "login", "from", "recipient", "tls", "stranger", "unsupported", "absent", "moved", "certificate", "tags", "secret", "many", "missing", "gone", "forum", "rejected", "limited", "server", "unreachable", "timeout", "unreadable", "baseUrl"];
 // These run anywhere and are set up by hand, so more can be wrong than with a messenger.
 const own: Partial<Record<Messenger, Record<string, string>>> = {
   ntfy: { denied: "deniedTopic", again: "againToken", unreachable: "unreachableServer" },

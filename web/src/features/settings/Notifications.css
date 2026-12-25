@@ -56,6 +56,9 @@
 .nc-chat > div { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
 .nc-chat b { display: block; font-size: var(--text-body); font-weight: 650; }
 .nc-chat small { font-size: var(--text-sm); color: var(--fg-3); }
+.nc-ends { margin-top: 20px; box-sizing: border-box; }
+.nc-ends b { color: var(--warn); }
+.nc-ends small { word-break: keep-all; }
 .nc-open { gap: 18px; padding: 16px; }
 .nc-open > svg { flex: none; width: 148px; height: 148px; border-radius: 8px; }
 .nc-open > div { flex: 1; min-width: 0; display: grid; gap: 12px; justify-items: start; }
@@ -69,6 +72,17 @@
 .nc-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .nc-line--tight .settings-input { flex-basis: 120px; }
 .nc-steps .nc-note { color: var(--warn); }
+.nc-code { width: 100%; }
+.nc-code > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.nc-code pre {
+  margin: 0; padding: 14px 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2);
+  color: var(--fg-1); font: 12px/1.65 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+/* What goes on in the next line is still the same command. */
+.nc-code code { display: block; padding-left: 18px; text-indent: -18px; }
+.nc-code code + code { margin-top: 6px; }
+.nc-code b { font-weight: inherit; white-space: nowrap; }
+.nc-steps p code { font: 12px/1.5 var(--mono); color: var(--fg-1); overflow-wrap: anywhere; }
 .nc-steps p + .nc-fields, .nc-wide { margin-top: 8px; }
 .nc-wide { width: 100%; }
 a.nc-link { text-decoration: none; }
