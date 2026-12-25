@@ -7,7 +7,7 @@ import {
   type ChannelInput, type ChannelView, type MailAccount, type Messenger, type TelegramChat,
 } from "@/lib/data-source/api";
 import { channelError, messengerName } from "@/lib/channel-error";
-import { Choice, codeOf, Logo, Step, type Place } from "./ConnectParts";
+import { Choice, codeOf, DeleteDialog, Logo, Step, type Place } from "./ConnectParts";
 import { mailDraft, mailPlace, MailSteps, MailZone } from "./MailSteps";
 import { ntfyDraft, ntfyPlace, NtfySteps } from "./NtfySteps";
 import { TelegramSteps } from "./TelegramSteps";
@@ -159,14 +159,6 @@ export function ChannelForm({ kind, channel, account, onCancel, onDone }: {
         </div>
       </Step>
     </ol>
-    {channel && <dialog ref={confirm} className="sk-dialog" aria-labelledby={id + "-delete"}>
-      <h2 id={id + "-delete"}>{t("notify.deleteTitle", { name: channel.name })}</h2>
-      <p>{t("notify.deleteHint." + kind)}</p>
-      <div className="settings-subcard-actions">
-        <button type="button" className="settings-btn" onClick={() => confirm.current?.close()}>{t("action.cancel")}</button>
-        <button type="button" className="settings-btn settings-btn--primary" data-testid="channel-delete"
-          onClick={() => { confirm.current?.close(); void run("delete", () => deleteChannel(channel.id)); }}>{t("notify.delete")}</button>
-      </div>
-    </dialog>}
+    {channel && <DeleteDialog ref={confirm} name={channel.name} hint={kind} onDelete={() => void run("delete", () => deleteChannel(channel.id))} />}
   </form>;
 }

@@ -213,7 +213,8 @@ Leave these out of a `PATCH` to keep the saved ones. For ntfy and webhooks,
 null removes the token or the header, and both have to be sent again when the
 address leads to another server (`again`). No response contains an address,
 a token or the value of a header. When messages do not arrive, `failing` gives
-the reason and the time of the first failure.
+the reason and the time of the first failure. The reason `unsupported` means that
+a newer version created the channel. This version can only delete it.
 `POST /test` sends a test message to a place given in the same fields, or to a
 saved channel by its `id`. `PATCH /settings` with `baseUrl` sets the address
 that messages link to. The JSON that a webhook receives is described in the

@@ -13,7 +13,7 @@ import { testNotice, type Lang } from "../notify/message.js";
 import { mailAccount, mailPlace, readPlace, type MailAccount } from "../notify/mail.js";
 import { deliver, healthy, isFailing, isFinal, openAccount, openAddress, readBaseUrl, saveAccount, sealAddress } from "../notify/runtime.js";
 import { accessToken, readNtfy, topicName } from "../notify/ntfy.js";
-import { webAddress, type Kind } from "../notify/send.js";
+import { isKind, webAddress, type Kind } from "../notify/send.js";
 import { teamsWebhook } from "../notify/teams.js";
 import { botToken, chatId, chatOf, findChat, readBot, readChat, readTarget } from "../notify/telegram.js";
 import { headerName, headerValue, readWebhook, webhookUrl } from "../notify/webhook.js";
@@ -25,6 +25,7 @@ notificationsRoutes.use("*", async (c, next) => {
 });
 const id = "{[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}}";
 const MAX_CHANNELS = 20;
+const started = new Date(Date.now() - process.uptime() * 1000);
 
 type Row = typeof channels.$inferSelect;
 const targetOf = (row: Row) => readTarget(openAddress(row) ?? "");
@@ -42,10 +43,15 @@ function placeOf(row: Row) {
   }
   return {};
 }
+function failingOf(row: Row) {
+  // Nothing has gone there since this version runs.
+  if (!isKind(row.kind)) return { error: "unsupported", since: started, stopped: true };
+  return isFailing(row) ? { error: row.error, since: row.failingSince, stopped: isFinal(row.error) } : null;
+}
 const view = (row: Row) => ({
   id: row.id, kind: row.kind, name: row.name, tags: row.tags, lang: row.lang, lastSentAt: row.lastSentAt,
   ...placeOf(row),
-  failing: isFailing(row) ? { error: row.error, since: row.failingSince, stopped: isFinal(row.error) } : null,
+  failing: failingOf(row),
 });
 
 const accountView = (account: MailAccount | null) => account && { address: account.address, host: account.host, port: account.port, security: account.security,
@@ -53,7 +59,6 @@ const accountView = (account: MailAccount | null) => account && { address: accou
 
 type Input = Partial<Record<"kind" | "name" | "address" | "token" | "chat" | "server" | "topic" | "header" | "to" | "zone" | "account" | "tags" | "lang" | "id", unknown>>;
 const parts = { discord: ["address"], telegram: ["token", "chat"], teams: ["address"], ntfy: ["server", "topic", "token"], mail: ["to", "zone", "account"], webhook: ["address", "header"] } satisfies Record<Kind, (keyof Input)[]>;
-const isKind = (value: unknown): value is Kind => typeof value === "string" && Object.hasOwn(parts, value);
 const isLang = (value: unknown): value is Lang => value === "ko" || value === "en";
 
 function settingsOf({ kind, name, tags, lang }: Input) {

@@ -10,7 +10,7 @@ import { accessToken, ntfyMessage, readNtfy, sendNtfy, topicName } from "../api/
 import { plan } from "../api/dist/notify/plan.js";
 import { programName } from "../api/dist/notify/programs.js";
 import { botToken, chatId, chatOf, findChat, readBot, readChat, readTarget, sendTelegram, telegramMessage, wordsOf } from "../api/dist/notify/telegram.js";
-import { webAddress } from "../api/dist/notify/send.js";
+import { isKind, webAddress } from "../api/dist/notify/send.js";
 import { sendTeams, teamsMessage, teamsWebhook } from "../api/dist/notify/teams.js";
 import { headerName, headerValue, readWebhook, sendWebhook, webhookBody, webhookUrl } from "../api/dist/notify/webhook.js";
 
@@ -281,6 +281,7 @@ replies([200, { ok: true, result: { id: -1005, type: "channel", title: "Alerts" 
 assert.deepEqual(await readChat(bot, "@alerts"), { ok: true, chat: { id: -1005, title: "Alerts", type: "channel" } });
 
 // ── ntfy ──
+for (const [value, wanted] of [["discord", true], ["webhook", true], ["pigeon", false], ["constructor", false], [null, false]]) assert.equal(isKind(value), wanted, String(value));
 for (const [value, wanted] of [["https://ntfy.sh", "https://ntfy.sh"], [" http://192.0.2.7:8080/ ", "http://192.0.2.7:8080"], ["ntfy.sh", null], ["https://ntfy.sh/topic", null], ["https://a:b@ntfy.sh", null], ["ftp://ntfy.sh", null], [null, null]]) assert.equal(webAddress(value), wanted, String(value));
 for (const [value, wanted] of [["dorack-k7Qm2xVt", "dorack-k7Qm2xVt"], [" a_b ", "a_b"], ["", null], ["a/b", null], ["a".repeat(65), null], ["가", null]]) assert.equal(topicName(value), wanted, String(value));
 for (const [value, wanted] of [["tk_example", "tk_example"], ["", null], ["a b", null], ["a\r\nX: y", null], [null, null]]) assert.equal(accessToken(value), wanted, String(value));

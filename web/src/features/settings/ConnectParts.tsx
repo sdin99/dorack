@@ -1,6 +1,7 @@
-import type { ReactNode, Ref } from "react";
+import { useId, type ReactNode, type Ref, type RefObject } from "react";
+import { useTranslation } from "react-i18next";
 import { siDiscord, siNtfy, siTelegram } from "simple-icons";
-import { WriteError, type ChannelTarget, type Messenger } from "@/lib/data-source/api";
+import { WriteError, type ChannelTarget } from "@/lib/data-source/api";
 
 /** Where a form would send now. Only what was changed is in `target`. */
 export type Place = { target: ChannelTarget; ready: boolean; dirty: boolean };
@@ -18,14 +19,30 @@ const drawn = {
     <path d="M9 12h.01M12 12h.01M15 12h.01" strokeWidth="2.400" />
   </>,
   mail: <><rect x="3" y="5" width="18" height="14" rx="2.500" /><path d="m4 7.500 8 6 8-6" /></>,
+  unknown: <><circle cx="12" cy="12" r="9" /><path d="M9.500 9.500a2.500 2.500 0 1 1 3.700 2.200c-.8.450-1.200 1-1.200 1.800M12 16.500h.01" /></>,
 };
 // These belong to their owners and are shown unchanged.
 const icons = { discord: siDiscord, telegram: siTelegram, ntfy: siNtfy };
-export const Logo = ({ kind }: { kind: Messenger }) => <span className="nc-logo" aria-hidden="true">
-  {kind === "webhook" || kind === "mail" || kind === "teams"
-    ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{drawn[kind]}</svg>
-    : <svg viewBox="0 0 24 24" fill={"#" + icons[kind].hex}><path d={icons[kind].path} /></svg>}
-</span>;
+export function Logo({ kind }: { kind: string }) {
+  const icon = icons[kind as keyof typeof icons];
+  return <span className="nc-logo" aria-hidden="true">
+    {icon ? <svg viewBox="0 0 24 24" fill={"#" + icon.hex}><path d={icon.path} /></svg>
+      : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{drawn[kind as keyof typeof drawn] ?? drawn.unknown}</svg>}
+  </span>;
+}
+
+export function DeleteDialog({ ref, name, hint, onDelete }: { ref: RefObject<HTMLDialogElement | null>; name: string; hint: string; onDelete: () => void }) {
+  const { t } = useTranslation(), id = useId();
+  return <dialog ref={ref} className="sk-dialog" aria-labelledby={id}>
+    <h2 id={id}>{t("notify.deleteTitle", { name })}</h2>
+    <p>{t("notify.deleteHint." + hint)}</p>
+    <div className="settings-subcard-actions">
+      <button type="button" className="settings-btn" onClick={() => ref.current?.close()}>{t("action.cancel")}</button>
+      <button type="button" className="settings-btn settings-btn--primary" data-testid="channel-delete"
+        onClick={() => { ref.current?.close(); onDelete(); }}>{t("notify.delete")}</button>
+    </div>
+  </dialog>;
+}
 
 export function Step({ no, done, title, children, ref }: { no?: number; done?: boolean; title: string; children: ReactNode; ref?: Ref<HTMLLIElement> }) {
   return <li ref={ref}>

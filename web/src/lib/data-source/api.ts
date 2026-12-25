@@ -454,7 +454,8 @@ export type ChannelTarget = { address?: string; token?: string | null; chat?: Te
   to?: string[]; zone?: string; account?: MailServer & { address: string; user?: string; password?: string | null } };
 type ChannelSettings = { kind: Messenger; name: string; tags: string[] | null; lang: "ko" | "en" };
 export type ChannelInput = ChannelSettings & ChannelTarget;
-export type ChannelView = ChannelSettings & { id: string; lastSentAt: string | null; chat?: TelegramChat | null;
+/** Its kind may be one that only a newer version knows. */
+export type ChannelView = Omit<ChannelSettings, "kind"> & { id: string; kind: string; lastSentAt: string | null; chat?: TelegramChat | null;
   ntfy?: { server: string; topic: string; signedIn: boolean } | null; webhook?: { host: string; header: string | null } | null;
   mail?: { to: string[]; zone: string } | null;
   failing: { error: string; since: string; stopped: boolean } | null };

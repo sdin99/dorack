@@ -1,6 +1,9 @@
 // What the messengers share: how a message is sent, and what can go wrong.
 
-export type Kind = "discord" | "telegram" | "teams" | "ntfy" | "mail" | "webhook";
+const kinds = ["discord", "telegram", "teams", "ntfy", "mail", "webhook"] as const;
+export type Kind = (typeof kinds)[number];
+/** After going back to an older version, a channel of the newer one may still be saved. */
+export const isKind = (value: unknown): value is Kind => kinds.includes(value as Kind);
 export type SendError =
   /** The address is gone or refuses. Discord blocks senders that keep trying, so wait for a new one. */
   | "gone"
