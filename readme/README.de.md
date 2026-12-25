@@ -71,7 +71,7 @@ auch Änderungen vorschlagen darf. Alles ist ausgeschaltet, bis du es einschalte
 
 ## Installation
 
-Du brauchst einen x86-64-Server mit Docker und Docker Compose v2.
+Du brauchst einen Server (x86-64 oder ARM64) mit Docker und Docker Compose v2.
 
 ```bash
 mkdir -m 700 dorack && cd dorack
@@ -81,7 +81,10 @@ docker compose up -d --wait
 ```
 
 Öffne <http://localhost:18301> auf dem Server und melde dich als `admin` an. Das Passwort ist der Wert von
-`DORACK_ADMIN_PASSWORD` in der Datei `.env`. Bewahre sie sicher zusammen mit deinen Backups auf, denn sie enthält auch die
+`DORACK_ADMIN_PASSWORD` in der Datei `.env`. Um dieselbe Adresse auf deinem eigenen Computer zu öffnen, führe dort zuerst
+`ssh -L 18301:localhost:18301 user@server` aus.
+
+Bewahre `.env` sicher zusammen mit deinen Backups auf, denn die Datei enthält auch die
 Schlüssel für die Verschlüsselung.
 
 - [Von anderen Computern aus öffnen](https://dorack.dev/docs/compose/#open-from-other-computers)
@@ -94,7 +97,11 @@ gibt es auf Englisch und Koreanisch. Die Bilder oben zeigen die englische Oberfl
 
 ## Mitmachen
 
-Melde Probleme und Ideen in einem [Issue](https://github.com/sdin99/dorack/issues). Lass Passwörter, Tokens und Adressen aus deinem Netzwerk weg. Wenn du
+Stelle Fragen oder zeig, wie du Dorack nutzt, in den [Discussions](https://github.com/sdin99/dorack/discussions). Melde Probleme und
+Funktionswünsche in einem [Issue](https://github.com/sdin99/dorack/issues/new/choose). Lass Passwörter, Tokens und Adressen aus deinem
+Netzwerk weg. Sicherheitslücken melde bitte [vertraulich](../SECURITY.md) (Englisch).
+
+Wenn du
 Dorack bauen oder ändern willst, beginne mit [Developing Dorack](../DEVELOPMENT.md) (Englisch).
 
 Diese deutsche Fassung wurde nicht von Muttersprachlern geprüft. Wenn etwas unnatürlich klingt, sag uns in einem Issue

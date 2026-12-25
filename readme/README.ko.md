@@ -71,7 +71,7 @@ Claude나 Codex를 MCP로 연결합니다. 공유할 노드와 기간을 정하�
 
 ## 설치
 
-Docker와 Docker Compose v2를 설치한 x86-64 서버가 필요합니다.
+Docker와 Docker Compose v2를 설치한 x86-64 또는 ARM64 서버가 필요합니다.
 
 ```bash
 mkdir -m 700 dorack && cd dorack
@@ -81,7 +81,10 @@ docker compose up -d --wait
 ```
 
 설치한 서버에서 <http://localhost:18301>을 열고 `admin`으로 로그인합니다. 비밀번호는 `.env` 파일의
-`DORACK_ADMIN_PASSWORD` 값입니다. 이 파일에는 암호화 키도 들어 있으므로 백업할 때 함께 보관합니다.
+`DORACK_ADMIN_PASSWORD` 값입니다. 내 컴퓨터에서 같은 주소로 열려면 먼저 내 컴퓨터에서
+`ssh -L 18301:localhost:18301 user@server`를 실행합니다.
+
+`.env` 파일에는 암호화 키도 들어 있으므로 백업할 때 함께 보관합니다.
 
 - [다른 컴퓨터에서 접속](https://dorack.dev/ko/docs/compose/#다른-컴퓨터에서-접속)
 - [Windows에 설치](https://dorack.dev/ko/docs/compose/#windows에-설치), [쿠버네티스에 설치](https://dorack.dev/ko/docs/kubernetes/)
@@ -93,8 +96,11 @@ Dorack은 아직 1.0 버전 전입니다. 업데이트하기 전에 [릴리스 �
 
 ## 참여하기
 
-문제나 의견은 [이슈](https://github.com/sdin99/dorack/issues)로 알려 주세요. 비밀번호, 토큰, 내부 네트워크 주소는 빼고
-적습니다. 직접 빌드하거나 고치려면 [개발 문서](../DEVELOPMENT.md)(영어)를 참고합니다.
+질문이나 활용 사례는 [토론](https://github.com/sdin99/dorack/discussions)에, 문제나 기능 제안은
+[이슈](https://github.com/sdin99/dorack/issues/new/choose)에 남겨 주세요. 비밀번호, 토큰, 내부 네트워크 주소는 빼고 적습니다.
+보안 취약점은 [비공개로](../SECURITY.md)(영어) 알려 주세요.
+
+직접 빌드하거나 고치려면 [개발 문서](../DEVELOPMENT.md)(영어)를 참고합니다.
 
 ## 라이선스
 

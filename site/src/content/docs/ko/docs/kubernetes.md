@@ -8,7 +8,7 @@ description: 저장소의 매니페스트로 쿠버네티스 클러스터에 Dor
 
 ## 요구 사항
 
-- x86-64 노드와 스토리지 클래스가 있는 쿠버네티스 클러스터
+- x86-64 또는 ARM64 노드와 스토리지 클래스가 있는 쿠버네티스 클러스터
 - Kustomize가 포함된 `kubectl`(1.14부터 내장)
 - HTTPS로 접속하려면 Ingress 컨트롤러와 cert-manager
 

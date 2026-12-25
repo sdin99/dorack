@@ -67,7 +67,7 @@ ClaudeやCodexをMCPで接続します。共有するノードと期間を決め
 
 ## インストール
 
-DockerとDocker Compose v2が入ったx86-64のサーバーが必要です。
+DockerとDocker Compose v2が入ったx86-64またはARM64のサーバーが必要です。
 
 ```bash
 mkdir -m 700 dorack && cd dorack
@@ -77,7 +77,9 @@ docker compose up -d --wait
 ```
 
 そのサーバーで <http://localhost:18301> を開き、`admin` でサインインします。パスワードは `.env` ファイルの
-`DORACK_ADMIN_PASSWORD` の値です。このファイルには暗号化キーも入っているため、バックアップと一緒に安全な場所に保管してください。
+`DORACK_ADMIN_PASSWORD` の値です。手元のコンピューターで同じアドレスを開くには、先にそのコンピューターで `ssh -L 18301:localhost:18301 user@server` を実行します。
+
+`.env` ファイルには暗号化キーも入っているため、バックアップと一緒に安全な場所に保管してください。
 
 - [ほかのコンピューターから開く](https://dorack.dev/docs/compose/#open-from-other-computers)
 - [Windowsに入れる](https://dorack.dev/docs/compose/#install-on-windows)、[Kubernetesに入れる](https://dorack.dev/docs/kubernetes/)
@@ -88,12 +90,12 @@ Dorackはまだバージョン1.0に達していません。更新する前に[�
 
 ## 参加する
 
-問題や提案は[issue](https://github.com/sdin99/dorack/issues)で知らせてください。パスワード、トークン、内部ネットワークのアドレスは書かないでください。ビルドや変更の方法は[Developing Dorack](../DEVELOPMENT.md)（英語）にあります。
+質問や使い方の紹介は[Discussions](https://github.com/sdin99/dorack/discussions)へ、問題の報告や機能の提案は[issue](https://github.com/sdin99/dorack/issues/new/choose)へお寄せください。パスワード、トークン、内部ネットワークのアドレスは書かないでください。脆弱性は[非公開で](../SECURITY.md)（英語）報告してください。
+
+ビルドや変更の方法は[Developing Dorack](../DEVELOPMENT.md)（英語）にあります。
 
 この日本語版は、日本語を母語とする人の確認を受けていません。不自然な表現があれば、issueで教えてください。
 
 ## ライセンス
 
 サーバー、Webアプリ、リモートMCPサーバーには[GNU AGPLバージョン3](../LICENSE)だけが適用されます。単体で使う[PCアダプター](../web/public/dorack-pc.mjs)は[Apache 2.0](../LICENSES/Apache-2.0.txt)です。イメージを公開したり、変更した版をサービスとして提供したりする前に、[ライセンスの説明](../LICENSING.md)を確認してください。名前とロゴの扱いは[ブランドガイドライン](../TRADEMARKS.md)にあります。
-
-<!-- sourceCommit: 3f079a9ce7a58250b851d5c077898a93b39f1988 -->

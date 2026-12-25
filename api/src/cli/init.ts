@@ -26,4 +26,7 @@ DORACK_COOKIE_SECURE=false
 # DORACK_BIND_ADDRESS=127.0.0.1
 # DORACK_BIND_PORT=18301
 `);
+  // Not on stdout, which goes to .env.
+  console.error(`Next: docker compose up -d --wait
+Dorack opens on this server only. From another computer: https://dorack.dev/docs/#2-sign-in`);
 }

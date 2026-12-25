@@ -71,7 +71,7 @@ runbooks or also propose changes. Everything is off until you turn it on.
 
 ## Install
 
-You need an x86-64 server with Docker and Docker Compose v2.
+You need an x86-64 or ARM64 server with Docker and Docker Compose v2.
 
 ```bash
 mkdir -m 700 dorack && cd dorack
@@ -81,7 +81,9 @@ docker compose up -d --wait
 ```
 
 Open <http://localhost:18301> on the server and sign in as `admin`. The password is `DORACK_ADMIN_PASSWORD` in `.env`.
-Keep a private copy of this file with your backups: it holds the encryption keys.
+To open the same address on your own computer, first run `ssh -L 18301:localhost:18301 user@server` there.
+
+Keep a private copy of `.env` with your backups: it holds the encryption keys.
 
 - [Open it from other computers](https://dorack.dev/docs/compose/#open-from-other-computers)
 - [Install on Windows](https://dorack.dev/docs/compose/#install-on-windows) or on [Kubernetes](https://dorack.dev/docs/kubernetes/)
@@ -93,8 +95,11 @@ update. The app and the documentation are in English and Korean.
 
 ## Take part
 
-Tell us about a problem or an idea in an [issue](https://github.com/sdin99/dorack/issues). Leave out passwords, tokens
-and the addresses of your network. To build Dorack or change it, start with [Developing Dorack](DEVELOPMENT.md).
+Ask a question or show how you use Dorack in the [discussions](https://github.com/sdin99/dorack/discussions). Report a problem or suggest a
+feature in an [issue](https://github.com/sdin99/dorack/issues/new/choose). Leave out passwords, tokens and the addresses of your
+network. Please report a security flaw [in private](SECURITY.md).
+
+To build Dorack or change it, start with [Developing Dorack](DEVELOPMENT.md).
 
 ## License
 

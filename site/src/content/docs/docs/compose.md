@@ -35,19 +35,27 @@ These two values are used only during installation. Do not change them later:
 
 ## Open from other computers
 
-By default, you can open Dorack only on the server where you installed it. To
-open it from other computers, or to connect agents on other servers, set up a
-[reverse proxy and HTTPS](/docs/reverse-proxy/).
+By default, you can open Dorack only on the server where you installed it. An
+[SSH connection](/docs/#2-sign-in) is enough to open it from your own computer.
+
+To open it from several computers, or to connect agents on other servers, set up
+a [reverse proxy and HTTPS](/docs/reverse-proxy/).
 
 On an internal network that you trust, you can also use the IP address of the
-server without HTTPS:
+server without HTTPS. Add it to `.env`:
 
 ```bash
 DORACK_BIND_ADDRESS=192.0.2.10
 ```
 
-After you apply the setting, open `http://192.0.2.10:18301`. The `localhost`
-address stops working. To change the port, set `DORACK_BIND_PORT`.
+Then apply the setting:
+
+```bash
+docker compose up -d --wait
+```
+
+Open `http://192.0.2.10:18301`. The `localhost` address stops working, also
+over SSH. To change the port, set `DORACK_BIND_PORT`.
 
 :::caution
 HTTP does not encrypt your password or session. Do not expose this address to

@@ -34,16 +34,26 @@ docker compose up -d --wait
 
 ## 다른 컴퓨터에서 접속
 
-기본 설정에서는 Dorack을 설치한 서버에서만 접속할 수 있습니다. 다른 컴퓨터나 에이전트를 설치할
-서버에서 접속하려면 [리버스 프록시와 HTTPS](/ko/docs/reverse-proxy/)를 설정합니다.
+기본 설정에서는 Dorack을 설치한 서버에서만 접속할 수 있습니다. 내 컴퓨터 한 대에서 열 때는
+[SSH 연결](/ko/docs/#2-로그인)로 충분합니다.
+
+여러 컴퓨터나 에이전트를 설치할 서버에서 접속하려면
+[리버스 프록시와 HTTPS](/ko/docs/reverse-proxy/)를 설정합니다.
 
 신뢰할 수 있는 내부 네트워크에서만 사용한다면 HTTPS 없이 서버의 IP 주소로 열 수도 있습니다.
+`.env`에 주소를 추가합니다.
 
 ```bash
 DORACK_BIND_ADDRESS=192.0.2.10
 ```
 
-설정을 적용하면 `http://192.0.2.10:18301`로 접속합니다. `localhost`로는 더 이상 열리지 않습니다.
+설정을 적용합니다.
+
+```bash
+docker compose up -d --wait
+```
+
+`http://192.0.2.10:18301`로 접속합니다. `localhost`로는 SSH 연결을 사용해도 더 이상 열리지 않습니다.
 포트는 `DORACK_BIND_PORT`로 바꿉니다.
 
 :::caution
