@@ -8,6 +8,7 @@ import { ensureAdminUser } from "./lib/bootstrap.js";
 import { runMigrations } from "./db/migrate.js";
 import { startCollector, stopCollector } from "./health/collector.js";
 import { startAgentMonitor, stopAgentMonitor } from "./agents/monitor.js";
+import { startNotifier, stopNotifier } from "./notify/runtime.js";
 import { pruneAgents } from "./agents/store.js";
 import { initialScan, startWatcher, stopWatcher } from "./runbooks/sync.js";
 import { requireAuth } from "./middleware/auth.js";
@@ -23,6 +24,7 @@ import { topologyRoutes } from "./routes/topology.js";
 import { edgesRoutes } from "./routes/edges.js";
 import { runbooksRoutes } from "./routes/runbooks.js";
 import { alertsRoutes } from "./routes/alerts.js";
+import { notificationsRoutes } from "./routes/notifications.js";
 import { inventoryRoutes } from "./routes/inventory.js";
 import { eventsRoutes } from "./routes/events.js";
 import { gitRoutes } from "./routes/git.js";
@@ -85,6 +87,7 @@ app.route("/api/edges", edgesRoutes);
 app.route("/api/topology", topologyRoutes);
 app.route("/api/runbooks", runbooksRoutes);
 app.route("/api/alerts", alertsRoutes);
+app.route("/api/notifications", notificationsRoutes);
 app.route("/api/inventory", inventoryRoutes);
 app.route("/api/events", eventsRoutes);
 app.route("/api/git", gitRoutes);
@@ -154,6 +157,7 @@ serve({ fetch: app.fetch, port }, (info) => {
   console.log(`[api] listening on :${info.port}`);
   startCollector(); // begin health polling; no-op if DORACK_HEALTH_ENABLED=false
   startAgentMonitor(); // hosts that report by themselves
+  startNotifier(); // groups failures by cause and sends them to the channels
   startWatcher(); // chokidar — external edits to RUNBOOKS_DIR flow into DB
   startGitBackground(); // 5-min `git fetch` + SSE emit on snapshot change
 });
@@ -165,6 +169,7 @@ for (const sig of ["SIGINT", "SIGTERM"] as const) {
     stopSummaryTls();
     stopCollector();
     stopAgentMonitor();
+    stopNotifier();
     stopGitBackground();
     await stopWatcher();
     process.exit(0);

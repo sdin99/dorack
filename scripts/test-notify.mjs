@@ -1,0 +1,198 @@
+// Run after the api build. Plays failures over time and checks what is said
+// about them, then how Discord gets it. Nothing leaves this machine.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { discordMessage, discordWebhook, sendDiscord } from "../api/dist/notify/discord.js";
+import { concerns, duration, noticeOf, reasonFor, testNotice } from "../api/dist/notify/message.js";
+import { plan } from "../api/dist/notify/plan.js";
+import { programName } from "../api/dist/notify/programs.js";
+
+const S = 1000, TICK = 5 * S;
+const places = [["pve-01"], ["pve-02"], ["nas-01"], ["media-vm", "pve-01"], ["immich", "media-vm"], ["jellyfin", "media-vm"], ["db-vm", "pve-01"],
+  ["web-vm", "pve-02"], ["nextcloud", "web-vm"], ["box"], ["app-1", "box"], ["app-2", "box"]];
+const links = [["nextcloud", "db-vm", "depends"], ["immich", "nas-01", "mounts"], ["jellyfin", "nas-01", "mounts"]]
+  .map(([sourceId, targetId, type], i) => ({ id: "edge-" + i, sourceId, targetId, type }));
+const DOCKER = "Docker does not answer";
+
+// `script` says when a check changes: [seconds, "node" or "node#program", state].
+// Every step is saved the way the server does it, and looked at again.
+function play(script, seconds) {
+  const checks = {}, unsure = new Set(), alerts = [], outages = [], said = [];
+  for (const [id] of places) checks[id] = "ok";
+  checks["db-vm#postgresql"] = "ok";
+  let made = 0;
+  const known = key => key.split("#").concat("infra").slice(0, 2);
+  const nodes = () => Object.fromEntries(places.map(([id, parentId = null]) => {
+    const own = Object.entries(checks).filter(([key]) => known(key)[0] === id);
+    const docker = checks[id] === "err:docker";
+    return [id, { id, uid: "uid-" + id, parentId, currentHealth: { primary: "infra",
+      checks: Object.fromEntries(own.map(([key, state]) => [known(key)[1], { status: state.split(":")[0], validForMs: 60 * S }])) },
+    meta: id.startsWith("app-") ? { probe: { type: "system", transport: "container", hostUid: "uid-box", container: id },
+      observed: { health: { message: docker ? DOCKER : "container stopped" } } }
+      : id === "db-vm" ? { softwareSettings: { postgresql: { edgeIds: ["edge-0"] } } } : {} }];
+  }));
+  const name = alert => alert.nodeUid.slice(4) + (alert.checkKey === "infra" ? "" : "#" + alert.checkKey);
+  for (let now = 0; now <= seconds * S; now += TICK) {
+    for (const [at, key, state] of script) if (at * S > now - TICK && at * S <= now) {
+      if (state === "unsure" || state === "sure") { unsure[state === "unsure" ? "add" : "delete"](key); continue; }
+      const [node, checkKey] = known(key), open = alerts.find(a => name(a) === key && a.closedAt === null);
+      if (state === "removed") { if (open) Object.assign(open, { closedAt: at * S, ended: true }); delete checks[key]; continue; }
+      checks[key] = state;
+      if (state.startsWith("err") && !open) alerts.push({ id: "a" + alerts.length, nodeUid: "uid-" + node, checkKey, since: at * S, closedAt: null, ended: false, outageId: null });
+      if (state === "ok" && open) open.closedAt = at * S;
+    }
+    const live = () => outages.filter(o => !o.closed);
+    const look = () => plan({ nodes: nodes(), edges: links, unsure: [...unsure], now, outages: live(),
+      alerts: alerts.filter(a => a.closedAt === null || live().some(o => o.id === a.outageId)) });
+    const names = ids => ids.map(id => name(alerts.find(a => a.id === id)));
+    const move = (ids, outage) => { for (const id of ids) alerts.find(a => a.id === id).outageId = outage; };
+    const merge = (ids, outage) => { for (const id of ids) {
+      for (const a of alerts) if (a.outageId === id) a.outageId = outage;
+      outages.splice(outages.findIndex(o => o.id === id), 1);
+    } };
+    for (const step of look()) {
+      const outage = outages.find(o => o.id === step.outage);
+      if (step.do === "recovering") outage.recoveredAt = step.at;
+      if (step.do === "join") { move(step.alerts, outage.id); merge(step.merged, outage.id); }
+      if (step.do === "open") {
+        const id = "o" + made++, cause = step.cause.nodeUid.slice(4) + (step.cause.checkKey === "infra" ? "" : "#" + step.cause.checkKey);
+        assert.ok(!live().some(o => o.nodeUid === step.cause.nodeUid && o.checkKey === step.cause.checkKey), "two outages of " + cause);
+        outages.push({ id, nodeUid: step.cause.nodeUid, checkKey: step.cause.checkKey, recoveredAt: null, closed: false, cause });
+        if (!step.told) said.push(`${now / S} ${cause} down` + list(" with", names(step.alerts).filter(one => one !== cause)));
+        move(step.alerts, id); merge(step.merged, id);
+      }
+      if (step.do === "close") {
+        outage.closed = true;
+        if (!step.quiet) said.push(`${now / S} ${outage.cause} back` + list(" with", names(step.recovered).filter(one => one !== outage.cause)) + list(", not", names(step.remaining)));
+      }
+    }
+    // Saved once, there is nothing left to do. A restart would find the same.
+    assert.deepEqual(look(), [], "not settled at " + now / S);
+  }
+  return said;
+}
+const list = (word, names) => names.length ? word + " " + [...new Set(names)].sort().join(" ") : "";
+const at = (second, keys, state) => keys.map(key => [second, key, state]);
+const host = ["pve-01", "media-vm", "immich", "jellyfin", "db-vm", "db-vm#postgresql", "nextcloud"];
+
+// A host stops, and everything comes back with it.
+const down = [[2, "immich", "err"], [5, "media-vm", "err"], [12, "jellyfin", "err"], [14, "db-vm", "err"], [14, "db-vm#postgresql", "err"], [25, "nextcloud", "err"], [31, "pve-01", "err"]];
+assert.deepEqual(play([...down, ...at(700, host, "ok")], 1000),
+  ["65 pve-01 down with db-vm db-vm#postgresql immich jellyfin media-vm nextcloud", "760 pve-01 back with db-vm db-vm#postgresql immich jellyfin media-vm nextcloud"]);
+// Machines start later than their host. One of them does not.
+assert.deepEqual(play([...down, [700, "pve-01", "ok"], ...at(760, host.slice(1, -1), "ok"), [2000, "nextcloud", "ok"]], 2200),
+  ["65 pve-01 down with db-vm db-vm#postgresql immich jellyfin media-vm nextcloud",
+    "880 pve-01 back with db-vm db-vm#postgresql immich jellyfin media-vm, not nextcloud", "2060 nextcloud back"]);
+// Back within a minute, or down again before the minute is over.
+assert.deepEqual(play([[1, "nas-01", "err"], [45, "nas-01", "ok"]], 300), []);
+assert.deepEqual(play([[1, "nas-01", "err"], [100, "nas-01", "ok"], [130, "nas-01", "err"], [400, "nas-01", "ok"]], 600), ["65 nas-01 down", "460 nas-01 back"]);
+assert.deepEqual(play([...down, [200, "immich", "ok"], [260, "immich", "err"], ...at(400, host, "ok")], 600).length, 2);
+// A machine that fails later has failed by itself.
+assert.deepEqual(play([[1, "pve-01", "err"], [1500, "media-vm", "err"]], 1800), ["65 pve-01 down", "1560 media-vm down"]);
+// But soon after its host, it belongs to it.
+assert.deepEqual(play([[1, "pve-01", "err"], [150, "media-vm", "err"], ...at(300, ["pve-01", "media-vm"], "ok")], 500), ["65 pve-01 down", "360 pve-01 back with media-vm"]);
+// Only the database stops, and what the connection says uses it.
+assert.deepEqual(play([...at(1, ["db-vm#postgresql", "nextcloud"], "err")], 100), ["65 db-vm#postgresql down with nextcloud"]);
+// The agent of the host is late. Its machines wait for the answer.
+const late = [[1, "immich", "err"], [1, "media-vm", "err"], [10, "pve-01", "unsure"]];
+assert.deepEqual(play([...late, [70, "pve-01", "sure"], [70, "pve-01", "err"]], 200), ["70 pve-01 down with immich media-vm"]);
+assert.deepEqual(play([...late, [70, "pve-01", "sure"]], 200), ["70 media-vm down with immich"]);
+assert.deepEqual(play(late, 400), ["245 media-vm down with immich"]);
+// The host is noticed after a message about its machine. One message ends both.
+assert.deepEqual(play([[1, "immich", "err"], [70, "pve-01", "err"], [75, "media-vm", "err"], ...at(300, host, "ok")], 500),
+  ["65 immich down", "130 pve-01 down with immich media-vm", "360 pve-01 back with immich media-vm"]);
+// Two that have nothing to do with each other.
+assert.deepEqual(play([[1, "nas-01", "err"], [20, "web-vm", "err"]], 100), ["65 nas-01 down", "80 web-vm down"]);
+// Docker itself has no check. Its containers tell.
+assert.deepEqual(play([...at(1, ["app-1", "app-2"], "err:docker"), ...at(200, ["app-1", "app-2"], "ok")], 400), ["65 box#docker down with app-1 app-2", "260 box#docker back with app-1 app-2"]);
+assert.deepEqual(play([...at(1, ["app-1", "app-2"], "err:docker"), [200, "app-1", "ok"], [200, "app-2", "err"], [900, "app-2", "ok"]], 1100),
+  ["65 box#docker down with app-1 app-2", "380 box#docker back with app-1, not app-2", "960 app-2 back"]);
+// In maintenance nobody looks, so there is nothing to say until someone does.
+assert.deepEqual(play([[1, "nas-01", "err"], [30, "nas-01", "maintenance"]], 900), []);
+assert.deepEqual(play([[1, "nas-01", "err"], [100, "nas-01", "maintenance"], [900, "nas-01", "ok"]], 1000), ["65 nas-01 down", "960 nas-01 back"]);
+// Whoever removes a check knows.
+assert.deepEqual(play([[1, "nas-01", "err"], [100, "nas-01", "removed"]], 400), ["65 nas-01 down"]);
+assert.deepEqual(play([[1, "pve-01", "err"], [1, "media-vm", "err"], [100, "pve-01", "removed"], [300, "media-vm", "ok"]], 500), ["65 pve-01 down with media-vm", "360 media-vm back"]);
+
+// ── words ──
+const node = (name, more = {}) => ({ uid: name, name, tags: [], ...more });
+const opened = { cause: { id: "pve 01", ...node("pve-01", { tags: ["core"] }) }, since: 1_766_640_120_000, reason: reasonFor("agent signal lost"),
+  others: [node("media-vm"), node("db-vm", { tags: ["db"] }), node("db-vm", { tags: ["db"], program: "PostgreSQL" }), node("pve-01", { program: "Proxmox VE" })],
+  runbooks: [{ id: "host-down", title: "서버가 응답하지 않을 때" }] };
+const ko = { lang: "ko", tags: null, baseUrl: "https://dorack.example.com" };
+const text = message => message.body.embeds.map(e => e.title + "\n" + e.description).join("\n---\n");
+assert.equal(text(discordMessage([noticeOf(ko, opened)], "ko")), `pve-01 장애
+<t:1766640120:f>부터 · 에이전트 연결 끊김
+
+**함께 실패한 노드 2개**
+media-vm, db-vm
+
+**런북**
+[서버가 응답하지 않을 때](https://dorack.example.com/runbooks/host-down)
+
+[도락에서 열기](https://dorack.example.com/?node=pve%2001)`);
+const closed = { recovered: [node("media-vm")], remaining: [node("db-vm", { tags: ["db"] })] };
+assert.equal(text(discordMessage([noticeOf({ ...ko, lang: "en", baseUrl: null }, opened, { closed, at: opened.since + 65 * 60_000 })], "en")), `pve-01 recovered
+<t:1766644020:f> · Down for 1 h 5 min
+
+**Also recovered: 1 node**
+media-vm
+
+**Not recovered yet: 1 node**
+db-vm`);
+assert.deepEqual([30, 60, 720, 3600, 90_000, 266_400].map(s => duration(s * S, "ko")), ["1분 미만", "1분", "12분", "1시간", "1일 1시간", "3일 2시간"]);
+// A channel for some tags hears of an outage when one of them is in it, and names only those.
+assert.deepEqual([["db"], ["core"], ["web"], null].map(tags => concerns({ tags }, opened)), [true, true, false, true]);
+assert.deepEqual(noticeOf({ ...ko, tags: ["db"] }, opened).lists.map(l => l.names), [["db-vm"]]);
+assert.deepEqual(noticeOf({ ...ko, tags: ["core"] }, opened).lists, []);
+
+// Nothing that a check quotes may leave.
+for (const [message, words] of [["connect ECONNREFUSED 192.0.2.10:5432", { name: "refused" }], ["HTTP 503", { name: "http", value: "503" }],
+  ["getaddrinfo ENOTFOUND nas.example.com", { name: "name" }], ["0/3 pods ready · jobs: 1 failed", { name: "ready", value: "0/3" }],
+  ["container stopped (exit 137)", { name: "containerExited", value: "137" }], ["last run failed (2026-12-24T03:00:00Z)", { name: "cronFailed" }],
+  ["no endpoints — owned by Cluster/pg-main, which decides", null], ["something with 192.0.2.10 in it", null], [undefined, null]]) {
+  assert.deepEqual(reasonFor(message), words, String(message));
+}
+const web = readFileSync(new URL("../web/src/features/lab/node-detail-schema.ts", import.meta.url), "utf8");
+const catalog = web.slice(web.indexOf("export const SOFTWARE")).matchAll(/^  "?([a-z0-9-]+)"?: \{\n(?: {4}\/\/.*\n)*    name: "([^"]+)"/gm);
+let programs = 0;
+for (const [, id, name] of catalog) { programs++; assert.equal(programName(id), name); }
+assert.ok(programs >= 28, `only ${programs} programs were found`);
+
+// ── Discord ──
+const token = "A".repeat(40) + "-_" + "b".repeat(26), hook = `https://discord.com/api/v10/webhooks/123456789012345678/${token}`;
+for (const same of [hook, ` ${hook}/ `, hook.replace("/v10", ""), hook.replace("discord.com", "ptb.discord.com"), hook.replace("discord.com", "discordapp.com")]) assert.equal(discordWebhook(same), hook);
+assert.equal(discordWebhook(hook + "?thread_id=123456789012345679&wait=true"), hook + "?thread_id=123456789012345679");
+for (const wrong of [null, "", "x", hook.replace("https", "http"), hook.replace("discord.com", "discord.com.example.com"), hook.replace("discord.com", "example.com"),
+  hook.replace("discord.com", "discord.com:8443"), hook.replace("discord.com", "a:b@discord.com"), hook + "/slack", hook + "?thread_id=x",
+  "https://discord.com/channels/1/2", hook.replace(token, "../../users")]) assert.equal(discordWebhook(wrong), null, String(wrong));
+
+const hostile = discordMessage([noticeOf(ko, { ...opened, cause: { ...opened.cause, name: "@everyone [x](https://example.com)\n# **big**" } })], "ko");
+assert.deepEqual(hostile.body.allowed_mentions, { parse: [] });
+assert.equal(hostile.body.embeds[0].title, "\\@everyone \\[x\\]\\(https\\://example.com\\) \\# \\*\\*big\\*\\* 장애");
+// Discord refuses a message that is too long. The rest goes with the next one.
+const crowd = Array.from({ length: 400 }, (_, i) => node(`node-${i}-${"x".repeat(90)}`));
+const many = Array.from({ length: 30 }, () => noticeOf(ko, { ...opened, others: crowd }));
+const big = discordMessage(many, "ko");
+assert.ok(big.count >= 4 && big.count <= 10);
+assert.ok(big.body.embeds.reduce((n, e) => n + e.title.length + e.description.length, 0) <= 6000);
+assert.match(big.body.embeds[0].description, /함께 실패한 노드 400개\*\*\n.*, 외 39\d개\n/);
+assert.equal(discordMessage(many.slice(0, 1).concat(Array(14).fill(testNotice("ko"))), "ko").count, 10);
+
+const real = globalThis.fetch, calls = [];
+const answer = (status, body, headers) => { globalThis.fetch = async (url, options) => { calls.push([String(url), options]); return new Response(body && JSON.stringify(body), { status, headers }); }; };
+for (const [status, body, wanted, headers] of [[200, { id: "1" }, { ok: true }], [404, { code: 10015 }, { ok: false, error: "gone" }], [401, { code: 50027 }, { ok: false, error: "gone" }],
+  [400, { code: 220001 }, { ok: false, error: "forum" }], [400, { code: 50035 }, { ok: false, error: "rejected" }], [502, null, { ok: false, error: "server" }],
+  [429, { retry_after: 1.25 }, { ok: false, error: "limited", retryAfterMs: 1250 }], [429, null, { ok: false, error: "limited", retryAfterMs: 7000 }, { "Retry-After": "7" }]]) {
+  answer(status, body, headers);
+  assert.deepEqual(await sendDiscord(hook + "?thread_id=123456789012345679", big.body), wanted);
+}
+assert.equal(calls[0][0], hook + "?thread_id=123456789012345679&wait=true");
+assert.equal(calls[0][1].redirect, "error");
+assert.match(calls[0][1].headers["User-Agent"], /^DiscordBot \(https:\/\/\S+, \S+\)$/);
+globalThis.fetch = async () => { throw new TypeError("fetch failed"); };
+assert.deepEqual(await sendDiscord(hook, {}), { ok: false, error: "unreachable" });
+globalThis.fetch = async () => { throw new DOMException("late", "TimeoutError"); };
+assert.deepEqual(await sendDiscord(hook, {}), { ok: false, error: "timeout" });
+globalThis.fetch = real;
+console.log("ok: outages over time, their words, and Discord");
