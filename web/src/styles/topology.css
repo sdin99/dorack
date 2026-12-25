@@ -71,6 +71,8 @@
   padding: 0 16px 0 var(--panel-inset); background: var(--surface-1);
   border-bottom: 1px solid var(--border); white-space: nowrap;
 }
+/* Where the words are long, the switch matters more than the title. */
+.map-toolbar strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .map-toolbar .map-switch {
   margin-left: auto; display: grid; grid-template-columns: repeat(2, 1fr);
   grid-auto-flow: column; flex: none; gap: 2px; padding: 3px;
@@ -125,7 +127,7 @@
   .map-canvas .dorack-node-card[data-compact-tree] { gap: 4px; padding-inline: 6px; }
   [data-compact-tree] .dorack-node-icon { width: 28px; height: 28px; }
   [data-compact-tree] .dorack-node-meta .node-tier { margin-left: 1px; font-size: 10px; }
-  .sheet .sheet-tabs:has(> :nth-child(4)) { gap: 10px; }
+  .sheet .sheet-tabs:has(> :nth-child(4)) { gap: 0 10px; }
   .sheet .sheet-tabs:has(> :nth-child(4)) button { font-size: 13px; gap: 4px; }
 }
 .map-canvas { --tree-line: #77899f; }
@@ -209,12 +211,13 @@
 .sheet-tabs button[aria-pressed=true] { color: var(--accent); border-color: currentColor; font-weight: 650; }
 .sheet-tabs button span { font-size: 12px; }
 .sheet-tabs:has(> :nth-child(4)) {
-  gap: 12px; overflow-x: auto; scrollbar-width: thin;
+  gap: 0 12px; flex-wrap: wrap; height: auto; min-height: 44px;
 }
-.sheet-tabs:has(> :nth-child(4)) button { flex: none; white-space: nowrap; font-size: 13px; }
-/* English words are wider: five tabs fit a narrow panel without their counts. */
-.sheet-tabs:lang(en):has(> :nth-child(5)) { container-type: inline-size; gap: 8px; }
-@container (max-width: 335px) { .sheet-tabs:lang(en):has(> :nth-child(5)) button span { display: none; } }
+.sheet-tabs:has(> :nth-child(4)) button { flex: none; min-height: 43px; white-space: nowrap; font-size: 13px; }
+/* Most languages have wider words than Korean. Five tabs of English fit a narrow
+   panel without their counts, and longer words go on to a second row. */
+.sheet-tabs:not(:lang(ko)):has(> :nth-child(5)) { container-type: inline-size; gap: 0 8px; }
+@container (max-width: 335px) { .sheet-tabs:not(:lang(ko)):has(> :nth-child(5)) button span { display: none; } }
 .nd-overview-alert {
   padding: 10px 14px; gap: 4px; border-color: color-mix(in oklab, var(--err) 36%, var(--border));
   background: color-mix(in oklab, var(--err) 8%, var(--surface-1));
@@ -250,7 +253,7 @@
 .branch-list .nf-btn { min-height: 40px; margin-top: 16px; }
 @media (max-width: 767px) {
   .branch-list .nf-btn, .sheet .branch-list input { min-height: 44px; }
-  .sheet-tabs:has(> :nth-child(4)) { gap: 14px; }
+  .sheet-tabs:has(> :nth-child(4)) { gap: 0 14px; }
 }
 .sheet .nd-section { min-width: 0; gap: 8px; }
 .sheet .nd-section + .nd-section { border-top: 1px solid var(--border); padding-top: 16px; }

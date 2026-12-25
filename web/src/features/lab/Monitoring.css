@@ -30,7 +30,7 @@
 .node-monitor-name { display: grid; flex: 1; min-width: 0; gap: 3px; }
 .node-monitor-name strong { font-weight: 600; color: var(--fg-1); }
 .node-monitor-name > span { font-size: 13px; line-height: 19px; color: var(--fg-3); }
-.node-monitor-row .node-monitor-name > span { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.node-monitor-row .node-monitor-name > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .node-monitor-state { max-width: 32%; word-break: keep-all; text-align: right; color: var(--tone); font-size: 13px; font-weight: 550; }
 .node-monitor-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: -4px; font-variant-numeric: tabular-nums; }
 .node-monitor-primary { font-size: 13px; color: var(--fg-2); }
