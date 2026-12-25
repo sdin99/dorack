@@ -10,6 +10,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ReadNotice } from "@/components/ReadNotice";
 import { AlertsOverlay, noticeSeverity } from "@/features/alerts/AlertsOverlay";
 import { fetchTlsNotice, tlsNoticeKey } from "@/lib/data-source/summary-keys";
+import { fetchNotifications, notificationsKey } from "@/lib/data-source/api";
 import { Routes, Route, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useDorack } from "@/lib/data-source/DorackData";
 import { SearchBox } from "@/features/search/SearchBox";
@@ -1250,6 +1251,8 @@ export function App() {
   const tlsQuery = useQuery({ queryKey: tlsNoticeKey, queryFn: fetchTlsNotice,
     refetchInterval: 60_000, retry: false, gcTime: 0 });
   const tlsNotice = tlsQuery.isError ? null : tlsQuery.data;
+  const channelsQuery = useQuery({ queryKey: notificationsKey, queryFn: fetchNotifications, refetchInterval: 60_000, retry: false });
+  const badChannels = channelsQuery.data?.channels.filter(channel => channel.failing) ?? [];
   // Active filter, ephemeral (resets on reload). Generic facet shape so
   // future facets (types / software / runbook category) can join without a
   // schema change: { tags: ['env:prod'], types: ['host'], ... }. v1 = tags
@@ -1483,7 +1486,7 @@ export function App() {
 
   const alertsCount = {
     err: ALERTS.some(a => a.active && a.severity === 'err') || noticeSeverity(tlsNotice) === "err",
-    total: OUTAGES.length + ALERTS.filter(a => a.active && !a.eventKind).length + (tlsNotice && tlsNotice.kind !== "recovered" ? 1 : 0),
+    total: OUTAGES.length + ALERTS.filter(a => a.active && !a.eventKind).length + (tlsNotice && tlsNotice.kind !== "recovered" ? 1 : 0) + badChannels.length,
   };
 
   // ── Phase 3B handlers ──────────────────────────────────────────────
@@ -2019,7 +2022,7 @@ export function App() {
         <SearchOverlay onClose={() => setSearchOpen(false)} filters={filters}
           onPickNode={onJumpNode} onPickRunbook={onOpenRunbook} />
       )}
-      {alertsOpen && <AlertsOverlay notice={tlsNotice} failed={tlsQuery.isError}
+      {alertsOpen && <AlertsOverlay notice={tlsNotice} channels={badChannels} failed={tlsQuery.isError}
         checking={tlsQuery.isFetching || tlsQuery.isPending} retry={() => void tlsQuery.refetch()}
         onClose={() => {
           setAlertsOpen(false);
@@ -2032,6 +2035,10 @@ export function App() {
         onSettings={() => {
           setAlertsOpen(false);
           openSettings("api-keys", true);
+        }}
+        onChannels={() => {
+          setAlertsOpen(false);
+          openSettings("notifications");
         }}
       />}
 

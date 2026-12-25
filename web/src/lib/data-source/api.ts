@@ -104,7 +104,7 @@ async function getJSON<T>(url: string): Promise<T> {
 }
 
 export class WriteError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  constructor(public status: number, message: string, public code = "") { super(message); }
 }
 
 export function writeKey(): string {
@@ -133,7 +133,7 @@ async function sendJSON<T>(method: Method, url: string, body?: unknown, guard?: 
   if (!r.ok) {
     let detail = "";
     try { detail = (await r.json()).error ?? ""; } catch { /* swallow */ }
-    throw new WriteError(r.status, `${method} ${url} ${r.status}${detail ? `: ${detail}` : ""}`);
+    throw new WriteError(r.status, `${method} ${url} ${r.status}${detail ? `: ${detail}` : ""}`, detail);
   }
   if (r.status === 204) return undefined as T;
   return r.json();
@@ -442,6 +442,21 @@ export const gitCreateBranch = (name: string) =>
   sendJSON<{ ok: true } | GitFailure>("POST", "/api/git/branches", { name });
 export const gitCheckoutBranch = (name: string) =>
   sendJSON<{ ok: true } | GitFailure>("POST", "/api/git/checkout", { name });
+
+// ── Outside alerts ───────────────────────────────────────────────────
+export type ChannelInput = { kind: "discord"; name: string; address?: string; tags: string[] | null; lang: "ko" | "en" };
+export type ChannelView = Omit<ChannelInput, "address"> & { id: string; lastSentAt: string | null;
+  failing: { error: string; since: string; stopped: boolean } | null };
+export type Notifications = { channels: ChannelView[]; baseUrl: string | null; available: boolean };
+export const notificationsKey = ["notifications"] as const;
+export const fetchNotifications = () => getJSON<Notifications>("/api/notifications");
+export const saveChannel = (input: ChannelInput, id?: string) =>
+  sendJSON<ChannelView>(id ? "PATCH" : "POST", "/api/notifications" + (id ? "/" + id : ""), input);
+export const deleteChannel = (id: string) => sendJSON<{ ok: true }>("DELETE", "/api/notifications/" + id);
+export const testChannel = (input: Pick<ChannelInput, "kind" | "address" | "lang"> & { id?: string }) =>
+  sendJSON<{ ok: true }>("POST", "/api/notifications/test", input);
+export const saveBaseUrl = (baseUrl: string | null) =>
+  sendJSON<{ baseUrl: string | null }>("PATCH", "/api/notifications/settings", { baseUrl });
 
 // ── Runbook attachments ──────────────────────────────────────────────
 export interface AttachmentUploaded {

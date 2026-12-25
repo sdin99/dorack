@@ -1,0 +1,25 @@
+.nc p { margin: 0; word-break: keep-all; }
+.nc-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 0; border-bottom: 1px solid var(--border); }
+.nc-top p, .nc-none { color: var(--fg-3); font-size: var(--text-sm); line-height: 1.6; }
+.nc-top .settings-btn { flex-shrink: 0; }
+.nc-none { padding: 20px 0; }
+.nc-list { list-style: none; margin: 0; padding: 0; }
+.nc-list .settings-field-label { overflow-wrap: anywhere; }
+.nc-list > li > .settings-subcard { margin-top: 16px; }
+.nc .settings-subcard h3 { margin: 0; }
+.nc .settings-subcard .settings-field { padding: 0; border: 0; }
+.nc-tags { margin-top: 4px; display: flex; flex-wrap: wrap; gap: 8px; width: 100%; max-height: 168px; overflow-y: auto; }
+.nc-tags button {
+  min-height: 32px; padding: 0 12px; border: 1px solid var(--border); border-radius: 16px;
+  background: var(--surface-2); color: var(--fg-2); font-size: var(--text-sm); max-width: 100%; overflow-wrap: anywhere;
+}
+.nc-tags button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); background: var(--surface-1); font-weight: 600; }
+.nc-delete { margin-right: auto; color: var(--err); }
+.nc .sk-dialog h2 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+.nc-address { padding: 24px 0 0; display: grid; gap: 8px; max-width: 560px; }
+.nc-line { display: flex; gap: 8px; }
+.nc-line .settings-input { flex: 1; min-width: 0; }
+@media (max-width: 759px) {
+  .nc .settings-btn, .nc-tags button { min-height: 44px; }
+  .nc-tags button { border-radius: 22px; }
+}
