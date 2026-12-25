@@ -1,6 +1,6 @@
 // What the messengers share: how a message is sent, and what can go wrong.
 
-export type Kind = "discord" | "telegram" | "ntfy" | "mail" | "webhook";
+export type Kind = "discord" | "telegram" | "teams" | "ntfy" | "mail" | "webhook";
 export type SendError =
   /** The address is gone or refuses. Discord blocks senders that keep trying, so wait for a new one. */
   | "gone"

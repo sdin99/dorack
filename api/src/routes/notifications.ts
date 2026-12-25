@@ -14,6 +14,7 @@ import { mailAccount, mailPlace, readPlace, type MailAccount } from "../notify/m
 import { deliver, healthy, isFailing, isFinal, openAccount, openAddress, readBaseUrl, saveAccount, sealAddress } from "../notify/runtime.js";
 import { accessToken, readNtfy, topicName } from "../notify/ntfy.js";
 import { webAddress, type Kind } from "../notify/send.js";
+import { teamsWebhook } from "../notify/teams.js";
 import { botToken, chatId, chatOf, findChat, readBot, readChat, readTarget } from "../notify/telegram.js";
 import { headerName, headerValue, readWebhook, webhookUrl } from "../notify/webhook.js";
 
@@ -51,7 +52,7 @@ const accountView = (account: MailAccount | null) => account && { address: accou
   user: account.login?.user ?? null };
 
 type Input = Partial<Record<"kind" | "name" | "address" | "token" | "chat" | "server" | "topic" | "header" | "to" | "zone" | "account" | "tags" | "lang" | "id", unknown>>;
-const parts = { discord: ["address"], telegram: ["token", "chat"], ntfy: ["server", "topic", "token"], mail: ["to", "zone", "account"], webhook: ["address", "header"] } satisfies Record<Kind, (keyof Input)[]>;
+const parts = { discord: ["address"], telegram: ["token", "chat"], teams: ["address"], ntfy: ["server", "topic", "token"], mail: ["to", "zone", "account"], webhook: ["address", "header"] } satisfies Record<Kind, (keyof Input)[]>;
 const isKind = (value: unknown): value is Kind => typeof value === "string" && Object.hasOwn(parts, value);
 const isLang = (value: unknown): value is Lang => value === "ko" || value === "en";
 
@@ -67,10 +68,14 @@ function settingsOf({ kind, name, tags, lang }: Input) {
 const gives = (input: Input) => isKind(input.kind) && parts[input.kind].some(part => input[part] !== undefined);
 
 /** What is sealed for a channel, or what is wrong with it. A part that is left out stays as it is saved. */
-function secretOf(input: Input, saved?: Row): { secret: string } | "address" | "token" | "chat" | "host" | "topic" | "access" | "url" | "header" | "to" | "zone" | "again" {
+function secretOf(input: Input, saved?: Row): { secret: string } | "address" | "workflow" | "retired" | "token" | "chat" | "host" | "topic" | "access" | "url" | "header" | "to" | "zone" | "again" {
   if (input.kind === "discord") {
     const secret = discordWebhook(input.address);
     return secret ? { secret } : "address";
+  }
+  if (input.kind === "teams") {
+    const found = teamsWebhook(input.address);
+    return typeof found === "string" ? found : { secret: found.url };
   }
   // A saved token or header belongs to the server it was typed for. It must not
   // go to another one just because the address was changed.

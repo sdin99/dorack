@@ -445,7 +445,7 @@ export const gitCheckoutBranch = (name: string) =>
   sendJSON<{ ok: true } | GitFailure>("POST", "/api/git/checkout", { name });
 
 // ── Outside alerts ───────────────────────────────────────────────────
-export type Messenger = "discord" | "telegram" | "ntfy" | "mail" | "webhook";
+export type Messenger = "discord" | "telegram" | "teams" | "ntfy" | "mail" | "webhook";
 /** The account that sends all mail. Without a user, its server asks for no sign-in. */
 export type MailAccount = MailServer & { address: string; user: string | null };
 export type TelegramChat = { id: number; title: string; type: "private" | "group" | "channel" };

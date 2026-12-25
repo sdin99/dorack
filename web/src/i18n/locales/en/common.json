@@ -1414,6 +1414,7 @@
     "kind": {
       "discord": "Server channels",
       "telegram": "Chats, groups, channels",
+      "teams": "Work or school channels, chats",
       "ntfy": "Phone push alerts",
       "mail": "Gmail and other SMTP accounts",
       "webhook": "n8n and other apps"
@@ -1463,6 +1464,15 @@
       "idSample": "Example: -1001234567890 or @channelname",
       "change": "Change",
       "mine": "My Telegram"
+    },
+    "teams": {
+      "make": "Create a webhook in Teams",
+      "makeHint": "Find the template <b>Send webhook alerts to a channel</b> in the <b>Workflows</b> app of Teams. Choose the team and the channel, select <b>Save</b> and copy the URL.",
+      "chatHint": "For a chat, choose <b>Send webhook alerts to a chat</b>. Templates for “specific people” or “people in an org” do not work with Dorack.",
+      "open": "Open Teams",
+      "sample": "URL copied from the workflow",
+      "tested": "Teams accepted the test message. Check in Teams that it was posted.",
+      "quiet": "After 45 days without a message, Dorack sends one to check the connection. Teams can turn off a workflow that has not run for a long time."
     },
     "ntfy": {
       "place": "Choose a topic",
@@ -1564,6 +1574,7 @@
     "deleteHint": {
       "discord": "Dorack stops sending alerts there. The webhook in Discord stays.",
       "telegram": "Dorack stops sending alerts there. The bot in Telegram stays.",
+      "teams": "Dorack stops sending alerts there. The workflow in Teams stays.",
       "ntfy": "Dorack stops sending alerts to this topic. The subscription in the ntfy app stays.",
       "mail": "Dorack stops sending alerts to these addresses. If this is the last email connection, the account that sends them is deleted as well.",
       "webhook": "Dorack stops sending alerts to this URL. The other program stays as it is."
@@ -1578,6 +1589,8 @@
       "failed": "The request failed. Try again shortly.",
       "name": "Enter a name of up to 60 characters.",
       "address": "This is not a Discord webhook URL. Copy it from the channel settings, Integrations.",
+      "workflow": "This is not the URL of a Teams workflow. Copy it from the Workflows app.",
+      "retired": "This kind of URL has been retired. Create a new one in the Workflows app of Teams.",
       "tags": "Choose at least one tag.",
       "token": "Telegram refused this token. Check the token that BotFather sent you.",
       "chat": "The bot has no access to this chat. Check that you added the bot and that the chat ID is right.",
@@ -1592,6 +1605,7 @@
       "againHeader": "The server has changed. Enter the header value again.",
       "deniedTopic": "Dorack may not publish to this topic. If the server needs a sign-in, check the access token.",
       "deniedHeader": "The other program refused access. Check the authentication header.",
+      "deniedWorkflow": "Teams refused this URL. Copy it again, or create the workflow from a template that is not for “specific people” or “people in an org”.",
       "to": "Check the recipients. You can enter up to 10 addresses, separated with commas.",
       "zone": "Could not tell the time zone of this browser.",
       "account": "Enter the account that sends the mail first.",
@@ -1605,6 +1619,7 @@
       "tls": "This server does not take this kind of encryption. Usually STARTTLS uses port 587 and TLS uses port 465.",
       "stranger": "A program other than ntfy answers at this address. Check the server.",
       "absent": "Nothing takes requests at this URL. In n8n, check that the workflow is published.",
+      "absentWorkflow": "The workflow was turned off or deleted. Turn it on again in the Workflows app of Teams, or enter a new URL.",
       "moved": "This address redirects to another one. Enter the final address.",
       "certificate": "The certificate of the server is not trusted. It may have expired or come from a private authority.",
       "secret": "Set DORACK_AUTH_SECRET on the server first. Dorack needs it to encrypt the connection.",

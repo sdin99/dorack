@@ -1,7 +1,7 @@
 // Turns failures into outages and sends the messages about them. Everything
 // that matters is in the database: a restart neither loses nor repeats one.
 
-import { and, eq, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { agentOf, stateOf } from "../agents/store.js";
 import { dockerDown } from "../agents/policy.js";
 import { db } from "../db/index.js";
@@ -13,12 +13,13 @@ import { collectorPolicy } from "../lib/node-write.js";
 import { seal, unseal } from "../lib/seal.js";
 import type { Tx } from "../lib/software-links.js";
 import { discordMessage, sendDiscord } from "./discord.js";
-import { concerns, noticeOf, reasonFor, type Closed, type Lang, type Named, type Notice, type Opened } from "./message.js";
+import { concerns, noticeOf, QUIET_DAYS, quietNotice, reasonFor, type Closed, type Lang, type Named, type Notice, type Opened } from "./message.js";
 import { plan, type Alert, type Cause } from "./plan.js";
 import { mailMessage, readAccount, readPlace, sendMail, type MailAccount } from "./mail.js";
 import { ntfyMessage, readNtfy, sendNtfy } from "./ntfy.js";
 import { programName } from "./programs.js";
 import type { Failure, Kind, SendError, Sent } from "./send.js";
+import { sendTeams, teamsMessage } from "./teams.js";
 import { readTarget, sendTelegram, telegramMessage } from "./telegram.js";
 import { readWebhook, sendWebhook, webhookBody } from "./webhook.js";
 
@@ -49,6 +50,7 @@ async function tick() {
   try {
     await db.transaction(update);
     await sendAll();
+    await wakeQuiet();
   } catch (e) {
     console.error("[notify] tick failed:", e);
   } finally {
@@ -167,11 +169,12 @@ async function update(tx: Tx) {
 type ChannelRow = typeof channels.$inferSelect;
 type Waiting = { channel: ChannelRow; delivery: typeof deliveries.$inferSelect; outage: typeof outages.$inferSelect };
 
+const mayTry = or(isNull(channels.nextTryAt), lte(channels.nextTryAt, sql`now()`));
+
 async function sendAll() {
   const rows: Waiting[] = await db.select({ channel: channels, delivery: deliveries, outage: outages }).from(deliveries)
     .innerJoin(channels, eq(channels.id, deliveries.channelId)).innerJoin(outages, eq(outages.id, deliveries.outageId))
-    .where(and(or(isNull(channels.nextTryAt), lte(channels.nextTryAt, sql`now()`)),
-      or(isNull(deliveries.openedSentAt), and(isNull(deliveries.closedSentAt), isNotNull(outages.closedAt)))))
+    .where(and(mayTry, or(isNull(deliveries.openedSentAt), and(isNull(deliveries.closedSentAt), isNotNull(outages.closedAt)))))
     .orderBy(outages.createdAt);
   const now = Date.now(), byChannel = new Map<string, Waiting[]>(), old: Waiting[] = [];
   for (const row of rows) {
@@ -184,9 +187,20 @@ async function sendAll() {
   if (old.length) await done(old);
   if (!byChannel.size) return;
   const baseUrl = await readBaseUrl();
-  // One that fails to save must not hide that the others are still sending.
-  for (const { status, reason } of (await Promise.allSettled([...byChannel.values()].map(waiting => sendTo(waiting, baseUrl))))
-    .filter(result => result.status === "rejected")) console.error("[notify] could not save what was sent:", status, reason);
+  await together([...byChannel.values()].map(waiting => sendTo(waiting, baseUrl)));
+}
+
+/** One that fails to save must not hide that the others are still sending. */
+async function together(sending: Promise<void>[]) {
+  for (const { status, reason } of (await Promise.allSettled(sending)).filter(result => result.status === "rejected"))
+    console.error("[notify] could not save what was sent:", status, reason);
+}
+
+// Microsoft turns off a workflow that has not run for 90 days, and warns its owner a month before.
+async function wakeQuiet() {
+  const quiet = await db.select().from(channels).where(and(eq(channels.kind, "teams"), mayTry,
+    lt(sql`coalesce(${channels.lastSentAt}, ${channels.createdAt})`, sql`now() - make_interval(days => ${QUIET_DAYS})`)));
+  await together(quiet.filter(channel => !isFinal(channel.error)).map(channel => say(channel, [quietNotice(channel.lang)])));
 }
 
 async function done(rows: Waiting[]) {
@@ -201,11 +215,16 @@ async function sendTo(waiting: Waiting[], baseUrl: string | null) {
   const { channel } = waiting[0];
   const notices = waiting.map(({ outage }) => noticeOf({ ...channel, baseUrl }, outage.id, outage.opened,
     outage.closedAt && outage.closed ? { closed: outage.closed, at: (outage.recoveredAt ?? outage.closedAt).getTime() } : undefined));
+  await say(channel, notices, count => done(waiting.slice(0, count)));
+}
+
+/** Sends, and saves how it went. `heard` gets how many of the notices went out. */
+async function say(channel: ChannelRow, notices: Notice[], heard?: (count: number) => Promise<void>) {
   const { sent, count } = await deliver(channel, openAddress(channel), notices);
   // The channel may have been changed meanwhile. Then this says nothing about it.
   const same = and(eq(channels.id, channel.id), eq(channels.secret, channel.secret));
   if (sent.ok) {
-    await done(waiting.slice(0, count));
+    await heard?.(count);
     if (sent.refused) console.warn(`[notify] mail channel ${channel.id}: ${sent.refused.length} of its addresses refused`);
     await db.update(channels).set({ ...healthy, ...(sent.secret ? { secret: sealAddress(channel.id, sent.secret) } : {}), lastSentAt: new Date() }).where(same);
     return;
@@ -231,6 +250,7 @@ export async function deliver({ kind, lang, name }: { kind: Kind; lang: Lang; na
     const target = readTarget(secret), { count, html } = telegramMessage(notices, lang);
     if (target) return { sent: await sendTelegram(target, html), count };
   }
+  if (secret && kind === "teams") return { sent: await sendTeams(secret, teamsMessage(notices[0], lang)), count: 1 };
   if (secret && kind === "ntfy") {
     const target = readNtfy(secret);
     if (target) return { sent: await sendNtfy(target, ntfyMessage(target, notices[0], lang)), count: 1 };

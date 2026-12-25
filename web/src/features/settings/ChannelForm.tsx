@@ -45,8 +45,10 @@ export function ChannelForm({ kind, channel, account, onCancel, onDone }: {
   const all = useMemo(() => [...new Set([...Object.values(NODES).flatMap(node => node.tags as string[]), ...(channel?.tags ?? [])])]
     .sort((a, b) => a.localeCompare(b)), [NODES, channel]);
   const secret = typed.trim() || undefined;
+  const byAddress = () => ({ target: { address: secret }, ready: !!channel || !!secret, dirty: !!typed });
   const places: Record<Messenger, () => Place> = {
-    discord: () => ({ target: { address: secret }, ready: !!channel || !!secret, dirty: !!typed }),
+    discord: byAddress,
+    teams: byAddress,
     // Without a saved chat, only its name would be missing here. Its key was changed.
     telegram: () => ({ target: { token: bot?.token, chat: chat ?? undefined }, dirty: !!typed || !!chat,
       ready: secret === bot?.token && ((!!channel && channel.chat !== null) || (!!bot && !!chat)) }),
@@ -84,7 +86,8 @@ export function ChannelForm({ kind, channel, account, onCancel, onDone }: {
     onClick={() => void run("test", () => testChannel({ kind, ...target, lang, id: channel?.id, ...(kind === "mail" ? { name: name.trim() } : {}) }))}>{t(busy === "test" ? "notify.testing" : "notify.test")}</button>;
   const result = error && !ofForm.includes(error) ? <p role="alert" className="settings-err">{t(error, { app })}</p>
     : tested?.refused ? <p role="alert" className="settings-err">{t("notify.mail.refused", { list: tested.refused.join(", ") })}</p>
-    : tested && <p role="status" className="settings-ok">{t(kind === "webhook" || kind === "mail" ? `notify.${kind}.tested` : "notify.tested", { app, status: tested.status })}</p>;
+    : tested && <p role="status" className="settings-ok">{t(kind === "webhook" || kind === "mail" || kind === "teams" ? `notify.${kind}.tested` : "notify.tested", { app, status: tested.status })}</p>;
+  const own = kind === "teams" ? "notify.teams." : "notify.step.";
   const steps = { channel, field, tested: !!tested, test, result };
 
   return <form onSubmit={submit} data-testid="channel-form" aria-labelledby={id} data-leave={busy ? "busy" : dirty ? "draft" : undefined}>
@@ -107,15 +110,16 @@ export function ChannelForm({ kind, channel, account, onCancel, onDone }: {
       : kind === "ntfy" ? <NtfySteps {...steps} draft={ntfy} onDraft={moved(setNtfy)} />
       : kind === "mail" ? <MailSteps {...steps} account={account} draft={mail} first={firstMail} onDraft={moved(setMail)} />
       : kind === "webhook" ? <WebhookSteps {...steps} draft={hook} onDraft={moved(setHook)} /> : <>
-        {!channel && <Step no={1} done={!!tested} title={t("notify.step.make")}>
-          <p><Trans t={t} i18nKey="notify.step.makeHint" components={{ b: <b /> }} /></p>
-          <a className="settings-btn" href="https://discord.com/channels/@me" target="_blank" rel="noopener noreferrer">{t("notify.step.open")} ↗</a>
+        {!channel && <Step no={1} done={!!tested} title={t(own + "make")}>
+          <p><Trans t={t} i18nKey={own + "makeHint"} components={{ b: <b /> }} /></p>
+          {kind === "teams" && <p><Trans t={t} i18nKey="notify.teams.chatHint" components={{ b: <b /> }} /></p>}
+          <a className="settings-btn" href={kind === "teams" ? "https://teams.microsoft.com/" : "https://discord.com/channels/@me"} target="_blank" rel="noopener noreferrer">{t(own + "open")} ↗</a>
         </Step>}
         <Step no={channel ? undefined : 2} done={!!tested} title={t(channel ? "notify.address" : "notify.step.paste")}>
           <div className="nc-line">
             <input ref={field} className="settings-input" type="password" autoComplete="off" spellCheck={false} data-testid="channel-address"
               aria-label={t("notify.address")} aria-describedby={id + "-url"} value={typed}
-              placeholder={channel ? t("notify.kept") : "https://discord.com/api/webhooks/…"} onChange={e => moved(setTyped)(e.target.value)} />
+              placeholder={channel ? t("notify.kept") : kind === "teams" ? t("notify.teams.sample") : "https://discord.com/api/webhooks/…"} onChange={e => moved(setTyped)(e.target.value)} />
             {test}
           </div>
           {result}
@@ -143,6 +147,7 @@ export function ChannelForm({ kind, channel, account, onCancel, onDone }: {
               {!all.length && <p className="settings-field-hint">{t("notify.noTags")}</p>}
             </div>}
           </div>
+          {kind === "teams" && <p className="settings-field-hint nc-scope">{t("notify.teams.quiet")}</p>}
           {kind === "mail" && <MailZone draft={mail} onDraft={changed(setMail)} />}
         </div>
         {error && ofForm.includes(error) && <p role="alert" className="settings-err">{t(error, { app })}</p>}
