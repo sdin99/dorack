@@ -7,6 +7,19 @@
     "terms": "You may modify and redistribute this software under this license. It comes without warranty to the extent permitted by law.",
     "download": "Download the full license"
   },
+  "feedback": {
+    "title": "Send feedback",
+    "intro": "Feedback is collected on GitHub. You need an account there.",
+    "bug": "Report a problem",
+    "bugHint": "Something does not work as it should.",
+    "idea": "Suggest a feature",
+    "ideaHint": "Something is missing or could be easier.",
+    "talk": "Ask or share",
+    "talkHint": "Questions, impressions and how you use Dorack.",
+    "security": "Report a security flaw",
+    "securityHint": "Only the maintainers can read it.",
+    "careful": "Everyone can read the first three. Leave out passwords, tokens and the addresses of your network."
+  },
   "books": {
     "title": "Runbook permissions",
     "on": "Enabled",

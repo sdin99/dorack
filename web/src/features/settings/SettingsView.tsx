@@ -17,6 +17,7 @@ import { OverlapDialog } from "@/features/git/OverlapDialog";
 import { useGitActions } from "@/features/git/use-git-actions";
 import { BranchPicker } from "@/features/git/BranchPicker";
 import { LanguageSelect } from "@/components/LanguageSelect";
+import { Feedback } from "@/components/Feedback";
 import { GuideLink } from "@/components/GuideLink";
 import { LicenseLinks } from "@/components/LicenseLinks";
 import { dismissChild, GuardSettings, useSettingsGuard } from "./SettingsGuard";
@@ -163,7 +164,7 @@ export function SettingsView({ theme, setTheme, category, initialList, onCategor
             </button>
           </Fragment>)}
           <button className="settings-return" onClick={onClose}><Icon name="back" />{t("settings.window.return")}</button>
-          <LicenseLinks guide={<GuideLink />} />
+          <LicenseLinks guide={<GuideLink />} feedback={<Feedback />} />
         </nav>
         <div className="settings-main">
           <div className="settings-tools">
