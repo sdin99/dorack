@@ -199,5 +199,5 @@
 .sw-summary-item .specs:empty { display: none; }
 .svc-list .sw-link { min-height: var(--touch); font-size: 13px; }
 .sheet .svc-list .svc-row { grid-template-columns: 20px minmax(0,1fr) auto; width: 100%; min-height: 48px; }
-.svc-row .nd-child-name small { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--fg-3); font: 12px/18px var(--sans); }
+.svc-row .nd-child-name small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; color: var(--fg-3); font: 12px/18px var(--sans); }
 .svc-row .sw-state { white-space: nowrap; }

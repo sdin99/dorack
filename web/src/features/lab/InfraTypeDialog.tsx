@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useDorack } from "@/lib/data-source/DorackData";
@@ -10,7 +10,7 @@ import { DorackNode } from "@/features/topology-flow/DorackNode";
 import { CardIcon } from "./CardGallery";
 import {
   INFRA_META, program, TYPE_DETAIL, TYPE_ALIAS, canonicalType, isWidget,
-  keepCompatibleSoftware, loc, softwareIds, type FieldDef,
+  keepCompatibleSoftware, softwareIds, type FieldDef,
 } from "./node-detail-schema";
 import "./InfraTypeDialog.css";
 import { serviceSoftwareError, serviceType } from "../../../../api/src/lib/service-software";
@@ -95,7 +95,7 @@ export function InfraTypeDialog({ node, onClose, showMonitoring = false, childre
   const confirm = confirming === change;
   const name = (id: string) => t(`infraChange.names.${id}`, { defaultValue: INFRA_META[id]?.name ?? id });
   const category = (key: string) => t(`infraChange.groups.${key}`, { defaultValue: key });
-  const description = (id: string) => t(`infraChange.descriptions.${id}`, { defaultValue: INFRA_META[id]?.description ?? "" });
+  const description = (id: string, lng?: string) => t(`infraChange.descriptions.${id}`, { defaultValue: "", lng });
   const icon = (id: string, size = 24) => (
     <CardIcon mode="infra" id={id} currentNode={{ type: current, meta: node.meta }} size={size} />
   );
@@ -105,10 +105,13 @@ export function InfraTypeDialog({ node, onClose, showMonitoring = false, childre
     const meta = INFRA_META[id];
     const aliases = Object.keys(TYPE_ALIAS).filter(alias => TYPE_ALIAS[alias] === id);
     return [id, name(id), meta?.name, kindLabelForType(id), category(meta?.category ?? "Other"),
-      meta?.category, description(id), meta?.description, ...aliases]
+      meta?.category, description(id), description(id, "en"), ...aliases]
       .join(" ").toLowerCase().includes(query.trim().toLowerCase());
   });
   const fields = TYPE_DETAIL[pick]?.filter((entry): entry is FieldDef => !isWidget(entry)) ?? [];
+
+  // The search also finds the English words.
+  useEffect(() => { void i18n.loadLanguages("en"); }, [i18n]);
 
   useLayoutEffect(() => {
     const trigger = document.activeElement as HTMLElement | null;
@@ -268,7 +271,7 @@ export function InfraTypeDialog({ node, onClose, showMonitoring = false, childre
             {fields.length > 0 && <details>
               <summary>{t("nd.galleryFields")}</summary>
               {fields.map(field => <div className="gallery-field" key={field.key}>
-                <span>{field.label}</span><span>{loc(field.hint, i18n.language) || field.source}</span>
+                <span>{field.label}</span><span>{field.hint ? t("field.hint." + field.hint) : field.source}</span>
               </div>)}
             </details>}
           </section>

@@ -436,7 +436,7 @@ function RunbookPanel() {
 // inside RunbookPanel — git is one storage mechanism, not its own
 // top-level category.
 function GitPanel({ onSaved }: { onSaved: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { gitStatus } = useDorack();
   const qc = useQueryClient();
   const cfgQ = useQuery({ queryKey: ["git-config"], queryFn: fetchGitConfig });
@@ -534,8 +534,8 @@ function GitPanel({ onSaved }: { onSaved: () => void }) {
           <div className="settings-field-text">
             <div className="settings-field-label">{t("git.state")}</div>
             <div className="settings-field-hint">
-              {gitStatus?.branch ? `branch: ${gitStatus.branch}` : ""}
-              {gitStatus?.lastFetchAt ? ` · last fetch: ${new Date(gitStatus.lastFetchAt).toLocaleString()}` : ""}
+              {gitStatus?.branch ? `${t("git.branch")}: ${gitStatus.branch}` : ""}
+              {gitStatus?.lastFetchAt ? ` · ${t("git.fetched", { time: new Date(gitStatus.lastFetchAt).toLocaleString(i18n.language) })}` : ""}
             </div>
           </div>
           <div className="settings-field-value">{statusLabel}</div>
@@ -670,7 +670,7 @@ function GitField({
 // own credentials are API keys; this one is a token because GitHub says so.
 //
 // Writes are one-way (we never read the token back to the UI). Shows
-// "(set)" if a value already exists server-side and the user has not typed
+// "(saved)" if a value already exists server-side and the user has not typed
 // a new one yet.
 function GitTokenField({
   label, hint, src, hasValue, value, onChange,
@@ -679,13 +679,14 @@ function GitTokenField({
   src: GitFieldSource; hasValue: boolean;
   value: string; onChange: (v: string) => void;
 }) {
+  const { t } = useTranslation();
   const envPinned = src === "env";
   return (
     <label className="settings-input-row">
       <span className="settings-input-label">
         {label}
         {envPinned && <span className="settings-env-pin"> (env)</span>}
-        {!envPinned && hasValue && !value && <span className="settings-env-pin"> (set)</span>}
+        {!envPinned && hasValue && !value && <span className="settings-env-pin"> ({t("git.tokenSaved")})</span>}
       </span>
       <input
         type="password"
@@ -694,7 +695,7 @@ function GitTokenField({
         value={envPinned ? "•••• (env)" : value}
         onChange={(e) => onChange(e.target.value)}
         disabled={envPinned}
-        placeholder={envPinned ? "" : hasValue ? "•••• (set — replace by typing)" : "ghp_…"}
+        placeholder={envPinned ? "" : hasValue ? t("git.tokenSet") : "ghp_…"}
       />
       {hint && <span className="settings-field-hint">{hint}</span>}
     </label>

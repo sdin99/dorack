@@ -1,6 +1,8 @@
 import { useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { Trans, useTranslation } from "react-i18next";
+import { Dropdown } from "@/components/Dropdown";
 import { GuideLink } from "@/components/GuideLink";
+import { langOf, languageOptions } from "@/i18n/languages";
 import { useDorack } from "@/lib/data-source/DorackData";
 import {
   deleteChannel, saveChannel, testChannel,
@@ -24,7 +26,7 @@ export function ChannelForm({ kind, channel, account, renew, onCancel, onDone }:
   const { t, i18n } = useTranslation();
   const { NODES } = useDorack();
   const id = useId(), app = messengerName(t, kind);
-  const [initialLang] = useState<"ko" | "en">(channel?.lang ?? (i18n.resolvedLanguage === "ko" ? "ko" : "en"));
+  const [initialLang] = useState(channel?.lang ?? langOf(i18n.resolvedLanguage));
   const [initialName] = useState(channel?.name ?? (kind === "ntfy" || kind === "mail" ? t(`notify.${kind}.mine`) : ""));
   const [name, setName] = useState(initialName);
   // The webhook address, or the bot token. Telegram checks a token before anything else can be done with it.
@@ -140,7 +142,7 @@ export function ChannelForm({ kind, channel, account, renew, onCancel, onDone }:
           </label>
           <div className="settings-input-row">
             <span className="settings-input-label">{t("notify.lang")}</span>
-            <Choice label={t("notify.lang")} value={lang} onPick={changed(setLang)} options={[["ko", "한국어"], ["en", "English"]]} />
+            <Dropdown ariaLabel={t("notify.lang")} testId="channel-lang" value={lang} options={languageOptions} onChange={value => changed(setLang)(langOf(value))} />
           </div>
           <div className="settings-input-row nc-scope">
             <span className="settings-input-label">{t("notify.scope")}</span>

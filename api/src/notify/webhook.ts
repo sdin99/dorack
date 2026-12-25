@@ -1,7 +1,8 @@
 // A webhook: any program that takes JSON, such as n8n. The fields are described
 // in the guide, so they only ever get more.
 
-import { plainText, type Lang, type Notice } from "./message.js";
+import type { Lang } from "../lib/languages.js";
+import { plainText, type Notice } from "./message.js";
 import { limited, post, refusal, type Failure } from "./send.js";
 
 export type Header = { name: string; value: string };

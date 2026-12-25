@@ -1,6 +1,8 @@
 // Telegram: a bot that writes to one chat. https://core.telegram.org/bots/api
 
-import { fit, textsOf, type Lang, type Notice } from "./message.js";
+import type { Lang } from "../lib/languages.js";
+import { fit, type Notice } from "./message.js";
+import { textsOf } from "./words/index.js";
 import { limited, post, short, type Failure, type Sent } from "./send.js";
 
 export type Chat = { id: number; title: string; type: "private" | "group" | "channel" };

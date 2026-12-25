@@ -1,6 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { guideUrl } from "@/components/GuideLink";
+import { GuideLink } from "@/components/GuideLink";
 import { copyText } from "@/lib/copy-text";
 import type { MailAccount, MicrosoftApp } from "@/lib/data-source/api";
 import { Step } from "./ConnectParts";
@@ -48,10 +48,10 @@ export function MicrosoftFields({ draft, account, onDraft }: { draft: AppDraft; 
 }
 
 export function MicrosoftLinks() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   return <>
     <a className="nc-link" href="https://entra.microsoft.com/" target="_blank" rel="noopener noreferrer">{t("notify.m365.open")} ↗</a>
-    <a className="nc-link" href={guideUrl(i18n.resolvedLanguage, "notifications/#microsoft-365")} target="_blank" rel="noopener noreferrer">{t("notify.m365.guide")} ↗</a>
+    <GuideLink page={{ en: "notifications/#microsoft-365", ko: "notifications/#microsoft-365" }} text={t("notify.m365.guide")} />
   </>;
 }
 

@@ -9,7 +9,8 @@ import { channels, notifySettings } from "../db/schema.js";
 import { env } from "../lib/env.js";
 import { rateLimit } from "../lib/ratelimit.js";
 import { discordWebhook } from "../notify/discord.js";
-import { testNotice, type Lang } from "../notify/message.js";
+import { isLang, langOf } from "../lib/languages.js";
+import { testNotice } from "../notify/message.js";
 import { mailAccount, mailPlace, readPlace, type MailAccount } from "../notify/mail.js";
 import { deliver, healthy, isFailing, isFinal, openAccount, openAddress, readBaseUrl, saveAccount, sealAddress } from "../notify/runtime.js";
 import { accessToken, readNtfy, topicName } from "../notify/ntfy.js";
@@ -49,7 +50,7 @@ function failingOf(row: Row) {
   return isFailing(row) ? { error: row.error, since: row.failingSince, stopped: isFinal(row.error) } : null;
 }
 const view = (row: Row) => ({
-  id: row.id, kind: row.kind, name: row.name, tags: row.tags, lang: row.lang, lastSentAt: row.lastSentAt,
+  id: row.id, kind: row.kind, name: row.name, tags: row.tags, lang: langOf(row.lang), lastSentAt: row.lastSentAt,
   ...placeOf(row),
   failing: failingOf(row),
 });
@@ -66,7 +67,6 @@ function accountView(account: MailAccount | null) {
 
 type Input = Partial<Record<"kind" | "name" | "address" | "token" | "chat" | "server" | "topic" | "header" | "to" | "zone" | "account" | "tags" | "lang" | "id", unknown>>;
 const parts = { discord: ["address"], telegram: ["token", "chat"], teams: ["address"], ntfy: ["server", "topic", "token"], mail: ["to", "zone", "account"], webhook: ["address", "header"] } satisfies Record<Kind, (keyof Input)[]>;
-const isLang = (value: unknown): value is Lang => value === "ko" || value === "en";
 
 function settingsOf({ kind, name, tags, lang }: Input) {
   if (!isKind(kind)) return "kind";

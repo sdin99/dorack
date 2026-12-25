@@ -310,6 +310,7 @@
     "https": "HTTPS only",
     "separate": "This does not connect MCP.",
     "holder": "Anyone holding this key can read these counts.",
+    "quota_one": "Limit of {{count}} request per 60 seconds",
     "quota_other": "Limit of {{count}} requests per 60 seconds",
     "permitted": "Allowed",
     "paused": "Paused",
@@ -356,6 +357,7 @@
     "reason_forbidden": "Forbidden",
     "reason_rate_limited": "Rate limit",
     "reason_unavailable": "Unavailable",
+    "times_one": "{{count}} time",
     "times_other": "{{count}} times",
     "newer": "Newer",
     "older": "Older",
@@ -433,7 +435,6 @@
     "all": "All",
     "err": "Errors",
     "warn": "Warnings",
-    "warnShort": "Warn",
     "issues": "Issues",
     "empty": "No matching child nodes.",
     "search": "Search name or ID",
@@ -442,7 +443,12 @@
     "fault": "Errors {{err}} · Warnings {{warn}}",
     "back": "Back to list",
     "path": "Selected path",
-    "restore": "Restore view"
+    "restore": "Restore view",
+    "short": {
+      "err": "Errors",
+      "warn": "Warn",
+      "issues": "Issues"
+    }
   },
   "nsTier": {
     "title": "Namespace classification",
@@ -529,7 +535,14 @@
     "duplicateName": "This name is already registered on this node.",
     "openExisting": "Open {{name}}",
     "icon": "Icon",
-    "icons": { "code": "API", "layers": "Application", "cpu": "AI runtime", "database": "Database", "cloud": "Cloud", "globe": "Web" },
+    "icons": {
+      "code": "API",
+      "layers": "Application",
+      "cpu": "AI runtime",
+      "database": "Database",
+      "cloud": "Cloud",
+      "globe": "Web"
+    },
     "incompatible": "Before changing type, disable duplicate checks and switch unsupported software checks to HTTP or TCP.",
     "manualService": "Monitoring is off by default. Turn it on in the Monitoring tab.",
     "duplicateCheck": "This check already exists ({{name}}). Change the target under Connection or turn off monitoring.",
@@ -596,7 +609,15 @@
     "save": "Save settings",
     "add": "Register",
     "groups": {
-      "registered": "Registered"
+      "registered": "Registered",
+      "Hypervisor": "Hypervisor",
+      "Database": "Database",
+      "Monitoring": "Monitoring",
+      "Network": "Network",
+      "Media": "Media",
+      "Runtime": "Runtime",
+      "Tooling": "Tooling",
+      "App": "App"
     }
   },
   "mcpServer": {
@@ -654,7 +675,239 @@
     "commit": "Unregister and change",
     "names": {
       "host": "Physical host",
-      "vm": "Virtual machine"
+      "vm": "Virtual machine",
+      "container": "Container",
+      "router": "Router",
+      "k8s_cluster": "K8s Cluster",
+      "k8s_namespace": "K8s Namespace",
+      "k8s_service": "K8s Service",
+      "k8s_pvc": "K8s PVC",
+      "k8s_cronjob": "K8s CronJob",
+      "k8s_database": "Database Cluster",
+      "external_service": "External Service",
+      "hosted_app": "Hosted App",
+      "share": "Share"
+    },
+    "groups": {
+      "Compute": "Compute",
+      "Kubernetes": "Kubernetes",
+      "Storage": "Storage",
+      "Network": "Network",
+      "External": "External",
+      "Other": "Other"
+    },
+    "descriptions": {
+      "host": "Physical or bare-metal machine.",
+      "vm": "Virtual machine running on a hypervisor.",
+      "container": "Lightweight OS-level container (e.g. LXC).",
+      "router": "Network gateway connecting your LAN to the internet.",
+      "k8s_cluster": "A Kubernetes cluster.",
+      "k8s_namespace": "A namespace grouping workloads within a cluster.",
+      "k8s_service": "A service exposing pods within a cluster.",
+      "k8s_pvc": "A persistent volume claim for stateful storage.",
+      "k8s_cronjob": "A job that runs on a schedule.",
+      "k8s_database": "A database that a Kubernetes operator runs.",
+      "external_service": "Something you depend on and do not run.",
+      "hosted_app": "An app you deploy yourself, on a hosting platform or straight on your own server.",
+      "share": "A network file share (NFS, SMB)."
+    }
+  },
+  "field": {
+    "hint": {
+      "any": {
+        "ip": "Primary IP on the LAN",
+        "gpu": "GPU model and count",
+        "vram": "GPU memory (e.g. 24 GB)",
+        "uptime": "Time since last boot",
+        "vcpu": "Allocated vCPU count",
+        "model": "Model it serves"
+      },
+      "host": {
+        "role": "What this host does (e.g. hypervisor, storage)",
+        "hostname": "Local network hostname",
+        "vendor": "Hardware vendor or platform",
+        "os": "Operating system distribution",
+        "kernel": "Running kernel version"
+      },
+      "vm": {
+        "role": "What this VM does (e.g. k8s node, db)",
+        "vmId": "Proxmox VM ID",
+        "k8s_version": "Kubernetes version on this VM",
+        "pool": "Proxmox resource pool",
+        "os": "Guest operating system",
+        "kernel": "Guest kernel version",
+        "guest_os": "Guest OS reported by the host",
+        "mac": "Primary NIC MAC address"
+      },
+      "container": {
+        "role": "What this container does",
+        "ctId": "Proxmox container ID",
+        "port": "Primary service port",
+        "image": "Docker image it was started from",
+        "os": "Container OS template",
+        "kernel": "Shared host kernel"
+      },
+      "k8s_namespace": {
+        "apps": "Applications deployed here",
+        "certs": "TLS certificates in this namespace",
+        "lb_ip": "Ingress LoadBalancer external IP"
+      },
+      "router": {
+        "vendor": "Router vendor (e.g. Ubiquiti)",
+        "model": "Router model",
+        "ip": "Router LAN IP",
+        "lanCidr": "LAN subnet in CIDR notation",
+        "features": "Notable features (VLAN, VPN, etc.)",
+        "version": "Firmware version",
+        "wan_ip": "WAN-side public IP"
+      },
+      "k8s_cluster": {
+        "distribution": "Kubernetes distribution (e.g. kubeadm)",
+        "cni": "CNI plugin (e.g. Calico, Cilium)",
+        "podCidr": "Pod network CIDR",
+        "serviceCidr": "Service network CIDR",
+        "version": "Cluster Kubernetes version",
+        "nodes": "Number of nodes in the cluster"
+      },
+      "k8s_service": {
+        "svc_type": "Service type (ClusterIP, LoadBalancer)",
+        "clusterIP": "In-cluster virtual IP",
+        "ports": "Exposed ports and protocols",
+        "selector": "Pod selector labels",
+        "endpoints": "Backing pod endpoints"
+      },
+      "k8s_pvc": {
+        "storageClass": "StorageClass providing the volume",
+        "capacity": "Requested storage size",
+        "accessMode": "Access mode (RWO, RWX)",
+        "volumeName": "Bound PersistentVolume name",
+        "phase": "PVC lifecycle phase"
+      },
+      "k8s_cronjob": {
+        "schedule": "Cron expression",
+        "lastScheduleTime": "When it last started",
+        "lastSuccessfulTime": "When it last completed successfully",
+        "lastStatus": "Outcome of the most recent run",
+        "suspend": "Whether the schedule is paused",
+        "target": "What this job acts on (e.g. which database)"
+      },
+      "k8s_database": {
+        "engine": "Database and its version",
+        "operator": "What runs the cluster",
+        "instances": "Ready and wanted instances",
+        "primary": "The instance that takes writes",
+        "storage": "Requested size of each instance",
+        "backup": "How the operator backs it up",
+        "lastBackup": "Last successful backup",
+        "failedBackup": "Last failed backup",
+        "archiving": "Whether changes are archived continuously"
+      },
+      "external_service": {
+        "provider": "Who operates it",
+        "scope": "What we depend on it for",
+        "endpoint": "Public endpoint or console URL",
+        "account": "Account or tenant identifier",
+        "support": "Where to go when it breaks"
+      },
+      "hosted_app": {
+        "platform": "Where it runs (e.g. Cloudflare Workers)",
+        "url": "Public address",
+        "repo": "Source repository",
+        "deployedVersion": "Version currently deployed"
+      },
+      "share": {
+        "protocol": "Share protocol (NFS, SMB)",
+        "size": "Total share capacity",
+        "export": "Export path on the server",
+        "path": "Mount path on clients"
+      },
+      "proxmox-ve": {
+        "pveVersion": "Proxmox VE version",
+        "vmCount": "Number of VMs managed",
+        "ctCount": "Number of LXC containers"
+      },
+      "postgresql": {
+        "pgVersion": "Version",
+        "pgDatabase": "Database name",
+        "dbSize": "Database size",
+        "connections": "Current connections"
+      },
+      "jellyfin": {
+        "activeStreams": "Currently streaming sessions"
+      },
+      "adguard": {
+        "dnsQueries": "DNS queries served in last 24h",
+        "blockedPct": "Percent of queries blocked"
+      },
+      "traefik": {
+        "routers": "Number of configured routers",
+        "services": "Number of backend services"
+      },
+      "nginx": {
+        "workers": "Worker processes"
+      },
+      "grafana": {
+        "dashboards": "Number of dashboards",
+        "datasources": "Number of data sources"
+      },
+      "prometheus": {
+        "retention": "Metric retention period",
+        "targets": "Scrape targets count"
+      },
+      "containerd": {
+        "socket": "CRI socket path",
+        "cgroupDriver": "systemd or cgroupfs"
+      },
+      "kubelet": {
+        "healthzPort": "Port serving /healthz (usually 10248)",
+        "nodeName": "Node name it registers under"
+      },
+      "cnpg": {
+        "clusters": "Postgres clusters it manages",
+        "backupTarget": "Where backups are written"
+      },
+      "claude-rc": {
+        "workdir": "Working directory it operates in"
+      },
+      "argocd": {
+        "apps": "Managed applications"
+      },
+      "docker": {
+        "containers": "Running containers",
+        "images": "Local images count"
+      },
+      "redis": {
+        "memoryUsed": "Memory in use",
+        "clients": "Connected clients"
+      },
+      "nextcloud": {
+        "users": "Registered users",
+        "storageUsed": "Storage in use"
+      },
+      "homeassistant": {
+        "integrations": "Active integrations",
+        "devices": "Connected devices"
+      }
+    },
+    "name": {
+      "engine": "engine",
+      "operator": "operator",
+      "instances": "instances",
+      "primary": "primary",
+      "storage": "storage",
+      "backup": "backup",
+      "lastBackup": "last backup",
+      "failedBackup": "failed backup",
+      "archiving": "WAL archiving"
+    },
+    "value": {
+      "barmanPlugin": "Barman Cloud plugin",
+      "barmanBuiltin": "Built-in Barman Cloud",
+      "snapshot": "Volume snapshot",
+      "noneYet": "none yet",
+      "working": "working",
+      "failing": "failing",
+      "notStarted": "not started"
     }
   },
   "history": {
@@ -806,12 +1059,11 @@
     "undo": "undo",
     "redo": "redo",
     "expandSidebar": "expand sidebar",
-    "collapseSidebar": "collapse sidebar"
+    "collapseSidebar": "collapse sidebar",
+    "inEnglish": "in English"
   },
   "lang": {
-    "label": "language",
-    "en": "English",
-    "ko": "한국어"
+    "label": "language"
   },
   "auth": {
     "username": "username",
@@ -1276,7 +1528,10 @@
       "details": "Edit title and links",
       "keep": "Save my changes",
       "external": "Review external changes before saving.",
-      "refresh": "Could not refresh the list."
+      "refresh": "Could not refresh the list.",
+      "mention": "runbook",
+      "diagramFailed": "Could not draw the diagram",
+      "diagramLoading": "Drawing the diagram…"
     },
     "title": "Runbooks",
     "searchPlaceholder": "search runbooks…",
@@ -1322,7 +1577,13 @@
     "storageError": "Could not verify the storage settings. Please try again.",
     "attach": "attach file",
     "save": "save now (⌘S)",
-    "backToList": "Back to the runbook list"
+    "backToList": "Back to the runbook list",
+    "templates": {
+      "incident": "## Severity & impact\n_What broke, who's affected, customer-visible?_\n\n## Timeline\n- HH:MM detected\n- HH:MM acknowledged\n- HH:MM mitigated\n- HH:MM resolved\n\n## Mitigation\n_Immediate steps taken to stop the bleed._\n\n## Root cause\n_What underlying condition allowed this._\n\n## Follow-ups\n- [ ] Action item",
+      "postmortem": "## Summary\n_One paragraph: what happened, impact, resolution._\n\n## Timeline\n- HH:MM event\n\n## What went well\n\n## What went badly\n\n## Where we got lucky\n\n## Action items\n- [ ] Owner — task",
+      "sop": "## Purpose\n_When and why to use this procedure._\n\n## Prerequisites\n- _Access / tooling / context required._\n\n## Procedure\n1. \n\n## Verification\n_How to confirm the procedure succeeded._\n\n## Rollback\n_If anything went wrong, how to undo._",
+      "adr": "## Status\nproposed | accepted | superseded by [[runbook:adr-xxx]]\n\n## Context\n_What's the problem we're addressing and what forces are at play._\n\n## Decision\n_The choice we made, in active voice._\n\n## Alternatives considered\n- \n\n## Consequences\n_Trade-offs accepted, follow-on work this implies._"
+    }
   },
   "git": {
     "status": "status",
@@ -1401,7 +1662,11 @@
       "nothing": "There is nothing to push.",
       "exists": "A branch with this name already exists.",
       "name": "Branch names can only use letters, digits and . _ / -"
-    }
+    },
+    "open": "Git sync status",
+    "fetched": "last fetch: {{time}}",
+    "tokenSet": "•••• (saved, type to replace)",
+    "tokenSaved": "saved"
   },
   "filter": {
     "clear": "Clear filters"
@@ -1580,8 +1845,7 @@
       "hiddenBoth": "The URL and the value are stored encrypted. They cannot be shown again after you save them.",
       "addHeader": "Add an authentication header",
       "noHeader": "Remove the header",
-      "json": "JSON format",
-      "jsonPart": "#json-format"
+      "json": "JSON format"
     },
     "address": "Webhook URL",
     "kept": "Keep the saved address",
@@ -2030,7 +2294,17 @@
     },
     "relatedDecisions": "Related decisions",
     "syncedBy": "from {{source}}",
-    "syncedByHint": "Written by {{source}}. Edits here may be replaced on its next run."
+    "syncedByHint": "Written by {{source}}. Edits here may be replaced on its next run.",
+    "editHint": "Double-click to edit",
+    "removeField": "Remove {{field}}",
+    "changeIcon": "Change icon",
+    "iconDefault": "{{icon}} (default for {{type}})",
+    "iconReset": "Use the default icon",
+    "fieldKey": "Field name",
+    "fieldValue": "Value",
+    "hostPh": "host or IP",
+    "probeTypeAria": "check method",
+    "testFailed": "The check could not run"
   },
   "topology": {
     "title": "Topology",

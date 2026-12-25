@@ -118,6 +118,11 @@ function CodeBlock({ lang, children }: { lang: string; children: ReactNode }) {
   </div>;
 }
 
+function RunbookKind() {
+  const { t } = useTranslation();
+  return <span className="md-mention-kind">{t("runbook.ui.mention")}</span>;
+}
+
 export function renderMarkdown(
   md: string,
   onNodeJump: (id: string) => void,
@@ -274,7 +279,7 @@ export function renderMarkdown(
             if (!target) return <span className="md-mention">[[runbook:{id}]]</span>;
             return (
               <button className="md-mention md-mention--rb" onClick={() => onRunbookJump(id)} type="button">
-                <span className="md-mention-kind">runbook</span>
+                <RunbookKind />
                 <span className="md-mention-name">{target.title}</span>
               </button>
             );

@@ -9,11 +9,12 @@ import { alerts, channels, deliveries, edges, nodes, notifySettings, outages, ru
 import { currentHealth } from "../health/current.js";
 import type { LabNode } from "../health/causes.js";
 import { customOf } from "../lib/custom-software.js";
+import { langOf, type Lang } from "../lib/languages.js";
 import { collectorPolicy } from "../lib/node-write.js";
 import { seal, unseal } from "../lib/seal.js";
 import type { Tx } from "../lib/software-links.js";
 import { discordMessage, sendDiscord } from "./discord.js";
-import { concerns, noticeOf, QUIET_DAYS, quietNotice, reasonFor, type Closed, type Lang, type Named, type Notice, type Opened } from "./message.js";
+import { concerns, noticeOf, QUIET_DAYS, quietNotice, reasonFor, type Closed, type Named, type Notice, type Opened } from "./message.js";
 import { plan, type Alert, type Cause } from "./plan.js";
 import { mailMessage, readAccount, readPlace, sendMail, type MailAccount } from "./mail.js";
 import { ntfyMessage, readNtfy, sendNtfy } from "./ntfy.js";
@@ -244,8 +245,9 @@ export const healthy = { failures: 0, failingSince: null, error: null, nextTryAt
 
 type Delivered = Extract<Sent, { ok: true }> & { refused?: string[] } | Omit<Failure, "error"> & { error: SendError | "unreadable" };
 /** Mail goes out with `account`, or with the saved one. */
-export async function deliver({ kind, lang, name }: { kind: Kind; lang: Lang; name?: string }, secret: string | null, notices: Notice[],
+export async function deliver(channel: { kind: Kind; lang: Lang; name?: string }, secret: string | null, notices: Notice[],
   account?: MailAccount): Promise<{ sent: Delivered; count: number }> {
+  const { kind, name } = channel, lang = langOf(channel.lang);
   if (secret && kind === "discord") {
     const { count, body } = discordMessage(notices, lang);
     return { sent: await sendDiscord(secret, body), count };
