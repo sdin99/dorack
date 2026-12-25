@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Does the Korean docs copy still match the English it was translated from?
+"""Do the Korean docs and the README translations still match the English?
 
 Two copies of the same prose diverge. Nothing in Starlight prevents it, and
 worse, nothing *shows* it: a page with no `ko/` file at all is served at the
@@ -14,10 +14,15 @@ So this checks two separate things, because they fail separately:
   2. the counterpart was written against the       → catches the stale copy
      English file as it is now
 
+The README is checked in the same way against every file in `readme/`, with two
+additions: the English README must link to each translation, and the commands in
+a translation must be the ones in the English README.
+
 For (2) a page passes if the two files were last touched by the same commit
 (they were updated together), or if the Korean file's `sourceCommit` names the
 English file's current last commit (someone re-checked the translation without
-needing to change it).
+needing to change it). A README has no frontmatter, so there the claim is a
+comment: `<!-- sourceCommit: … -->`.
 
 ‼ What this does NOT do: verify that the Korean text says what the English text
 says. `sourceCommit` can be bumped without touching a word of the translation.
@@ -35,6 +40,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 EN_DIR = ROOT / "site/src/content/docs/docs"
 KO_DIR = ROOT / "site/src/content/docs/ko/docs"
+README = ROOT / "README.md"
+README_DIR = ROOT / "readme"
 
 
 def git(*args: str) -> str:
@@ -60,7 +67,8 @@ def dirty_paths() -> list[str]:
     files under it, so entries ending in `/` are prefixes.
     """
     out = []
-    for line in git("status", "--porcelain", "--", "site/src/content/docs").splitlines():
+    for line in git("status", "--porcelain", "--",
+                    "site/src/content/docs", "README.md", "readme").splitlines():
         if len(line) < 4:
             continue
         path = line[3:]
@@ -81,6 +89,9 @@ def last_commit(path: Path) -> str:
 
 def source_commit(path: Path) -> str | None:
     text = path.read_text(encoding="utf-8")
+    if path.parent == README_DIR:
+        m = re.search(r"^<!-- sourceCommit:\s*([0-9a-f]{7,40})\s*-->$", text, re.M)
+        return m.group(1) if m else None
     if not text.startswith("---"):
         return None
     end = text.find("\n---", 3)
@@ -88,6 +99,26 @@ def source_commit(path: Path) -> str | None:
         return None
     m = re.search(r"^sourceCommit:\s*([0-9a-f]{7,40})\s*$", text[3:end], re.M)
     return m.group(1) if m else None
+
+
+def commands(path: Path) -> list[str]:
+    return re.findall(r"^```.*?^```$", path.read_text(encoding="utf-8"), re.M | re.S)
+
+
+def readme_problems(translations: list[Path]) -> list[str]:
+    """What history cannot show: a copy nobody can reach, or other commands."""
+    if not translations:
+        return [f"found 0 translations under {README_DIR.relative_to(ROOT)}/ — "
+                f"the enumeration is broken, not the README"]
+    linked = set(re.findall(r"\]\(readme/([^)#]+\.md)\)", README.read_text(encoding="utf-8")))
+    there = {p.name for p in translations}
+    out = [f"README.md does not link to readme/{n}" for n in sorted(there - linked)]
+    out += [f"README.md links to readme/{n}, which does not exist" for n in sorted(linked - there)]
+    if not commands(README):
+        out.append("found 0 commands in README.md — the pattern is broken, not the README")
+    out += [f"readme/{p.name}: its commands differ from the ones in README.md"
+            for p in translations if commands(p) != commands(README)]
+    return out
 
 
 def main() -> int:
@@ -118,33 +149,39 @@ def main() -> int:
     # rather than returning a pass nobody should trust.
     dirty = dirty_paths()
 
-    failures: list[str] = []
+    readmes = sorted(README_DIR.glob("*.md"))
+    failures: list[str] = readme_problems(readmes)
     stale_pending: list[str] = []
     checked = 0
 
-    for en in en_pages:
-        ko = KO_DIR / en.name
-        rel_en = str(en.relative_to(ROOT))
-        rel_ko = str(ko.relative_to(ROOT))
+    pairs = [(en.name, en, KO_DIR / en.name) for en in en_pages]
+    pairs += [(f"readme/{p.name}", README, p) for p in readmes]
+
+    for name, en, ko in pairs:
+        rel_en = en.relative_to(ROOT).as_posix()
+        rel_ko = ko.relative_to(ROOT).as_posix()
 
         if not ko.exists():
             failures.append(
-                f"{en.name}: no Korean page. It will still be served at "
+                f"{name}: no Korean page. It will still be served at "
                 f"/ko/docs/{en.stem}/ — as English, marked lang=\"ko\", with no notice")
             continue
 
         if is_dirty(rel_en, dirty) or is_dirty(rel_ko, dirty):
-            stale_pending.append(f"{en.name}: uncommitted, cannot judge from history")
+            stale_pending.append(f"{name}: uncommitted, cannot judge from history")
             continue
 
         en_last = last_commit(en)
         ko_last = last_commit(ko)
         if not en_last or not ko_last:
-            stale_pending.append(f"{en.name}: not committed yet, cannot judge from history")
+            stale_pending.append(f"{name}: not committed yet, cannot judge from history")
             continue
 
         checked += 1
         declared = source_commit(ko)
+        claim = f"sourceCommit: {en_last}"
+        if en == README:
+            claim = f"<!-- {claim} -->"
 
         if ko_last == en_last:
             # Updated together, so the field has nothing left to say — and a
@@ -156,7 +193,7 @@ def main() -> int:
             # version.
             if declared:
                 failures.append(
-                    f"{en.name}: both files were changed by {en_last[:9]}, and the "
+                    f"{name}: both files were changed by {en_last[:9]}, and the "
                     f"translation still declares sourceCommit {declared[:9]} from an "
                     f"earlier round. Remove the line — updating together is the claim.")
             continue
@@ -169,14 +206,14 @@ def main() -> int:
         # for, and `startswith` would then match the wrong commit.
         if declared:
             failures.append(
-                f"{en.name}: the English page moved to {en_last[:9]}, the translation "
+                f"{name}: the English page moved to {en_last[:9]}, the translation "
                 f"declares {declared}. Re-check it, then set "
-                f"`sourceCommit: {en_last}`.")
+                f"`{claim}`.")
         else:
             failures.append(
-                f"{en.name}: the English page was last changed by {en_last[:9]}, the "
+                f"{name}: the English page was last changed by {en_last[:9]}, the "
                 f"translation by {ko_last[:9]}, and it declares no sourceCommit. "
-                f"Once you have checked it, add `sourceCommit: {en_last}`.")
+                f"Once you have checked it, add `{claim}`.")
 
     orphans = sorted(p.name for p in KO_DIR.glob("*.md*")
                      if not (EN_DIR / p.name).exists()) if KO_DIR.is_dir() else []
