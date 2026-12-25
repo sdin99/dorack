@@ -1,12 +1,13 @@
 ---
 title: Notifications
-description: How to receive failures and recoveries in a Discord channel.
+description: How to receive failures and recoveries in Discord or Telegram.
 ---
 
-Dorack can send a message to a Discord channel when something fails or recovers. Email and other
+Dorack can send a message to Discord or Telegram when something fails or recovers. Email and other
 messengers are not supported yet.
 
-The Dorack server needs outgoing HTTPS access to `discord.com`. Discord does not connect to Dorack.
+The Dorack server needs outgoing HTTPS access to `discord.com` for Discord and to `api.telegram.org` for
+Telegram. Neither of them connects to Dorack.
 
 ## Connect a Discord channel
 
@@ -26,13 +27,43 @@ again. If it leaks, delete the webhook in Discord and create a new one.
 
 A forum channel needs a post to write to. Add `?thread_id=` and the ID of the post to the address.
 
-### Choose nodes for a channel
+## Connect Telegram
+
+In Telegram, a bot sends the messages. It can write to you, to a group or to a channel.
+
+1. In Dorack, open **Settings → Notifications** and select **Telegram**. If you already have a connection,
+   select **Add connection** first.
+2. In Telegram, open a chat with **BotFather** and send `/newbot`. Choose a name and a username that ends in
+   `bot`, and BotFather sends you the bot token.
+3. Paste the token under **Paste the bot token** in Dorack and select **Check**.
+4. Select **Private chat** or **Group** and open Telegram. You can also scan the QR code with your phone. For a
+   private chat, select **Start**. For a group, choose the group to add the bot to. The chat appears in Dorack
+   shortly afterwards.
+5. Select **Send test** and check that the message arrived. The test does not save anything.
+6. Choose a name, the message language and the nodes, then select **Connect**.
+
+:::caution[Treat the bot token like a password]
+Anyone who knows the token can control the bot. Dorack stores it encrypted and does not show it again. If it
+leaks, send `/token` to BotFather to get a new one and replace it in Dorack under **Edit**.
+:::
+
+### Send to a channel
+
+A channel cannot be connected with the link. Add the bot to the channel as an administrator, select **Enter a
+chat ID** and enter the `@name` of a public channel or the chat ID. This also works for groups.
+
+### Use one bot for several chats
+
+You can add several connections with the same token. Dorack cannot find the chat of a bot whose messages another
+program receives, so create a bot that only Dorack uses.
+
+## Choose nodes for a connection
 
 Under **Nodes**, select **By tag** to send only failures of nodes that have one of the chosen tags. A
-channel with the tag `media`, for example, receives a message only when a node with that tag fails. The
+connection with the tag `media`, for example, receives a message only when a node with that tag fails. The
 message always names the cause, even when the cause does not have the tag.
 
-### Add links to messages
+## Add links to messages
 
 Once you have a connection, **Dorack address** appears below the list. Enter the address you use to open
 Dorack, and messages link to the node and its runbooks. Leave it empty to send no links. An address that
@@ -74,8 +105,11 @@ Dorack tries again at growing intervals. After three failed attempts, the reason
 | --- | --- |
 | Discord refused this address. | The webhook was deleted. Dorack does not try again until you save a new address. |
 | This is a forum channel. | Add `?thread_id=` and the ID of a post to the address. |
-| Could not reach Discord. | Check DNS and the firewall of the server for outgoing HTTPS to `discord.com`. |
-| The saved address cannot be decrypted. | [`DORACK_AUTH_SECRET`](/docs/configuration/#auth) has changed. Enter the address again. |
+| Telegram refused this token. | The bot was deleted or its token was replaced. Dorack does not try again until you save a new token. |
+| The bot may not write there. | Unblock the bot in Telegram or add it to the group again. In a channel, the bot has to be an administrator. |
+| Another program uses this bot, so Dorack cannot find the chat. | Create a new bot or enter the chat ID. |
+| Could not reach Discord. Could not reach Telegram. | Check DNS and the firewall of the server for outgoing HTTPS to `discord.com` or `api.telegram.org`. |
+| The saved connection cannot be decrypted. | [`DORACK_AUTH_SECRET`](/docs/configuration/#auth) has changed. Enter the webhook URL or the bot token again. |
 
 When Dorack stops, its messages stop too. Use a monitoring tool that runs elsewhere to watch the server
 that Dorack runs on.
