@@ -14,7 +14,9 @@ Dorack 集中管理服务器、虚拟机、Kubernetes 和应用的状态、连�
 
 [English](../README.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · 简体中文 · [Deutsch](README.de.md)
 
-[![版本](https://img.shields.io/github/v/release/sdin99/dorack?label=release&color=155cc5)](https://github.com/sdin99/dorack/releases)[![测试](https://github.com/sdin99/dorack/actions/workflows/e2e.yml/badge.svg?branch=main)](https://github.com/sdin99/dorack/actions/workflows/e2e.yml)[![许可证](https://img.shields.io/badge/license-AGPL--3.0-155cc5)](../LICENSE)
+[![版本](https://img.shields.io/github/v/release/sdin99/dorack?label=release&color=155cc5)](https://github.com/sdin99/dorack/releases)
+[![测试](https://github.com/sdin99/dorack/actions/workflows/e2e.yml/badge.svg?branch=main)](https://github.com/sdin99/dorack/actions/workflows/e2e.yml)
+[![许可证](https://img.shields.io/badge/license-AGPL--3.0-155cc5)](../LICENSE)
 
 </div>
 
@@ -92,3 +94,5 @@ Dorack 尚未到 1.0 版本。更新前请先阅读[版本说明](https://github
 ## 许可证
 
 服务器、Web 应用和远程 MCP 服务器仅采用 [GNU AGPL 第 3 版](../LICENSE)。独立使用的 [PC 适配器](../web/public/dorack-pc.mjs)采用 [Apache 2.0](../LICENSES/Apache-2.0.txt)。发布镜像或以服务形式提供修改版之前，请阅读[许可说明](../LICENSING.md)。名称和徽标的使用请遵循[品牌指南](../TRADEMARKS.md)。
+
+<!-- sourceCommit: 3f079a9ce7a58250b851d5c077898a93b39f1988 -->

@@ -14,7 +14,9 @@ Dorackは、サーバー、仮想マシン、Kubernetes、アプリの状態と�
 
 [English](../README.md) · [한국어](README.ko.md) · 日本語 · [简体中文](README.zh-CN.md) · [Deutsch](README.de.md)
 
-[![リリース](https://img.shields.io/github/v/release/sdin99/dorack?label=release&color=155cc5)](https://github.com/sdin99/dorack/releases)[![テスト](https://github.com/sdin99/dorack/actions/workflows/e2e.yml/badge.svg?branch=main)](https://github.com/sdin99/dorack/actions/workflows/e2e.yml)[![ライセンス](https://img.shields.io/badge/license-AGPL--3.0-155cc5)](../LICENSE)
+[![リリース](https://img.shields.io/github/v/release/sdin99/dorack?label=release&color=155cc5)](https://github.com/sdin99/dorack/releases)
+[![テスト](https://github.com/sdin99/dorack/actions/workflows/e2e.yml/badge.svg?branch=main)](https://github.com/sdin99/dorack/actions/workflows/e2e.yml)
+[![ライセンス](https://img.shields.io/badge/license-AGPL--3.0-155cc5)](../LICENSE)
 
 </div>
 
@@ -93,3 +95,5 @@ Dorackはまだバージョン1.0に達していません。更新する前に[�
 ## ライセンス
 
 サーバー、Webアプリ、リモートMCPサーバーには[GNU AGPLバージョン3](../LICENSE)だけが適用されます。単体で使う[PCアダプター](../web/public/dorack-pc.mjs)は[Apache 2.0](../LICENSES/Apache-2.0.txt)です。イメージを公開したり、変更した版をサービスとして提供したりする前に、[ライセンスの説明](../LICENSING.md)を確認してください。名前とロゴの扱いは[ブランドガイドライン](../TRADEMARKS.md)にあります。
+
+<!-- sourceCommit: 3f079a9ce7a58250b851d5c077898a93b39f1988 -->
