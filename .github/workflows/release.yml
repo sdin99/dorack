@@ -7,6 +7,9 @@
 # A release tag also publishes a GitHub release with the compose.yaml that
 # people download. It names the image of that release by digest.
 #
+# The image is for x86-64 and ARM64. Each is built, installed and scanned on a
+# runner of its own kind, and only then do both get their common tag.
+#
 # That split is enforced in the `tags:` block below, not just described here.
 # It used to be only described: `type=sha` ran on every event, so a release
 # built the image twice — once from the main push, once from the tag push —
@@ -35,6 +38,7 @@ on:
       - scripts/test-compose-install.mjs
       - scripts/check-base-versions.mjs
       - scripts/scan-image.sh
+      - scripts/join-images.sh
       - "deploy/postgres/**"
       - .github/workflows/release.yml
       - LICENSE
@@ -51,12 +55,28 @@ permissions:
   contents: read
 
 jobs:
+  # Building for ARM64 on x86-64 would need an emulator: a privileged image of
+  # someone else, in a job that may push ours.
   image:
-    runs-on: ubuntu-latest
+    name: image (${{ matrix.arch }})
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
-      # Needed to push to ghcr.io; scoped to this job only.
+      # Needed to push to ghcr.io; scoped to this job and `publish`.
       packages: write
+    outputs:
+      # The same in both jobs of the matrix.
+      tag: ${{ fromJSON(steps.meta.outputs.json).tags[0] }}
+      # One name each, because the jobs share these outputs.
+      amd64: ${{ steps.pushed.outputs.amd64 }}
+      arm64: ${{ steps.pushed.outputs.arm64 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -109,25 +129,34 @@ jobs:
           # Never advertise a private fork's address to connecting clients.
           build-args: |
             DORACK_PUBLIC_SOURCE=${{ !github.event.repository.private && format('{0}/{1}/tree/{2}', github.server_url, github.repository, github.sha) || '' }}
-          push: ${{ github.event_name != 'pull_request' }}
+            DORACK_VERSION=${{ steps.meta.outputs.version }}
+          # By digest alone. The tag comes in `publish`, when both have passed.
+          outputs: ${{ github.event_name != 'pull_request' && format('type=image,name=ghcr.io/{0},push-by-digest=true,name-canonical=true,push=true', github.repository) || '' }}
           # A pull request pushes nothing, so the install test needs a local copy.
           load: ${{ github.event_name == 'pull_request' }}
-          tags: ${{ steps.meta.outputs.tags }}
+          tags: ${{ github.event_name == 'pull_request' && steps.meta.outputs.tags || '' }}
           labels: ${{ steps.meta.outputs.labels }}
           # GitHub Actions cache keeps the pnpm install layer warm between
           # runs; without it every build re-resolves the whole workspace.
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=image-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=image-${{ matrix.arch }}
+
+      - id: pushed
+        if: github.event_name != 'pull_request'
+        env:
+          ARCH: ${{ matrix.arch }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: echo "$ARCH=${DIGEST:?}" >> "$GITHUB_OUTPUT"
 
       - name: compose.yaml keeps its security settings
+        if: matrix.arch == 'amd64'
         run: |
           python3 scripts/check-compose-hardening.py --self-test
           python3 scripts/check-compose-hardening.py
 
-      # The file people download, installed once with the image from above.
       - name: Install from compose.yaml
         env:
-          IMAGE: ${{ fromJSON(steps.meta.outputs.json).tags[0] }}${{ github.event_name != 'pull_request' && format('@{0}', steps.build.outputs.digest) || '' }}
+          IMAGE: ${{ github.event_name == 'pull_request' && fromJSON(steps.meta.outputs.json).tags[0] || format('ghcr.io/{0}@{1}', github.repository, steps.build.outputs.digest) }}
         run: |
           mkdir dist
           sed "s|\${DORACK_IMAGE:?[^}]*}|$IMAGE|" compose.yaml > dist/compose.yaml
@@ -139,14 +168,49 @@ jobs:
       - name: Known vulnerabilities in the image
         if: github.ref_type != 'tag'
         env:
-          IMAGE: ${{ fromJSON(steps.meta.outputs.json).tags[0] }}${{ github.event_name != 'pull_request' && format('@{0}', steps.build.outputs.digest) || '' }}
+          IMAGE: ${{ github.event_name == 'pull_request' && fromJSON(steps.meta.outputs.json).tags[0] || format('ghcr.io/{0}@{1}', github.repository, steps.build.outputs.digest) }}
+          PLATFORM: linux/${{ matrix.arch }}
           TRIVY_VERSION: "0.70.0"
         run: |
           node scripts/check-base-versions.mjs --self-test
           rc=0
           node scripts/check-base-versions.mjs --image "$IMAGE" || rc=1
-          bash scripts/scan-image.sh "$IMAGE" || rc=1
+          bash scripts/scan-image.sh "$IMAGE" "$PLATFORM" || rc=1
           exit $rc
+
+  # One name for both images. Docker picks the one for its own processor.
+  publish:
+    needs: image
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: joined
+        env:
+          IMAGE: ${{ needs.image.outputs.tag }}
+          AMD64: ${{ needs.image.outputs.amd64 }}
+          ARM64: ${{ needs.image.outputs.arm64 }}
+        run: bash scripts/join-images.sh "$IMAGE" "$AMD64" "$ARM64" >> "$GITHUB_OUTPUT"
+
+      # The file people download, installed once as it is.
+      - name: Install from compose.yaml
+        env:
+          IMAGE: ${{ steps.joined.outputs.image }}
+        run: |
+          mkdir dist
+          sed "s|\${DORACK_IMAGE:?[^}]*}|$IMAGE|" compose.yaml > dist/compose.yaml
+          grep -xF "  image: $IMAGE" dist/compose.yaml
+          node scripts/test-compose-install.mjs dist/compose.yaml
 
       - if: github.ref_type == 'tag'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -157,7 +221,7 @@ jobs:
 
   # Releases the file that was just installed.
   release:
-    needs: image
+    needs: publish
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
