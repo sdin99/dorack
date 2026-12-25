@@ -1412,8 +1412,8 @@
     "loadFailed": "Could not load the settings. Dorack will check again shortly.",
     "pick": "Choose where to receive alerts",
     "kind": {
-      "discord": "Send to a server channel",
-      "telegram": "A bot writes to you or a group"
+      "discord": "Server channels",
+      "telegram": "Chats, groups, channels"
     },
     "connected": "Connections",
     "add": "Add connection",

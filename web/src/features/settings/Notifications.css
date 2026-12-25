@@ -13,6 +13,8 @@
 .nc-logo svg { width: 22px; height: 22px; }
 .nc .nc-ask { padding: 24px 0 12px; }
 .nc-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 12px; }
+/* All as high as the highest one, also when a text needs two lines. */
+.nc-tiles li { display: grid; }
 .nc-tile {
   width: 100%; min-height: 78px; padding: 16px; gap: 14px; justify-content: flex-start; text-align: left;
   border: 1px solid var(--border); border-radius: 10px; background: var(--surface-1); color: var(--fg-1);
