@@ -5,7 +5,9 @@ import { createHash, randomUUID } from "node:crypto";
 import { isIP } from "node:net";
 import { createTransport } from "nodemailer";
 import { microsoftApp, sendMicrosoft, type MicrosoftAccount } from "./microsoft.js";
-import { duration, fit, textsOf, type Lang, type Notice } from "./message.js";
+import type { Lang } from "../lib/languages.js";
+import { duration, fit, type Notice } from "./message.js";
+import { textsOf } from "./words/index.js";
 import { limited, short, type Failure, type SendError } from "./send.js";
 
 export type Security = "starttls" | "tls" | "none";
@@ -69,12 +71,6 @@ export function readPlace(secret: string): MailPlace | null {
   } catch { return null; }
 }
 
-const texts = {
-  ko: { brand: "도락", start: "시작", cause: "원인", back: "복구", down: "장애 시간",
-    foot: (name?: string) => name ? `도락의 '${name}' 연결에서 보냈습니다. 설정 → 외부 알림에서 바꿀 수 있습니다.` : "도락의 설정 → 외부 알림에서 보냈습니다." },
-  en: { brand: "Dorack", start: "Started", cause: "Cause", back: "Recovered", down: "Downtime",
-    foot: (name?: string) => name ? `Sent by the connection "${name}" in Dorack. Change it in Settings → Notifications.` : "Sent from Settings → Notifications in Dorack." },
-} satisfies Record<Lang, object>;
 const colors = { err: "#d13438", ok: "#1f8a5b", info: "#175ec4" };
 
 function moment(at: number, lang: Lang, timeZone: string) {
@@ -87,7 +83,7 @@ const link = (text: string, url: string | undefined, style: string) => url ? `<a
 
 type Entry = { title: string; url?: string };
 export function mailMessage(notice: Notice, lang: Lang, zone: string, name?: string) {
-  const { tone, line, facts, lists, runbooks, url } = notice, t = texts[lang], { open, runbooks: help } = textsOf(lang);
+  const { tone, line, facts, lists, runbooks, url } = notice, { mail: t, open, runbooks: help } = textsOf(lang);
   const title = notice.title.replace(/[\s\u0000-\u001f\u007f]+/g, " ").trim(), foot = t.foot(name);
   const rows: [string, Entry[]][] = tone === "info" ? [] : facts.recoveredAt === null
     ? [[t.start, [{ title: moment(facts.since, lang, zone) }]], ...(facts.reason ? [[t.cause, [{ title: facts.reason.text }]] as [string, Entry[]]] : [])]

@@ -1,7 +1,9 @@
 // Microsoft Teams: the webhook of a workflow that posts to one channel or chat.
 // https://learn.microsoft.com/en-us/microsoftteams/platform/webhooks-and-connectors/how-to/add-incoming-webhook
 
-import { fit, textsOf, type Lang, type Notice } from "./message.js";
+import type { Lang } from "../lib/languages.js";
+import { fit, type Notice } from "./message.js";
+import { textsOf } from "./words/index.js";
 import { limited, post, refusal, short, type Failure } from "./send.js";
 
 /** The address of a workflow, or what is wrong with it. */

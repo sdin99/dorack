@@ -1,6 +1,8 @@
 // Discord: a webhook of one channel. https://docs.discord.com/developers/resources/webhook
 
-import { fit, textsOf, type Lang, type Notice } from "./message.js";
+import type { Lang } from "../lib/languages.js";
+import { fit, type Notice } from "./message.js";
+import { textsOf } from "./words/index.js";
 import { limited, post, short, type Sent } from "./send.js";
 
 /** The canonical address, or null when it is no Discord webhook. */

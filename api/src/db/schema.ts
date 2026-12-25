@@ -27,7 +27,8 @@ import {
   boolean,
   primaryKey,
 } from "drizzle-orm/pg-core";
-import type { Closed, Lang, Opened } from "../notify/message.js";
+import type { Lang } from "../lib/languages.js";
+import type { Closed, Opened } from "../notify/message.js";
 import type { Kind } from "../notify/send.js";
 
 // ── schemas ──────────────────────────────────────────────────────────

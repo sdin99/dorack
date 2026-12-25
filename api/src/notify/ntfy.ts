@@ -1,7 +1,9 @@
 // ntfy: a topic that phones subscribe to, on ntfy.sh or on a server of one's own.
 // https://docs.ntfy.sh/publish/
 
-import { plainText, textsOf, type Lang, type Notice } from "./message.js";
+import type { Lang } from "../lib/languages.js";
+import { plainText, type Notice } from "./message.js";
+import { textsOf } from "./words/index.js";
 import { limited, post, refusal, short, webAddress, type Failure } from "./send.js";
 
 export type NtfyTarget = { server: string; topic: string; token?: string };
