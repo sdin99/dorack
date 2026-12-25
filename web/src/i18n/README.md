@@ -49,11 +49,27 @@ that is the signal to check it against rule 1.
 
 ## Practical notes
 
-- `ko` and `en` must carry the same key set. A key present in one and missing
-  from the other silently falls back to the `defaultValue` in the component,
-  which means one language quietly shows the other's text.
-- `defaultValue` in the component is the English string. Keep it in sync with
-  `en/common.json`; it is what renders if a key goes missing.
+- `en/common.json` is complete, and every other language has the same keys. The
+  app loads only the language that was chosen, so a missing text shows its key.
+  `node scripts/check-locales.mjs` finds missing and unused keys, and values, tags
+  or plural forms that differ.
+- Write texts into the files, not into the components. That includes `title`,
+  `aria-label` and `placeholder`. Product names and commands stay as they are.
+- Dates and numbers get the language: `toLocaleString(i18n.language)`.
+- Words of other languages are longer. `e2e/tests/54-long-words.spec.ts` opens the
+  screens with every text about a third longer than English.
 - Vocabulary: our own credentials are **API keys**. A GitHub personal access
   token is a **token**, because that is GitHub's word for it and someone
   looking for an "API key" in GitHub's settings will not find one.
+
+## Adding a language
+
+1. `languages.ts` here and in `api/src/lib/`: the code, and the name its readers use.
+2. `locales/<code>/common.json`: a copy of the English file, translated. Give each
+   counted text the plural forms of the language.
+3. `api/src/notify/words/<code>.ts`: what alerts say. Add it to `index.ts` there.
+4. `node scripts/check-locales.mjs`, then the app itself. Look at the fonts, too:
+   `theme.css` picks them.
+
+A version that does not have the language of a saved connection sends its alerts
+in English, so going back to an older one stops nothing.
