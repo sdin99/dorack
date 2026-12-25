@@ -19,7 +19,7 @@ test.beforeEach(async ({ page }) => {
 });
 test.afterEach(async ({ page }) => clean(page));
 
-test("a Discord channel is tested, saved without showing its address again, changed and deleted", async ({ page }) => {
+test("Discord is chosen, tested, connected without showing its address again, changed and deleted", async ({ page }, info) => {
   const tried: unknown[] = [];
   let answer = { status: 502, json: { error: "gone" } as object };
   await page.route("**" + api + "/test", route => { tried.push(route.request().postDataJSON()); return route.fulfill(answer); });
@@ -27,17 +27,26 @@ test("a Discord channel is tested, saved without showing its address again, chan
   expect((await page.request.post("/api/nodes", { data: node })).ok()).toBe(true);
   try {
     await page.goto("/settings/notifications");
-    await expect(page.getByRole("heading", { name: "외부 알림" })).toBeVisible();
-    await expect(page.locator(".nc-none")).toBeVisible();
-    await page.getByTestId("channel-add").click();
+    await expect(page.getByRole("heading", { name: "외부 알림", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "알림을 받을 곳을 선택하세요" })).toBeVisible();
+    const discord = page.getByTestId("messenger-discord"), add = page.getByTestId("channel-add");
+    const back = info.project.name === "desktop" ? page.locator(".nc-back") : page.locator(".settings-subpage button");
+    await expect(add).toHaveCount(0);
+    await discord.click();
     const form = page.getByTestId("channel-form"), save = page.getByTestId("channel-save"), address = page.getByTestId("channel-address");
-    await expect(form.getByLabel("이름")).toBeFocused();
+    await expect(form.getByRole("heading", { name: "Discord 연결" })).toBeFocused();
+    await expect(form.getByRole("link", { name: "Discord 열기" })).toHaveAttribute("href", /^https:\/\/discord\.com\//);
+    // Nothing is typed yet, so nothing is asked on the way back.
+    await back.click();
+    await expect(discord).toBeFocused();
+    await discord.click();
     await form.getByLabel("이름").fill("e2e-홈랩 채널");
     await expect(save).toBeDisabled();
     await expect(address).toHaveAttribute("type", "password");
     await address.fill("https://example.com/hook");
     await save.click();
-    await expect(form.getByRole("alert")).toContainText("Discord Webhook URL이 아닙니다");
+    await expect(form.getByRole("alert")).toContainText("Discord 웹후크 URL이 아닙니다");
+    await expect(address).toBeFocused();
     await address.fill(hook);
     await page.getByTestId("channel-test").click();
     await expect(form.getByRole("alert")).toContainText("거부했습니다");
@@ -46,14 +55,22 @@ test("a Discord channel is tested, saved without showing its address again, chan
     await expect(form.getByRole("status")).toContainText("테스트 메시지를 보냈습니다");
     expect(tried).toEqual(Array(2).fill({ kind: "discord", address: hook, lang: "ko" }));
 
+    // The result stays while the rest is filled in, and goes with the address it was for.
     await form.getByRole("button", { name: "태그 선택" }).click();
+    await expect(form.getByRole("status")).toBeVisible();
     await expect(save).toBeDisabled();
     await form.getByRole("button", { name: "#e2e-core" }).click();
+    await address.fill(hook + "0");
+    await expect(form.getByRole("status")).toHaveCount(0);
     await save.click();
     await expect(form).toHaveCount(0);
     const row = page.locator('[data-channel="e2e-홈랩 채널"]');
     await expect(row).toContainText("Discord · #e2e-core · 전송 기록 없음");
-    await expect(page.getByTestId("channel-add")).toBeFocused();
+    await expect(add).toBeFocused();
+    await add.click();
+    await expect(discord).toBeVisible();
+    await back.click();
+    await expect(row).toBeVisible();
     const seen = await (await page.request.get(api)).text();
     expect(seen).not.toContain("123456789012345678");
     expect(seen).not.toContain("secret");
@@ -65,6 +82,9 @@ test("a Discord channel is tested, saved without showing its address again, chan
     await page.keyboard.press("Escape");
     await expect(page.getByText("저장하지 않은 내용을 버릴까요?")).toBeVisible();
     await page.keyboard.press("Escape");
+    await back.click();
+    await expect(page.getByText("저장하지 않은 내용을 버릴까요?")).toBeVisible();
+    await page.keyboard.press("Escape");
     await form.getByRole("button", { name: "모든 노드" }).click();
     await page.getByTestId("channel-test").click();
     await expect(form.getByRole("status")).toBeVisible();
@@ -73,16 +93,21 @@ test("a Discord channel is tested, saved without showing its address again, chan
     await save.click();
     const changed = page.locator('[data-channel="e2e-운영 채널"]');
     await expect(changed).toContainText("모든 노드");
+    await expect(changed.getByRole("button")).toBeFocused();
     await changed.getByRole("button", { name: "e2e-운영 채널 편집" }).click();
-    await form.getByRole("button", { name: "채널 삭제" }).click();
+    await form.getByRole("button", { name: "연결 삭제" }).click();
     await page.getByTestId("channel-delete").click();
     await expect(changed).toHaveCount(0);
+    await expect(discord).toBeFocused();
   } finally {
     await page.request.delete("/api/nodes/" + node.id);
   }
 });
 
 test("the address of Dorack is checked and a channel that fails shows in the bell", async ({ page }) => {
+  // The address is asked once there is something to put it in.
+  const saved = await page.request.post(api, { data: { kind: "discord", name: "e2e-주소", address: hook, tags: null, lang: "ko" } });
+  expect(saved.ok()).toBe(true);
   await page.goto("/settings/notifications");
   const base = page.getByTestId("base-url"), line = page.locator(".nc-address");
   await base.fill("https://dorack.example.com/settings");
@@ -100,7 +125,7 @@ test("the address of Dorack is checked and a channel that fails shows in the bel
   await page.locator("#alert-bell").click();
   const row = page.getByTestId("channel-notice");
   await expect(row).toContainText("e2e-홈랩 채널 전송 실패");
-  await expect(row).toContainText("Webhook을 새로 만들어");
+  await expect(row).toContainText("웹후크를 새로 만들어");
   await row.click();
   await expect(page).toHaveURL(/settings\/notifications$/);
   await expect(page.locator('[data-channel="e2e-홈랩 채널"]').getByRole("alert")).toContainText("부터 전송 실패");

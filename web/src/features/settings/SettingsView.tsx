@@ -79,7 +79,7 @@ export function SettingsView({ theme, setTheme, category, initialList, onCategor
     ["account", "personal", t("settings.account"), [t("settings.changePassword"), t("auth.signOut"), t("twoFactor.title"), "2FA OTP"].join(" ")],
     ["runbook", "operations", t("settings.window.storage"), "Git " + t("runbook.storageMode")],
     ["agents", "operations", t("agent.title"), "agent " + t("sw.monitor")],
-    ["notifications", "operations", t("notify.title"), "Discord Webhook " + t("alerts.title")],
+    ["notifications", "operations", t("notify.title"), ["Discord Webhook", t("notify.address"), t("alerts.title")].join(" ")],
     ["api-keys", "access", t("restricted.tab"), "API TLS HTTPS " + t("restricted.external")],
     ["mcp", "access", t("mcp.title"), "MCP AI " + t("mcp.device")],
   ];
@@ -186,7 +186,7 @@ export function SettingsView({ theme, setTheme, category, initialList, onCategor
             {cat === "account" && <AccountPanel />}
             {cat === "runbook" && <RunbookPanel />}
             {cat === "agents" && <Agents />}
-            {cat === "notifications" && <Notifications />}
+            {cat === "notifications" && <Notifications backSlot={backSlot} />}
             {cat === "api-keys" && <SummaryKeys />}
             {cat === "mcp" && <AiConnections backSlot={backSlot} />}
           </div>

@@ -10,13 +10,14 @@ The Dorack server needs outgoing HTTPS access to `discord.com`. Discord does not
 
 ## Connect a Discord channel
 
-1. In Discord, open **Edit Channel → Integrations → Webhooks** for the channel that should receive the
+1. In Dorack, open **Settings → Notifications** and select **Discord**. If you already have a connection,
+   select **Add connection** first.
+2. In Discord, open **Edit Channel → Integrations → Webhooks** for the channel that should receive the
    alerts. You need the **Manage Webhooks** permission.
-2. Create a webhook with **New Webhook** and select **Copy Webhook URL**.
-3. In Dorack, open **Settings → Notifications** and select **Add channel**.
-4. Enter a name and paste the address into **Webhook URL**.
-5. Select **Send test** and check that the message arrived in Discord. The test does not save anything.
-6. Select **Save**.
+3. Create a webhook with **New Webhook** and select **Copy Webhook URL**.
+4. Paste the address under **Paste the URL you copied** in Dorack and select **Send test**. Check that the
+   message arrived in Discord. The test does not save anything.
+5. Choose a name, the message language and the nodes, then select **Connect**.
 
 :::caution[Treat the webhook URL like a password]
 Anyone who knows this address can post to the channel. Dorack stores it encrypted and does not show it
@@ -33,8 +34,9 @@ message always names the cause, even when the cause does not have the tag.
 
 ### Add links to messages
 
-Enter the address you use to open Dorack under **Dorack address**. Messages then link to the node and its
-runbooks. Leave it empty to send no links. An address that only works inside your network is fine.
+Once you have a connection, **Dorack address** appears below the list. Enter the address you use to open
+Dorack, and messages link to the node and its runbooks. Leave it empty to send no links. An address that
+only works inside your network is fine.
 
 ## When a message is sent
 
@@ -51,7 +53,7 @@ server stops and takes its virtual machines and containers with it, you receive 
 | Maintenance | Sends nothing, because no new failure is recorded. |
 | A check or node is deleted | Sends nothing. |
 
-A failure that is already under way when you add a channel is not sent to it, unless more nodes fail along
+A failure that is already under way when you add a connection is not sent to it, unless more nodes fail along
 with it later.
 
 ## What a message contains
