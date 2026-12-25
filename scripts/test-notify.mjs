@@ -10,7 +10,7 @@ import { accessToken, ntfyMessage, readNtfy, sendNtfy, topicName } from "../api/
 import { plan } from "../api/dist/notify/plan.js";
 import { programName } from "../api/dist/notify/programs.js";
 import { botToken, chatId, chatOf, findChat, readBot, readChat, readTarget, sendTelegram, telegramMessage, wordsOf } from "../api/dist/notify/telegram.js";
-import { webAddress } from "../api/dist/notify/send.js";
+import { isKind, webAddress } from "../api/dist/notify/send.js";
 import { sendTeams, teamsMessage, teamsWebhook } from "../api/dist/notify/teams.js";
 import { headerName, headerValue, readWebhook, sendWebhook, webhookBody, webhookUrl } from "../api/dist/notify/webhook.js";
 
@@ -281,6 +281,7 @@ replies([200, { ok: true, result: { id: -1005, type: "channel", title: "Alerts" 
 assert.deepEqual(await readChat(bot, "@alerts"), { ok: true, chat: { id: -1005, title: "Alerts", type: "channel" } });
 
 // ── ntfy ──
+for (const [value, wanted] of [["discord", true], ["webhook", true], ["pigeon", false], ["constructor", false], [null, false]]) assert.equal(isKind(value), wanted, String(value));
 for (const [value, wanted] of [["https://ntfy.sh", "https://ntfy.sh"], [" http://192.0.2.7:8080/ ", "http://192.0.2.7:8080"], ["ntfy.sh", null], ["https://ntfy.sh/topic", null], ["https://a:b@ntfy.sh", null], ["ftp://ntfy.sh", null], [null, null]]) assert.equal(webAddress(value), wanted, String(value));
 for (const [value, wanted] of [["dorack-k7Qm2xVt", "dorack-k7Qm2xVt"], [" a_b ", "a_b"], ["", null], ["a/b", null], ["a".repeat(65), null], ["가", null]]) assert.equal(topicName(value), wanted, String(value));
 for (const [value, wanted] of [["tk_example", "tk_example"], ["", null], ["a b", null], ["a\r\nX: y", null], [null, null]]) assert.equal(accessToken(value), wanted, String(value));
@@ -521,4 +522,83 @@ shut();
 assert.deepEqual(await sendMail({ ...box, host: "127.0.0.1", port: free, security: "none" }, readers, failed), { ok: false, error: "unreachable" });
 for (const [error, wanted] of [[{ code: "ESOCKET", message: "self-signed certificate" }, "certificate"], [{ code: "ESOCKET", message: "Hostname/IP does not match certificate's altnames: x" }, "certificate"],
   [{ code: "ETIMEDOUT", message: "Greeting never received" }, "timeout"], [{ code: "EDNS", message: "getaddrinfo ENOTFOUND x" }, "unreachable"], [null, "unreachable"]]) assert.deepEqual(mailProblem(error), { ok: false, error: wanted });
-console.log("ok: outages over time, their words, Discord, Telegram, Teams, ntfy, mail and webhooks");
+// ── Mail through Microsoft 365 ──
+const tenant = "11111111-2222-4333-8444-555555555555", client = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", cloud = { address: box.address, tenant, client, clientSecret: "Example~only.1", expires: "2027-06-23" };
+assert.deepEqual(mailAccount({ ...cloud, tenant: ` ${tenant.toUpperCase()} `, clientSecret: " Example~only.1\n", host: "smtp.example.com" }), cloud);
+assert.deepEqual(readAccount(JSON.stringify(cloud)), cloud);
+for (const [change, wanted] of [[{ address: "x" }, "sender"], [{ tenant: "example.onmicrosoft.com" }, "tenant"], [{ tenant: null }, "tenant"], [{ tenant: tenant + "/../x" }, "tenant"], [{ client: "" }, "app"], [{ client: undefined }, "app"],
+  [{ clientSecret: undefined }, "appSecret"], [{ clientSecret: "a b" }, "appSecret"], [{ clientSecret: "x".repeat(501) }, "appSecret"], [{ expires: "" }, "expires"], [{ expires: "2027-02-30" }, "expires"], [{ expires: "23.06.2027" }, "expires"]])
+  assert.equal(mailAccount({ ...cloud, ...change }), wanted, JSON.stringify(change));
+/** Plays Microsoft: a token for the first address, an answer for the second. */
+function microsoft({ sign = [200, { access_token: "t1", expires_in: 3599 }], graph = [202, null] } = {}) {
+  calls.length = 0;
+  globalThis.fetch = async (url, options) => {
+    calls.push([String(url), options]);
+    const [status, body, headers] = String(url).startsWith("https://login.microsoftonline.com/") ? sign : graph;
+    return new Response(body && JSON.stringify(body), { status, headers });
+  };
+}
+// Every case has a secret of its own, so none of them finds the token of another.
+let cases = 0;
+const fresh = () => ({ ...cloud, clientSecret: "Example~" + ++cases }), hosts = () => calls.map(([url]) => new URL(url).host.split(".")[0]);
+{
+  microsoft();
+  const account = fresh();
+  assert.deepEqual(await sendMail(account, readers, failed), { ok: true });
+  const [[signUrl, sign], [url, sent]] = calls;
+  assert.deepEqual([signUrl, sign.method, sign.redirect, sign.headers["Content-Type"]], [`https://login.microsoftonline.com/${tenant}/oauth2/v2.0/token`, "POST", "manual", "application/x-www-form-urlencoded"]);
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(sign.body)), { client_id: client, client_secret: account.clientSecret, scope: "https://graph.microsoft.com/.default", grant_type: "client_credentials" });
+  assert.deepEqual([url, sent.method, sent.redirect, sent.headers], ["https://graph.microsoft.com/v1.0/users/alerts%40example.com/sendMail", "POST", "manual", { "Content-Type": "text/plain", Authorization: "Bearer t1" }]);
+  // The very same mail as over SMTP.
+  const raw = Buffer.from(sent.body, "base64").toString(), body = raw.replace(/\r\n/g, "\n"), [{ body: smtp }] = (await (globalThis.fetch = real, trySending())).mails;
+  assert.ok(!/[^\r]\n/.test(raw), "lines end as in a mail");
+  for (const name of ["Subject", "From", "To", "Message-ID", "Auto-Submitted"]) assert.equal(header(body, name), header(smtp, name), name);
+  assert.deepEqual(parts(body + "\n----"), parts(smtp));
+  // One token serves the next mails, also several at once.
+  microsoft();
+  await Promise.all([sendMail(account, readers, { ...over, brand: failed.brand }), sendMail(account, readers, failed)]);
+  assert.deepEqual(hosts(), ["graph", "graph"]);
+  const recovered = Buffer.from(calls[0][1].body, "base64").toString().replace(/\r\n/g, "\n");
+  assert.deepEqual([header(recovered, "In-Reply-To"), header(recovered, "References")], [header(body, "Message-ID"), header(body, "Message-ID")]);
+  microsoft();
+  const both = fresh();
+  await Promise.all([sendMail(both, readers, failed), sendMail(both, readers, failed)]);
+  assert.deepEqual(hosts(), ["login", "graph", "graph"], "they ask for one token together");
+  microsoft({ sign: [200, { access_token: "t2", expires_in: 50 }] });
+  const brief = fresh();
+  for (let i = 0; i < 2; i++) await sendMail(brief, readers, failed);
+  assert.deepEqual(hosts(), ["login", "graph", "login", "graph"], "a token is not used in its last minute");
+}
+const wait = { retryAfterMs: 1_800_000 };
+for (const [answers, wanted] of [
+  ...[[7000215, "appSecret"], [7000222, "appExpired"], [700016, "app"], [7000112, "app"], [90002, "tenant"], [900023, "tenant"], [53003, "signIn"]].map(([code, error]) => [{ sign: [400, { error: "x", error_description: "secret words", error_codes: [code] }] }, { error, ...wait }]),
+  [{ sign: [401, null] }, { error: "signIn", ...wait }], [{ sign: [200, { token_type: "Bearer" }] }, { error: "signIn" }], [{ sign: [302, null, { location: "https://evil.example/" }] }, { error: "signIn", ...wait }],
+  [{ sign: [429, null, { "retry-after": "12" }] }, { error: "limited", retryAfterMs: 12_000 }], [{ sign: [503, null] }, { error: "server" }],
+  [{ graph: [403, { error: { code: "ErrorAccessDenied", message: "x" } }] }, { error: "permission" }], [{ graph: [404, { error: { code: "ErrorInvalidUser" } }] }, { error: "mailbox", ...wait }],
+  [{ graph: [400, { error: { code: "ErrorInvalidRecipients" } }] }, { error: "recipient" }], [{ graph: [400, { error: { code: "ErrorMimeContentInvalidBase64String" } }] }, { error: "rejected" }],
+  [{ graph: [429, null, { "retry-after": "30" }] }, { error: "limited", retryAfterMs: 30_000 }], [{ graph: [429, null] }, { error: "limited", retryAfterMs: undefined }], [{ graph: [503, null] }, { error: "server" }]]) {
+  microsoft(answers);
+  assert.deepEqual(await sendMail(fresh(), readers, failed), { ok: false, ...wanted }, JSON.stringify(answers));
+  assert.deepEqual(hosts(), answers.sign ? ["login"] : ["login", "graph"], "no mail without a token");
+}
+{
+  // Neither a refused sign-in nor a refused token is kept.
+  const account = fresh();
+  microsoft({ sign: [400, { error_codes: [7000215] }] });
+  await sendMail(account, readers, failed);
+  microsoft({ graph: [401, { error: { code: "InvalidAuthenticationToken" } }] });
+  assert.deepEqual(await sendMail(account, readers, failed), { ok: false, error: "signIn" });
+  assert.deepEqual(hosts(), ["login", "graph"]);
+  microsoft();
+  assert.deepEqual(await sendMail(account, readers, failed), { ok: true });
+  assert.deepEqual(hosts(), ["login", "graph"]);
+  // Another secret is another sign-in.
+  await sendMail({ ...account, clientSecret: "Other~1" }, readers, failed);
+  assert.deepEqual(hosts().slice(2), ["login", "graph"]);
+}
+for (const [error, wanted] of [[new TypeError("fetch failed"), "microsoft"], [new DOMException("late", "TimeoutError"), "microsoft"], [Object.assign(new TypeError("fetch failed"), { cause: { code: "SELF_SIGNED_CERT_IN_CHAIN" } }), "certificate"]]) {
+  globalThis.fetch = async () => { throw error; };
+  assert.deepEqual(await sendMail(fresh(), readers, failed), { ok: false, error: wanted });
+}
+globalThis.fetch = real;
+console.log("ok: outages over time, their words, Discord, Telegram, Teams, ntfy, mail, Microsoft 365 and webhooks");

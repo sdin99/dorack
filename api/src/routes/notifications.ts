@@ -13,7 +13,7 @@ import { testNotice, type Lang } from "../notify/message.js";
 import { mailAccount, mailPlace, readPlace, type MailAccount } from "../notify/mail.js";
 import { deliver, healthy, isFailing, isFinal, openAccount, openAddress, readBaseUrl, saveAccount, sealAddress } from "../notify/runtime.js";
 import { accessToken, readNtfy, topicName } from "../notify/ntfy.js";
-import { webAddress, type Kind } from "../notify/send.js";
+import { isKind, webAddress, type Kind } from "../notify/send.js";
 import { teamsWebhook } from "../notify/teams.js";
 import { botToken, chatId, chatOf, findChat, readBot, readChat, readTarget } from "../notify/telegram.js";
 import { headerName, headerValue, readWebhook, webhookUrl } from "../notify/webhook.js";
@@ -25,6 +25,7 @@ notificationsRoutes.use("*", async (c, next) => {
 });
 const id = "{[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}}";
 const MAX_CHANNELS = 20;
+const started = new Date(Date.now() - process.uptime() * 1000);
 
 type Row = typeof channels.$inferSelect;
 const targetOf = (row: Row) => readTarget(openAddress(row) ?? "");
@@ -42,18 +43,29 @@ function placeOf(row: Row) {
   }
   return {};
 }
+function failingOf(row: Row) {
+  // Nothing has gone there since this version runs.
+  if (!isKind(row.kind)) return { error: "unsupported", since: started, stopped: true };
+  return isFailing(row) ? { error: row.error, since: row.failingSince, stopped: isFinal(row.error) } : null;
+}
 const view = (row: Row) => ({
   id: row.id, kind: row.kind, name: row.name, tags: row.tags, lang: row.lang, lastSentAt: row.lastSentAt,
   ...placeOf(row),
-  failing: isFailing(row) ? { error: row.error, since: row.failingSince, stopped: isFinal(row.error) } : null,
+  failing: failingOf(row),
 });
 
-const accountView = (account: MailAccount | null) => account && { address: account.address, host: account.host, port: account.port, security: account.security,
-  user: account.login?.user ?? null };
+function accountView(account: MailAccount | null) {
+  if (!account) return null;
+  if ("tenant" in account) {
+    const { clientSecret, ...shown } = account;
+    return shown;
+  }
+  const { address, host, port, security, login } = account;
+  return { address, host, port, security, user: login?.user ?? null };
+}
 
 type Input = Partial<Record<"kind" | "name" | "address" | "token" | "chat" | "server" | "topic" | "header" | "to" | "zone" | "account" | "tags" | "lang" | "id", unknown>>;
 const parts = { discord: ["address"], telegram: ["token", "chat"], teams: ["address"], ntfy: ["server", "topic", "token"], mail: ["to", "zone", "account"], webhook: ["address", "header"] } satisfies Record<Kind, (keyof Input)[]>;
-const isKind = (value: unknown): value is Kind => typeof value === "string" && Object.hasOwn(parts, value);
 const isLang = (value: unknown): value is Lang => value === "ko" || value === "en";
 
 function settingsOf({ kind, name, tags, lang }: Input) {
@@ -112,15 +124,21 @@ function secretOf(input: Input, saved?: Row): { secret: string } | "address" | "
 }
 
 /** The account to send mail with, unless it is the saved one, or what is wrong with it. */
-async function accountOf({ kind, account }: Input): Promise<{ account?: MailAccount } | "account" | "again" | Extract<ReturnType<typeof mailAccount>, string>> {
+async function accountOf({ kind, account }: Input): Promise<{ account?: MailAccount } | "account" | "again" | "againApp" | Extract<ReturnType<typeof mailAccount>, string>> {
   if (kind !== "mail") return {};
   const old = await openAccount();
   if (account === undefined) return old ? {} : "account";
-  const given = (account ?? {}) as Record<string, unknown>, keeps = given.password === undefined && !!old?.login;
-  const next = mailAccount(keeps ? { ...given, password: old.login!.password } : given);
+  const given = (account ?? {}) as Record<string, unknown>;
+  // What is saved belongs to the app, or to the server and the user, that it was typed for.
+  if (given.tenant !== undefined) {
+    const app = old && "tenant" in old && given.clientSecret === undefined ? old : null;
+    const next = mailAccount(app ? { ...given, clientSecret: app.clientSecret } : given);
+    return typeof next === "string" ? next : app && "tenant" in next && (next.tenant !== app.tenant || next.client !== app.client) ? "againApp" : { account: next };
+  }
+  const box = old && !("tenant" in old) && old.login && given.password === undefined ? old : null;
+  const next = mailAccount(box ? { ...given, password: box.login!.password } : given);
   if (typeof next === "string") return next;
-  // A saved password belongs to the server and the user it was typed for.
-  return keeps && (["host", "port", "security"] as const).some(part => next[part] !== old[part]) || keeps && next.login!.user !== old.login!.user ? "again" : { account: next };
+  return box && !("tenant" in next) && ((["host", "port", "security"] as const).some(part => next[part] !== box[part]) || next.login!.user !== box.login!.user) ? "again" : { account: next };
 }
 
 async function savedAs(id: unknown): Promise<Row | undefined> {

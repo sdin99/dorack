@@ -3,14 +3,15 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { GuideLink } from "@/components/GuideLink";
-import { fetchNotifications, notificationsKey, saveBaseUrl, type ChannelView, type Messenger } from "@/lib/data-source/api";
-import { channelError, messengerName, messengers } from "@/lib/channel-error";
+import { deleteChannel, fetchNotifications, notificationsKey, saveBaseUrl, type ChannelView, type Messenger } from "@/lib/data-source/api";
+import { channelError, isMessenger, messengerName, messengers } from "@/lib/channel-error";
+import { secretEnds } from "@/lib/mail-services";
 import { ChannelForm } from "./ChannelForm";
-import { codeOf, Logo } from "./ConnectParts";
+import { codeOf, DeleteDialog, Logo } from "./ConnectParts";
 import { GuardSettings } from "./SettingsGuard";
 import "./Notifications.css";
 
-type View = { page: "list" } | { page: "pick" } | { page: "connect"; kind: Messenger; channel?: ChannelView };
+type View = { page: "list" } | { page: "pick" } | { page: "connect"; kind: Messenger; channel?: ChannelView; renew?: boolean };
 
 export function Notifications({ backSlot }: { backSlot: HTMLElement | null }) {
   const { t, i18n } = useTranslation();
@@ -27,7 +28,7 @@ export function Notifications({ backSlot }: { backSlot: HTMLElement | null }) {
     panel.closest(".settings-content")?.scrollTo(0, 0);
     const edited = view.page === "list" && last.page === "connect" && last.channel;
     const target = edited && document.getElementById("edit-" + edited.id)
-      || panel.querySelector<HTMLElement>(view.page !== "list" ? "h2" : last.page === "connect" ? `[data-testid=channel-add], [data-testid=messenger-${last.kind}]` : "[data-testid=channel-add]");
+      || panel.querySelector<HTMLElement>(view.page !== "list" ? "h2" : last.page === "connect" ? `[data-testid=channel-add], [data-testid=messenger-${last.kind}]` : "[data-testid=channel-add], .nc-tile");
     target?.focus({ preventScroll: true });
   }, [view]);
 
@@ -41,6 +42,7 @@ export function Notifications({ backSlot }: { backSlot: HTMLElement | null }) {
     const date = new Date(at), today = date.toDateString() === new Date().toDateString();
     return date.toLocaleString(i18n.language, { hourCycle: "h23", ...(today ? {} : { dateStyle: "medium" as const }), timeStyle: "short" });
   };
+  const ends = secretEnds(data?.mail), mail = data?.channels.find(channel => channel.kind === "mail");
   const picking = !!data && (view.page === "pick" || !data.channels.length);
 
   return <section ref={root} className="settings-panel nc">
@@ -48,7 +50,7 @@ export function Notifications({ backSlot }: { backSlot: HTMLElement | null }) {
       {backSlot && createPortal(<button onClick={back}>← {t("notify.title")}</button>, backSlot)}
       <button className="nc-back" onClick={back}>← {t("notify.title")}</button>
     </>}
-    {view.page === "connect" ? <ChannelForm kind={view.kind} channel={view.channel} account={data?.mail} onCancel={back} onDone={done} /> : <>
+    {view.page === "connect" ? <ChannelForm kind={view.kind} channel={view.channel} account={data?.mail} renew={view.renew} onCancel={back} onDone={done} /> : <>
       <div className="settings-panel-title settings-panel-head">
         <h2 tabIndex={-1}>{t(view.page === "pick" ? "notify.add" : "notify.title")}</h2>
         <GuideLink page="notifications/" />
@@ -64,25 +66,49 @@ export function Notifications({ backSlot }: { backSlot: HTMLElement | null }) {
         </li>)}</ul>
       </>}
       {data && !picking && <>
+        {ends && mail && <div className="nc-chat nc-ends" role="alert">
+          <div><b>{t(ends.over ? "notify.m365.over" : "notify.m365.soon")}</b>
+            <small>{ends.address} · {t(ends.over ? "notify.m365.overHint" : "notify.m365.soonHint", { date: ends.date.toLocaleDateString(i18n.language, { dateStyle: "medium" }) })}</small></div>
+          <button className="settings-btn" data-testid="mail-renew" disabled={!data.available} onClick={() => go({ page: "connect", kind: "mail", channel: mail, renew: true })}>{t("notify.m365.renew")}</button>
+        </div>}
         <div className="nc-top">
           <h3>{t("notify.connected")} <span>{data.channels.length}</span></h3>
           <button className="settings-btn" data-testid="channel-add" disabled={!data.available} onClick={() => go({ page: "pick" })}>{t("notify.add")}</button>
         </div>
-        <ul className="nc-list">{data.channels.map(channel => <li key={channel.id} data-channel={channel.name}>
-          <Logo kind={channel.kind} />
+        <ul className="nc-list">{data.channels.map(channel => { const { kind } = channel; return <li key={channel.id} data-channel={channel.name}>
+          <Logo kind={kind} />
           <div>
             <div className="settings-field-label">{channel.name}</div>
-            <div className="settings-field-hint">{[messengerName(t, channel.kind), channel.tags ? channel.tags.map(tag => "#" + tag).join(", ") : t("notify.all"),
+            <div className="settings-field-hint">{[messengerName(t, kind), channel.tags ? channel.tags.map(tag => "#" + tag).join(", ") : t("notify.all"),
               channel.lastSentAt ? t("notify.lastSent", { time: when(channel.lastSentAt) }) : t("notify.neverSent")].join(" · ")}</div>
-            {channel.failing && <div className="settings-err" role="alert">{t("notify.notSent", { time: when(channel.failing.since) })} · {t(channelError(channel.failing.error, channel.kind), { app: messengerName(t, channel.kind) })}</div>}
+            {channel.failing && <div className="settings-err" role="alert">{channel.failing.error !== "unsupported" && t("notify.notSent", { time: when(channel.failing.since) }) + " · "}
+              {t(channelError(channel.failing.error, kind), { app: messengerName(t, kind) })}</div>}
           </div>
-          <button id={"edit-" + channel.id} className="settings-btn" aria-label={t("notify.editNamed", { name: channel.name })}
-            onClick={() => go({ page: "connect", kind: channel.kind, channel })}>{t("notify.edit")}</button>
-        </li>)}</ul>
+          {isMessenger(kind) ? <button id={"edit-" + channel.id} className="settings-btn" aria-label={t("notify.editNamed", { name: channel.name })}
+            onClick={() => go({ page: "connect", kind, channel })}>{t("notify.edit")}</button>
+            : <Remove id={channel.id} name={channel.name} onDone={done} />}
+        </li>; })}</ul>
         <Address saved={data.baseUrl} />
       </>}
     </>}
   </section>;
+}
+
+// All that can be done here with a channel that only a newer version knows.
+function Remove({ id, name, onDone }: { id: string; name: string; onDone: () => Promise<void> }) {
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
+  const confirm = useRef<HTMLDialogElement>(null);
+  async function remove() {
+    setBusy(true); setError(null);
+    try { await deleteChannel(id); await onDone(); }
+    catch (e) { setError(channelError(codeOf(e))); setBusy(false); }
+  }
+  return <div className="nc-remove">
+    <button className="settings-btn nc-delete" disabled={busy} aria-label={t("notify.deleteNamed", { name })} onClick={() => confirm.current?.showModal()}>{t("notify.remove")}</button>
+    {error && <p role="alert" className="settings-err">{t(error)}</p>}
+    <DeleteDialog ref={confirm} name={name} hint="unsupported" onDelete={() => void remove()} />
+  </div>;
 }
 
 // The address people open Dorack at. The server cannot know it.

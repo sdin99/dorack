@@ -162,6 +162,120 @@ test("any other server is entered by hand, and Outlook.com is refused before any
   await expect(port).toHaveValue("2525");
 });
 
+// Made up. Nothing asks Microsoft about them.
+const tenant = "11111111-2222-4333-8444-555555555555", client = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", object = "99999999-8888-4777-8666-555555555555";
+/** A day from now, as a browser in Seoul counts them. */
+const day = (from: number) => new Date(Date.now() + (from * 24 + 9) * 3_600_000).toISOString().slice(0, 10);
+
+test("a company at Microsoft 365 needs an app, and gets the commands that let it send", async ({ page }) => {
+  const tried: unknown[] = [], answer = { status: 502, json: { error: "permission" } as object };
+  await page.route("**" + api + "/test", route => { tried.push(route.request().postDataJSON()); return route.fulfill(answer); });
+  await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text: string) => { document.body.dataset.copied = text; } } }));
+  await page.goto("/settings/notifications");
+  const { form, save, test, name, address, password, host, to } = parts(page);
+  const field = (name: string) => page.getByTestId("m365-" + name), commands = field("commands"), way = form.getByRole("group", { name: "보내는 방법" });
+  await page.getByTestId("messenger-mail").click();
+  await address.fill("e2e@gmail.com");
+  await expect(way).toHaveCount(0);
+  await address.fill("e2e@example.com");
+  await expect(form.getByText("보내는 방법에서 Microsoft 365를 선택하세요.")).toBeVisible();
+  await way.getByRole("button", { name: "Microsoft 365" }).click();
+  await expect(host).toHaveCount(0);
+  await expect(password).toHaveCount(0);
+  await expect(form.getByRole("heading")).toHaveText(["메일 연결", "보내는 메일 계정", "보내기 권한 설정", "받는 사람", "받을 알림 정하기"]);
+  // A complete command is all that can be copied.
+  await expect(commands).toContainText("-AppId '<애플리케이션(클라이언트) ID>' -ObjectId '<개체 ID>'");
+  await expect(field("copy")).toBeDisabled();
+  await field("tenant").fill(tenant);
+  await field("client").fill(client);
+  await field("object").fill(client);
+  await expect(field("copy"), "the ID of the app is not its object ID").toBeDisabled();
+  await field("object").fill(object);
+  await expect(field("copy")).toBeEnabled();
+  await expect(commands).toHaveText(["Connect-ExchangeOnline",
+    `New-ServicePrincipal -AppId '${client}' -ObjectId '${object}' -DisplayName 'Dorack'`,
+    `New-ManagementScope -Name 'Dorack aaaaaaaa' -RecipientRestrictionFilter "EmailAddresses -eq 'e2e@example.com'"`,
+    `New-ManagementRoleAssignment -Name 'Dorack aaaaaaaa' -App '${object}' -Role 'Application Mail.Send' -CustomResourceScope 'Dorack aaaaaaaa'`,
+    `Test-ServicePrincipalAuthorization -Identity '${client}' -Resource 'e2e@example.com'`].join("\n"));
+  await field("copy").click();
+  await expect(form.getByText("명령을 복사했습니다.")).toBeVisible();
+  // What is copied runs up to the last line.
+  expect(await page.evaluate(() => document.body.dataset.copied)).toBe(await commands.textContent());
+  // An address may hold signs that mean something in PowerShell.
+  await address.fill("o'e2e$x@example.com");
+  await expect(commands).toContainText("\"EmailAddresses -eq 'o''e2e`$x@example.com'\"");
+  await address.fill("e2e@example.com");
+  await expect(test).toBeDisabled();
+  await field("secret").fill(secret);
+  await expect(field("secret")).toHaveAttribute("type", "password");
+  await field("expires").fill(day(200));
+  await expect(to).toHaveValue("e2e@example.com");
+  await test.click();
+  await expect(form.getByRole("alert")).toContainText("이 계정으로 메일을 보낼 권한이 없습니다.");
+  await expect(form.getByText("먼저 연결을 저장하고 나중에 편집 화면에서 다시 테스트해도 됩니다.")).toBeVisible();
+  const account = { address: "e2e@example.com", tenant, client, clientSecret: secret, expires: day(200) };
+  expect(tried).toEqual([{ kind: "mail", account, to: ["e2e@example.com"], zone: "Asia/Seoul", lang: "ko", name: "내 메일" }]);
+  await name.fill("e2e-회사 메일");
+  await save.click();
+  const row = page.locator('[data-channel="e2e-회사 메일"]');
+  await expect(row).toBeVisible();
+  const { clientSecret, ...shown } = account;
+  expect((await read(page)).mail).toEqual(shown);
+  expect(await (await page.request.get(api)).text()).not.toContain(clientSecret);
+  await expect(page.getByTestId("mail-renew")).toHaveCount(0);
+
+  // The saved secret stays with its app. Another mailbox needs only another scope.
+  await row.getByRole("button").click();
+  await expect(form.getByText(/^Microsoft 365 · 클라이언트 암호 .* 만료$/)).toBeVisible();
+  await form.getByRole("button", { name: "변경", exact: true }).click();
+  await expect(field("secret")).toHaveAttribute("placeholder", "저장된 암호를 그대로 사용합니다");
+  await expect(commands).toHaveCount(0);
+  await address.fill("e2e-2@example.com");
+  await expect(commands).toHaveText(["Connect-ExchangeOnline", `Set-ManagementScope -Identity 'Dorack aaaaaaaa' -RecipientRestrictionFilter "EmailAddresses -eq 'e2e-2@example.com'"`,
+    `Test-ServicePrincipalAuthorization -Identity '${client}' -Resource 'e2e-2@example.com'`].join("\n"));
+  await field("client").fill(object);
+  await expect(field("secret")).toHaveAttribute("placeholder", "");
+  await expect(save).toBeDisabled();
+  await form.getByRole("button", { name: "저장된 계정 사용" }).click();
+  await expect(address).toHaveCount(0);
+  await expect(save).toBeEnabled();
+});
+
+test("Dorack says when the client secret ends, and a new one is entered from there", async ({ page }) => {
+  const account = { address: "e2e@example.com", tenant, client, clientSecret: secret, expires: day(31) };
+  const mail = { kind: "mail", name: "e2e-회사 메일", to: ["ada@example.com"], zone: "Asia/Seoul", tags: null, lang: "ko" };
+  const { id } = await (await page.request.post(api, { data: { ...mail, account } })).json();
+  const ends = async (expires: string) => {
+    expect((await page.request.patch(`${api}/${id}`, { data: { ...mail, account: { ...account, expires } } })).status()).toBe(200);
+    await page.goto("/");
+    await page.locator("#alert-bell").click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+  };
+  const bell = page.getByTestId("mail-notice"), renew = page.getByTestId("mail-renew"), form = page.getByTestId("channel-form");
+  await ends(day(31));
+  await expect(page.getByRole("dialog").getByText("불러오는 중")).toHaveCount(0);
+  await expect(bell).toHaveCount(0);
+  await ends(day(-1));
+  await expect(bell).toContainText("메일 계정의 암호가 만료되었습니다");
+  await expect(bell.locator("time")).toHaveAttribute("datetime", new Date(day(-1) + "T00:00+09:00").toISOString());
+  await ends(day(30));
+  await expect(bell).toContainText("메일 계정의 암호가 곧 만료됩니다");
+  await expect(page.locator("#alert-bell .alert-badge")).toBeVisible();
+  await bell.click();
+  await renew.click();
+  await expect(form.getByRole("heading", { name: "e2e-회사 메일" })).toBeFocused();
+  // A new secret brings a new date.
+  await expect(page.getByTestId("m365-expires")).toHaveValue(day(30));
+  await page.getByTestId("m365-secret").fill("e2eAnotherOne");
+  await expect(page.getByTestId("m365-expires")).toHaveValue("");
+  await expect(page.getByTestId("channel-save")).toBeDisabled();
+  await page.getByTestId("m365-expires").fill(day(300));
+  await page.getByTestId("channel-save").click();
+  await expect(page.locator('[data-channel="e2e-회사 메일"]')).toBeVisible();
+  await expect(renew).toHaveCount(0);
+  expect((await read(page)).mail).toMatchObject({ expires: day(300) });
+});
+
 test("the server refuses wrong accounts, and does not send a saved password elsewhere", async ({ page }) => {
   const account = { address: "e2e@example.com", host: "smtp.example.com", port: 587, security: "starttls", password: secret };
   const mail = { kind: "mail", name: "e2e-메일", to: ["ada@example.com"], zone: "Asia/Seoul", tags: null, lang: "ko" };
@@ -190,4 +304,22 @@ test("the server refuses wrong accounts, and does not send a saved password else
   expect((await read(page)).mail).toMatchObject({ address: "other@example.com", user: "e2e@example.com" });
   expect(await send("patch", "/" + id, { ...mail, account: { ...rest, password: null } })).toEqual([200, undefined]);
   expect((await read(page)).mail).toMatchObject({ address: "e2e@example.com", user: null });
+
+  const cloud = { address: "e2e@example.com", tenant, client, clientSecret: secret, expires: "2099-01-31" };
+  for (const [change, error] of [[{ tenant: "example.com" }, "tenant"], [{ client: "" }, "app"], [{ clientSecret: undefined }, "appSecret"], [{ expires: "2099-02-31" }, "expires"], [{ address: "e2e" }, "sender"]] as const) {
+    expect(await send("patch", "/" + id, { ...mail, account: { ...cloud, ...change } }), JSON.stringify(change)).toEqual([400, error]);
+  }
+  expect((await read(page)).mail).toMatchObject({ host: "smtp.example.com" });
+  expect(await send("patch", "/" + id, { ...mail, account: cloud })).toEqual([200, undefined]);
+  const { clientSecret, ...kept } = cloud;
+  for (const change of [{ tenant: object }, { client: object }]) {
+    expect(await send("post", "/test", { ...mail, id, account: { ...kept, ...change } }), JSON.stringify(change)).toEqual([400, "againApp"]);
+    expect(await send("patch", "/" + id, { ...mail, account: { ...kept, ...change } }), JSON.stringify(change)).toEqual([400, "againApp"]);
+  }
+  expect(await send("patch", "/" + id, { ...mail, account: { ...kept, address: "other@example.com", expires: "2099-03-01" } })).toEqual([200, undefined]);
+  expect((await read(page)).mail).toEqual({ ...kept, address: "other@example.com", expires: "2099-03-01" });
+  // The password of a mail server is not a secret of the app, nor the other way round.
+  expect(await send("patch", "/" + id, { ...mail, account: rest })).toEqual([200, undefined]);
+  expect((await read(page)).mail).toMatchObject({ host: "smtp.example.com", user: null });
+  expect(await send("patch", "/" + id, { ...mail, account: kept })).toEqual([400, "appSecret"]);
 });

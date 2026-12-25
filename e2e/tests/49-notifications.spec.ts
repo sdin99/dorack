@@ -132,3 +132,36 @@ test("the address of Dorack is checked and a channel that fails shows in the bel
   await expect(page).toHaveURL(/settings\/notifications$/);
   await expect(page.locator('[data-channel="e2e-홈랩 채널"]').getByRole("alert")).toContainText("부터 전송 실패");
 });
+
+// After going back to an older version, a connection of the newer one is still saved.
+test("a connection that only a newer version knows is explained and can be deleted", async ({ page }) => {
+  const id = "00000000-0000-4000-8000-000000000002", deleted: string[] = [], shown = { tags: null, lang: "ko", lastSentAt: null };
+  await page.route("**" + api, route => route.fulfill({ json: { available: true, baseUrl: null, channels: [
+    { ...shown, id: "00000000-0000-4000-8000-000000000001", kind: "discord", name: "e2e-디스코드", failing: null },
+    ...(deleted.length ? [] : [{ ...shown, id, kind: "pigeon", name: "e2e-비둘기", failing: { error: "unsupported", since: new Date().toISOString(), stopped: true } }])] } }));
+  await page.route("**" + api + "/" + id, route => {
+    deleted.push(route.request().method());
+    return route.fulfill(deleted.length === 1 ? { status: 500, json: {} } : { json: { ok: true } });
+  });
+  await page.goto("/");
+  await page.locator("#alert-bell").click();
+  await expect(page.getByTestId("channel-notice")).toContainText("이 버전의 도락에서 지원하지 않는 연결");
+  await page.getByTestId("channel-notice").click();
+  const row = page.locator('[data-channel="e2e-비둘기"]'), remove = row.getByRole("button", { name: "e2e-비둘기 연결 삭제" });
+  await expect(row).toContainText("pigeon · 모든 노드");
+  await expect(row.getByRole("alert")).toHaveText("이 버전의 도락에서 지원하지 않는 연결이라 알림을 보내지 않습니다. 도락을 업데이트하면 다시 보냅니다.");
+  await expect(row.getByRole("button")).toHaveCount(1);
+  await expect(page.locator('[data-channel="e2e-디스코드"]').getByRole("button", { name: "편집" })).toBeVisible();
+  await remove.click();
+  await expect(row.getByRole("dialog")).toContainText("다시 나타나지 않습니다");
+  await row.getByRole("dialog").getByRole("button", { name: "취소" }).click();
+  expect(deleted).toEqual([]);
+  await remove.click();
+  await page.getByTestId("channel-delete").click();
+  await expect(row.getByText("요청을 처리하지 못했습니다")).toBeVisible();
+  await remove.click();
+  await page.getByTestId("channel-delete").click();
+  await expect(row).toHaveCount(0);
+  await expect(page.getByTestId("channel-add")).toBeFocused();
+  expect(deleted).toEqual(["DELETE", "DELETE"]);
+});

@@ -1,5 +1,7 @@
 // Mail services whose SMTP settings are public, so an address and a password are enough.
 
+import type { MailAccount } from "./data-source/api";
+
 export type Security = "starttls" | "tls" | "none";
 export type MailServer = { host: string; port: number; security: Security };
 export type MailService = MailServer & { hint: "google" | "naver" | "kakao" | "apple"; help: string };
@@ -22,5 +24,12 @@ export const isMicrosoft = (address: string) => microsoft.includes(domainOf(addr
 export function isOtherService(address: string, left: boolean) {
   const domain = domainOf(address), known = [...Object.keys(services), ...microsoft];
   return left ? !known.includes(domain) : /\.[^.]{2,}$/.test(domain) && !known.some(one => one.startsWith(domain));
+}
+/** The end of the secret that an account at Microsoft 365 uses, in its last 30 days and after it. */
+export function secretEnds(account?: MailAccount | null) {
+  if (!account || !("tenant" in account)) return null;
+  const [year, month, day] = account.expires.split("-").map(Number), at = (days: number) => new Date(year, month - 1, day + days);
+  const now = Date.now(), over = now >= at(1).getTime();
+  return now < at(-30).getTime() ? null : { address: account.address, date: at(0), over, since: at(over ? 0 : -30).getTime() };
 }
 export const usualPort: Record<Security, number> = { starttls: 587, tls: 465, none: 25 };

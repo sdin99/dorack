@@ -1,6 +1,9 @@
 // What the messengers share: how a message is sent, and what can go wrong.
 
-export type Kind = "discord" | "telegram" | "teams" | "ntfy" | "mail" | "webhook";
+const kinds = ["discord", "telegram", "teams", "ntfy", "mail", "webhook"] as const;
+export type Kind = (typeof kinds)[number];
+/** After going back to an older version, a channel of the newer one may still be saved. */
+export const isKind = (value: unknown): value is Kind => kinds.includes(value as Kind);
 export type SendError =
   /** The address is gone or refuses. Discord blocks senders that keep trying, so wait for a new one. */
   | "gone"
@@ -25,6 +28,12 @@ export type SendError =
   | "login" | "from" | "recipient"
   /** The port and the way to encrypt do not go together. */
   | "tls"
+  /** Microsoft 365 knows no such organization or app, refuses its secret, or lets it in no further. */
+  | "tenant" | "app" | "appSecret" | "appExpired" | "signIn"
+  /** The app may not send from this mailbox, or there is none. */
+  | "permission" | "mailbox"
+  /** No answer from Microsoft. Nobody has typed its addresses in, so the network is what to look at. */
+  | "microsoft"
   | "rejected" | "limited" | "server" | "unreachable" | "timeout";
 export type Failure = { ok: false; error: SendError; retryAfterMs?: number };
 /** With `secret`, the messenger has moved the place. The next message goes there. */
@@ -43,11 +52,11 @@ async function read(response: Response) {
   } catch { return null; }
 }
 
-/** Sends JSON and reads the answer, unless nobody needs it. An error is not passed on, because it can quote the address. */
-export async function post<T>(url: string | URL, body: object, headers: Record<string, string> = {}, answers = true) {
+/** Sends JSON, or a text as it is, and reads the answer, unless nobody needs it. An error is not passed on, because it can quote the address. */
+export async function post<T>(url: string | URL, body: object | string, headers: Record<string, string> = {}, answers = true) {
   let response: Response;
   try {
-    response = await fetch(url, { method: "POST", redirect: "manual", signal: AbortSignal.timeout(10_000), body: JSON.stringify(body),
+    response = await fetch(url, { method: "POST", redirect: "manual", signal: AbortSignal.timeout(10_000), body: typeof body === "string" ? body : JSON.stringify(body),
       headers: { "Content-Type": "application/json", ...headers } });
   } catch (e) {
     const { name, cause } = e as Error & { cause?: { code?: string } };

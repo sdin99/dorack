@@ -18,7 +18,7 @@ import { plan, type Alert, type Cause } from "./plan.js";
 import { mailMessage, readAccount, readPlace, sendMail, type MailAccount } from "./mail.js";
 import { ntfyMessage, readNtfy, sendNtfy } from "./ntfy.js";
 import { programName } from "./programs.js";
-import type { Failure, Kind, SendError, Sent } from "./send.js";
+import { isKind, type Failure, type Kind, type SendError, type Sent } from "./send.js";
 import { sendTeams, teamsMessage } from "./teams.js";
 import { readTarget, sendTelegram, telegramMessage } from "./telegram.js";
 import { readWebhook, sendWebhook, webhookBody } from "./webhook.js";
@@ -29,8 +29,10 @@ const OLD_MS = 24 * 60 * 60_000;
 const RETRY_MS = [15_000, 60_000, 5 * 60_000, 15 * 60_000, 30 * 60_000];
 /** Trying again cannot help. Only a change of the channel does. */
 export const isFinal = (error: string | null) => ["gone", "forum", "token", "unreadable"].includes(error ?? "");
+// These go on until somebody puts it right, here, at the mail server or at Microsoft.
+const isRefused = (error: string | null) => ["login", "tenant", "app", "appSecret", "appExpired", "signIn", "permission", "mailbox"].includes(error ?? "");
 /** Whether the app should say so. A short break of the network is no news. */
-export const isFailing = (channel: { failures: number; error: string | null }) => channel.failures >= 3 || channel.error === "login" || isFinal(channel.error);
+export const isFailing = (channel: { failures: number; error: string | null }) => channel.failures >= 3 || isRefused(channel.error) || isFinal(channel.error);
 
 let timer: NodeJS.Timeout | null = null;
 let running = false;
@@ -179,6 +181,8 @@ async function sendAll() {
   const now = Date.now(), byChannel = new Map<string, Waiting[]>(), old: Waiting[] = [];
   for (const row of rows) {
     if (now - (row.outage.closedAt ?? row.outage.createdAt).getTime() > OLD_MS) old.push(row);
+    // What this version cannot send waits as it is, for the version that can.
+    else if (!isKind(row.channel.kind)) continue;
     // It works again, so wait and say both at once.
     else if (!isFinal(row.channel.error) && !(row.outage.recoveredAt && !row.outage.closedAt)) {
       byChannel.set(row.channel.id, [...(byChannel.get(row.channel.id) ?? []), row]);

@@ -1,15 +1,17 @@
-// Email, sent with an account that somebody has at Gmail or on any other SMTP
-// server. All mail connections share this one account.
+// Email, sent with an account that somebody has at Gmail, at Microsoft 365 or on
+// any other SMTP server. All mail connections share this one account.
 
 import { createHash, randomUUID } from "node:crypto";
 import { isIP } from "node:net";
 import { createTransport } from "nodemailer";
+import { microsoftApp, sendMicrosoft, type MicrosoftAccount } from "./microsoft.js";
 import { duration, fit, textsOf, type Lang, type Notice } from "./message.js";
 import { limited, short, type Failure, type SendError } from "./send.js";
 
 export type Security = "starttls" | "tls" | "none";
 /** Without a password, the server takes mail from anyone who can reach it. */
-export type MailAccount = { address: string; host: string; port: number; security: Security; login?: { user: string; password: string } };
+export type SmtpAccount = { address: string; host: string; port: number; security: Security; login?: { user: string; password: string } };
+export type MailAccount = SmtpAccount | MicrosoftAccount;
 export type MailPlace = { to: string[]; zone: string };
 const MAX_READERS = 10;
 
@@ -25,17 +27,21 @@ export function mailAddress(value: unknown): string | null {
 const line = (value: unknown, max: number) => typeof value === "string" && value.length <= max && /^[^\u0000-\u001f\u007f]+$/.test(value) ? value : null;
 
 /** The account as it was entered, or which part of it is wrong. */
-export function mailAccount(value: unknown): MailAccount | "sender" | "smtp" | "password" {
-  const { address: from, host, port, security, user, password } = (value ?? {}) as Record<string, unknown>;
+export function mailAccount(value: unknown): MailAccount | "sender" | "smtp" | "password" | Extract<ReturnType<typeof microsoftApp>, string> {
+  const given = (value ?? {}) as Record<string, unknown>, { address: from, host, port, security, user, password } = given;
   const address = mailAddress(from), server = typeof host === "string" ? host.trim() : "";
   if (!address) return "sender";
+  if (given.tenant !== undefined) {
+    const app = microsoftApp(given);
+    return typeof app === "string" ? app : { address, ...app };
+  }
   if (server.length > 253 || !(isIP(server) || hosts.test(server)) || !Number.isInteger(port) || (port as number) < 1 || (port as number) > 65535
     || !["starttls", "tls", "none"].includes(security as string)) return "smtp";
   const account = { address, host: server, port: port as number, security: security as Security };
   const nobody = user === undefined || user === null || user === "";
   if (nobody && (password === undefined || password === null)) return account;
   const login = { user: nobody ? address : line(user, 254), password: line(password, 500) };
-  return login.user && login.password ? { ...account, login: login as MailAccount["login"] } : "password";
+  return login.user && login.password ? { ...account, login: login as SmtpAccount["login"] } : "password";
 }
 
 export function readAccount(secret: string): MailAccount | null {
@@ -126,21 +132,30 @@ export function mailProblem(e: unknown): Failure {
 }
 
 type Message = ReturnType<typeof mailMessage>;
-export async function sendMail({ address, host, port, security, login }: MailAccount, { to }: MailPlace, message: Message): Promise<{ ok: true; refused?: string[] } | Failure> {
-  const { brand, about, ...content } = message;
+const sealed = { disableFileAccess: true, disableUrlAccess: true };
+/** The mail as nodemailer takes it. */
+function letter(address: string, { to }: MailPlace, { brand, about, ...content }: Message) {
   // The same mail has the same ID, so one that is sent again is not shown twice.
   // The recovery names the failure, and mail programs put them together.
   const own = createHash("sha256").update(to.join("\n") + brand).digest("hex").slice(0, 16);
   const idOf = (what: string) => `<dorack.${what}.${own}@${address.split("@")[1]}>`;
   const opened = about && idOf(about.id + ".failure");
-  const limit = 10_000;
+  return { ...content, from: { name: brand, address }, to: to.map(address => ({ name: "", address })), envelope: { from: address, to },
+    messageId: !about ? idOf(randomUUID()) : about.over ? idOf(about.id + ".recovery") : opened!, ...(about?.over ? { inReplyTo: opened!, references: opened! } : {}),
+    headers: { "Auto-Submitted": "auto-generated" } };
+}
+
+export async function sendMail(account: MailAccount, place: MailPlace, message: Message): Promise<{ ok: true; refused?: string[] } | Failure> {
+  const { to } = place, mail = letter(account.address, place, message);
+  if ("tenant" in account) {
+    const written = await createTransport({ streamTransport: true, buffer: true, newline: "windows", ...sealed }).sendMail(mail);
+    return sendMicrosoft(account, written.message as Buffer);
+  }
+  const { host, port, security, login } = account, limit = 10_000;
   const transport = createTransport({ host, port, secure: security === "tls", requireTLS: security === "starttls", ignoreTLS: security === "none",
-    auth: login && { user: login.user, pass: login.password }, connectionTimeout: limit, greetingTimeout: limit, socketTimeout: limit, dnsTimeout: limit,
-    disableFileAccess: true, disableUrlAccess: true });
+    auth: login && { user: login.user, pass: login.password }, connectionTimeout: limit, greetingTimeout: limit, socketTimeout: limit, dnsTimeout: limit, ...sealed });
   try {
-    const { rejected } = await transport.sendMail({ ...content, from: { name: brand, address }, to: to.map(address => ({ name: "", address })), envelope: { from: address, to },
-      messageId: !about ? idOf(randomUUID()) : about.over ? idOf(about.id + ".recovery") : opened!, ...(about?.over ? { inReplyTo: opened!, references: opened! } : {}),
-      headers: { "Auto-Submitted": "auto-generated" } });
+    const { rejected } = await transport.sendMail(mail);
     // Some readers have it, so sending it again would only repeat it for them.
     const refused = rejected.map(one => one.toLowerCase());
     return { ok: true, ...(refused.length ? { refused: to.filter(one => refused.includes(one.toLowerCase())) } : {}) };

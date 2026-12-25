@@ -79,7 +79,7 @@ export function SettingsView({ theme, setTheme, category, initialList, onCategor
     ["account", "personal", t("settings.account"), [t("settings.changePassword"), t("auth.signOut"), t("twoFactor.title"), "2FA OTP"].join(" ")],
     ["runbook", "operations", t("settings.window.storage"), "Git " + t("runbook.storageMode")],
     ["agents", "operations", t("agent.title"), "agent " + t("sw.monitor")],
-    ["notifications", "operations", t("notify.title"), ["Discord Webhook Telegram Microsoft Teams ntfy n8n", t("notify.address"), t("notify.telegram.token"), t("alerts.title")].join(" ")],
+    ["notifications", "operations", t("notify.title"), ["Discord Webhook Telegram Microsoft Teams Microsoft 365 ntfy n8n", t("notify.address"), t("notify.telegram.token"), t("alerts.title")].join(" ")],
     ["api-keys", "access", t("restricted.tab"), "API TLS HTTPS " + t("restricted.external")],
     ["mcp", "access", t("mcp.title"), "MCP AI " + t("mcp.device")],
   ];
