@@ -9,7 +9,8 @@ supported yet.
 
 The Dorack server needs outgoing access to the place that receives the messages: `discord.com` for Discord,
 `api.telegram.org` for Telegram, and the address you enter for Microsoft Teams, ntfy and webhooks. For email, it
-connects to the SMTP server of the account that sends the mail, on port 587 or 465. None of them connects to
+connects to the SMTP server of the account that sends the mail, on port 587 or 465, or for Microsoft 365 to
+`login.microsoftonline.com` and `graph.microsoft.com` over HTTPS. None of them connects to
 Dorack.
 
 ## Connect a Discord channel
@@ -160,7 +161,40 @@ encrypted and does not show it again. A separate account for alerts limits the d
 | Daum, Kakao Mail | Turn on IMAP/POP3 in the mail settings and create an [app password](https://cs.daum.net/faq/service/43/category/9234/detail/24081) under two-step verification of the Kakao Account. |
 | iCloud Mail | Turn on two-factor authentication and create an [app-specific password](https://support.apple.com/en-us/102654). |
 | Outlook.com, Hotmail | Cannot send for Dorack, because they do not accept a password over SMTP. They can receive the mail. |
-| Microsoft 365 | Works only if an administrator allows SMTP AUTH and you select **Enter the server yourself**. Microsoft is [phasing out passwords](https://techcommunity.microsoft.com/blog/exchange/reminder-smtp-auth-basic-authentication-will-be-disabled-by-default-soon/4583078) for this, so another account is the better choice. |
+| Microsoft 365 of a company or school | Sends with an app of the organization instead of a password. Follow the steps under [Microsoft 365](#microsoft-365). |
+
+### Microsoft 365
+
+Microsoft is [phasing out passwords](https://techcommunity.microsoft.com/blog/exchange/reminder-smtp-auth-basic-authentication-will-be-disabled-by-default-soon/4583078) for SMTP, so Dorack sends the mail as an app of your organization. You need
+an administrator who can register an app in Microsoft Entra and set permissions in Exchange Online.
+
+1. In the [Microsoft Entra admin center](https://entra.microsoft.com/), open **App registrations** and select **New registration** to create
+   an app. It needs no redirect URI.
+2. Find the application (client) ID and the directory (tenant) ID in the **Overview** of the app.
+3. Select **Certificates & secrets → Client secrets → New client secret**. Write down the value of the secret and the
+   day it expires. The value is shown only right after you create it. The ID of the secret is not needed.
+4. In Dorack, add an email connection and enter the address to send from. Under **Send with**, select
+   **Microsoft 365**, then enter both IDs, the client secret and the day it expires.
+5. In the Entra admin center, open the same app under **Enterprise apps** and enter its object ID in Dorack. It is not
+   the object ID under **App registrations**.
+6. Copy the PowerShell commands from Dorack, run them and sign in as an administrator when asked. The first time,
+   install the [Exchange Online PowerShell module](https://learn.microsoft.com/en-us/powershell/exchange/exchange-online-powershell-v2) before that.
+7. Check that the last command shows `True` under `InScope`, then select **Send test**. It can take 30 minutes to
+   2 hours until the permission works. You can save the connection meanwhile and test it later.
+
+The commands let the app send mail from [this one mailbox only](https://learn.microsoft.com/en-us/exchange/permissions-exo/application-rbac). The app cannot read any mail.
+
+:::caution[Do not add Mail.Send to the API permissions]
+If you add `Mail.Send` under **API permissions** in Entra and grant admin consent, this limit no longer works.
+Anyone who knows the client secret could then send mail from every account of the organization.
+:::
+
+A client secret lasts up to 24 months. From 30 days before the end, Dorack reminds you under the bell and in
+**Settings → Notifications**. Create a new secret in the Entra admin center, select **Change secret** and enter the
+new value and its last day. As long as the app is the same, the permission stays as it is.
+
+Sent mails stay in the Sent Items folder of the account. Microsoft 365 for the US government and for China is
+not supported.
 
 ### Other SMTP servers
 
@@ -179,8 +213,10 @@ If the server needs no sign-in, leave the user name and the password empty.
 ### Change the account that sends
 
 Under **Edit** of an email connection, select **Change** next to the account. The new account applies to every
-email connection. If you change the server or the user name, enter the password again. When you delete the last
-email connection, Dorack deletes the saved account too.
+email connection. If you change the server or the user name, enter the password again. For Microsoft 365, enter
+the client secret again if you change the directory or the app. If you change only the address, Dorack shows the
+commands that move the permission to the new one. When you delete the last email connection, Dorack deletes the
+saved account too.
 
 ## Connect a webhook
 
@@ -286,8 +322,9 @@ name contains an address or a domain, that name is sent as it is.
 
 ## When messages do not arrive
 
-Dorack tries again at growing intervals. After three failed attempts, the reason appears under the bell in
-**Action required** and in **Settings → Notifications**. Messages older than 24 hours are not sent.
+Dorack tries again at growing intervals. After three failed attempts, or at once if a setting has to be
+corrected, the reason appears under the bell in **Action required** and in **Settings → Notifications**.
+Messages older than 24 hours are not sent.
 
 | Message | What to do |
 | --- | --- |
@@ -307,13 +344,20 @@ Dorack tries again at growing intervals. After three failed attempts, the reason
 | The mail server refused the sign-in. | Check that you entered an app password, not the password of the account, and that SMTP or IMAP/POP3 is on in the mail settings. Dorack tries again every 30 minutes, so that the account does not get locked. |
 | The mail server refused the sender. | Enter the address of the account that signs in as the email address. |
 | This server does not take this kind of encryption. | Select STARTTLS for port 587 and TLS for port 465. |
-| The mail server has reached its sending limit. | Dorack sends the mail again after an hour. |
+| The mail server has reached its sending limit. | Dorack sends the mail again within an hour. |
+| Check the directory (tenant) ID. Check the application (client) ID. | Enter both IDs again from the **Overview** of the app under **App registrations** in the Entra admin center. Check also that the app was not deleted or turned off. |
+| Check the client secret. | Check that you entered the value of the secret, not its ID. If you did not write it down, create a new secret. |
+| The client secret has expired. | Create a new one in the Entra admin center and enter it under **Edit → Change** of the email connection. |
+| Microsoft refused the sign-in of the app. | Look at the service principal sign-ins in the sign-in logs of the Entra admin center. A Conditional Access policy may have blocked the app. |
+| The app may not send mail from this account. | Check that the PowerShell commands under [Microsoft 365](#microsoft-365) were run. If that was just now, wait up to 2 hours. |
+| There is no mailbox with this address. | Check that the account has a mailbox, and enter the user name that the Microsoft 365 admin center shows as the email address. |
+| Dorack cannot reach Microsoft. | Check DNS and the firewall of the server for outgoing HTTPS to `login.microsoftonline.com` and `graph.microsoft.com`. |
 | The certificate of the server is not trusted. | Check whether it has expired. For a private authority, pass its CA certificate to the Dorack container with `NODE_EXTRA_CA_CERTS`. |
 | Could not reach Discord. Could not reach Telegram. | Check DNS and the firewall of the server for outgoing HTTPS to `discord.com` or `api.telegram.org`. |
 | Could not reach Microsoft Teams. | Check DNS and the firewall of the server for outgoing HTTPS to the server in the workflow URL. |
 | Could not reach the ntfy server. Could not reach the Webhook server. | Check the address and the port. The Dorack container has to reach it, so `localhost` does not work. |
 | Could not reach the mail server. The mail server did not answer in time. | Check the firewall of the server for outgoing connections on port 587 or 465. Some cloud and internet providers block mail ports. |
-| The saved connection cannot be decrypted. | [`DORACK_AUTH_SECRET`](/docs/configuration/#auth) has changed. Enter the URL, the token or the mail password again. |
+| The saved connection cannot be decrypted. | [`DORACK_AUTH_SECRET`](/docs/configuration/#auth) has changed. Enter the URL, the token, the mail password or the client secret again. |
 | This version of Dorack does not support this connection. | It was created in a newer version, and Dorack has gone back to an older one. After you update again, Dorack sends the messages that are less than 24 hours old. If you no longer need the connection, delete it. |
 
 When Dorack stops, its messages stop too. Use a monitoring tool that runs elsewhere to watch the server
