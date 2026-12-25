@@ -339,7 +339,7 @@ const seedRunbooks = [
     category: "sop" as const,
     status: "completed" as const,
     markdown:
-      "# Welcome\n\nDorack is a homelab control-plane dashboard. This runbook is a placeholder — replace with your own operational notes.\n\nSee [[node:k8s-cluster]] and [[node:ns-app]] for sample topology links.",
+      "# Welcome\n\nDorack shows your servers, virtual machines, Kubernetes and apps on one map. This runbook is an example. Replace it with your own notes.\n\nSee [[node:k8s-cluster]] and [[node:ns-app]] for sample topology links.",
     nodeRefs: ["k8s-cluster", "ns-app"],
   },
 ];

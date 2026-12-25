@@ -9,7 +9,7 @@ export default defineConfig({
     starlight({
       title: 'Dorack',
       description:
-        'Self-hosted homelab map with status, connections and node-linked runbooks.',
+        'Self-hosted infrastructure map with status, connections and node-linked runbooks.',
       logo: { light: './src/assets/dorack-light.svg', dark: './src/assets/dorack-dark.svg', alt: 'Dorack', replacesTitle: true },
       customCss: [
         '@fontsource-variable/pretendard/dynamic-subset.css',

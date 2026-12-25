@@ -3,6 +3,18 @@
 This page is for changing Dorack. To install it, see the
 [Quickstart](https://dorack.dev/docs/).
 
+## Where things are
+
+- [`web/`](web): the web interface, with Vite, React and TypeScript. React Flow
+  and dagre draw the map.
+- [`api/`](api): the server, with Hono and Drizzle on PostgreSQL. Its schemas are
+  `inventory` (nodes and connections), `docs` (runbooks), `monitoring` (alerts) and
+  `auth` (users and sessions).
+- [`agent/`](agent): `dorack-agent`, a Go service for Linux and Windows.
+- [`deploy/`](deploy): the Kubernetes manifests.
+- [`site/`](site): [dorack.dev](https://dorack.dev) and its guide, with Astro and Starlight.
+- [`readme/`](readme): the translations and the pictures of the README.
+
 ## Run the dev servers
 
 You need Node.js 22, pnpm and Docker. Start a database that only this computer
@@ -27,8 +39,9 @@ export POSTGRES_HOST=localhost POSTGRES_DB=dorack \
 pnpm dev   # web: http://localhost:5173, API: port 3001
 ```
 
-The API creates the tables on start. It prints the admin password once, unless
-you set `DORACK_ADMIN_PASSWORD`. [`api/.env.example`](api/.env.example) lists
+The API creates the tables on start. On a database without users it also creates
+`admin`, and prints the password once unless you set `DORACK_ADMIN_PASSWORD`. Once a
+user exists, that setting does nothing. [`api/.env.example`](api/.env.example) lists
 the settings.
 
 ## Build and run the image
@@ -57,6 +70,19 @@ node scripts/test-compose-install.mjs /tmp/compose.yaml
 
 The test follows the install, backup and restore steps of the guide in a
 separate project, and removes it afterwards.
+
+## Published images
+
+The release workflow publishes two tags for an image: the exact version and
+`sha-<commit>`. There is no `latest`, because a restart could then change what is
+running. Each tag comes from exactly one build, and
+[`scripts/check-release-tags.py`](scripts/check-release-tags.py) checks this in CI.
+
+A tag can still be moved in a registry, so pin the digest in a deployment:
+
+```text
+ghcr.io/sdin99/dorack@sha256:...
+```
 
 ## Dev pod on Kubernetes
 
@@ -173,4 +199,20 @@ where nothing else uses the network 192.0.2.0/24:
 ```sh
 docker compose -f e2e/docs-shots.yaml run --build --rm shots
 docker compose -f e2e/docs-shots.yaml down -v
+```
+
+## README
+
+The README is in English, and [`readme/`](readme) has its translations. Change all
+of them together. `scripts/check-docs-translations.py` reports a translation that
+is older than the English text. If a change in English needs none in a
+translation, record that you checked it with a comment on its last line:
+`<!-- sourceCommit: … -->`.
+
+[`e2e/readme-shots.yaml`](e2e/readme-shots.yaml) takes the pictures, in the same
+way as those of the guide:
+
+```sh
+docker compose -f e2e/readme-shots.yaml run --build --rm shots
+docker compose -f e2e/readme-shots.yaml down -v
 ```

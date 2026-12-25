@@ -1587,7 +1587,7 @@
     "kept": "Keep the saved address",
     "addressHint": "Stored encrypted. It cannot be shown again after you save it.",
     "name": "Name",
-    "nameSample": "Example: Homelab alerts",
+    "nameSample": "Example: Server alerts",
     "edit": "Edit",
     "editNamed": "Edit {{name}}",
     "scope": "Nodes",

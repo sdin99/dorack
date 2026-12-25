@@ -3,7 +3,7 @@ title: Concepts
 description: What nodes, software, connections, checks, and runbooks are.
 ---
 
-Dorack describes a homelab with five things.
+Dorack describes your infrastructure with five things.
 
 | Concept | Meaning | Example |
 | --- | --- | --- |

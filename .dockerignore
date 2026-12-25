@@ -33,6 +33,7 @@ agent
 site
 examples
 deploy
+readme
 scripts
 compose*.yaml
 

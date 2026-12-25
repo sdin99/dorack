@@ -1,0 +1,99 @@
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../site/src/assets/dorack-dark.svg">
+  <img src="../site/src/assets/dorack-light.svg" alt="Dorack" width="190">
+</picture>
+
+# インフラを1枚の図に
+
+Dorackは、サーバー、仮想マシン、Kubernetes、アプリの状態とつながり、手順書をまとめて管理します。<br>
+自分のサーバーに入れて使うオープンソースです。
+
+[**インストール**](#インストール) · [ドキュメント（英語）](https://dorack.dev/docs/) · [dorack.dev](https://dorack.dev) · [リリース](https://github.com/sdin99/dorack/releases)
+
+[English](../README.md) · [한국어](README.ko.md) · 日本語 · [简体中文](README.zh-CN.md) · [Deutsch](README.de.md)
+
+[![リリース](https://img.shields.io/github/v/release/sdin99/dorack?label=release&color=155cc5)](https://github.com/sdin99/dorack/releases)
+[![テスト](https://github.com/sdin99/dorack/actions/workflows/e2e.yml/badge.svg?branch=main)](https://github.com/sdin99/dorack/actions/workflows/e2e.yml)
+[![ライセンス](https://img.shields.io/badge/license-AGPL--3.0-155cc5)](../LICENSE)
+
+</div>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/map-en-dark.webp">
+  <img src="images/map-en-light.webp" alt="マップの画面。ルーター、3台のホスト、共有フォルダー、仮想マシン、コンテナがつながり、右側に選んだホストの検査結果とCPU、メモリ、ディスクの使用量が表示されている">
+</picture>
+
+## 主な機能
+
+### つながりをマップで確認
+
+ホスト、仮想マシン、コンテナ、共有フォルダー、アプリをマップに追加してつなぎます。ノードを開くと、それが止まったときに影響を受けるノードが **Impact** に並びます。
+
+### 障害1件につき、メッセージは1通
+
+1台のサーバーが止まってほかのノードも止まったときは、原因のサーバーを知らせ、一緒に止まったノードをその下にまとめます。Discord、Telegram、Microsoft Teams、ntfy、メールで受け取れます。Webhookでほかのプログラムに渡すこともできます。
+
+### 直し方をノードのそばに
+
+手順書（ランブック）はMarkdownで書き、ノードに結び付けます。障害が起きたノードを開けば、その手順書がすぐに見つかります。Gitリポジトリと同期でき、以前の版も確認できます。
+
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/alerts-en-dark.webp">
+  <img src="images/alerts-en-light.webp" alt="アラート1件。NASの障害と、一緒に失敗した4件の検査" width="49%">
+</picture>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/runbook-en-dark.webp">
+  <img src="images/runbook-en-light.webp" alt="データベースを復元する手順書。本文に出てくるノードへ移動できる" width="49%">
+</picture>
+
+</div>
+
+### AIに見せるのは選んだノードだけ
+
+ClaudeやCodexをMCPで接続します。共有するノードと期間を決め、手順書を読むだけにするか、変更の提案も許可するかを選べます。自分で有効にするまで、すべてオフです。
+
+## 確認できる対象
+
+| 対象 | 確認方法 |
+| --- | --- |
+| **LinuxとWindowsのサーバー** | [dorack-agent](https://dorack.dev/docs/agent/)がCPU、メモリ、ディスク、GPUの使用量を5秒ごとに送ります。ポートは開かず、リモートからの命令も受け付けません。 |
+| **エージェントを入れられない機器** | TCPとHTTPで応答を確認します。 |
+| **プラットフォーム** | [Kubernetes、Proxmox VE、PostgreSQL、CloudNativePG、node_exporter](https://dorack.dev/docs/adapters/) |
+| **AIサーバー** | [Ollama、vLLM、llama.cpp、ComfyUIなど11種類](https://dorack.dev/docs/ai-servers/)をアドレスだけで確認します。MCPサーバーも登録できます。 |
+
+## インストール
+
+DockerとDocker Compose v2が入ったx86-64のサーバーが必要です。
+
+```bash
+mkdir -m 700 dorack && cd dorack
+curl -fsSLO https://github.com/sdin99/dorack/releases/latest/download/compose.yaml
+docker compose run --rm init >> .env
+docker compose up -d --wait
+```
+
+そのサーバーで <http://localhost:18301> を開き、`admin` でサインインします。パスワードは `.env` ファイルの
+`DORACK_ADMIN_PASSWORD` の値です。このファイルには暗号化キーも入っているため、バックアップと一緒に安全な場所に保管してください。
+
+- [ほかのコンピューターから開く](https://dorack.dev/docs/compose/#open-from-other-computers)
+- [Windowsに入れる](https://dorack.dev/docs/compose/#install-on-windows)、[Kubernetesに入れる](https://dorack.dev/docs/kubernetes/)
+- [バックアップと更新](https://dorack.dev/docs/backup/)
+- [2要素認証を有効にする](https://dorack.dev/docs/sign-in/)、[管理者のパスワードをなくしたとき](https://dorack.dev/docs/troubleshooting/#lost-the-admin-password)
+
+Dorackはまだバージョン1.0に達していません。更新する前に[リリースノート](https://github.com/sdin99/dorack/releases)を確認してください。アプリとドキュメントは英語と韓国語で提供しており、上の画面は英語版です。
+
+## 参加する
+
+問題や提案は[issue](https://github.com/sdin99/dorack/issues)で知らせてください。パスワード、トークン、内部ネットワークのアドレスは書かないでください。ビルドや変更の方法は[Developing Dorack](../DEVELOPMENT.md)（英語）にあります。
+
+この日本語版は、日本語を母語とする人の確認を受けていません。不自然な表現があれば、issueで教えてください。
+
+## ライセンス
+
+サーバー、Webアプリ、リモートMCPサーバーには[GNU AGPLバージョン3](../LICENSE)だけが適用されます。単体で使う[PCアダプター](../web/public/dorack-pc.mjs)は[Apache 2.0](../LICENSES/Apache-2.0.txt)です。イメージを公開したり、変更した版をサービスとして提供したりする前に、[ライセンスの説明](../LICENSING.md)を確認してください。名前とロゴの扱いは[ブランドガイドライン](../TRADEMARKS.md)にあります。
+
+<!-- sourceCommit: 3f079a9ce7a58250b851d5c077898a93b39f1988 -->

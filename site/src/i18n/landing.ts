@@ -11,9 +11,9 @@
 export const landing = {
   en: {
     lang: "en",
-    title: "Dorack: your homelab on one map",
+    title: "Dorack: your infrastructure on one map",
     description:
-      "Dorack draws the servers, virtual machines, Kubernetes and apps in your homelab on one map, with their status, connections and runbooks. Self-hosted and open source.",
+      "Dorack draws your servers, virtual machines, Kubernetes and apps on one map, with their status, connections and runbooks. Self-hosted and open source.",
     docsHref: "/docs/",
     homeAria: "Dorack home",
     navAria: "On this page",
@@ -30,7 +30,7 @@ export const landing = {
     heroTitle1: "When the NAS goes down,",
     heroTitle2: "what goes down with it?",
     heroLede:
-      "Dorack draws the servers, virtual machines, Kubernetes and apps in your homelab on one map. Status, connections and the way to fix things are all in the same place.",
+      "Dorack draws your servers, virtual machines, Kubernetes and apps on one map. Status, connections and the way to fix things are all in the same place.",
     ctaInstall: "Install",
     ctaDocs: "Read the docs",
     mapAria: "Example",
@@ -89,9 +89,9 @@ export const landing = {
   },
   ko: {
     lang: "ko",
-    title: "Dorack: 홈랩을 지도 한 장으로",
+    title: "Dorack: 인프라를 지도 한 장에",
     description:
-      "Dorack은 홈랩의 서버, 가상 머신, 쿠버네티스, 앱을 지도 한 장에 그리고 상태와 연결, 런북을 함께 보여 줍니다. 직접 설치해서 쓰는 오픈소스입니다.",
+      "Dorack은 서버, 가상 머신, 쿠버네티스, 앱을 지도 한 장에 그리고 상태와 연결, 런북을 함께 보여 줍니다. 직접 설치해서 쓰는 오픈소스입니다.",
     docsHref: "/ko/docs/",
     homeAria: "Dorack 홈",
     navAria: "이 페이지의 내용",
@@ -107,7 +107,7 @@ export const landing = {
     themeDark: "다크",
     heroTitle1: "NAS가 멈추면",
     heroTitle2: "무엇이 같이 멈추나요?",
-    heroLede: "Dorack은 홈랩의 서버, 가상 머신, 쿠버네티스, 앱을 지도 한 장에 그립니다. 상태와 연결, 고치는 방법까지 같은 자리에서 봅니다.",
+    heroLede: "Dorack은 서버, 가상 머신, 쿠버네티스, 앱을 지도 한 장에 그립니다. 상태와 연결, 고치는 방법까지 같은 자리에서 봅니다.",
     ctaInstall: "설치하기",
     ctaDocs: "문서 보기",
     mapAria: "예시 상황",
