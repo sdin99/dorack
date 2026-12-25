@@ -23,7 +23,9 @@ test("Discord is chosen, tested, connected without showing its address again, ch
   const tried: unknown[] = [];
   let answer = { status: 502, json: { error: "gone" } as object };
   await page.route("**" + api + "/test", route => { tried.push(route.request().postDataJSON()); return route.fulfill(answer); });
-  const node = { id: "e2e-notify-node", name: "e2e-notify-node", type: "host", tags: ["e2e-core", "e2e-lab"] };
+  // A deleted node keeps its id, so each run needs its own.
+  const id = "e2e-notify-" + Date.now();
+  const node = { id, name: id, type: "host", tags: ["e2e-core", "e2e-lab"] };
   expect((await page.request.post("/api/nodes", { data: node })).ok()).toBe(true);
   try {
     await page.goto("/settings/notifications");
