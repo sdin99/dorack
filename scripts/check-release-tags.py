@@ -15,7 +15,7 @@ different set, and nobody found out until the registry was inspected.
 
 The overlay that consumes this image pins a digest, so neither bug broke a
 deployment. They broke the promise the tag names make, which is the promise
-the README tells other people to rely on.
+DEVELOPMENT.md tells other people to rely on.
 
 WHAT THIS IS NOT: proof that the registry is clean. It reads a file, and the
 fault above was only visible in the registry — a tag that moved yesterday
