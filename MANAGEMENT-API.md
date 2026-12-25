@@ -201,6 +201,16 @@ Subscribe to server-sent events at `GET /api/events`. The server sends
 on either event and on `connected` after reconnecting. Refresh inventory
 periodically to catch expired results.
 
+Manage the channels that receive failures and recoveries under
+`/api/notifications`. `POST` creates a channel and `PATCH /:id` changes one.
+Both take `kind` (`discord`), `name`, `address` (the webhook URL), `tags` (a
+list, or null for every node) and `lang` (`ko` or `en`). Leave `address` out of
+a `PATCH` to keep the saved one. No response contains the address. When
+messages do not arrive, `failing` gives the reason and the time of the first
+failure. `POST /test` sends a test message to an `address`, or to a saved
+channel by its `id`. `PATCH /settings` with `baseUrl` sets the address that
+messages link to.
+
 ## PostgreSQL checks
 
 For a preview, send this body to `POST /api/nodes/worker-02/probe/test`.

@@ -13,7 +13,7 @@ Dorack uses the default for any variable you do not set. A default of `—` mean
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `DORACK_AUTH_SECRET` | Random | Encryption key that protects sign-in sessions, API keys and two-factor authentication. Create it with `openssl rand -base64 48`. |
+| `DORACK_AUTH_SECRET` | Random | Encryption key that protects sign-in sessions, API keys, two-factor authentication and the addresses of notification channels. Create it with `openssl rand -base64 48`. |
 | `DORACK_ADMIN_USERNAME` | `admin` | User name of the first administrator |
 | `DORACK_ADMIN_PASSWORD` | Random | Password of the first administrator. If it is empty, Dorack creates one on the first start and prints it to the log once. |
 | `DORACK_COOKIE_SECURE` | `true` | Sends the sign-in session over HTTPS only. Change it to `false` only when you open Dorack over HTTP. |
@@ -22,8 +22,8 @@ Dorack uses the default for any variable you do not set. A default of `—` mean
 
 :::caution[Keep `DORACK_AUTH_SECRET` fixed]
 If this value is empty or an example value, Dorack creates a new one on every start. Each restart then signs
-everyone out, and API keys and [two-factor](/docs/sign-in/) codes stop working. AI connections and external
-access for API keys stay off too.
+everyone out, and API keys and [two-factor](/docs/sign-in/) codes stop working. AI connections, external
+access for API keys and [notifications](/docs/notifications/) stay off too.
 
 Changing the value later has the same effect, so set it once when you install. With Docker Compose, `init` creates
 it for you. If you run several copies of Dorack, use the same value for all of them.
