@@ -2,14 +2,14 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode,
 import { Trans, useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { Qr } from "@/components/Qr";
-import { channelError, messengerNames } from "@/lib/channel-error";
+import { channelError } from "@/lib/channel-error";
 import { findTelegramChat, readTelegramBot, type BotSource, type ChannelView, type TelegramChat } from "@/lib/data-source/api";
 import { useIsDesktop } from "@/lib/use-is-desktop";
 import { Choice, codeOf, Step } from "./ConnectParts";
 
 const WAIT_MS = 10 * 60_000;
 type Bot = { token: string; username: string };
-const app = messengerNames.telegram;
+const app = "Telegram";
 // Enter in a field asks about that field. It does not save the whole form.
 const onEnter = (act: () => void) => (e: KeyboardEvent) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); act(); } };
 

@@ -4,10 +4,11 @@ import { GuideLink } from "@/components/GuideLink";
 import { useDorack } from "@/lib/data-source/DorackData";
 import {
   deleteChannel, saveChannel, testChannel,
-  type ChannelInput, type ChannelView, type Messenger, type TelegramChat,
+  type ChannelInput, type ChannelView, type MailAccount, type Messenger, type TelegramChat,
 } from "@/lib/data-source/api";
-import { channelError, messengerNames } from "@/lib/channel-error";
+import { channelError, messengerName } from "@/lib/channel-error";
 import { Choice, codeOf, Logo, Step, type Place } from "./ConnectParts";
+import { mailDraft, mailPlace, MailSteps, MailZone } from "./MailSteps";
 import { ntfyDraft, ntfyPlace, NtfySteps } from "./NtfySteps";
 import { TelegramSteps } from "./TelegramSteps";
 import { webhookDraft, webhookPlace, WebhookSteps } from "./WebhookSteps";
@@ -15,14 +16,14 @@ import { webhookDraft, webhookPlace, WebhookSteps } from "./WebhookSteps";
 // Errors about the place belong next to it. The others are about the rest of the form.
 const ofForm = ["name", "tags", "secret", "many", "missing", "failed"].map(code => "notify.error." + code);
 
-export function ChannelForm({ kind, channel, onCancel, onDone }: {
-  kind: Messenger; channel?: ChannelView; onCancel: () => void; onDone: () => Promise<void>;
+export function ChannelForm({ kind, channel, account, onCancel, onDone }: {
+  kind: Messenger; channel?: ChannelView; account?: MailAccount | null; onCancel: () => void; onDone: () => Promise<void>;
 }) {
   const { t, i18n } = useTranslation();
   const { NODES } = useDorack();
-  const id = useId(), app = messengerNames[kind];
+  const id = useId(), app = messengerName(t, kind);
   const [initialLang] = useState<"ko" | "en">(channel?.lang ?? (i18n.resolvedLanguage === "ko" ? "ko" : "en"));
-  const [initialName] = useState(channel?.name ?? (kind === "ntfy" ? t("notify.ntfy.mine") : ""));
+  const [initialName] = useState(channel?.name ?? (kind === "ntfy" || kind === "mail" ? t(`notify.${kind}.mine`) : ""));
   const [name, setName] = useState(initialName);
   // The webhook address, or the bot token. Telegram checks a token before anything else can be done with it.
   const [typed, setTyped] = useState("");
@@ -30,12 +31,13 @@ export function ChannelForm({ kind, channel, onCancel, onDone }: {
   const [chat, setChat] = useState<TelegramChat | null>(null);
   const [firstNtfy] = useState(() => ntfyDraft(channel)), [ntfy, setNtfy] = useState(firstNtfy);
   const [firstHook] = useState(() => webhookDraft(channel)), [hook, setHook] = useState(firstHook);
+  const [firstMail] = useState(() => mailDraft(channel, account)), [mail, setMail] = useState(firstMail);
   const [some, setSome] = useState(!!channel?.tags);
   const [tags, setTags] = useState<string[]>(channel?.tags ?? []);
   const [lang, setLang] = useState(initialLang);
   const [busy, setBusy] = useState<"test" | "save" | "delete" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tested, setTested] = useState<{ status?: number } | null>(null);
+  const [tested, setTested] = useState<{ status?: number; refused?: string[] } | null>(null);
   const confirm = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLInputElement>(null);
 
@@ -49,6 +51,7 @@ export function ChannelForm({ kind, channel, onCancel, onDone }: {
     telegram: () => ({ target: { token: bot?.token, chat: chat ?? undefined }, dirty: !!typed || !!chat,
       ready: secret === bot?.token && ((!!channel && channel.chat !== null) || (!!bot && !!chat)) }),
     ntfy: () => ntfyPlace(ntfy, firstNtfy, channel),
+    mail: () => mailPlace(mail, firstMail, channel, account),
     webhook: () => webhookPlace(hook, firstHook, channel),
   };
   const { target, ready: placed, dirty: replaced } = places[kind]();
@@ -78,9 +81,10 @@ export function ChannelForm({ kind, channel, onCancel, onDone }: {
   }
   const submit = (e: FormEvent) => { e.preventDefault(); if (ready) void run("save", () => saveChannel(input, channel?.id)); };
   const test = <button type="button" className="settings-btn" data-testid="channel-test" disabled={!!busy || !placed}
-    onClick={() => void run("test", () => testChannel({ kind, ...target, lang, id: channel?.id }))}>{t(busy === "test" ? "notify.testing" : "notify.test")}</button>;
+    onClick={() => void run("test", () => testChannel({ kind, ...target, lang, id: channel?.id, ...(kind === "mail" ? { name: name.trim() } : {}) }))}>{t(busy === "test" ? "notify.testing" : "notify.test")}</button>;
   const result = error && !ofForm.includes(error) ? <p role="alert" className="settings-err">{t(error, { app })}</p>
-    : tested && <p role="status" className="settings-ok">{t(kind === "webhook" ? "notify.webhook.tested" : "notify.tested", { app, status: tested.status })}</p>;
+    : tested?.refused ? <p role="alert" className="settings-err">{t("notify.mail.refused", { list: tested.refused.join(", ") })}</p>
+    : tested && <p role="status" className="settings-ok">{t(kind === "webhook" || kind === "mail" ? `notify.${kind}.tested` : "notify.tested", { app, status: tested.status })}</p>;
   const steps = { channel, field, tested: !!tested, test, result };
 
   return <form onSubmit={submit} data-testid="channel-form" aria-labelledby={id} data-leave={busy ? "busy" : dirty ? "draft" : undefined}>
@@ -101,6 +105,7 @@ export function ChannelForm({ kind, channel, onCancel, onDone }: {
           if (!name.trim()) setName(found.type === "private" ? t("notify.telegram.mine") : found.title.slice(0, 60));
         }} field={field} test={test} result={result} />
       : kind === "ntfy" ? <NtfySteps {...steps} draft={ntfy} onDraft={moved(setNtfy)} />
+      : kind === "mail" ? <MailSteps {...steps} account={account} draft={mail} first={firstMail} onDraft={moved(setMail)} />
       : kind === "webhook" ? <WebhookSteps {...steps} draft={hook} onDraft={moved(setHook)} /> : <>
         {!channel && <Step no={1} done={!!tested} title={t("notify.step.make")}>
           <p><Trans t={t} i18nKey="notify.step.makeHint" components={{ b: <b /> }} /></p>
@@ -138,6 +143,7 @@ export function ChannelForm({ kind, channel, onCancel, onDone }: {
               {!all.length && <p className="settings-field-hint">{t("notify.noTags")}</p>}
             </div>}
           </div>
+          {kind === "mail" && <MailZone draft={mail} onDraft={changed(setMail)} />}
         </div>
         {error && ofForm.includes(error) && <p role="alert" className="settings-err">{t(error, { app })}</p>}
         <div className="settings-subcard-actions">

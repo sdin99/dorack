@@ -4,14 +4,11 @@ import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { GuideLink } from "@/components/GuideLink";
 import { fetchNotifications, notificationsKey, saveBaseUrl, type ChannelView, type Messenger } from "@/lib/data-source/api";
-import { channelError, messengerNames } from "@/lib/channel-error";
+import { channelError, messengerName, messengers } from "@/lib/channel-error";
 import { ChannelForm } from "./ChannelForm";
 import { codeOf, Logo } from "./ConnectParts";
 import { GuardSettings } from "./SettingsGuard";
 import "./Notifications.css";
-
-// Only what Dorack can really send to.
-const messengers = Object.keys(messengerNames) as Messenger[];
 
 type View = { page: "list" } | { page: "pick" } | { page: "connect"; kind: Messenger; channel?: ChannelView };
 
@@ -51,7 +48,7 @@ export function Notifications({ backSlot }: { backSlot: HTMLElement | null }) {
       {backSlot && createPortal(<button onClick={back}>← {t("notify.title")}</button>, backSlot)}
       <button className="nc-back" onClick={back}>← {t("notify.title")}</button>
     </>}
-    {view.page === "connect" ? <ChannelForm kind={view.kind} channel={view.channel} onCancel={back} onDone={done} /> : <>
+    {view.page === "connect" ? <ChannelForm kind={view.kind} channel={view.channel} account={data?.mail} onCancel={back} onDone={done} /> : <>
       <div className="settings-panel-title settings-panel-head">
         <h2 tabIndex={-1}>{t(view.page === "pick" ? "notify.add" : "notify.title")}</h2>
         <GuideLink page="notifications/" />
@@ -62,7 +59,7 @@ export function Notifications({ backSlot }: { backSlot: HTMLElement | null }) {
         <h3 className="nc-ask">{t("notify.pick")}</h3>
         <ul className="nc-tiles">{messengers.map(kind => <li key={kind}>
           <button className="nc-tile" data-testid={"messenger-" + kind} disabled={!data.available} onClick={() => go({ page: "connect", kind })}>
-            <Logo kind={kind} /><span><b>{messengerNames[kind]}</b><small>{t("notify.kind." + kind)}</small></span>
+            <Logo kind={kind} /><span><b>{messengerName(t, kind)}</b><small>{t("notify.kind." + kind)}</small></span>
           </button>
         </li>)}</ul>
       </>}
@@ -75,9 +72,9 @@ export function Notifications({ backSlot }: { backSlot: HTMLElement | null }) {
           <Logo kind={channel.kind} />
           <div>
             <div className="settings-field-label">{channel.name}</div>
-            <div className="settings-field-hint">{[messengerNames[channel.kind], channel.tags ? channel.tags.map(tag => "#" + tag).join(", ") : t("notify.all"),
+            <div className="settings-field-hint">{[messengerName(t, channel.kind), channel.tags ? channel.tags.map(tag => "#" + tag).join(", ") : t("notify.all"),
               channel.lastSentAt ? t("notify.lastSent", { time: when(channel.lastSentAt) }) : t("notify.neverSent")].join(" · ")}</div>
-            {channel.failing && <div className="settings-err" role="alert">{t("notify.notSent", { time: when(channel.failing.since) })} · {t(channelError(channel.failing.error, channel.kind), { app: messengerNames[channel.kind] })}</div>}
+            {channel.failing && <div className="settings-err" role="alert">{t("notify.notSent", { time: when(channel.failing.since) })} · {t(channelError(channel.failing.error, channel.kind), { app: messengerName(t, channel.kind) })}</div>}
           </div>
           <button id={"edit-" + channel.id} className="settings-btn" aria-label={t("notify.editNamed", { name: channel.name })}
             onClick={() => go({ page: "connect", kind: channel.kind, channel })}>{t("notify.edit")}</button>
