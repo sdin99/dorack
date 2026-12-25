@@ -1,5 +1,5 @@
-// Channels that get messages about outages. A webhook address or a bot token is
-// a secret: it can be replaced, but never read back.
+// Channels that get messages about outages. A webhook address, a token or the
+// value of a header is a secret: it can be replaced, but never read back.
 
 import { randomUUID } from "node:crypto";
 import { asc, count, eq } from "drizzle-orm";
@@ -11,8 +11,10 @@ import { rateLimit } from "../lib/ratelimit.js";
 import { discordWebhook } from "../notify/discord.js";
 import { testNotice, type Lang } from "../notify/message.js";
 import { deliver, healthy, isFailing, isFinal, openAddress, readBaseUrl, sealAddress } from "../notify/runtime.js";
-import type { Kind } from "../notify/send.js";
+import { accessToken, readNtfy, topicName } from "../notify/ntfy.js";
+import { webAddress, type Kind } from "../notify/send.js";
 import { botToken, chatId, chatOf, findChat, readBot, readChat, readTarget } from "../notify/telegram.js";
+import { headerName, headerValue, readWebhook, webhookUrl } from "../notify/webhook.js";
 
 export const notificationsRoutes = new Hono();
 notificationsRoutes.use("*", async (c, next) => {
@@ -24,14 +26,28 @@ const MAX_CHANNELS = 20;
 
 type Row = typeof channels.$inferSelect;
 const targetOf = (row: Row) => readTarget(openAddress(row) ?? "");
+/** What the settings may show of a place. */
+function placeOf(row: Row) {
+  if (row.kind === "telegram") return { chat: targetOf(row)?.chat ?? null };
+  if (row.kind === "ntfy") {
+    const saved = readNtfy(openAddress(row) ?? "");
+    return { ntfy: saved && { server: saved.server, topic: saved.topic, signedIn: !!saved.token } };
+  }
+  if (row.kind === "webhook") {
+    const saved = readWebhook(openAddress(row) ?? "");
+    return { webhook: saved && { host: new URL(saved.url).host, header: saved.header?.name ?? null } };
+  }
+  return {};
+}
 const view = (row: Row) => ({
   id: row.id, kind: row.kind, name: row.name, tags: row.tags, lang: row.lang, lastSentAt: row.lastSentAt,
-  ...(row.kind === "telegram" ? { chat: targetOf(row)?.chat ?? null } : {}),
+  ...placeOf(row),
   failing: isFailing(row) ? { error: row.error, since: row.failingSince, stopped: isFinal(row.error) } : null,
 });
 
-type Input = Partial<Record<"kind" | "name" | "address" | "token" | "chat" | "tags" | "lang" | "id", unknown>>;
-const isKind = (value: unknown): value is Kind => value === "discord" || value === "telegram";
+type Input = Partial<Record<"kind" | "name" | "address" | "token" | "chat" | "server" | "topic" | "header" | "tags" | "lang" | "id", unknown>>;
+const parts = { discord: ["address"], telegram: ["token", "chat"], ntfy: ["server", "topic", "token"], webhook: ["address", "header"] } satisfies Record<Kind, (keyof Input)[]>;
+const isKind = (value: unknown): value is Kind => typeof value === "string" && Object.hasOwn(parts, value);
 const isLang = (value: unknown): value is Lang => value === "ko" || value === "en";
 
 function settingsOf({ kind, name, tags, lang }: Input) {
@@ -43,13 +59,38 @@ function settingsOf({ kind, name, tags, lang }: Input) {
   return { kind, name: name.trim(), lang, tags: tags && [...new Set(tags as string[])] };
 }
 
-const gives = ({ kind, address, token, chat }: Input) => (kind === "discord" ? [address] : [token, chat]).some(value => value !== undefined);
+const gives = (input: Input) => isKind(input.kind) && parts[input.kind].some(part => input[part] !== undefined);
 
 /** What is sealed for a channel, or what is wrong with it. A part that is left out stays as it is saved. */
-function secretOf(input: Input, saved?: Row): { secret: string } | "address" | "token" | "chat" {
+function secretOf(input: Input, saved?: Row): { secret: string } | "address" | "token" | "chat" | "host" | "topic" | "access" | "url" | "header" | "again" {
   if (input.kind === "discord") {
     const secret = discordWebhook(input.address);
     return secret ? { secret } : "address";
+  }
+  // A saved token or header belongs to the server it was typed for. It must not
+  // go to another one just because the address was changed.
+  if (input.kind === "ntfy") {
+    const old = saved && readNtfy(openAddress(saved) ?? "");
+    const server = input.server === undefined ? old?.server : webAddress(input.server), topic = input.topic === undefined ? old?.topic : topicName(input.topic);
+    if (!server) return "host";
+    if (!topic) return "topic";
+    if (input.token === undefined && old?.token && old.server !== server) return "again";
+    const token = input.token === undefined ? old?.token : input.token === null ? undefined : accessToken(input.token);
+    return token === null ? "access" : { secret: JSON.stringify({ server, topic, token }) };
+  }
+  if (input.kind === "webhook") {
+    const old = saved && readWebhook(openAddress(saved) ?? "");
+    const url = input.address === undefined ? old?.url : webhookUrl(input.address);
+    if (!url) return "url";
+    if (input.header === null) return { secret: JSON.stringify({ url }) };
+    const given = input.header as { name?: unknown; value?: unknown } | undefined;
+    if (given?.value === undefined) {
+      if (!given && !old?.header) return { secret: JSON.stringify({ url }) };
+      if (!old?.header) return "header";
+      if (new URL(old.url).origin !== new URL(url).origin) return "again";
+    }
+    const name = given ? headerName(given.name) : old!.header!.name, value = given?.value === undefined ? old!.header!.value : headerValue(given.value);
+    return name && value ? { secret: JSON.stringify({ url, header: { name, value } }) } : "header";
   }
   const old = saved && targetOf(saved);
   const token = input.token === undefined ? old?.token : botToken(input.token), chat = input.chat === undefined ? old?.chat : chatOf(input.chat);
@@ -116,7 +157,7 @@ notificationsRoutes.post("/test", async c => {
   // It works, so stop waiting with what is left to send.
   if (saved && !fresh) await db.update(channels).set({ ...healthy, ...(sent.secret ? { secret: sealAddress(saved.id, sent.secret) } : {}) })
     .where(eq(channels.id, saved.id));
-  return c.json({ ok: true });
+  return c.json({ ok: true, status: sent.status });
 });
 
 // ── Telegram: which bot, and which chat ──
@@ -151,16 +192,7 @@ notificationsRoutes.post("/telegram/chat", async c => {
 notificationsRoutes.patch("/settings", async c => {
   const { baseUrl } = await c.req.json<{ baseUrl?: unknown }>().catch(() => ({ baseUrl: undefined }));
   const address = baseUrl === null ? null : webAddress(baseUrl);
-  if (address === undefined) return c.json({ error: "baseUrl" }, 400);
+  if (baseUrl !== null && !address) return c.json({ error: "baseUrl" }, 400);
   await db.insert(notifySettings).values({ id: 1, baseUrl: address }).onConflictDoUpdate({ target: notifySettings.id, set: { baseUrl: address } });
   return c.json({ baseUrl: address });
 });
-
-// Dorack itself lives at the root of its address.
-function webAddress(value: unknown) {
-  if (typeof value !== "string" || value.length > 300) return;
-  try {
-    const url = new URL(value.trim());
-    if (["http:", "https:"].includes(url.protocol) && !url.username && !url.password && url.pathname === "/" && !url.search && !url.hash) return url.origin;
-  } catch { /* not an address */ }
-}

@@ -19,6 +19,17 @@ export type Notice = {
   /** Shown in the reader's own time zone where the messenger can do that. */
   at?: number; line: string; lists: { title: string; names: string[] }[];
   runbooks: { title: string; url?: string }[]; url?: string;
+  /** The line for places that cannot show a time to each reader: how long it has lasted. */
+  brief: string;
+  /** The same outage has the same one when it is over. */
+  id: string;
+  /** For programs. */
+  facts: Facts;
+};
+export type Facts = {
+  node: { id: string; name: string; tags: string[]; program: string | null };
+  reason: { code: string; text: string } | null; since: number; recoveredAt: number | null;
+  others: string[]; remaining: string[];
 };
 
 const reasons: Record<string, [ko: string, en: string]> = {
@@ -74,20 +85,20 @@ export function reasonFor(message?: string): Reason | null {
 const texts = {
   ko: {
     failed: (what: string) => what + " 장애", recovered: (what: string) => what + " 복구",
-    since: "{{time}}부터", back: "{{time}}", down: (time: string) => "장애 시간 " + time,
+    since: "{{time}}부터", ago: (time: string) => time + " 전부터", now: "방금부터", back: "{{time}}", down: (time: string) => "장애 시간 " + time,
     others: (n: number) => `함께 실패한 노드 ${n}개`, alsoBack: (n: number) => `함께 복구된 노드 ${n}개`,
     remaining: (n: number) => `아직 복구되지 않은 노드 ${n}개`, more: (n: number) => `외 ${n}개`,
     runbooks: "런북", open: "도락에서 열기", units: ["일", "시간", "분"], moment: "1분 미만",
-    test: ["테스트 알림", "장애와 복구 알림을 이곳으로 보냅니다."],
+    test: ["테스트 알림", "장애와 복구 알림을 이곳으로 보냅니다.", "예시 노드"],
   },
   en: {
     failed: (what: string) => what + " is down", recovered: (what: string) => what + " recovered",
-    since: "Since {{time}}", back: "{{time}}", down: (time: string) => "Down for " + time,
+    since: "Since {{time}}", ago: (time: string) => "For " + time, now: "Since just now", back: "{{time}}", down: (time: string) => "Down for " + time,
     others: (n: number) => `Failed along with it: ${n} ${n === 1 ? "node" : "nodes"}`,
     alsoBack: (n: number) => `Also recovered: ${n} ${n === 1 ? "node" : "nodes"}`,
     remaining: (n: number) => `Not recovered yet: ${n} ${n === 1 ? "node" : "nodes"}`, more: (n: number) => `and ${n} more`,
     runbooks: "Runbooks", open: "Open in Dorack", units: [" d", " h", " min"], moment: "less than a minute",
-    test: ["Test alert", "This channel will receive failures and recoveries."],
+    test: ["Test alert", "Failures and recoveries will be sent here.", "Example node"],
   },
 } satisfies Record<Lang, object>;
 export const textsOf = (lang: Lang) => texts[lang];
@@ -116,25 +127,39 @@ export type Channel = Scope & { lang: Lang; baseUrl: string | null };
 export const linkTo = (baseUrl: string | null, path: string) => baseUrl ? baseUrl.replace(/\/+$/, "") + path : undefined;
 
 /** `closed` with its time makes it a recovery, whether or not the failure was sent before. */
-export function noticeOf(channel: Channel, opened: Opened, done?: { closed: Closed; at: number }): Notice {
+export function noticeOf(channel: Channel, id: string, opened: Opened, done?: { closed: Closed; at: number }, now = Date.now()): Notice {
   const t = texts[channel.lang], { cause, since, reason, others, runbooks } = opened;
   const words = reason && reasons[reason.name]?.[channel.lang === "ko" ? 0 : 1].replace("{{value}}", reason.value ?? "");
-  const list = (title: (n: number) => string, nodes: Named[]) => {
-    const found = names(nodes, channel, cause);
-    return found.length ? [{ title: title(found.length), names: found }] : [];
-  };
-  const common = { url: linkTo(channel.baseUrl, "/?node=" + encodeURIComponent(cause.id)) };
-  if (done) return { ...common, tone: "ok", title: t.recovered(calls(cause)), at: done.at,
-    line: [t.back, t.down(duration(done.at - since, channel.lang))].join(" · "),
-    lists: [...list(t.alsoBack, done.closed.recovered), ...list(t.remaining, done.closed.remaining)], runbooks: [] };
+  const list = (title: (n: number) => string, found: string[]) => found.length ? [{ title: title(found.length), names: found }] : [];
+  const pick = (nodes: Named[] = []) => names(nodes, channel, cause);
+  const along = pick(done ? done.closed.recovered : others), remaining = pick(done?.closed.remaining);
+  const common = { id, url: linkTo(channel.baseUrl, "/?node=" + encodeURIComponent(cause.id)), facts: {
+    node: { id: cause.id, name: cause.name, tags: cause.tags, program: cause.program ?? null },
+    reason: reason && words ? { code: reason.name, text: words } : null, since, recoveredAt: done?.at ?? null, others: along, remaining } };
+  if (done) {
+    const down = t.down(duration(done.at - since, channel.lang));
+    return { ...common, tone: "ok", title: t.recovered(calls(cause)), at: done.at, line: [t.back, down].join(" · "), brief: down,
+      lists: [...list(t.alsoBack, along), ...list(t.remaining, remaining)], runbooks: [] };
+  }
   return { ...common, tone: "err", title: t.failed(calls(cause)), at: since, line: [t.since, words].filter(Boolean).join(" · "),
-    lists: list(t.others, others),
+    brief: [now - since < 60_000 ? t.now : t.ago(duration(now - since, channel.lang)), words].filter(Boolean).join(" · "),
+    lists: list(t.others, along),
     runbooks: runbooks.map(({ id, title }) => ({ title, url: linkTo(channel.baseUrl, "/runbooks/" + encodeURIComponent(id)) })) };
 }
 
 export function testNotice(lang: Lang): Notice {
-  const [title, line] = texts[lang].test;
-  return { tone: "info", title, line, lists: [], runbooks: [] };
+  const [title, line, name] = texts[lang].test;
+  return { tone: "info", title, line, brief: line, lists: [], runbooks: [], id: "00000000-0000-0000-0000-000000000000",
+    facts: { node: { id: "example-node", name, tags: ["example"], program: null }, reason: { code: "timeout", text: reasons.timeout[lang === "ko" ? 0 : 1] },
+      since: Date.now(), recoveredAt: null, others: [], remaining: [] } };
+}
+
+/** Without any layout. `max` is how long each list of names may get. */
+export function plainText({ brief, lists }: Notice, lang: Lang, max: number) {
+  return [brief, ...lists.map(({ title, names }) => {
+    const { names: some, more } = fit(names, lang, max);
+    return `${title}: ${[...some, more].filter(Boolean).join(", ")}`;
+  })].filter(Boolean).join("\n");
 }
 
 /** As many names as fit, and how many are left. */

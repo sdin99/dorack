@@ -15,9 +15,11 @@ import type { Tx } from "../lib/software-links.js";
 import { discordMessage, sendDiscord } from "./discord.js";
 import { concerns, noticeOf, reasonFor, type Closed, type Lang, type Named, type Notice, type Opened } from "./message.js";
 import { plan, type Alert, type Cause } from "./plan.js";
+import { ntfyMessage, readNtfy, sendNtfy } from "./ntfy.js";
 import { programName } from "./programs.js";
 import type { Failure, Kind, SendError, Sent } from "./send.js";
 import { readTarget, sendTelegram, telegramMessage } from "./telegram.js";
+import { readWebhook, sendWebhook, webhookBody } from "./webhook.js";
 
 const EVERY_MS = 5_000;
 // Nobody needs yesterday's message.
@@ -196,7 +198,7 @@ async function done(rows: Waiting[]) {
 // One message per channel and round. What does not fit goes with the next one.
 async function sendTo(waiting: Waiting[], baseUrl: string | null) {
   const { channel } = waiting[0];
-  const notices = waiting.map(({ outage }) => noticeOf({ ...channel, baseUrl }, outage.opened,
+  const notices = waiting.map(({ outage }) => noticeOf({ ...channel, baseUrl }, outage.id, outage.opened,
     outage.closedAt && outage.closed ? { closed: outage.closed, at: (outage.recoveredAt ?? outage.closedAt).getTime() } : undefined));
   const { sent, count } = await deliver(channel.kind, openAddress(channel), notices, channel.lang);
   // The channel may have been changed meanwhile. Then this says nothing about it.
@@ -217,14 +219,23 @@ export const healthy = { failures: 0, failingSince: null, error: null, nextTryAt
 
 type Delivered = Extract<Sent, { ok: true }> | Omit<Failure, "error"> & { error: SendError | "unreadable" };
 export async function deliver(kind: Kind, secret: string | null, notices: Notice[], lang: Lang): Promise<{ sent: Delivered; count: number }> {
-  const target = secret && kind === "telegram" ? readTarget(secret) : null;
-  if (!secret || (kind === "telegram" && !target)) return { sent: { ok: false, error: "unreadable" }, count: 0 };
-  if (target) {
-    const { count, html } = telegramMessage(notices, lang);
-    return { sent: await sendTelegram(target, html), count };
+  if (secret && kind === "discord") {
+    const { count, body } = discordMessage(notices, lang);
+    return { sent: await sendDiscord(secret, body), count };
   }
-  const { count, body } = discordMessage(notices, lang);
-  return { sent: await sendDiscord(secret, body), count };
+  if (secret && kind === "telegram") {
+    const target = readTarget(secret), { count, html } = telegramMessage(notices, lang);
+    if (target) return { sent: await sendTelegram(target, html), count };
+  }
+  if (secret && kind === "ntfy") {
+    const target = readNtfy(secret);
+    if (target) return { sent: await sendNtfy(target, ntfyMessage(target, notices[0], lang)), count: 1 };
+  }
+  if (secret && kind === "webhook") {
+    const target = readWebhook(secret);
+    if (target) return { sent: await sendWebhook(target, webhookBody(notices[0], lang)), count: 1 };
+  }
+  return { sent: { ok: false, error: "unreadable" }, count: 0 };
 }
 
 export async function readBaseUrl() {

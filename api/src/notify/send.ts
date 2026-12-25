@@ -1,6 +1,6 @@
 // What the messengers share: how a message is sent, and what can go wrong.
 
-export type Kind = "discord" | "telegram";
+export type Kind = "discord" | "telegram" | "ntfy" | "webhook";
 export type SendError =
   /** The address is gone or refuses. Discord blocks senders that keep trying, so wait for a new one. */
   | "gone"
@@ -12,21 +12,58 @@ export type SendError =
   | "blocked" | "chat"
   /** Another program reads the messages of this bot. */
   | "busy"
+  /** The access token or header is missing or wrong. */
+  | "denied"
+  /** Something else than ntfy answers there. */
+  | "stranger"
+  /** Nobody takes webhooks at this address, at least not now. */
+  | "absent"
+  /** The address sends us on. A secret must not follow it to wherever that is. */
+  | "moved"
+  | "certificate"
   | "rejected" | "limited" | "server" | "unreachable" | "timeout";
 export type Failure = { ok: false; error: SendError; retryAfterMs?: number };
 /** With `secret`, the messenger has moved the place. The next message goes there. */
-export type Sent = { ok: true; secret?: string } | Failure;
+export type Sent = { ok: true; secret?: string; status?: number } | Failure;
 
-/** Sends JSON and reads the answer. An error is not passed on, because it can quote the address. */
-export async function post<T>(url: string | URL, body: object, headers: Record<string, string> = {}) {
+const MAX_ANSWER = 2_000_000;
+async function read(response: Response) {
+  const reader = response.body?.getReader(), decoder = new TextDecoder();
+  let text = "", size = 0;
+  try {
+    for (let part; reader && !(part = await reader.read()).done;) {
+      if ((size += part.value.length) > MAX_ANSWER) return void reader.cancel().catch(() => {});
+      text += decoder.decode(part.value, { stream: true });
+    }
+    return JSON.parse(text + decoder.decode());
+  } catch { return null; }
+}
+
+/** Sends JSON and reads the answer, unless nobody needs it. An error is not passed on, because it can quote the address. */
+export async function post<T>(url: string | URL, body: object, headers: Record<string, string> = {}, answers = true) {
   let response: Response;
   try {
-    response = await fetch(url, { method: "POST", redirect: "error", signal: AbortSignal.timeout(10_000), body: JSON.stringify(body),
+    response = await fetch(url, { method: "POST", redirect: "manual", signal: AbortSignal.timeout(10_000), body: JSON.stringify(body),
       headers: { "Content-Type": "application/json", ...headers } });
   } catch (e) {
-    return (e as Error).name === "TimeoutError" ? "timeout" : "unreachable";
+    const { name, cause } = e as Error & { cause?: { code?: string } };
+    return name === "TimeoutError" ? "timeout" : /CERT|UNABLE_TO/.test(cause?.code ?? "") ? "certificate" : "unreachable";
   }
-  return { status: response.status, headers: response.headers, answer: await response.json().catch(() => null) as T | null };
+  if (!answers) await response.body?.cancel().catch(() => {});
+  return { status: response.status, headers: response.headers, answer: (answers && await read(response) || null) as T | null };
+}
+
+/** What a status means at an address that people type in themselves. */
+export const refusal = (status: number): SendError =>
+  status >= 500 ? "server" : status >= 300 && status < 400 ? "moved" : status === 401 || status === 403 ? "denied" : "rejected";
+
+/** A server that lives at the root of its address. */
+export function webAddress(value: unknown): string | null {
+  if (typeof value !== "string" || value.length > 300) return null;
+  try {
+    const url = new URL(value.trim());
+    return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password && url.pathname === "/" && !url.search && !url.hash ? url.origin : null;
+  } catch { return null; }
 }
 
 export function limited(seconds: number): Failure {

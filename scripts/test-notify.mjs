@@ -1,12 +1,15 @@
 // Run after the api build. Plays failures over time and checks what is said
-// about them, then how Discord and Telegram get it. Nothing leaves this machine.
+// about them, then how each messenger gets it. Nothing leaves this machine.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { discordMessage, discordWebhook, sendDiscord } from "../api/dist/notify/discord.js";
 import { concerns, duration, noticeOf, reasonFor, testNotice } from "../api/dist/notify/message.js";
+import { accessToken, ntfyMessage, readNtfy, sendNtfy, topicName } from "../api/dist/notify/ntfy.js";
 import { plan } from "../api/dist/notify/plan.js";
 import { programName } from "../api/dist/notify/programs.js";
 import { botToken, chatId, chatOf, findChat, readBot, readChat, readTarget, sendTelegram, telegramMessage, wordsOf } from "../api/dist/notify/telegram.js";
+import { webAddress } from "../api/dist/notify/send.js";
+import { headerName, headerValue, readWebhook, sendWebhook, webhookBody, webhookUrl } from "../api/dist/notify/webhook.js";
 
 const S = 1000, TICK = 5 * S;
 const places = [["pve-01"], ["pve-02"], ["nas-01"], ["media-vm", "pve-01"], ["immich", "media-vm"], ["jellyfin", "media-vm"], ["db-vm", "pve-01"],
@@ -122,7 +125,7 @@ const opened = { cause: { id: "pve 01", ...node("pve-01", { tags: ["core"] }) },
   runbooks: [{ id: "host-down", title: "서버가 응답하지 않을 때" }] };
 const ko = { lang: "ko", tags: null, baseUrl: "https://dorack.example.com" };
 const text = message => message.body.embeds.map(e => e.title + "\n" + e.description).join("\n---\n");
-assert.equal(text(discordMessage([noticeOf(ko, opened)], "ko")), `pve-01 장애
+assert.equal(text(discordMessage([noticeOf(ko, "o1", opened)], "ko")), `pve-01 장애
 <t:1766640120:f>부터 · 에이전트 연결 끊김
 
 **함께 실패한 노드 2개**
@@ -133,7 +136,7 @@ media-vm, db-vm
 
 [도락에서 열기](https://dorack.example.com/?node=pve%2001)`);
 const closed = { recovered: [node("media-vm")], remaining: [node("db-vm", { tags: ["db"] })] };
-assert.equal(text(discordMessage([noticeOf({ ...ko, lang: "en", baseUrl: null }, opened, { closed, at: opened.since + 65 * 60_000 })], "en")), `pve-01 recovered
+assert.equal(text(discordMessage([noticeOf({ ...ko, lang: "en", baseUrl: null }, "o1", opened, { closed, at: opened.since + 65 * 60_000 })], "en")), `pve-01 recovered
 <t:1766644020:f> · Down for 1 h 5 min
 
 **Also recovered: 1 node**
@@ -144,8 +147,8 @@ db-vm`);
 assert.deepEqual([30, 60, 720, 3600, 90_000, 266_400].map(s => duration(s * S, "ko")), ["1분 미만", "1분", "12분", "1시간", "1일 1시간", "3일 2시간"]);
 // A channel for some tags hears of an outage when one of them is in it, and names only those.
 assert.deepEqual([["db"], ["core"], ["web"], null].map(tags => concerns({ tags }, opened)), [true, true, false, true]);
-assert.deepEqual(noticeOf({ ...ko, tags: ["db"] }, opened).lists.map(l => l.names), [["db-vm"]]);
-assert.deepEqual(noticeOf({ ...ko, tags: ["core"] }, opened).lists, []);
+assert.deepEqual(noticeOf({ ...ko, tags: ["db"] }, "o1", opened).lists.map(l => l.names), [["db-vm"]]);
+assert.deepEqual(noticeOf({ ...ko, tags: ["core"] }, "o1", opened).lists, []);
 
 // Nothing that a check quotes may leave.
 for (const [message, words] of [["connect ECONNREFUSED 192.0.2.10:5432", { name: "refused" }], ["HTTP 503", { name: "http", value: "503" }],
@@ -168,12 +171,12 @@ for (const wrong of [null, "", "x", hook.replace("https", "http"), hook.replace(
   hook.replace("discord.com", "discord.com:8443"), hook.replace("discord.com", "a:b@discord.com"), hook + "/slack", hook + "?thread_id=x",
   "https://discord.com/channels/1/2", hook.replace(token, "../../users")]) assert.equal(discordWebhook(wrong), null, String(wrong));
 
-const hostile = discordMessage([noticeOf(ko, { ...opened, cause: { ...opened.cause, name: "@everyone [x](https://example.com)\n# **big**" } })], "ko");
+const hostile = discordMessage([noticeOf(ko, "o1", { ...opened, cause: { ...opened.cause, name: "@everyone [x](https://example.com)\n# **big**" } })], "ko");
 assert.deepEqual(hostile.body.allowed_mentions, { parse: [] });
 assert.equal(hostile.body.embeds[0].title, "\\@everyone \\[x\\]\\(https\\://example.com\\) \\# \\*\\*big\\*\\* 장애");
 // Discord refuses a message that is too long. The rest goes with the next one.
 const crowd = Array.from({ length: 400 }, (_, i) => node(`node-${i}-${"x".repeat(90)}`));
-const many = Array.from({ length: 30 }, () => noticeOf(ko, { ...opened, others: crowd }));
+const many = Array.from({ length: 30 }, () => noticeOf(ko, "o1", { ...opened, others: crowd }));
 const big = discordMessage(many, "ko");
 assert.ok(big.count >= 4 && big.count <= 10);
 assert.ok(big.body.embeds.reduce((n, e) => n + e.title.length + e.description.length, 0) <= 6000);
@@ -189,7 +192,7 @@ for (const [status, body, wanted, headers] of [[200, { id: "1" }, { ok: true }],
   assert.deepEqual(await sendDiscord(hook + "?thread_id=123456789012345679", big.body), wanted);
 }
 assert.equal(calls[0][0], hook + "?thread_id=123456789012345679&wait=true");
-assert.equal(calls[0][1].redirect, "error");
+assert.equal(calls[0][1].redirect, "manual");
 assert.match(calls[0][1].headers["User-Agent"], /^DiscordBot \(https:\/\/\S+, \S+\)$/);
 globalThis.fetch = async () => { throw new TypeError("fetch failed"); };
 assert.deepEqual(await sendDiscord(hook, {}), { ok: false, error: "unreachable" });
@@ -206,7 +209,7 @@ for (const wrong of [null, "x", {}, { id: "42" }, { id: 0 }, { id: 1.5 }, { id: 
 assert.deepEqual(readTarget(JSON.stringify({ token: bot, chat: home })), { token: bot, chat: home });
 for (const wrong of ["", hook, "null", JSON.stringify({ token: bot }), JSON.stringify({ token: "x", chat: home })]) assert.equal(readTarget(wrong), null);
 
-assert.equal(telegramMessage([noticeOf(ko, opened)], "ko").html, `🔴 <b>pve-01 장애</b>
+assert.equal(telegramMessage([noticeOf(ko, "o1", opened)], "ko").html, `🔴 <b>pve-01 장애</b>
 <tg-time unix="1766640120" format="Dt">2025년 12월 25일 05:22 UTC</tg-time>부터 · 에이전트 연결 끊김
 
 <b>함께 실패한 노드 2개</b>
@@ -216,7 +219,7 @@ media-vm, db-vm
 <a href="https://dorack.example.com/runbooks/host-down">서버가 응답하지 않을 때</a>
 
 <a href="https://dorack.example.com/?node=pve%2001">도락에서 열기</a>`);
-assert.equal(telegramMessage([noticeOf({ ...ko, lang: "en", baseUrl: null }, opened, { closed, at: opened.since + 65 * 60_000 })], "en").html, `🟢 <b>pve-01 recovered</b>
+assert.equal(telegramMessage([noticeOf({ ...ko, lang: "en", baseUrl: null }, "o1", opened, { closed, at: opened.since + 65 * 60_000 })], "en").html, `🟢 <b>pve-01 recovered</b>
 <tg-time unix="1766644020" format="Dt">December 25, 2025 at 06:27 UTC</tg-time> · Down for 1 h 5 min
 
 <b>Also recovered: 1 node</b>
@@ -225,7 +228,7 @@ media-vm
 <b>Not recovered yet: 1 node</b>
 db-vm`);
 assert.equal(telegramMessage([testNotice("ko")], "ko").html, "<b>테스트 알림</b>\n장애와 복구 알림을 이곳으로 보냅니다.");
-const odd = telegramMessage([noticeOf(ko, { ...opened, cause: { ...opened.cause, name: '</b><a href="https://example.com">x</a> & {{time}}' } })], "ko").html;
+const odd = telegramMessage([noticeOf(ko, "o1", { ...opened, cause: { ...opened.cause, name: '</b><a href="https://example.com">x</a> & {{time}}' } })], "ko").html;
 assert.ok(odd.startsWith("🔴 <b>&lt;/b&gt;&lt;a href=&quot;https://example.com&quot;&gt;x&lt;/a&gt; &amp; {{time}} 장애</b>\n<tg-time"), odd.slice(0, 200));
 assert.ok(wordsOf(odd).startsWith('🔴 </b><a href="https://example.com">x</a> & {{time}} 장애\n2025년'));
 // Telegram refuses more than 4096 characters. The rest goes with the next one.
@@ -248,7 +251,7 @@ assert.deepEqual(await sendTelegram(target, "x"), { ok: false, error: "limited",
 replies(fine);
 assert.deepEqual(await sendTelegram(target, "<b>x</b>"), { ok: true });
 assert.deepEqual(bodies(), [["/sendMessage", { chat_id: home.id, link_preview_options: { is_disabled: true }, text: "<b>x</b>", parse_mode: "HTML" }]]);
-assert.equal(calls[0][1].redirect, "error");
+assert.equal(calls[0][1].redirect, "manual");
 // A group that became a supergroup, and a layout that Telegram does not take.
 replies(refuse(400, "Bad Request: group chat was upgraded to a supergroup chat", { migrate_to_chat_id: -1009876543210 }), fine);
 assert.deepEqual(readTarget((await sendTelegram(target, "x")).secret), { token: bot, chat: { ...home, id: -1009876543210 } });
@@ -273,5 +276,79 @@ assert.equal((await findChat(bot, secretCode)).chat.id, 42);
 assert.deepEqual(bodies().map(([, body]) => body.offset), [undefined, 101]);
 replies([200, { ok: true, result: { id: -1005, type: "channel", title: "Alerts" } }]);
 assert.deepEqual(await readChat(bot, "@alerts"), { ok: true, chat: { id: -1005, title: "Alerts", type: "channel" } });
+
+// ── ntfy ──
+for (const [value, wanted] of [["https://ntfy.sh", "https://ntfy.sh"], [" http://192.0.2.7:8080/ ", "http://192.0.2.7:8080"], ["ntfy.sh", null], ["https://ntfy.sh/topic", null], ["https://a:b@ntfy.sh", null], ["ftp://ntfy.sh", null], [null, null]]) assert.equal(webAddress(value), wanted, String(value));
+for (const [value, wanted] of [["dorack-k7Qm2xVt", "dorack-k7Qm2xVt"], [" a_b ", "a_b"], ["", null], ["a/b", null], ["a".repeat(65), null], ["가", null]]) assert.equal(topicName(value), wanted, String(value));
+for (const [value, wanted] of [["tk_example", "tk_example"], ["", null], ["a b", null], ["a\r\nX: y", null], [null, null]]) assert.equal(accessToken(value), wanted, String(value));
+const phone = { server: "https://ntfy.sh", topic: "dorack-k7Qm2xVt" };
+assert.deepEqual(readNtfy(JSON.stringify(phone)), phone);
+assert.deepEqual(readNtfy(JSON.stringify({ ...phone, token: "tk_example" })), { ...phone, token: "tk_example" });
+for (const wrong of ["", hook, "null", JSON.stringify({ server: phone.server }), JSON.stringify({ ...phone, token: "a b" })]) assert.equal(readNtfy(wrong), null);
+
+const later = opened.since + 125_000, done = { closed, at: opened.since + 65 * 60_000 }, english = { ...ko, lang: "en", baseUrl: null };
+assert.deepEqual(ntfyMessage(phone, noticeOf(ko, "o1", opened, undefined, later), "ko"), { topic: phone.topic, title: "pve-01 장애",
+  message: "2분 전부터 · 에이전트 연결 끊김\n함께 실패한 노드 2개: media-vm, db-vm", tags: ["red_circle"], priority: 4, click: "https://dorack.example.com/?node=pve%2001",
+  actions: [{ action: "view", label: "도락에서 열기", url: "https://dorack.example.com/?node=pve%2001" }, { action: "view", label: "서버가 응답하지 않을 때", url: "https://dorack.example.com/runbooks/host-down" }] });
+assert.deepEqual(ntfyMessage(phone, noticeOf(english, "o1", opened, undefined, later), "en"), { topic: phone.topic, title: "pve-01 is down",
+  message: "For 2 min · Agent signal lost\nFailed along with it: 2 nodes: media-vm, db-vm\nRunbooks: 서버가 응답하지 않을 때", tags: ["red_circle"], priority: 4 });
+assert.deepEqual(ntfyMessage(phone, noticeOf(english, "o1", opened, done), "en"), { topic: phone.topic, title: "pve-01 recovered",
+  message: "Down for 1 h 5 min\nAlso recovered: 1 node: media-vm\nNot recovered yet: 1 node: db-vm", tags: ["green_circle"], priority: 3 });
+assert.equal(noticeOf(ko, "o1", opened, undefined, opened.since + 5 * S).brief, "방금부터 · 에이전트 연결 끊김");
+// Three buttons at most, and what has none is named.
+const helped = ntfyMessage(phone, noticeOf(ko, "o1", { ...opened, runbooks: ["하나", "둘", "셋"].map(title => ({ id: title, title })) }, undefined, later), "ko");
+assert.deepEqual(helped.actions.map(({ label }) => label), ["도락에서 열기", "하나", "둘"]);
+assert.ok(helped.message.endsWith("\n런북: 셋"));
+// ntfy makes a file of anything that is longer.
+const korean = Array.from({ length: 400 }, (_, i) => node("노드-" + i + "가".repeat(50)));
+for (const others of [crowd, korean]) {
+  const { message } = ntfyMessage(phone, noticeOf({ ...ko, baseUrl: null }, "o1", { ...opened, others, runbooks: Array(3).fill({ id: "x", title: "가".repeat(200) }) }, undefined, later), "ko");
+  assert.ok(Buffer.byteLength(message) <= 4096 && /외 39\d개\n런북: /.test(message), message.slice(0, 200));
+}
+
+const reply = (status, body, headers) => { calls.length = 0; globalThis.fetch = async (url, options) => { calls.push([String(url), options]); return new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers }); }; };
+const taken = { id: "xE73Iyuabi", time: 1, event: "message", topic: phone.topic };
+for (const [status, body, wanted, headers] of [[200, taken, { ok: true }], [200, "<html>", { ok: false, error: "stranger" }], [200, { ok: true }, { ok: false, error: "stranger" }], [404, "x", { ok: false, error: "stranger" }],
+  [401, { code: 40101 }, { ok: false, error: "denied" }], [403, { code: 40301 }, { ok: false, error: "denied" }], [400, { code: 40024 }, { ok: false, error: "rejected" }], [502, "x", { ok: false, error: "server" }],
+  [301, "", { ok: false, error: "moved" }, { Location: "https://example.com" }], [429, { code: 42908 }, { ok: false, error: "limited", retryAfterMs: undefined }], [429, {}, { ok: false, error: "limited", retryAfterMs: 5000 }, { "Retry-After": "5" }]]) {
+  reply(status, body, headers);
+  assert.deepEqual(await sendNtfy(phone, { topic: phone.topic }), wanted, String(status));
+  assert.equal(calls.length, 1);
+}
+assert.deepEqual([calls[0][0], calls[0][1].headers.Authorization], ["https://ntfy.sh/", undefined]);
+reply(200, taken);
+await sendNtfy({ ...phone, token: "tk_example" }, {});
+assert.equal(calls[0][1].headers.Authorization, "Bearer tk_example");
+
+// ── Webhook ──
+for (const [value, wanted] of [["https://n8n.example.com/webhook/a?b=c#d", "https://n8n.example.com/webhook/a?b=c"], [" http://192.0.2.7:5678/webhook/x ", "http://192.0.2.7:5678/webhook/x"],
+  ["n8n.example.com", null], ["https://a:b@n8n.example.com/x", null], ["file:///etc/passwd", null], ["https://example.com/" + "a".repeat(2000), null], [1, null]]) assert.equal(webhookUrl(value), wanted, String(value));
+for (const [value, wanted] of [["Authorization", "Authorization"], [" X-Api-Key ", "X-Api-Key"], ["Host", null], ["content-type", null], ["Content-Length", null], ["Transfer-Encoding", null], ["a b", null], ["a:b", null], ["", null]]) assert.equal(headerName(value), wanted, String(value));
+for (const [value, wanted] of [["Bearer abc", "Bearer abc"], [" x ", "x"], ["a\r\nX: y", null], ["", null], ["가", null]]) assert.equal(headerValue(value), wanted, String(value));
+const flow = { url: "https://n8n.example.com/webhook/a", header: { name: "X-Api-Key", value: "example" } };
+assert.deepEqual(readWebhook(JSON.stringify(flow)), flow);
+assert.deepEqual(readWebhook(JSON.stringify({ url: flow.url })), { url: flow.url });
+for (const wrong of ["", "null", "{}", JSON.stringify({ ...flow, header: { name: "Host", value: "x" } })]) assert.equal(readWebhook(wrong), null);
+
+const sent = webhookBody(noticeOf(ko, "o1", opened, undefined, later), "ko");
+assert.deepEqual(sent, { event: "outage", id: "o1", title: "pve-01 장애", text: "2분 전부터 · 에이전트 연결 끊김\n함께 실패한 노드 2개: media-vm, db-vm",
+  node: { id: "pve 01", name: "pve-01", tags: ["core"], program: null }, reason: { code: "agentLost", text: "에이전트 연결 끊김" }, since: "2025-12-25T05:22:00.000Z", recoveredAt: null,
+  others: [{ name: "media-vm" }, { name: "db-vm" }], remaining: [], runbooks: [{ title: "서버가 응답하지 않을 때", url: "https://dorack.example.com/runbooks/host-down" }], url: "https://dorack.example.com/?node=pve%2001" });
+const back = webhookBody(noticeOf(english, "o1", opened, done), "en"), trial = webhookBody(testNotice("ko"), "ko");
+assert.deepEqual([back.event, back.id, back.recoveredAt, back.others, back.remaining, back.runbooks, back.url], ["recovery", "o1", "2025-12-25T06:27:00.000Z", [{ name: "media-vm" }], [{ name: "db-vm" }], [], null]);
+assert.equal(trial.event, "test");
+for (const body of [back, trial]) assert.deepEqual(Object.keys(body), Object.keys(sent), "the same fields every time");
+// A failure without a known reason says so, and never quotes the check.
+assert.equal(webhookBody(noticeOf(ko, "o1", { ...opened, reason: null }), "ko").reason, null);
+
+for (const [status, wanted, headers] of [[200, { ok: true, status: 200 }], [202, { ok: true, status: 202 }], [404, { ok: false, error: "absent" }], [410, { ok: false, error: "absent" }], [401, { ok: false, error: "denied" }],
+  [403, { ok: false, error: "denied" }], [400, { ok: false, error: "rejected" }], [500, { ok: false, error: "server" }], [302, { ok: false, error: "moved" }, { Location: "https://example.com" }], [429, { ok: false, error: "limited", retryAfterMs: 5000 }, { "Retry-After": "5" }]]) {
+  reply(status, "x", headers);
+  assert.deepEqual(await sendWebhook(flow, sent), wanted, String(status));
+  assert.equal(calls.length, 1, "a redirect is not followed");
+}
+assert.deepEqual([calls[0][0], calls[0][1].method, calls[0][1].redirect, calls[0][1].headers["X-Api-Key"], calls[0][1].headers["Content-Type"]], [flow.url, "POST", "manual", "example", "application/json"]);
+globalThis.fetch = async () => { throw Object.assign(new TypeError("fetch failed"), { cause: { code: "DEPTH_ZERO_SELF_SIGNED_CERT" } }); };
+assert.deepEqual(await sendWebhook(flow, sent), { ok: false, error: "certificate" });
 globalThis.fetch = real;
-console.log("ok: outages over time, their words, Discord and Telegram");
+console.log("ok: outages over time, their words, Discord, Telegram, ntfy and webhooks");
