@@ -1,36 +1,49 @@
-import i18n from "i18next";
+import i18n, { type BackendModule } from "i18next";
 import { initReactI18next } from "react-i18next";
 import LanguageDetector from "i18next-browser-languagedetector";
+import { languages } from "./languages";
 
-import enCommon from "./locales/en/common.json";
-import koCommon from "./locales/ko/common.json";
+const files = import.meta.glob<Record<string, unknown>>("./locales/*/common.json", { import: "default" });
 
-export const SUPPORTED_LANGS = ["en", "ko"] as const;
-export type Lang = (typeof SUPPORTED_LANGS)[number];
+// A language is loaded when it is chosen, so that others cost nothing.
+let started = false;
+const backend: BackendModule = {
+  type: "backend",
+  init() {},
+  read(lang, _namespace, done) {
+    files[`./locales/${lang}/common.json`]().then(texts => done(null, texts), error => {
+      // After an update the server no longer has the files of this older page.
+      // The choice is already saved, so the new page opens with it.
+      if (started) location.reload();
+      else done(error, true);
+    });
+  },
+};
 
 // Match pronunciation and native font fallback to the active UI language.
 i18n.on("languageChanged", (language) => {
   document.documentElement.lang = i18n.resolvedLanguage ?? language;
 });
 
-i18n
+/** Done when the texts of the chosen language are there. */
+export const ready = i18n
+  .use(backend)
   .use(LanguageDetector)
   .use(initReactI18next)
   .init({
-    fallbackLng: "en",
-    supportedLngs: SUPPORTED_LANGS as unknown as string[],
+    // For browsers in a language that the app does not have. The others are
+    // complete, which scripts/check-locales.mjs makes sure of.
+    fallbackLng: code => code && Object.hasOwn(languages, code) ? [] : ["en"],
+    supportedLngs: Object.keys(languages),
     defaultNS: "common",
     ns: ["common"],
-    resources: {
-      en: { common: enCommon },
-      ko: { common: koCommon },
-    },
     interpolation: { escapeValue: false },
     detection: {
       order: ["localStorage", "navigator"],
       lookupLocalStorage: "dorack-lang",
       caches: ["localStorage"],
     },
-  });
+  })
+  .then(() => { started = true; });
 
 export default i18n;

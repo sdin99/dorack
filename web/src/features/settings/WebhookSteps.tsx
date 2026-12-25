@@ -1,6 +1,6 @@
 import { useId, type ReactNode, type RefObject } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { guideUrl } from "@/components/GuideLink";
+import { GuideLink } from "@/components/GuideLink";
 import type { ChannelTarget, ChannelView } from "@/lib/data-source/api";
 import { Step, type Place } from "./ConnectParts";
 
@@ -25,7 +25,7 @@ export function WebhookSteps({ channel, draft, onDraft, field, tested, test, res
   channel?: ChannelView; draft: WebhookDraft; onDraft: (draft: WebhookDraft) => void; field: RefObject<HTMLInputElement | null>;
   tested: boolean; test: ReactNode; result: ReactNode;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const id = useId(), saved = channel?.webhook;
   const set = (change: Partial<WebhookDraft>) => onDraft({ ...draft, ...change });
   return <>
@@ -58,8 +58,7 @@ export function WebhookSteps({ channel, draft, onDraft, field, tested, test, res
       <div className="nc-links">
         <button type="button" className="nc-link" aria-expanded={draft.header} onClick={() => set({ header: !draft.header, value: "" })}>
           {t(draft.header ? "notify.webhook.noHeader" : "notify.webhook.addHeader")}</button>
-        <a className="nc-link" href={guideUrl(i18n.resolvedLanguage, "notifications/") + t("notify.webhook.jsonPart")} target="_blank" rel="noopener noreferrer">
-          {t("notify.webhook.json")} ↗</a>
+        <GuideLink page={{ en: "notifications/#json-format", ko: "notifications/#보내는-json-형식" }} text={t("notify.webhook.json")} />
       </div>
     </Step>
   </>;

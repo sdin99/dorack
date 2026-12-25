@@ -5,12 +5,13 @@
 import * as React from "react";
 import { useState as useStateD, useEffect as useEffectD, useLayoutEffect as useLayoutEffectD, useMemo as useMemoD, useRef as useRefD } from "react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { useDorack } from "@/lib/data-source/DorackData";
 import { LineInput } from "@/components/LineInput";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { GearIcon } from "@/components/icons/GearIcon";
 import { ALL_ICON_KINDS, iconForNode, iconForType, kindLabelForType } from "@/lib/icon-map";
-import { SOFTWARE, collectedValue, isWidget, fieldValue, fillsItself, loc, softwareField, humanizeKey, defaultProbeType as infraProbeType, softwareProbeType, infraEntries, softwareIds, softwareForInfra, PROBE_TYPES, allowedProbeTypesFor } from "./node-detail-schema";
+import { SOFTWARE, collectedValue, isWidget, fieldValue, fillsItself, fieldHint, softwareField, humanizeKey, defaultProbeType as infraProbeType, softwareProbeType, infraEntries, softwareIds, softwareForInfra, PROBE_TYPES, allowedProbeTypesFor } from "./node-detail-schema";
 import { descendantRows, subtreeState } from "@/lib/topology-collapse";
 import { NamespaceTier } from "./NamespaceTier";
 import { NodeNote } from "./NodeNote";
@@ -69,6 +70,7 @@ function EditableSpecRow({
   renderEditor,
   onDelete,
 }: any) {
+  const { t } = useTranslation();
   const [editing, setEditing] = useStateD(false);
   const [draft, setDraft] = useStateD(value);
   const [busy, setBusy] = useStateD(false);
@@ -154,12 +156,12 @@ function EditableSpecRow({
   // and the value cell gets a subtle hover affordance via CSS. An optional
   // ✕ removes the field (used for manual fields).
   return (
-    <div className="spec spec--curated spec--editable" onDoubleClick={() => setEditing(true)} title="double-click to edit">
+    <div className="spec spec--curated spec--editable" onDoubleClick={() => setEditing(true)} title={t('nd.editHint')}>
       <div className="spec-k">{k}</div>
       <div className="spec-v">{display ?? (value || <span className="spec-none">—</span>)}</div>
       <div className="spec-tag">
         {mark}
-        {onDelete && <button className="spec-del" title="remove" aria-label="remove" onClick={(e) => { e.stopPropagation(); onDelete(); }}>✕</button>}
+        {onDelete && <button className="spec-del" title={t('nd.removeField', { field: k })} aria-label={t('nd.removeField', { field: k })} onClick={(e) => { e.stopPropagation(); onDelete(); }}>✕</button>}
       </div>
     </div>
   );
@@ -180,6 +182,7 @@ function CollectedRow({ k, value, children }: { k: string; value?: unknown; chil
 // Suggestion order: the type's default icon first, then the rest.
 // User can also "reset to default" to clear any custom override.
 export function HeaderIcon({ node }) {
+  const { t } = useTranslation();
   const { updateNode } = useDorack();
   const [open, setOpen] = useStateD(false);
   const wrapRef = useRefD(null);
@@ -213,7 +216,7 @@ export function HeaderIcon({ node }) {
 
   return (
     <div className="header-icon-wrap" ref={wrapRef}>
-      <button className="sheet-head-icon header-icon-btn" onClick={() => setOpen((o) => !o)} title="change icon">
+      <button className="sheet-head-icon header-icon-btn" onClick={() => setOpen((o) => !o)} title={t('nd.changeIcon')} aria-label={t('nd.changeIcon')}>
         <NodeIcon node={node} size={28} />
       </button>
       {open && (
@@ -225,7 +228,7 @@ export function HeaderIcon({ node }) {
                 className={`icon-picker-cell ${k === current ? 'icon-picker-cell--on' : ''}`}
                 onClick={() => pick(k)}
                 aria-pressed={k === current}
-                title={k === typeDefault ? `${k} (default for ${node.type})` : k}
+                title={k === typeDefault ? t('nd.iconDefault', { icon: k, type: node.type }) : k}
               >
                 <NodeIcon kind={k} size={24} />
               </button>
@@ -233,7 +236,7 @@ export function HeaderIcon({ node }) {
           </div>
           {hasOverride && (
             <button className="icon-picker-reset" onClick={() => pick(null)}>
-              reset to {typeDefault} (type default)
+              {t('nd.iconReset')}
             </button>
           )}
         </div>
@@ -608,11 +611,12 @@ function WorkloadListWidget({ node, def, t }) {
 // each software section.
 const isFieldSet = (v) => v !== undefined && v !== null && v !== '';
 // What a reading says, in the reader's language and time zone.
-function readable(def: FieldDef, value: unknown, lang: string): string {
-  if (Array.isArray(value)) return value.map(v => readable(def, v, lang)).join(', ');
+function readable(def: FieldDef, value: unknown, t: TFunction, lang: string): string {
+  if (Array.isArray(value)) return value.map(v => readable(def, v, t, lang)).join(', ');
   if (def.time && typeof value === 'string' && /^\d{4}-\d\d-\d\dT/.test(value) && Number.isFinite(Date.parse(value)))
     return new Date(value).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' });
-  return lang.startsWith('ko') && def.koValues?.[String(value)] || fmtVal(value);
+  const known = def.values?.[String(value)];
+  return known ? t('field.value.' + known) : fmtVal(value);
 }
 
 function FieldRows({ node, fieldDefs, setManual, showAll, swId }: { node: any; fieldDefs: any[]; setManual: any; showAll: boolean; swId?: string }) {
@@ -627,12 +631,12 @@ function FieldRows({ node, fieldDefs, setManual, showAll, swId }: { node: any; f
         // It wins over a reading. Delete is offered only when there's something
         // the user owns to remove — you can't "delete" a reading.
         const overridden = isFieldSet(node?.meta?.manual?.[def.key]);
-        const name = swId && def.label === 'version' ? t('sw.version') : i18n.language.startsWith('ko') && def.ko || def.label;
-        const text = has ? `${overridden ? fmtVal(val) : readable(def, val, i18n.language)}${def.unit ? ` ${def.unit}` : ''}` : undefined;
+        const name = swId && def.label === 'version' ? t('sw.version') : def.named ? t('field.name.' + def.key) : def.label;
+        const text = has ? `${overridden ? fmtVal(val) : readable(def, val, t, i18n.language)}${def.unit ? ` ${def.unit}` : ''}` : undefined;
         // A typed value stays until someone chooses the collected one.
         const collected = collectedValue(node, def, swId);
         const display = !overridden || !isFieldSet(collected) || String(collected) === String(val) ? text
-          : <>{text}<small className="sw-reading">{t('sw.mode.collected', { value: readable(def, collected, i18n.language) })} <button type="button"
+          : <>{text}<small className="sw-reading">{t('sw.mode.collected', { value: readable(def, collected, t, i18n.language) })} <button type="button"
               className="sw-link" aria-label={t('sw.revertField', { field: name })}
               onClick={() => setManual(def.key, null)}>{t('sw.revert')}</button></small></>;
         return (
@@ -677,10 +681,11 @@ function AddFieldRow({ node, onAdd }) {
   }
   return (
     <div className="nd-addfield-form">
-      <input className="spec-v-input" placeholder="key" value={key} autoFocus onChange={(e) => setKey(e.target.value)} />
+      <input className="spec-v-input" placeholder={t('nd.fieldKey')} aria-label={t('nd.fieldKey')} value={key} autoFocus onChange={(e) => setKey(e.target.value)} />
       <input
         className="spec-v-input"
-        placeholder="value"
+        placeholder={t('nd.fieldValue')}
+        aria-label={t('nd.fieldValue')}
         value={val}
         onChange={(e) => setVal(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter') save(); if (e.key === 'Escape') reset(); }}
@@ -919,7 +924,7 @@ function SoftwareSections({ node, updateNode, showAll, onConfigureSoftware }) {
               <FieldRows node={node} fieldDefs={defs} setManual={setManual} showAll={showAll} swId={id} />
               <LoadedModels node={node} id={id} working={checks?.[id]?.status === 'ok'} />
               {visible.map(({ def, value, mode, observed }) => {
-                const label = loc(def.hint, i18n.language) || def.label;
+                const label = fieldHint(t, def);
                 if (mode === 'auto') return <CollectedRow key={def.key} k={label} value={value} />;
                 return <EditableSpecRow key={def.key} k={label} value={String(value)}
                   display={<>{String(value)}{observed != null && String(value) !== String(observed) &&
@@ -1128,7 +1133,7 @@ function ProbeControl({ node, updateNode, aspect = 'infra' }: { node: any; updat
     if (!valid()) { setMsg(validationMsg()); return; }
     setMsg(''); setTest('running');
     try { setTest(await testProbe(node.id, currentBuilt())); }
-    catch (e: any) { setTest({ status: 'err', message: e?.message || 'test failed' }); }
+    catch (e: any) { setTest({ status: 'err', message: e?.message || t('nd.testFailed') }); }
   };
   // Patch shape differs by aspect: infra writes the root probe key; a
   // software probe writes one entry into softwareProbes (the PATCH route
@@ -1162,7 +1167,7 @@ function ProbeControl({ node, updateNode, aspect = 'infra' }: { node: any; updat
   // hands it to net.Socket / fetch). manual.ip is just one source; the
   // "use node IP" chip next to the input makes the fallback explicit so the
   // placeholder stays clean.
-  const hostPh = manualIp || 'host or IP';
+  const hostPh = manualIp || t('nd.hostPh');
   // "Use node IP" chip — wired only when manual.ip is set. Clicking it pastes
   // manual.ip into the host field; explicit beats relying on a placeholder.
   const useNodeIp = (key: 'host') => () => { if (manualIp) setF({ ...f, [key]: manualIp }); };
@@ -1179,7 +1184,7 @@ function ProbeControl({ node, updateNode, aspect = 'infra' }: { node: any; updat
   return (
     <div className="probe-form">
       <div className="probe-form-grid">
-        <ProbeField label="type">
+        <ProbeField label={t('monitor.method')}>
           <Dropdown
             value={type}
             onChange={setType}
@@ -1190,7 +1195,7 @@ function ProbeControl({ node, updateNode, aspect = 'infra' }: { node: any; updat
         </ProbeField>
         {type === 'tcp' && (
           <>
-            <ProbeField label="host">
+            <ProbeField label={t('sw.host')}>
               <input className="probe-input" placeholder={hostPh} value={f.host} onChange={(e) => setF({ ...f, host: e.target.value })} />
               {manualIp && (
                 <button type="button" className="probe-chip" onClick={useNodeIp('host')} title={t('nd.useNodeIp', { defaultValue: "use this node's IP" })}>
@@ -1198,14 +1203,14 @@ function ProbeControl({ node, updateNode, aspect = 'infra' }: { node: any; updat
                 </button>
               )}
             </ProbeField>
-            <ProbeField label="port">
+            <ProbeField label={t('sw.port')}>
               <input className="probe-input" placeholder="443" inputMode="numeric" value={f.port} onChange={(e) => setF({ ...f, port: e.target.value })} />
             </ProbeField>
           </>
         )}
         {type === 'http' && (
           <>
-            <ProbeField label="url">
+            <ProbeField label="URL">
               <input className="probe-input" placeholder="https://…" value={f.url} onChange={(e) => setF({ ...f, url: e.target.value })} />
             </ProbeField>
             <ProbeField label={t('nd.httpExpectLbl', { defaultValue: 'expect' })}>
@@ -1214,7 +1219,7 @@ function ProbeControl({ node, updateNode, aspect = 'infra' }: { node: any; updat
           </>
         )}
         {type === 'k8s' && (
-          <ProbeField label="namespace">
+          <ProbeField label={t('infraChange.names.k8s_namespace')}>
             <input className="probe-input" placeholder={node.name} value={f.namespace} onChange={(e) => setF({ ...f, namespace: e.target.value })} />
           </ProbeField>
         )}
@@ -1223,7 +1228,7 @@ function ProbeControl({ node, updateNode, aspect = 'infra' }: { node: any; updat
             <ProbeField label={t('nd.pveNodeLbl', { defaultValue: 'PVE node' })}>
               <input className="probe-input" placeholder="pve" value={f.pveNode} onChange={(e) => setF({ ...f, pveNode: e.target.value })} />
             </ProbeField>
-            <ProbeField label="host">
+            <ProbeField label={t('sw.host')}>
               <input className="probe-input" placeholder={hostPh} value={f.host} onChange={(e) => setF({ ...f, host: e.target.value })} />
               {manualIp && (
                 <button type="button" className="probe-chip" onClick={useNodeIp('host')} title={t('nd.useNodeIp', { defaultValue: "use this node's IP" })}>
@@ -1235,7 +1240,7 @@ function ProbeControl({ node, updateNode, aspect = 'infra' }: { node: any; updat
         )}
         {type === 'system' && (
           <>
-            <ProbeField label="host">
+            <ProbeField label={t('sw.host')}>
               <input className="probe-input" placeholder={hostPh} value={f.host} onChange={(e) => setF({ ...f, host: e.target.value })} />
               {manualIp && (
                 <button type="button" className="probe-chip" onClick={useNodeIp('host')} title={t('nd.useNodeIp', { defaultValue: "use this node's IP" })}>
@@ -1243,7 +1248,7 @@ function ProbeControl({ node, updateNode, aspect = 'infra' }: { node: any; updat
                 </button>
               )}
             </ProbeField>
-            <ProbeField label="port">
+            <ProbeField label={t('sw.port')}>
               <input className="probe-input" placeholder="9100" inputMode="numeric" value={f.port} onChange={(e) => setF({ ...f, port: e.target.value })} />
             </ProbeField>
           </>
@@ -1255,7 +1260,7 @@ function ProbeControl({ node, updateNode, aspect = 'infra' }: { node: any; updat
         <div className={`probe-test ${test === 'running' ? '' : `probe-test--${test.status}`}`}>
           {test === 'running'
             ? t('nd.testing', { defaultValue: 'testing…' })
-            : `${test.status}${typeof test.latencyMs === 'number' ? ` · ${test.latencyMs}ms` : ''}${test.message ? ` · ${checkMessage(t, test.message)}` : ''}`}
+            : `${t('status.' + test.status, { defaultValue: test.status })}${typeof test.latencyMs === 'number' ? ` · ${test.latencyMs}ms` : ''}${test.message ? ` · ${checkMessage(t, test.message)}` : ''}`}
         </div>
       )}
       {msg && <div className="probe-msg">{msg}</div>}
@@ -1296,7 +1301,7 @@ export function MonitoringSlot({ node, updateNode, aspect = 'infra' }: { node: a
 }
 
 export function NodeDetail({ guard, activeTags, onToggleFilter, branch, onBranchChange, onBranchPick, tab, onTab, editor, closeEditor, onLink, onRemoveEdge, nodeId, onJumpNode, onOpenRunbook, onIdChange, onOpenInfraGallery, onOpenSoftwareGallery }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { NODES, RUNBOOKS, runbookLoading, runbookError, retryRunbooks, EDGES, archivedNodes, updateNode, renameNode } = useDorack();
   const node = useLiveNode(NODES[nodeId]);
   const checkEditor = useCheckEditor(node);
@@ -1360,7 +1365,7 @@ export function NodeDetail({ guard, activeTags, onToggleFilter, branch, onBranch
   });
   const infra = node.currentHealth?.checks.infra;
   const liveInfra = !node.meta?.maintenance && (!node.currentHealth || infra?.reason === "result");
-  if (liveInfra && obsHealth?.status === 'err') issues.push(checkMessage(t, obsHealth.message) || 'probe failed');
+  if (liveInfra && obsHealth?.status === 'err') issues.push(checkMessage(t, obsHealth.message) || t('status.err'));
   for (const w of (liveInfra && node.meta?.observed?.k8s?.workloads || [])) {
     if (w.status === 'err' || w.status === 'warn') issues.push(`${w.name} · ${t("status." + w.status)}`);
   }
@@ -1519,7 +1524,7 @@ export function NodeDetail({ guard, activeTags, onToggleFilter, branch, onBranch
                       <span className="nd-child-icon"><NodeIcon node={other} /></span>
                       <span className="nd-child-name">{other.name}
                         {pg?.value && <small className="sw-linked"
-                          title={pg.mode === 'auto' && last?.pgCheckedAt ? new Date(last.pgCheckedAt).toLocaleString() : undefined}>
+                          title={pg.mode === 'auto' && last?.pgCheckedAt ? new Date(last.pgCheckedAt).toLocaleString(i18n.language) : undefined}>
                           PostgreSQL {String(pg.value)} {pg.mode !== 'auto' ? '· ' + t('sw.mode.' + pg.mode)
                             : last?.pgCheckedAt && (other.currentHealth?.checks.postgresql?.status ?? last.health?.status) !== 'ok'
                             ? '· ' + t('pg.checked') : <AutoMark />}

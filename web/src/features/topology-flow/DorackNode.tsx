@@ -214,7 +214,7 @@ export function DorackNode({ data, selected, preview }: Pick<NodeProps, "data" |
         <button type="button" className={"dorack-branch-issues nodrag nopan has-" + rollupWorstStatus}
           onClick={e => { e.stopPropagation(); onOpenIssues(filter); }}
           title={issueTitle} aria-label={issueTitle}>
-          <span>{t("branch." + filter + "Short", { defaultValue: t("branch." + filter) })}</span>
+          <span>{t("branch.short." + filter)}</span>
           <b>{" "}{rollupIssueCount}</b>
           <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
             <path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.6" />

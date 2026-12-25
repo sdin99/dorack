@@ -13,7 +13,7 @@ import { useLiveNode } from "./agent";
 import { CardIcon, ProgramIcon } from "./CardGallery";
 import { Glyph } from "./InfraTypeDialog";
 import { ProgramHint } from "./ProgramHint";
-import { program, newProgramId, allowedProbeTypesFor, canonicalType, checkName, isWidget, loc, collectedValue, fieldValue, foundVersion, fieldModes, resolveFieldMode,
+import { program, newProgramId, allowedProbeTypesFor, canonicalType, checkName, isWidget, fieldHint, collectedValue, fieldValue, foundVersion, fieldModes, resolveFieldMode,
   softwareForInfra, softwareIds, type FieldMode } from "./node-detail-schema";
 import { MCP, newMcp, transportNames } from "./mcp";
 import { cleanCustom, editDraft, endpoint, fieldsFor, makeDraft, softwarePatch, usualUrl, validTarget, type Draft, type SoftwareNode } from "./software-settings";
@@ -382,7 +382,7 @@ export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose
       <div className="sw-sources" data-advanced={advanced}>
       {selectable.map(def => {
         const { key } = def;
-        const label = loc(def.hint, i18n.language) || def.label;
+        const label = fieldHint(t, def);
         const mode = modeFor(key);
         if (!advanced && draft.fieldModes[key] === "unset") return null;
         const manual = mode === "auto" ? "" : draft.fields[key];
@@ -427,7 +427,7 @@ export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose
       {fieldsFor(id).filter(def => !def.selectable).map(def => {
         const reading = collectedValue(node, def, id);
         return <label className="sw-field" key={def.key}>
-          {def.label === "version" ? t("sw.version") : loc(def.hint, i18n.language) || def.label}
+          {def.label === "version" ? t("sw.version") : fieldHint(t, def)}
           <input className="nf-input" value={draft.fields[def.key]}
             placeholder={reading == null ? undefined : t("sw.mode.collected", { value: reading })} onChange={e =>
             edit({ fields: { ...draft.fields, [def.key]: e.target.value } })} />
@@ -447,7 +447,7 @@ export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose
       <div className="ic-row"><span>{t(service ? "sw.providedBy" : "sw.location")}</span><NodeIcon node={node} size={20} />{node.name}</div>
       {(service || custom) && !registered && !monitor && <p className="sw-hint">{t("sw.manualService")}</p>}
       {item.entries.map(def => !isWidget(def) && def.source !== "manual" && !def.selectable ?
-        <div key={def.key} className="ic-row"><span>{loc(def.hint, i18n.language) || def.label}</span>
+        <div key={def.key} className="ic-row"><span>{fieldHint(t, def)}</span>
           {String(fieldValue(node, def, id) ?? "—")}</div> : null)}
     </section>}
   </>;

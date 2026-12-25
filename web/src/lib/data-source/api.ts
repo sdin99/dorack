@@ -3,6 +3,7 @@
 
 import type { ContainerView, DockerFacts } from "../../../../api/src/agents/containers";
 import type { McpReading } from "../../../../api/src/lib/mcp-servers";
+import type { Lang } from "@/i18n/languages";
 import type { MailServer } from "@/lib/mail-services";
 
 export type CurrentState = "ok" | "warn" | "err" | "unknown" | "maintenance" | "unmonitored";
@@ -454,7 +455,7 @@ export type TelegramChat = { id: number; title: string; type: "private" | "group
 /** Where to send. A part that is left out stays as it is saved, and null removes it. */
 export type ChannelTarget = { address?: string; token?: string | null; chat?: TelegramChat; server?: string; topic?: string; header?: { name: string; value?: string } | null;
   to?: string[]; zone?: string; account?: { address: string } & (MailServer & { user?: string; password?: string | null } | MicrosoftApp & { clientSecret?: string }) };
-type ChannelSettings = { kind: Messenger; name: string; tags: string[] | null; lang: "ko" | "en" };
+type ChannelSettings = { kind: Messenger; name: string; tags: string[] | null; lang: Lang };
 export type ChannelInput = ChannelSettings & ChannelTarget;
 /** Its kind may be one that only a newer version knows. */
 export type ChannelView = Omit<ChannelSettings, "kind"> & { id: string; kind: string; lastSentAt: string | null; chat?: TelegramChat | null;

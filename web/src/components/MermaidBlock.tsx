@@ -4,6 +4,7 @@
 // to parse fall back to showing the source plus an error message.
 
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 // Module-level promise so multiple MermaidBlocks share one import + one
 // initialize() call.
@@ -32,6 +33,7 @@ let counter = 0;
 function nextId() { counter += 1; return `mermaid-${counter}`; }
 
 export function MermaidBlock({ content }: { content: string }) {
+  const { t } = useTranslation();
   const [svg, setSvg] = useState<string>("");
   const [err, setErr] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
@@ -55,7 +57,7 @@ export function MermaidBlock({ content }: { content: string }) {
   if (err) {
     return (
       <div className="md-mermaid md-mermaid--err">
-        <div className="md-mermaid-err-h">mermaid render failed</div>
+        <div className="md-mermaid-err-h">{t("runbook.ui.diagramFailed")}</div>
         <pre className="md-mermaid-err-msg">{err}</pre>
         <pre className="md-mermaid-src">{content}</pre>
       </div>
@@ -66,7 +68,7 @@ export function MermaidBlock({ content }: { content: string }) {
     <div className="md-mermaid">
       {svg
         ? <div ref={ref} className="md-mermaid-svg" dangerouslySetInnerHTML={{ __html: svg }} />
-        : <div className="md-mermaid-loading">rendering diagram…</div>}
+        : <div className="md-mermaid-loading">{t("runbook.ui.diagramLoading")}</div>}
     </div>
   );
 }

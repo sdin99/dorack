@@ -300,7 +300,6 @@
     "tlsCheckFailed": "인증서 확인 요청에 실패했습니다. 다시 시도하세요.",
     "recoveryStop": "복구 후에도 조회를 막으려면 긴급 중단을 선택하세요.",
     "optIn": "키를 발급해도 외부 조회는 자동으로 허용되지 않습니다. 키 상세에서 공개 범위를 확인하고 허용하세요.",
-    "resume_one": "서버에서 다시 켜면 이전에 허용한 키 {{count}}개의 조회가 재개됩니다.",
     "resume_other": "서버에서 다시 켜면 이전에 허용한 키 {{count}}개의 조회가 재개됩니다.",
     "allowTitle": "외부 조회 허용",
     "allowOnly": "이 키만 허용",
@@ -321,7 +320,6 @@
     "pauseNow": "전체 중단",
     "resumeReview": "재개 대상 확인",
     "resumeTitle": "API 키의 외부 조회를 재개할까요?",
-    "resumeCount_one": "기존에 허용한 키 {{count}}개가 다시 조회할 수 있습니다.",
     "resumeCount_other": "기존에 허용한 키 {{count}}개가 다시 조회할 수 있습니다.",
     "resumeCount_zero": "다시 활성화될 키가 없습니다. 재개 후 키별로 외부 조회를 허용할 수 있습니다.",
     "recoveryHint": "제외할 키가 있다면 취소한 뒤 해당 키를 먼저 철회하세요.",
@@ -370,7 +368,6 @@
     "name": "키 이름",
     "example": "예) 아침 상태 보고",
     "period": "유효기간",
-    "days_one": "{{count}}일",
     "days_other": "{{count}}일",
     "custom": "직접 지정",
     "expires": "만료",
@@ -378,9 +375,7 @@
     "scope": "상태 요약 읽기",
     "limited": "노드 이름, 주소, 연결, 소프트웨어 이름, 오류 원문과 런북은 응답에 포함되지 않습니다.",
     "targets": "대상 노드",
-    "count_one": "{{count}}개",
     "count_other": "{{count}}개",
-    "selected_one": "{{count}}개 선택",
     "selected_other": "{{count}}개 선택",
     "search": "노드 이름, ID 또는 유형 검색",
     "noNodes": "선택할 수 있는 노드가 없습니다.",
@@ -418,7 +413,6 @@
     "revoke": "키 철회",
     "sure": "이 키를 철회할까요?",
     "irreversible": "철회한 키는 다시 사용할 수 없습니다. 이 키에 의존하는 자동화가 중단될 수 있습니다.",
-    "archive_one": "API 키 {{count}}개가 중지됩니다. 노드를 복원해도 키는 다시 활성화되지 않습니다.",
     "archive_other": "API 키 {{count}}개가 중지됩니다. 노드를 복원해도 키는 다시 활성화되지 않습니다.",
     "loading": "불러오는 중…",
     "retry": "다시 시도",
@@ -439,7 +433,12 @@
     "fault": "장애 {{err}} · 경고 {{warn}}",
     "back": "목록으로 돌아가기",
     "path": "선택한 경로",
-    "restore": "원래 보기로"
+    "restore": "원래 보기로",
+    "short": {
+      "err": "장애",
+      "warn": "경고",
+      "issues": "이상"
+    }
   },
   "nsTier": {
     "title": "네임스페이스 분류",
@@ -525,7 +524,14 @@
     "duplicateName": "이 노드에 같은 이름이 이미 등록되어 있습니다.",
     "openExisting": "{{name}} 열기",
     "icon": "아이콘",
-    "icons": { "code": "API", "layers": "애플리케이션", "cpu": "AI 런타임", "database": "데이터베이스", "cloud": "클라우드", "globe": "웹" },
+    "icons": {
+      "code": "API",
+      "layers": "애플리케이션",
+      "cpu": "AI 런타임",
+      "database": "데이터베이스",
+      "cloud": "클라우드",
+      "globe": "웹"
+    },
     "incompatible": "유형을 변경하기 전에 소프트웨어 설정에서 중복 검사를 해제하고 지원하는 HTTP 또는 TCP 검사로 변경해 주세요.",
     "manualService": "등록만 하면 상태 검사는 꺼져 있습니다. 모니터링 탭에서 켤 수 있습니다.",
     "duplicateCheck": "같은 검사가 이미 설정되어 있습니다({{name}}). 연결 탭에서 대상을 변경하거나 모니터링을 꺼 주세요.",
@@ -692,6 +698,204 @@
       "share": "NFS, SMB 등으로 네트워크에서 공유하는 저장 공간입니다."
     }
   },
+  "field": {
+    "hint": {
+      "any": {
+        "ip": "LAN 상의 주 IP",
+        "gpu": "GPU 모델과 개수",
+        "vram": "GPU 메모리 (예: 24 GB)",
+        "uptime": "마지막 부팅 이후 경과 시간",
+        "vcpu": "할당된 vCPU 수",
+        "model": "서비스 중인 모델"
+      },
+      "host": {
+        "role": "이 호스트의 역할 (예: 하이퍼바이저, 스토리지)",
+        "hostname": "로컬 네트워크 호스트명",
+        "vendor": "하드웨어 벤더 / 플랫폼",
+        "os": "운영체제 배포판",
+        "kernel": "실행 중인 커널 버전"
+      },
+      "vm": {
+        "role": "이 VM의 역할 (예: k8s 노드, DB)",
+        "vmId": "Proxmox VM ID",
+        "k8s_version": "이 VM의 쿠버네티스 버전",
+        "pool": "Proxmox 리소스 풀",
+        "os": "게스트 운영체제",
+        "kernel": "게스트 커널 버전",
+        "guest_os": "호스트가 보고한 게스트 OS",
+        "mac": "주 NIC의 MAC 주소"
+      },
+      "container": {
+        "role": "이 컨테이너의 역할",
+        "ctId": "Proxmox 컨테이너 ID",
+        "port": "주 서비스 포트",
+        "image": "컨테이너를 만든 Docker 이미지",
+        "os": "컨테이너 OS 템플릿",
+        "kernel": "공유 호스트 커널"
+      },
+      "k8s_namespace": {
+        "apps": "이곳에 배포된 애플리케이션",
+        "certs": "이 네임스페이스의 TLS 인증서",
+        "lb_ip": "Ingress LoadBalancer 외부 IP"
+      },
+      "router": {
+        "vendor": "라우터 벤더 (예: Ubiquiti)",
+        "model": "라우터 모델",
+        "ip": "라우터 LAN IP",
+        "lanCidr": "LAN 서브넷 (CIDR 표기)",
+        "features": "주요 기능 (VLAN, VPN 등)",
+        "version": "펌웨어 버전",
+        "wan_ip": "WAN 측 공인 IP"
+      },
+      "k8s_cluster": {
+        "distribution": "쿠버네티스 배포판 (예: kubeadm)",
+        "cni": "CNI 플러그인 (예: Calico, Cilium)",
+        "podCidr": "Pod 네트워크 CIDR",
+        "serviceCidr": "Service 네트워크 CIDR",
+        "version": "클러스터 쿠버네티스 버전",
+        "nodes": "클러스터 노드 수"
+      },
+      "k8s_service": {
+        "svc_type": "서비스 타입 (ClusterIP, LoadBalancer)",
+        "clusterIP": "클러스터 내부 가상 IP",
+        "ports": "노출 포트 및 프로토콜",
+        "selector": "Pod selector 레이블",
+        "endpoints": "백엔드 Pod 엔드포인트"
+      },
+      "k8s_pvc": {
+        "storageClass": "볼륨을 제공하는 StorageClass",
+        "capacity": "요청한 스토리지 크기",
+        "accessMode": "접근 모드 (RWO, RWX)",
+        "volumeName": "바인딩된 PersistentVolume 이름",
+        "phase": "PVC 라이프사이클 단계"
+      },
+      "k8s_cronjob": {
+        "schedule": "cron 표현식",
+        "lastScheduleTime": "마지막으로 시작한 시각",
+        "lastSuccessfulTime": "마지막으로 성공한 시각",
+        "lastStatus": "가장 최근 실행의 결과",
+        "suspend": "스케줄이 일시 중지됐는지",
+        "target": "이 작업의 대상 (예: 어느 데이터베이스)"
+      },
+      "k8s_database": {
+        "engine": "데이터베이스와 버전",
+        "operator": "클러스터를 관리하는 오퍼레이터",
+        "instances": "준비된 인스턴스 수와 설정한 수",
+        "primary": "쓰기를 처리하는 인스턴스",
+        "storage": "인스턴스마다 요청한 용량",
+        "backup": "오퍼레이터가 백업하는 방식",
+        "lastBackup": "마지막으로 성공한 백업",
+        "failedBackup": "마지막으로 실패한 백업",
+        "archiving": "변경 기록을 계속 보관하는지"
+      },
+      "external_service": {
+        "provider": "누가 운영하는가",
+        "scope": "무엇을 의존하고 있는가",
+        "endpoint": "공개 엔드포인트 또는 콘솔 주소",
+        "account": "계정 또는 테넌트 식별자",
+        "support": "장애 시 연락 경로"
+      },
+      "hosted_app": {
+        "platform": "어디서 도는가 (예: Cloudflare Workers)",
+        "url": "공개 주소",
+        "repo": "소스 저장소",
+        "deployedVersion": "현재 배포된 버전"
+      },
+      "share": {
+        "protocol": "공유 프로토콜 (NFS, SMB)",
+        "size": "전체 공유 용량",
+        "export": "서버상의 export 경로",
+        "path": "클라이언트 마운트 경로"
+      },
+      "proxmox-ve": {
+        "pveVersion": "Proxmox VE 버전",
+        "vmCount": "관리 중인 VM 수",
+        "ctCount": "LXC 컨테이너 수"
+      },
+      "postgresql": {
+        "pgVersion": "버전",
+        "pgDatabase": "데이터베이스 이름",
+        "dbSize": "DB 용량",
+        "connections": "현재 연결 수"
+      },
+      "jellyfin": {
+        "activeStreams": "현재 스트리밍 세션 수"
+      },
+      "adguard": {
+        "dnsQueries": "최근 24시간 DNS 쿼리 수",
+        "blockedPct": "차단된 쿼리 비율"
+      },
+      "traefik": {
+        "routers": "구성된 라우터 수",
+        "services": "백엔드 서비스 수"
+      },
+      "nginx": {
+        "workers": "워커 프로세스 수"
+      },
+      "grafana": {
+        "dashboards": "대시보드 수",
+        "datasources": "데이터 소스 수"
+      },
+      "prometheus": {
+        "retention": "메트릭 보존 기간",
+        "targets": "스크레이프 타겟 수"
+      },
+      "containerd": {
+        "socket": "CRI 소켓 경로",
+        "cgroupDriver": "systemd 또는 cgroupfs"
+      },
+      "kubelet": {
+        "healthzPort": "/healthz 포트 (보통 10248)",
+        "nodeName": "등록되는 노드 이름"
+      },
+      "cnpg": {
+        "clusters": "관리 중인 Postgres 클러스터",
+        "backupTarget": "백업이 쓰이는 곳"
+      },
+      "claude-rc": {
+        "workdir": "작업 디렉토리"
+      },
+      "argocd": {
+        "apps": "관리 중인 애플리케이션 수"
+      },
+      "docker": {
+        "containers": "실행 중인 컨테이너 수",
+        "images": "로컬 이미지 수"
+      },
+      "redis": {
+        "memoryUsed": "사용 중인 메모리",
+        "clients": "연결된 클라이언트 수"
+      },
+      "nextcloud": {
+        "users": "등록된 사용자 수",
+        "storageUsed": "사용 중인 스토리지"
+      },
+      "homeassistant": {
+        "integrations": "활성 통합 수",
+        "devices": "연결된 기기 수"
+      }
+    },
+    "name": {
+      "engine": "엔진",
+      "operator": "오퍼레이터",
+      "instances": "인스턴스",
+      "primary": "프라이머리",
+      "storage": "스토리지",
+      "backup": "백업 방식",
+      "lastBackup": "최근 백업 성공",
+      "failedBackup": "최근 백업 실패",
+      "archiving": "WAL 아카이빙"
+    },
+    "value": {
+      "barmanPlugin": "Barman Cloud 플러그인",
+      "barmanBuiltin": "내장 Barman Cloud",
+      "snapshot": "볼륨 스냅샷",
+      "noneYet": "아직 기록 없음",
+      "working": "정상",
+      "failing": "실패",
+      "notStarted": "아직 기록 없음"
+    }
+  },
   "history": {
     "nodes": "노드 {{count}}개",
     "add": "노드 추가",
@@ -841,12 +1045,11 @@
     "undo": "실행 취소",
     "redo": "다시 실행",
     "expandSidebar": "사이드바 펼치기",
-    "collapseSidebar": "사이드바 접기"
+    "collapseSidebar": "사이드바 접기",
+    "inEnglish": "영어"
   },
   "lang": {
-    "label": "언어",
-    "en": "English",
-    "ko": "한국어"
+    "label": "언어"
   },
   "auth": {
     "username": "아이디",
@@ -1312,7 +1515,10 @@
       "details": "제목과 연결 편집",
       "keep": "내 변경으로 저장",
       "external": "외부 변경을 확인한 뒤 저장하세요.",
-      "refresh": "목록을 갱신하지 못했습니다."
+      "refresh": "목록을 갱신하지 못했습니다.",
+      "mention": "런북",
+      "diagramFailed": "다이어그램을 그리지 못했습니다",
+      "diagramLoading": "다이어그램을 그리는 중…"
     },
     "title": "런북",
     "searchPlaceholder": "런북 검색…",
@@ -1437,7 +1643,11 @@
       "nothing": "올릴 변경이 없습니다.",
       "exists": "같은 이름의 브랜치가 이미 있습니다.",
       "name": "브랜치 이름에는 영문, 숫자와 . _ / - 만 쓸 수 있습니다."
-    }
+    },
+    "open": "Git 동기화 상태",
+    "fetched": "마지막 fetch: {{time}}",
+    "tokenSet": "•••• (저장됨, 입력하면 교체)",
+    "tokenSaved": "저장됨"
   },
   "filter": {
     "clear": "필터 해제"
@@ -1616,8 +1826,7 @@
       "hiddenBoth": "URL과 헤더 값은 암호화해 저장하며, 저장한 뒤에는 다시 볼 수 없습니다.",
       "addHeader": "인증 헤더 추가",
       "noHeader": "인증 헤더 빼기",
-      "json": "보내는 JSON 형식",
-      "jsonPart": "#보내는-json-형식"
+      "json": "보내는 JSON 형식"
     },
     "address": "웹후크 URL",
     "kept": "저장된 주소를 그대로 사용합니다",
@@ -2054,7 +2263,17 @@
     },
     "relatedDecisions": "관련 결정",
     "syncedBy": "{{source}}에서 옴",
-    "syncedByHint": "{{source}}에서 쓴 값입니다. 여기서 고쳐도 다음 실행에 덮일 수 있습니다."
+    "syncedByHint": "{{source}}에서 쓴 값입니다. 여기서 고쳐도 다음 실행에 덮일 수 있습니다.",
+    "editHint": "더블클릭하면 수정",
+    "removeField": "{{field}} 삭제",
+    "changeIcon": "아이콘 변경",
+    "iconDefault": "{{icon}} ({{type}} 기본 아이콘)",
+    "iconReset": "기본 아이콘으로",
+    "fieldKey": "필드 이름",
+    "fieldValue": "값",
+    "hostPh": "호스트 또는 IP",
+    "probeTypeAria": "검사 방식",
+    "testFailed": "검사를 실행하지 못했습니다"
   },
   "topology": {
     "title": "토폴로지",

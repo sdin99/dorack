@@ -181,7 +181,7 @@ function GitBadge({ status, onClick }: { status: any; onClick: () => void }) {
       behind > 0 && t('git.behindN', { count: behind }),
     ].filter(Boolean).join(' · ');
   return (
-    <button className={`topbar-git topbar-git--${tone}`} onClick={onClick} title={title} aria-label="git status">
+    <button className={`topbar-git topbar-git--${tone}`} onClick={onClick} title={title} aria-label={t('git.open')}>
       <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <circle cx="8" cy="3" r="1.6" /><circle cx="3.5" cy="13" r="1.6" /><circle cx="12.5" cy="13" r="1.6" />
         <path d="M8 4.6V8a2 2 0 0 1-2 2H5M8 4.6V8a2 2 0 0 0 2 2h1" />
