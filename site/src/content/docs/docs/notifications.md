@@ -1,14 +1,14 @@
 ---
 title: Notifications
-description: How to receive failures and recoveries in Discord, Telegram or ntfy, or pass them to another program with a webhook.
+description: How to receive failures and recoveries in Discord, Telegram, ntfy or by email, or pass them to another program with a webhook.
 ---
 
-Dorack can send a message to Discord, Telegram or ntfy when something fails or recovers. With a webhook, it
-can also pass this on to another program such as n8n. Email and other messengers are not supported yet.
+Dorack can send a message to Discord, Telegram, ntfy or by email when something fails or recovers. With a
+webhook, it can also pass this on to another program such as n8n. Other messengers are not supported yet.
 
 The Dorack server needs outgoing access to the place that receives the messages: `discord.com` for Discord,
-`api.telegram.org` for Telegram, and the address you enter for ntfy and webhooks. None of them connects to
-Dorack.
+`api.telegram.org` for Telegram, and the address you enter for ntfy and webhooks. For email, it connects to the
+SMTP server of the account that sends the mail, on port 587 or 465. None of them connects to Dorack.
 
 ## Connect a Discord channel
 
@@ -91,6 +91,60 @@ web app. Its user needs write access to the topic. If you change the server, ent
 On an iPhone, notifications from your own server can arrive hours late. To receive them right away, add
 `upstream-base-url: "https://ntfy.sh"` to the configuration of the ntfy server. For details, see the
 [ntfy documentation](https://docs.ntfy.sh/config/#ios-instant-notifications).
+
+## Connect email
+
+Dorack does not include a mail server, so it needs one email account to send from. You enter this account only
+once. Later email connections need only the recipients.
+
+1. Create an app password for the account. The table below shows how for each service.
+2. In Dorack, open **Settings → Notifications** and select **Email**. If you already have a connection, select
+   **Add connection** first.
+3. Enter the email address and the app password. For the services in the table, Dorack sets the server and the
+   port by itself.
+4. Check the recipients. At first, this is the address that sends. Separate several addresses with commas.
+5. Select **Send test** and check that the mail arrived. If it is not in the inbox, check the spam folder. The
+   test does not save anything.
+6. Choose a name, the message language and the nodes, then select **Connect**.
+
+Failures and recoveries are sent as separate mails. Times are shown in the time zone of the browser you connect
+with.
+
+:::caution[An app password is a password]
+Anyone who knows it can send mail from the account, and with some services also read its mail. Dorack stores it
+encrypted and does not show it again. A separate account for alerts limits the damage if it leaks.
+:::
+
+### What each mail service needs
+
+| Service | What to do |
+| --- | --- |
+| Gmail | Turn on 2-Step Verification and create an [app password](https://support.google.com/accounts/answer/185833). |
+| Naver | Turn on SMTP in the mail settings and create an application password under two-step verification. |
+| Daum, Kakao Mail | Turn on IMAP/POP3 in the mail settings and create an [app password](https://cs.daum.net/faq/service/43/category/9234/detail/24081) under two-step verification of the Kakao Account. |
+| iCloud Mail | Turn on two-factor authentication and create an [app-specific password](https://support.apple.com/en-us/102654). |
+| Outlook.com, Hotmail | Cannot send for Dorack, because they do not accept a password over SMTP. They can receive the mail. |
+| Microsoft 365 | Works only if an administrator allows SMTP AUTH and you select **Enter the server yourself**. Microsoft is [phasing out passwords](https://techcommunity.microsoft.com/blog/exchange/reminder-smtp-auth-basic-authentication-will-be-disabled-by-default-soon/4583078) for this, so another account is the better choice. |
+
+### Other SMTP servers
+
+You can also use the mail server of your company, your own server or a sending service such as Amazon SES. Enter
+the email address, and fields for the server, the port and the encryption appear. For the services in the table,
+select **Enter the server yourself** to change them.
+
+| Encryption | When to use it |
+| --- | --- |
+| STARTTLS | Usually on port 587. If the server does not support STARTTLS, Dorack does not send the mail. |
+| TLS | Usually on port 465. |
+| None | The password and the mail are sent as plain text. Use this only for a server inside your network. |
+
+If the server needs no sign-in, leave the user name and the password empty.
+
+### Change the account that sends
+
+Under **Edit** of an email connection, select **Change** next to the account. The new account applies to every
+email connection. If you change the server or the user name, enter the password again. When you delete the last
+email connection, Dorack deletes the saved account too.
 
 ## Connect a webhook
 
@@ -188,7 +242,8 @@ with it later.
 - The names of the nodes that failed or recovered along with it
 - The titles of up to three runbooks linked to the node that caused it, incident runbooks first
 
-A webhook also gets the ID and the tags of the node that caused it.
+A webhook also gets the ID and the tags of the node that caused it. A mail also contains the name of the
+connection.
 
 IP addresses, check targets, original error messages and the contents of runbooks are not sent. If a node
 name contains an address or a domain, that name is sent as it is.
@@ -211,10 +266,15 @@ Dorack tries again at growing intervals. After three failed attempts, the reason
 | Nothing takes requests at this URL. | In n8n, check that the workflow is published, that HTTP Method is POST and that you used the Production URL. |
 | This address redirects to another one. | Enter the final address, for example with `https://` instead of `http://`. Dorack does not follow redirects. |
 | Too many requests. | Dorack sends the message again shortly. `ntfy.sh` has a [daily limit](https://docs.ntfy.sh/publish/#limitations). |
+| The mail server refused the sign-in. | Check that you entered an app password, not the password of the account, and that SMTP or IMAP/POP3 is on in the mail settings. Dorack tries again every 30 minutes, so that the account does not get locked. |
+| The mail server refused the sender. | Enter the address of the account that signs in as the email address. |
+| This server does not take this kind of encryption. | Select STARTTLS for port 587 and TLS for port 465. |
+| The mail server has reached its sending limit. | Dorack sends the mail again after an hour. |
 | The certificate of the server is not trusted. | Check whether it has expired. For a private authority, pass its CA certificate to the Dorack container with `NODE_EXTRA_CA_CERTS`. |
 | Could not reach Discord. Could not reach Telegram. | Check DNS and the firewall of the server for outgoing HTTPS to `discord.com` or `api.telegram.org`. |
 | Could not reach the ntfy server. Could not reach the Webhook server. | Check the address and the port. The Dorack container has to reach it, so `localhost` does not work. |
-| The saved connection cannot be decrypted. | [`DORACK_AUTH_SECRET`](/docs/configuration/#auth) has changed. Enter the URL or the token again. |
+| Could not reach the mail server. The mail server did not answer in time. | Check the firewall of the server for outgoing connections on port 587 or 465. Some cloud and internet providers block mail ports. |
+| The saved connection cannot be decrypted. | [`DORACK_AUTH_SECRET`](/docs/configuration/#auth) has changed. Enter the URL, the token or the mail password again. |
 
 When Dorack stops, its messages stop too. Use a monitoring tool that runs elsewhere to watch the server
 that Dorack runs on.
