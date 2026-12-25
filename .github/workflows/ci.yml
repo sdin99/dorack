@@ -45,6 +45,11 @@ jobs:
       - name: validator tests
         run: node scripts/test-validate.mjs
 
+      # The app loads only the chosen language, so a text that is missing there
+      # has nothing to fall back on.
+      - name: languages are complete
+        run: node scripts/check-locales.mjs
+
       # What a report may contain, and when silence counts as a failure.
       - name: agent report rules
         run: node scripts/test-agent-reports.mjs
