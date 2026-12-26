@@ -62,7 +62,19 @@ func (a *attempts) save(version, result string) error {
 	if err != nil {
 		return err
 	}
-	return replace(attemptsFile, raw, 0o644)
+	return insist(func() error { return replace(attemptsFile, raw, 0o644) })
+}
+
+// insist tries again for a while. On Windows a file cannot be replaced while
+// somebody reads it, and virus scanners like to hold on to a program.
+func insist(do func() error) (err error) {
+	for range 20 {
+		if err = do(); err == nil {
+			return nil
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	return err
 }
 
 func (a attempts) failed(version string) bool {

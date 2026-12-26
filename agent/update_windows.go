@@ -89,7 +89,13 @@ func forbidUpdates() error {
 		return err
 	}
 	for _, path := range []string{proven, proven + ".old", attemptsFile} {
-		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		// A program can be held for a moment after its service has stopped.
+		if err := insist(func() error {
+			if err := os.Remove(path); !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+			return nil
+		}); err != nil {
 			return err
 		}
 	}
@@ -116,7 +122,8 @@ func pass(_ context.Context, wanted string) (string, error) {
 		return otherTrouble, err
 	}
 	defer windows.CloseServiceHandle(s)
-	if err := windows.StartService(s, 1, &number); err != nil {
+	// It may not be quite done with what came before.
+	if err := insist(func() error { return windows.StartService(s, 1, &number) }); err != nil {
 		return otherTrouble, err
 	}
 	return "", nil
@@ -220,17 +227,6 @@ func putBack(manager *mgr.Mgr, s *mgr.Service, last *attempts, wanted, result st
 	// The old one reads the result when it starts.
 	return errors.Join(halt(s), insist(func() error { return replace(program, old, 0o755) }), last.save(wanted, result),
 		start(s), startsWithWindows(manager, false))
-}
-
-// insist tries again for a while: virus scanners like to hold on to a program.
-func insist(do func() error) (err error) {
-	for range 20 {
-		if err = do(); err == nil {
-			return nil
-		}
-		time.Sleep(500 * time.Millisecond)
-	}
-	return err
 }
 
 func startsWithWindows(manager *mgr.Mgr, on bool) error {
