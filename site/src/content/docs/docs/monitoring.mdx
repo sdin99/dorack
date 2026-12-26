@@ -105,7 +105,62 @@ In the search box, you can enter:
 ### Recent events
 
 Dorack keeps lost connections, failed checks, restarts, and maintenance as events. **Recent events** shows those that
-are over. When you update to version 0.16.0, events are also created from the alerts and the usage history you already have.
+are over. Select an event or **See all** to open [the history](#search-the-history). When you update to version 0.16.0,
+events are also created from the alerts and the usage history you already have.
+
+## Search the history
+
+The **History** tab of the monitoring page shows past usage and events. At the top, each server has a line whose color
+shows its usage. The stronger the color, the higher the usage. Below are the events of the same time. With more than 20
+servers, each host has one line together with what runs on it. Select the name of the line to see each server.
+
+### Conditions and time range
+
+As you type in the search field, it lists servers, tags, events, and possible causes with the number of events for each.
+Words that you do not pick from the list are searched in the names, services, and processes of the events, and in the
+event types and possible causes.
+
+- Conditions of the same type are alternatives, and those of different types must all match. `Disconnected` and
+  `Restarted` find both events. If you add `nas`, only those of nas remain.
+- A search for a server also finds the events of the nodes that run on it.
+- For the time range, choose for example **Last 7 days** or **Last month**, or select the first and the last day in the
+  calendar. Days with a dot have events.
+- The conditions and the time range are part of the address. Save or share the address to open the same view.
+
+### Event details
+
+Select an event to see the order in which things happened, its possible cause, graphs of the connected servers at that
+time, and the processes that were running just before. Dorack keeps the values by the minute with the event, from 1 hour
+before it begins until 30 minutes after it ends. For an event longer than 2 hours, it keeps only the beginning and the end.
+
+With **Mark as**, you mark an event as an **Outage** or as **Planned work**. Dorack does not do this itself, because it
+cannot tell whether a server was switched off on purpose.
+
+### Possible causes
+
+A few minutes after an event began, Dorack looks for signs of its cause in what it has recorded, and shows them with the
+reasons. It looks again when the event is over.
+
+| Shows | Meaning |
+| --- | --- |
+| Confirmed | The record says so directly, for example an exit code or a signal that the server sent. |
+| Likely | The circumstances fit. Check the logs for the actual cause. |
+| Unknown | There are no signs. Dorack lists what it looked at. |
+
+- Dorack also looks for earlier events on parent nodes and on nodes connected by a dependency or a mount. It does not
+  know about relations that are missing from the topology.
+- CPU, memory, and disk count only if they were full and far above their usual value. The usual value is the average of
+  the 7 days before the event, and needs at least 3 days of history.
+- The number of programs ended for lack of memory is known from agent 0.4.0 on Linux.
+- Events from before the update to version 0.16.0 may have no possible cause and no values by the minute.
+
+### Write a runbook
+
+Select **Write a runbook** in an event to open a [runbook](/docs/runbooks/) that already contains the summary, the order of
+what happened, the possible causes, and the affected services. Add the cause you found and what you did, then select
+**Save as a runbook**. Nothing is stored before you save. The runbook and the event link to each other.
+
+If [Git sync](/docs/git-sync/) is on, the names of servers and processes in the runbook also go to the repository.
 
 ## Usage history
 
