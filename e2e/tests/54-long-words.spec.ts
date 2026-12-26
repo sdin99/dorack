@@ -30,8 +30,8 @@ const misfits = (page: Page) => page.evaluate(() => {
     const own = [...element.childNodes].filter(node => node.nodeType === Node.TEXT_NODE && node.textContent!.trim());
     const style = getComputedStyle(element), box = element.getBoundingClientRect();
     // The map cuts its names on purpose. So do its title, next to the switch, and
-    // the hint in the search box.
-    if (!own.length || box.width < 3 || box.height < 3 || style.visibility === "hidden" || style.opacity === "0" || element.closest("svg, .sr-only, .react-flow, .map-toolbar strong, .topbar-search, .drawer")) continue;
+    // the hint in the search box. A field for long text scrolls.
+    if (!own.length || box.width < 3 || box.height < 3 || style.visibility === "hidden" || style.opacity === "0" || element.closest("svg, textarea, .sr-only, .react-flow, .map-toolbar strong, .topbar-search, .drawer")) continue;
     const text = own.map(node => node.textContent!.trim()).join(" ").slice(0, 60), range = document.createRange();
     range.selectNodeContents(element);
     const { right } = range.getBoundingClientRect(), button = element.closest("button, a, label")?.getBoundingClientRect();
@@ -114,5 +114,52 @@ test("the monitoring page has room for longer words", async ({ page, isMobile })
   await page.goto("/monitoring?server=" + made[1]);
   await expect(page.locator(".mon-big").first()).toBeVisible();
   expect(await misfits(page), "one of them").toEqual([]);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("the history has room for longer words", async ({ page, isMobile }) => {
+  await openLonger(page);
+  const MIN = 60_000, start = Math.floor(Date.now() / MIN) * MIN - 120 * MIN, uids: string[] = [];
+  for (let i = 0; i < 3; i++) {
+    const id = "past-" + (isMobile ? "m" : "d") + i, answer = await page.request.post("/api/nodes", { data: { id, name: id, type: "vm", meta: { probe: { type: "system", transport: "agent" } } } });
+    expect(answer.ok(), await answer.text()).toBe(true);
+    made.push(id);
+    uids.push((await answer.json()).uid);
+  }
+  const event = { id: "11111111-2222-4333-8444-555555555555", uid: uids[0], checkKey: null, kind: "lost", from: start, to: start + 30 * MIN, facts: { name: made[0], boot: start + 20 * MIN, others: [{ uid: uids[1], name: made[1], program: "PostgreSQL" }] }, label: "planned", cause: { key: "memory", sure: false } };
+  const line = Array.from({ length: 120 }, (_, i) => 20 + i % 5), alike = { count: 2, events: [{ id: event.id, from: start - 9000 * MIN, to: start - 8990 * MIN }] };
+  await page.route("**/api/monitoring/**", route => {
+    const url = new URL(route.request().url()), path = url.pathname.replace("/api/monitoring/", ""), from = Number(url.searchParams.get("from")), to = Number(url.searchParams.get("to")), every = Number(url.searchParams.get("every"));
+    if (path === "events/find") return route.fulfill({ json: { events: [event], count: 20, beyond: 4, first: start, servers: [uids[0]] } });
+    if (path === "events/choices") return route.fulfill({ json: { server: { [uids[0]]: 1 }, tag: {}, kind: { lost: 1, stopped: 1, quit: 1, failed: 1, boot: 1, maintenance: 1 }, cause: Object.fromEntries(["above", "stopped", "agent", "oom", "killed", "asked", "crashed", "memory", "disk", "cpu", "shared", "reboot"].map(key => [key, 1])), label: { planned: 1 }, typed: 0 } });
+    if (path === "events/days") return route.fulfill({ json: { days: [new Date(start).toISOString().slice(0, 10)], oldest: start - 100_000 * MIN } });
+    if (path === "history") return route.fulfill({ json: { from, to, every, servers: Object.fromEntries(uids.map(uid => [uid, Array.from({ length: Math.ceil((to - from) / MIN / every) }, () => 40)])), marks: (["silent", "boot", "maintenance", "failed"] as const).map((kind, i) => ({ uid: uids[0], kind, from: start - i * 200 * MIN, to: start + (30 - i * 200) * MIN })) } });
+    if (path === "events/" + event.id) return route.fulfill({ json: { ...event, machine: null, own: uids[0], marks: [], before: alike, after: alike,
+      causes: [{ key: "above", sure: true, why: [{ key: "holds" }, { key: "earlier", value: 3 }], node: { uid: uids[1], name: made[1], kind: "maintenance" } }, { key: "memory", sure: false, why: [{ key: "mem", value: 96, usual: 50 }, { key: "grew", value: 30 }, { key: "boot" }] }],
+      steps: [{ at: start - MIN, key: "last", values: { cpu: 20, mem: 96, disk: 40 } }, { at: start, key: "lost" }, { at: start + 20 * MIN, key: "booted" }, { at: start + 30 * MIN, key: "back" }],
+      kept: { servers: [{ uid: uids[0], name: made[0] }, { uid: uids[1], name: made[1] }], spans: [0, 200].map(more => ({ from: start + (more - 60) * MIN, lines: [{ uid: uids[0], key: "cpu", v: line }, { uid: uids[0], key: "mem", v: line }, { uid: uids[1], key: "cpu", v: line }] })), processes: [{ uid: uids[0], at: start - MIN, list: [{ name: "postgres", count: 3, cpu: 12.3, memory: 2 ** 30 }] }] } } });
+    return route.fallback();
+  });
+  await page.goto("/monitoring/history");
+  await expect(page.locator(".hist-item")).toHaveCount(1);
+  await page.waitForLoadState("networkidle");
+  expect(await misfits(page), "history").toEqual([]);
+  await page.getByTestId("history-find").click();
+  await expect(page.getByRole("option").nth(19)).toBeAttached();
+  expect(await misfits(page), "choices").toEqual([]);
+  await page.getByRole("option").first().click();
+  await expect(page.locator(".hist-chip")).toHaveCount(1);
+  expect(await misfits(page), "a condition").toEqual([]);
+  await page.getByTestId("history-range").click();
+  await expect(page.locator(".hist-picker")).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect(await misfits(page), "time range").toEqual([]);
+  await page.keyboard.press("Escape");
+  await page.locator(".hist-item").click();
+  await expect(page.getByTestId("causes")).toBeVisible();
+  expect(await misfits(page), "event").toEqual([]);
+  await page.getByTestId("event-runbook").click();
+  await expect(page.getByTestId("record-title")).toBeVisible();
+  expect(await misfits(page), "runbook").toEqual([]);
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });

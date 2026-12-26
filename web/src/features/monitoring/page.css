@@ -25,7 +25,7 @@
   min-height: var(--topbar-h); padding: var(--safe-t) max(24px, var(--safe-r)) 0 var(--side); background: var(--surface-1); border-bottom: 1px solid var(--border);
 }
 .mon-top .dorack-logo { width: 108px; }
-.mon-top h1 { flex: 1; min-width: 0; margin-left: 10px; padding-left: 18px; font-size: 15px; font-weight: 650; border-left: 1px solid var(--border-strong); line-height: 20px; outline: none; }
+.mon-top h1 { min-width: 0; margin-left: 10px; padding-left: 18px; font-size: 15px; font-weight: 650; border-left: 1px solid var(--border-strong); line-height: 20px; outline: none; }
 .mon-bar {
   position: sticky; top: var(--mon-head, 56px); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
   /* In line with what is below it, which does not grow without end. */
@@ -101,6 +101,7 @@
 .mon :is(.mon-attention, .mon-events, .mon-checks, .mon-all, .mon-books) h3 { font-size: 14px; font-weight: 650; }
 .mon h3 > span { margin-left: 6px; font-weight: 500; color: var(--fg-3); font-variant-numeric: tabular-nums; }
 .mon-attention > .mon-quiet, .mon-events > .mon-quiet { padding: 8px 0; }
+.mon-events > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .mon-panel .mon-events { margin-top: 26px; }
 .mon-items { margin-top: 8px !important; border-top: 1px solid var(--border); }
 .mon-items li { border-bottom: 1px solid var(--border); }
@@ -153,8 +154,8 @@
 .mon-processes :is(th, td):nth-child(n + 2) { width: 70px; padding-left: 10px; text-align: right; white-space: nowrap; }
 .mon-books { margin-top: 18px; }
 .mon-books button { display: flex; justify-content: flex-start; gap: 9px; width: 100%; min-height: 38px; text-align: left; color: var(--accent); overflow-wrap: anywhere; }
-.mon-acts { display: flex; margin-top: 16px; }
-.mon-acts .mon-btn { flex: 1; }
+.mon-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.mon-acts .mon-btn { flex: 1 1 auto; }
 .mon-sheet { box-sizing: border-box; width: min(420px, 100vw); max-width: none; height: 100dvh; max-height: none; margin: 0 0 0 auto; padding: 0; border: 0; border-left: 1px solid var(--border-strong); background: var(--surface-1); color: var(--fg-1); overscroll-behavior: contain; }
 .mon-sheet::backdrop { background: var(--scrim); }
 .mon-sheet .mon-panel { min-height: 100%; padding: calc(16px + var(--safe-t)) max(18px, var(--safe-r)) calc(24px + var(--safe-b)) max(18px, var(--safe-l)); }

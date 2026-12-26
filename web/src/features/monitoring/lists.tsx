@@ -3,11 +3,12 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { checkMessage } from "@/lib/check-message";
-import { fetchEvents, type MonitoringEvent } from "@/lib/data-source/api";
+import { fetchEvents } from "@/lib/data-source/api";
 import { useDorack } from "@/lib/data-source/DorackData";
 import { checkInfo } from "@/features/lab/Monitoring";
 import { checkName, program } from "@/features/lab/node-detail-schema";
 import { checksOf, type Attention, type LabNode, type Nodes, type Server } from "./live";
+import { useEventText } from "./event-text";
 import { size, useWhen } from "./parts";
 
 const NAMED = 3, ROWS = 8, CHECKS = 40, EVENTS = 5;
@@ -45,32 +46,16 @@ export function AttentionList({ items, servers, onPick }: { items: Attention[]; 
   </section>;
 }
 
-// The names of the reasons are those of the messages that go out. Some differ from the texts here.
-const SAME: Record<string, string> = { cronFailed: "cronFailedAt", ready: "podsReady" };
-export function EventList({ paused, onPick }: { paused: boolean; onPick: (nodeId: string) => void }) {
-  const { t, i18n } = useTranslation(), { NODES } = useDorack(), { moment, lasted } = useWhen();
+export function EventList({ paused, onEvent, onAll }: { paused: boolean; onEvent: (id: string) => void; onAll: () => void }) {
+  const { t } = useTranslation(), { moment } = useWhen(), text = useEventText();
   const { data } = useQuery({ queryKey: ["monitoring", "events"], queryFn: () => fetchEvents(30), refetchInterval: paused ? false : 15_000 });
-  const places = new Map(Object.values(NODES).map(node => [node.uid as string, node.id as string]));
   // What is still going on stands above.
   const events = data?.events.filter(event => event.to !== null).slice(0, EVENTS) ?? [];
   if (!data) return null;
-  function reason(value: MonitoringEvent["facts"]["reason"]) {
-    if (!value) return "";
-    const key = "checkMessage." + (SAME[value.name] ?? value.name);
-    return value.name === "http" ? "HTTP " + value.value : i18n.exists(key) ? t(key, { value: value.value }) : "";
-  }
-  function note({ kind, facts: { boot, others = [], reason: why, name } }: MonitoringEvent) {
-    const names = [...new Set(others.map(other => [(other.name !== name || !other.program) && other.name, other.program].filter(Boolean).join(" ")))];
-    return [kind === "failed" && reason(why), boot && kind !== "boot" && t("monitoring.what.boot"),
-      names.length > 0 && t("monitoring.also", { names: names.slice(0, NAMED).join(", ") + (names.length > NAMED ? " +" + (names.length - NAMED) : "") })].filter(Boolean).join(" · ");
-  }
   return <section className="mon-events" data-testid="events">
-    <h3>{t("monitoring.events")}</h3>
-    {!events.length ? <p className="mon-quiet">{t("monitoring.noEvents")}</p> : <Items items={events.map(event => {
-      const { id, uid, checkKey, kind, from, to, facts } = event, place = places.get(uid), app = checkKey && checkKey !== "infra" && ((place && program(NODES[place], checkKey)?.name) ?? facts.program);
-      return { key: id, name: place ? NODES[place].name : facts.name, when: moment(from), note: note(event), pick: place ? () => onPick(place) : undefined,
-        what: [kind === "failed" && app ? t("monitoring.what.failedApp", { program: app }) : t("monitoring.what." + kind), kind !== "boot" && lasted(to! - from)].filter(Boolean).join(" · ") };
-    })} />}
+    <header><h3>{t("monitoring.events")}</h3><button type="button" className="mon-link" onClick={onAll}>{t("monitoring.allEvents")}</button></header>
+    {!events.length ? <p className="mon-quiet">{t("monitoring.noEvents")}</p> : <Items items={events.map(event => ({ key: event.id, name: text.nameOf(event), when: moment(event.from), note: text.note(event),
+      pick: () => onEvent(event.id), what: [text.what(event), text.length(event)].filter(Boolean).join(" · ") }))} />}
   </section>;
 }
 

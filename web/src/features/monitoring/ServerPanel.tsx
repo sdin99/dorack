@@ -11,8 +11,8 @@ import { useSilence } from "./ServerTable";
 
 const LINKED = 4;
 
-export function ServerPanel({ server, paused, onClose, onTopology, onRunbook }: {
-  server: Server; paused: boolean; onClose: () => void; onTopology: (id: string) => void; onRunbook: (id: string) => void;
+export function ServerPanel({ server, paused, onClose, onTopology, onRunbook, onHistory }: {
+  server: Server; paused: boolean; onClose: () => void; onTopology: (id: string) => void; onRunbook: (id: string) => void; onHistory: () => void;
 }) {
   const { t } = useTranslation(), { NODES, EDGES, RUNBOOKS } = useDorack(), silence = useSilence();
   const title = useRef<HTMLHeadingElement>(null);
@@ -57,12 +57,12 @@ export function ServerPanel({ server, paused, onClose, onTopology, onRunbook }: 
     </table> : data.allowed === "off" ? <Note>{t("monitoring.processesOff")}</Note> : data.allowed === "hidden" ? <Note>{t("agent.processes.hidden")}</Note> : null)}
     {runbooks.length > 0 && <section className="mon-books"><h3>{t("runbook.title")}</h3>
       {runbooks.slice(0, 5).map(book => <button type="button" key={book.id} onClick={() => onRunbook(book.id)}><Sign name="book" /><span>{book.title}</span></button>)}</section>}
-    <div className="mon-acts"><button type="button" className="mon-btn" onClick={() => onTopology(id)}><Sign name="map" />{t("monitoring.showOnMap")}</button></div>
+    <div className="mon-acts"><button type="button" className="mon-btn" onClick={onHistory}><Sign name="history" />{t("monitoring.tabs.history")}</button><button type="button" className="mon-btn" onClick={() => onTopology(id)}><Sign name="map" />{t("monitoring.showOnMap")}</button></div>
   </>;
 }
 
 /** Where there is no room beside the table. */
-export function Sheet({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+export function Sheet({ label, wide, onClose, children }: { label: string; wide?: boolean; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null), outside = useRef(false);
   useLayoutEffect(() => {
     const dialog = ref.current!;
@@ -71,7 +71,7 @@ export function Sheet({ label, onClose, children }: { label: string; onClose: ()
     dialog.querySelector("h2")?.focus({ preventScroll: true });
     return () => dialog.close();
   }, []);
-  return <dialog className="mon-sheet" ref={ref} aria-label={label} onCancel={e => { e.preventDefault(); onClose(); }}
+  return <dialog className="mon-sheet" data-wide={wide || undefined} ref={ref} aria-label={label} onCancel={e => { e.preventDefault(); if (e.target === e.currentTarget) onClose(); }}
     onPointerDown={e => { outside.current = e.target === e.currentTarget; }}
     onClick={e => { if (outside.current && e.target === e.currentTarget) onClose(); outside.current = false; }}>
     <div className="mon-panel">{children}</div>

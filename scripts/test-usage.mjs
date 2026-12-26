@@ -107,7 +107,7 @@ assert.ok(isRange("24h") && !isRange("toString") && !isRange("2h") && !isRange(u
   assert.deepEqual(momentAt(data, T + 43 * MIN), { at: T + 42.5 * MIN, index: 3, mark: null, boots: [T + 40 * MIN] });
   assert.deepEqual(momentAt({ ...data, at: [], marks: [] }, T + MIN), { at: T + MIN, index: null, mark: null, boots: [] });
 }
-for (const [hours, few, many, unit] of [[1, 2, 6, "hour"], [24, 3, 8, "hour"], [168, 3, 7, "day"], [720, 2, 6, "day"], [8760, 4, 12, "month"]]) {
+for (const [hours, few, many, unit] of [[1, 2, 6, "hour"], [5, 2, 5, "hour"], [24, 3, 8, "hour"], [168, 3, 7, "day"], [720, 2, 6, "day"], [8760, 4, 12, "month"], [26_304, 4, 12, "month"], [87_600, 10, 10, "month"]]) {
   for (const [narrow, count] of [[true, few], [false, many]]) {
     const { at, unit: found } = axisTicks({ from: T - hours * 60 * MIN, to: T }, narrow);
     assert.equal(found, unit);
