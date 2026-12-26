@@ -304,6 +304,10 @@ server stops and takes its virtual machines and containers with it, you receive 
 | Maintenance | Sends nothing, because no new failure is recorded. |
 | A check or node is deleted | Sends nothing. |
 
+When the signal of an [agent](/docs/agent/) is lost, the message says `pve-01 lost connection`, because the server may
+have been switched off on purpose. When the signal returns, it says `pve-01 reconnected`. Put the server in
+[maintenance mode](/docs/monitoring/#maintenance-mode) before you switch it off, and no message is sent.
+
 A failure that is already under way when you add a connection is not sent to it, unless more nodes fail along
 with it later.
 

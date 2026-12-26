@@ -64,7 +64,7 @@ auch Änderungen vorschlagen darf. Alles ist ausgeschaltet, bis du es einschalte
 
 | Was | Wie |
 | --- | --- |
-| **Linux- und Windows-Server** | [dorack-agent](https://dorack.dev/docs/agent/) sendet alle 5 Sekunden die Auslastung von CPU, Arbeitsspeicher, Datenträgern und GPU. Er öffnet keinen Port und nimmt keine Befehle von außen an. |
+| **Linux- und Windows-Server** | [dorack-agent](https://dorack.dev/docs/agent/) sendet alle 5 Sekunden die Auslastung von CPU, Arbeitsspeicher, Datenträgern und GPU. Dorack bewahrt [den Verlauf eines Jahres](https://dorack.dev/docs/monitoring/#usage-history) auf. Der Agent öffnet keinen Port und nimmt keine Befehle von außen an. |
 | **Geräte ohne Agent** | TCP- und HTTP-Prüfungen zeigen, ob sie antworten. |
 | **Plattformen** | [Kubernetes, Proxmox VE, PostgreSQL, CloudNativePG und node_exporter](https://dorack.dev/docs/adapters/) |
 | **KI-Server** | [Ollama, vLLM, llama.cpp, ComfyUI und sieben weitere](https://dorack.dev/docs/ai-servers/), nur anhand ihrer Adresse. Auch MCP-Server lassen sich eintragen. |

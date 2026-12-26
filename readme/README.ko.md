@@ -64,7 +64,7 @@ Claude나 Codex를 MCP로 연결합니다. 공유할 노드와 기간을 정하�
 
 | 대상 | 확인 방법 |
 | --- | --- |
-| **Linux와 Windows 서버** | [dorack-agent](https://dorack.dev/ko/docs/agent/)가 CPU, 메모리, 디스크, GPU 사용량을 5초마다 보냅니다. 포트를 열지 않고 원격 명령도 받지 않습니다. |
+| **Linux와 Windows 서버** | [dorack-agent](https://dorack.dev/ko/docs/agent/)가 CPU, 메모리, 디스크, GPU 사용량을 5초마다 보내고, Dorack은 [1년 동안의 기록](https://dorack.dev/ko/docs/monitoring/#사용량-기록)을 보관합니다. 포트를 열지 않고 원격 명령도 받지 않습니다. |
 | **에이전트를 설치할 수 없는 장비** | TCP와 HTTP로 응답을 확인합니다. |
 | **플랫폼** | [쿠버네티스, Proxmox VE, PostgreSQL, CloudNativePG, node_exporter](https://dorack.dev/ko/docs/adapters/) |
 | **AI 서버** | [Ollama, vLLM, llama.cpp, ComfyUI 등 11종](https://dorack.dev/ko/docs/ai-servers/)을 주소만으로 확인합니다. MCP 서버도 등록할 수 있습니다. |

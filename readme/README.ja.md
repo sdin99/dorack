@@ -60,7 +60,7 @@ ClaudeやCodexをMCPで接続します。共有するノードと期間を決め
 
 | 対象 | 確認方法 |
 | --- | --- |
-| **LinuxとWindowsのサーバー** | [dorack-agent](https://dorack.dev/docs/agent/)がCPU、メモリ、ディスク、GPUの使用量を5秒ごとに送ります。ポートは開かず、リモートからの命令も受け付けません。 |
+| **LinuxとWindowsのサーバー** | [dorack-agent](https://dorack.dev/docs/agent/)がCPU、メモリ、ディスク、GPUの使用量を5秒ごとに送ります。[使用量の記録](https://dorack.dev/docs/monitoring/#usage-history)は1年間保存されます。ポートは開かず、リモートからの命令も受け付けません。 |
 | **エージェントを入れられない機器** | TCPとHTTPで応答を確認します。 |
 | **プラットフォーム** | [Kubernetes、Proxmox VE、PostgreSQL、CloudNativePG、node_exporter](https://dorack.dev/docs/adapters/) |
 | **AIサーバー** | [Ollama、vLLM、llama.cpp、ComfyUIなど11種類](https://dorack.dev/docs/ai-servers/)をアドレスだけで確認します。MCPサーバーも登録できます。 |
