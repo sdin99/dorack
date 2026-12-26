@@ -5,7 +5,7 @@
   <img src="../site/src/assets/dorack-light.svg" alt="Dorack" width="190">
 </picture>
 
-# Deine Infrastruktur auf einer Karte
+# Die Topologie deiner Infrastruktur auf einen Blick
 
 Dorack zeigt Status, Verbindungen und Runbooks für Server, VMs, Kubernetes und Apps an einem Ort.<br>
 Open Source und selbst gehostet.
@@ -22,14 +22,14 @@ Open Source und selbst gehostet.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/map-en-dark.webp">
-  <img src="images/map-en-light.webp" alt="Eine Karte mit einem Router, drei Hosts, Freigaben, einer virtuellen Maschine und Containern. Rechts stehen die Prüfungen des ausgewählten Hosts und seine Auslastung von CPU, Arbeitsspeicher und Datenträger.">
+  <img src="images/map-en-light.webp" alt="Eine Topologie mit einem Router, drei Hosts, Freigaben, einer virtuellen Maschine und Containern. Rechts stehen die Prüfungen des ausgewählten Hosts und seine Auslastung von CPU, Arbeitsspeicher und Datenträger.">
 </picture>
 
 ## Was Dorack kann
 
 ### Sehen, was wovon abhängt
 
-Füge Hosts, virtuelle Maschinen, Container, Freigaben und Apps zur Karte hinzu und verbinde sie. Öffne einen Knoten, und
+Füge Hosts, virtuelle Maschinen, Container, Freigaben und Apps zur Topologie hinzu und verbinde sie. Öffne einen Knoten, und
 unter **Impact** steht alles, was von seinem Ausfall betroffen ist.
 
 ### Ein Ausfall, eine Nachricht

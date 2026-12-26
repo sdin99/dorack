@@ -6,7 +6,7 @@ description: How to choose a check, read the statuses, and get alerts about fail
 import Shot from "../../../components/Shot.astro";
 
 Each node can have one check for the node itself and one for each program registered on it. Dorack runs the
-checks every 30 seconds by default and shows the result as the status of the node on the map.
+checks every 30 seconds by default and shows the result as the status of the node in the topology.
 
 <Shot name="monitor" alt="The Monitoring tab of a node with the results of its own check and its software" />
 
@@ -69,7 +69,7 @@ the graphs and use the arrow keys. The line is the average, and the lighter area
 
 | Shows | Meaning |
 | --- | --- |
-| No signal | No values arrived from the server. This does not tell whether it was switched off on purpose, lost its network, or stopped working. If the server sent a last signal, the graph adds that it was shutting down or that its agent was being stopped. |
+| Disconnected | No values arrived from the server. This does not tell whether it was switched off on purpose, lost its network, or stopped working. If the server sent a last signal, the graph adds that it was shutting down or that its agent was being stopped. |
 | Restart | The time the server started again. It comes from the uptime that the server reports, so it is not shown if the server stayed on and only the connection was lost. Windows with fast startup may not show it after a shutdown. |
 | Maintenance | The node was in [maintenance mode](#maintenance-mode). No values are kept for this time. |
 | No history | Dorack was off. The state of the server is not known. |
@@ -99,9 +99,9 @@ the agent, the [time since the last data](/docs/agent/#when-reports-stop) decide
 
 When you change the target or the timeout, the earlier readings of that check are deleted.
 
-## Choose the check shown on the map
+## Choose the check shown in the topology
 
-If a node has more than one check, the **Primary map check** decides the status of the node. The default is the
+If a node has more than one check, the **Primary topology check** decides the status of the node. The default is the
 check of the node itself. If another check fails, the node shows the number of failures separately.
 
 ## Maintenance mode
@@ -134,7 +134,7 @@ When several checks fail together, only the failure that looks like the cause is
 virtual machines and containers are grouped as **checks failed along with it**. Select that text to see the
 list. The number on the bell counts these groups.
 
-Dorack finds the cause by following the relationships on the map.
+Dorack finds the cause by following the relationships in the topology.
 
 | Relationship | Grouped when |
 | --- | --- |
@@ -146,7 +146,7 @@ Dorack finds the cause by following the relationships on the map.
 - If a node in between is healthy, the nodes above it are not seen as the cause.
 - If a host is healthy but Docker on it has stopped, the containers of that host are grouped under Docker.
 - Failures that began more than 10 minutes apart are shown separately.
-- Dorack does not know about relationships that are not on the map. Checks that fail at the same time by
+- Dorack does not know about relationships that are not in the topology. Checks that fail at the same time by
   chance may be grouped.
 
 To receive failures and recoveries in Discord, Telegram, Microsoft Teams, ntfy or by email as well, or to pass

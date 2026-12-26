@@ -57,7 +57,7 @@ test("a graph beside every gauge opens the window with all of them", async ({ pa
   await button.click();
   await expect(dialog(page).getByRole("heading")).toHaveText("Usage of " + node.id);
   await expect(dialog(page).locator(".usage-top b")).toHaveText(["CPU", "Memory", "Disk", "GPU", "VRAM"]);
-  await expect(dialog(page).locator(".usage-legend span")).toHaveText(["Average", "Highest at that time", "No signal"]);
+  await expect(dialog(page).locator(".usage-legend span")).toHaveText(["Average", "Highest at that time", "Disconnected"]);
   await expect(dialog(page).locator(".usage-label")).toHaveText(/^\d\d:\d\d restart$/);
   // The graph says what is certain. Nobody knows whether it failed.
   await expect(dialog(page)).not.toContainText(/fail|down|error/i);
@@ -99,7 +99,7 @@ test("one line reads all graphs, with the pointer and with the keyboard", async 
   await expect(values).toHaveText([/^2\d%$/, /^6\d%$/, /^(7|8)\d%$/, /^\d+%$/, /^2\d%$/]);
   await expect(dialog(page).locator(".usage-top span")).toHaveText([/^highest 5\d%$/, /^\d+\.\d \/ 32\.0 GB · highest 6\d%$/, /^1\.\d \/ 1\.8 TB$/, /^highest 3\d%$/, /^[34]\.\d \/ 16\.0 GB · highest 2\d%$/]);
   await point(10.5);
-  await expect(time).toHaveText(/ · No signal$/);
+  await expect(time).toHaveText(/ · Disconnected$/);
   await expect(values).toHaveText(["–", "–", "–", "–", "–"]);
   if (!isMobile) {
     await page.mouse.move(2, 2);
@@ -112,7 +112,7 @@ test("one line reads all graphs, with the pointer and with the keyboard", async 
   await page.keyboard.press("ArrowRight");
   await expect(charts).not.toHaveAttribute("aria-valuetext", first!);
   for (let i = 0; i < 13; i++) await page.keyboard.press("PageUp");
-  await expect(charts).toHaveAttribute("aria-valuetext", /, No signal(, |$)/);
+  await expect(charts).toHaveAttribute("aria-valuetext", /, Disconnected(, |$)/);
   await expect(charts).not.toHaveAttribute("aria-valuetext", /CPU/);
   await page.keyboard.press("End");
   await expect(charts).toHaveAttribute("aria-valuetext", /CPU/);

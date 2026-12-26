@@ -208,13 +208,14 @@ list the old and new anchors in the pull request.
 | archive | 보관 | 삭제와 구분합니다. 완전히 지우는 것은 "영구 삭제"입니다 |
 | check, probe | 검사 | 화면에 나오는 말입니다. "프로브"는 쿠버네티스의 readiness probe 등에만 씁니다 |
 | infra, software | 인프라, 소프트웨어 | "축"으로 묶어 부르지 않습니다 |
-| primary check | 지도 대표 검사 | "StatusLine"은 코드 이름입니다 |
+| primary check | 토폴로지 대표 검사 | "StatusLine"은 코드 이름입니다 |
 | healthy, warning, error | 정상, 경고, 장애 | "주의"로 쓰지 않습니다 |
 | unknown (상태) | 상태 미확인 | |
 | maintenance mode | 점검 모드 | |
 | alert | 알림 | |
 | edge | 연결 | |
-| map | 지도 | "토폴로지"는 화면 제목을 가리킬 때만 씁니다 |
+| topology | 토폴로지 | 노드와 연결을 그린 화면입니다. "지도"로 쓰지 않습니다. 보기 방식의 이름인 "구조도"와 "연결 맵"은 그대로 씁니다 |
+| disconnected | 연결 끊김 | 서버에서 값이 오지 않는 상태입니다. 서버 상태와 그래프에 같은 말을 씁니다 |
 | integration, adapter | 연동 | "어댑터"는 코드를 설명할 때만 씁니다 |
 | agent | 에이전트 | |
 | runbook | 런북 | |

@@ -1,14 +1,14 @@
 ---
-title: Map and nodes
-description: How to add servers and services to the map, connect them, find them by tag, and archive them.
+title: Topology and nodes
+description: How to add servers and services to the topology, connect them, find them by tag, and archive them.
 ---
 
 import Shot from "../../../components/Shot.astro";
 
-On the map, each server, virtual machine, cluster, and service is a **node**. A node's parent shows what it
+In the topology, each server, virtual machine, cluster, and service is a **node**. A node's parent shows what it
 runs in, and its **connections** show what it uses.
 
-<Shot name="map" alt="A map with servers and virtual machines under a router, connected to each other" />
+<Shot name="map" alt="A topology with servers and virtual machines under a router, connected to each other" />
 
 ## Add a node
 
@@ -18,7 +18,7 @@ Select **+** next to **Inventory** in the sidebar, or press `n`.
 | --- | --- |
 | Location | The parent node. If a node is selected when you add one, the new node goes below it. |
 | Type | What the node is. The type decides the fields in node details and the available checks. |
-| Name | The name shown on the map. |
+| Name | The name shown in the topology. |
 | IP address (optional) | Checks use this address unless you enter another one. |
 
 The node ID is generated from the name. Runbooks use it to refer to the node. To set your own, select
@@ -26,10 +26,10 @@ The node ID is generated from the name. Runbooks use it to refer to the node. To
 
 ## Move a node
 
-Dorack lays out the map automatically, so you only choose the parent. Child nodes move along with their
+Dorack lays out the topology automatically, so you only choose the parent. Child nodes move along with their
 parent.
 
-- **On the map**: drag a node onto another one to make it a child of that node.
+- **In the topology**: drag a node onto another one to make it a child of that node.
 - **In the sidebar**: drag a node onto another one. Drop it between two nodes to change the order.
 - **To the top level**: right-click the node and select **make root (no parent)**.
 
@@ -51,7 +51,7 @@ Drag from the dot at the edge of a node to another node, then choose the relatio
 Select the line of a connection to change its relationship or direction, or to choose the software it uses on
 the target node.
 
-Select **Connections** above the map to arrange nodes by their connections instead of their parents.
+Select **Connections** above the topology to arrange nodes by their connections instead of their parents.
 
 ## Check the impact
 
@@ -88,14 +88,14 @@ visible.
 ## Select several nodes
 
 Hold `Ctrl` or `Shift` and select nodes one by one. To select an area, hold `Ctrl` and drag on an empty part
-of the map. Use the bar at the bottom to add a tag, change the parent, or archive all selected nodes at once.
+of the topology. Use the bar at the bottom to add a tag, change the parent, or archive all selected nodes at once.
 
 ## Archive and delete nodes
 
 Archive nodes that you no longer use. Right-click the node and select **Archive nodes**, or select the node
 and press `Delete`.
 
-- The node disappears from the map and from search, and its checks stop.
+- The node disappears from the topology and from search, and its checks stop.
 - Its children move to its parent or to the top level.
 - Its connections to other nodes are removed. Runbooks stay.
 
@@ -105,7 +105,7 @@ from your runbooks. Archiving and deleting do not affect the real server.
 
 ## Undo
 
-Press `Ctrl`+`Z` or select the undo button on the map. Undo covers the changes you made in the current tab,
+Press `Ctrl`+`Z` or select the undo button in the topology. Undo covers the changes you made in the current tab,
 and the history is cleared when you reload the page. Archiving and monitoring settings cannot be undone.
 
 ## Keyboard shortcuts

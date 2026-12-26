@@ -12,7 +12,7 @@ The **Overview** of a physical host, virtual machine, or container has the field
 [agent](/docs/agent/#gpus) fills them in for NVIDIA and AMD GPUs, and also shows their use, VRAM, temperature, and
 power. Without an agent, type them yourself.
 
-A node with a GPU gets a **GPU** mark on its card on the map. A node that only has an integrated AMD GPU does not.
+A node with a GPU gets a **GPU** mark on its card in the topology. A node that only has an integrated AMD GPU does not.
 Type something into the **GPU** field if you want the mark there too.
 
 If you do not see the fields, select **View all** next to **spec**.
@@ -92,12 +92,12 @@ information from Dorack, see [AI connections](/docs/ai/).
 
 | MCP server | How to register it |
 | --- | --- |
-| One you want to see separately on the map | Choose the type **MCP server** when you add a node. Dorack adds a node for the place it runs in and registers the MCP server on it. |
+| One you want to see separately in the topology | Choose the type **MCP server** when you add a node. Dorack adds a node for the place it runs in and registers the MCP server on it. |
 | One that runs next to other programs on a server | Choose **MCP server** in the software settings of the node. You can register several and tell them apart by name. |
 | One that another company runs | Add an **External Service** node and choose **MCP** as the check method of the node. |
 
-To also record [connections](/docs/map/), such as the database an MCP server uses, show it separately on the map.
-When an MCP server is the only software on a node, its card on the map has the MCP icon and the number of tools.
+To also record [connections](/docs/map/), such as the database an MCP server uses, show it separately in the topology.
+When an MCP server is the only software on a node, its card in the topology has the MCP icon and the number of tools.
 
 ### Check it
 
