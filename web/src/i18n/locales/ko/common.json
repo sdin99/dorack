@@ -2288,6 +2288,41 @@
     "probeTypeAria": "검사 방식",
     "testFailed": "검사를 실행하지 못했습니다"
   },
+  "usage": {
+    "title": "사용량 기록",
+    "lastDay": "최근 24시간",
+    "window": "{{name}} 사용량",
+    "range": "기간",
+    "ranges": {
+      "1h": "1시간",
+      "24h": "24시간",
+      "7d": "7일",
+      "30d": "30일",
+      "1y": "1년"
+    },
+    "names": {
+      "cpu": "CPU",
+      "mem": "메모리",
+      "disk": "디스크",
+      "gpu": "GPU",
+      "vram": "VRAM"
+    },
+    "mean": "평균",
+    "max": "그 시간의 최고",
+    "peak": "최고 {{value}}%",
+    "marks": {
+      "silent": "신호 없음",
+      "maintenance": "점검",
+      "away": "기록 없음"
+    },
+    "awayWhy": "(도락이 꺼져 있던 시간)",
+    "booted": "{{time}} 재부팅",
+    "read": "그래프에서 볼 시각",
+    "since": "{{time}}부터 기록했습니다.",
+    "empty": "이 기간에는 기록이 없습니다.",
+    "failed": "사용량 기록을 불러오지 못했습니다.",
+    "retry": "다시 시도"
+  },
   "topology": {
     "title": "토폴로지",
     "inventory": "인벤토리",

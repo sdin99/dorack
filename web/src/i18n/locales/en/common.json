@@ -2319,6 +2319,41 @@
     "probeTypeAria": "check method",
     "testFailed": "The check could not run"
   },
+  "usage": {
+    "title": "Usage history",
+    "lastDay": "Last 24 hours",
+    "window": "Usage of {{name}}",
+    "range": "Time range",
+    "ranges": {
+      "1h": "1 hour",
+      "24h": "24 hours",
+      "7d": "7 days",
+      "30d": "30 days",
+      "1y": "1 year"
+    },
+    "names": {
+      "cpu": "CPU",
+      "mem": "Memory",
+      "disk": "Disk",
+      "gpu": "GPU",
+      "vram": "VRAM"
+    },
+    "mean": "Average",
+    "max": "Highest at that time",
+    "peak": "highest {{value}}%",
+    "marks": {
+      "silent": "No signal",
+      "maintenance": "Maintenance",
+      "away": "No history"
+    },
+    "awayWhy": "(Dorack was off)",
+    "booted": "{{time}} restart",
+    "read": "Time to read in the graphs",
+    "since": "The history starts on {{time}}.",
+    "empty": "There is no history for this time.",
+    "failed": "Could not load the usage history.",
+    "retry": "Try again"
+  },
   "topology": {
     "title": "Topology",
     "inventory": "Inventory",

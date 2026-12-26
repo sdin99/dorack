@@ -28,6 +28,7 @@ import { TagsEditor } from "./TagsEditor";
 import { Glyph, InfraTypeDialog } from "./InfraTypeDialog";
 import { CheckRow, Monitoring, infraLabel, useCheckEditor, checkInfo } from "./Monitoring";
 import { useLiveNode } from "./agent";
+import { SmallUsage, UsageDialog, hasHistory, useUsage } from "./Usage";
 import { k8sObject } from "./software-settings";
 import { Containers } from "./Containers";
 import { Impact } from "./Impact";
@@ -534,21 +535,32 @@ function GaugesWidget({ node, def, t }) {
   const metrics = node?.meta?.observed?.metrics ?? {};
   const items = (def.metrics || []).map((k) => ({ k, m: metrics[k] })).filter((x) => x.m);
   const gpus: Gpu[] = def.source === 'system' && node?.meta?.observed?.gpus || [];
-  if (!items.length && !gpus.length) return null;
+  const shown = items.length > 0 || gpus.length > 0;
+  // Only a machine with an agent or node_exporter has a history.
+  const { data } = useUsage(node?.uid ?? '', '24h', shown && def.source === 'system');
+  const history = hasHistory(data) ? data : undefined;
+  const [open, setOpen] = useStateD<{ first?: string } | null>(null);
+  if (!shown) return null;
+  const row = (id: string, gauge: React.ReactNode) => history
+    ? <div className="usage-row" key={id}>{gauge}<SmallUsage data={history} id={id} onOpen={() => setOpen({ first: id })} /></div>
+    : <React.Fragment key={id}>{gauge}</React.Fragment>;
   return (
     <section className="nd-section">
-      <div className="nd-section-h"><span>{t(def.header)}</span></div>
+      <div className="nd-section-h"><span>{t(def.header)}</span>
+        {history && <button type="button" className="usage-open" aria-haspopup="dialog" onClick={() => setOpen({})}>{t('usage.title')}</button>}</div>
       <div className="nd-gauges">
-        {items.map(({ k, m }) => <MetricGauge key={k} label={k} m={m} />)}
+        {items.map(({ k, m }) => row(k, <MetricGauge label={k} m={m} />))}
         {gpus.map((g, i) => {
           const several = gpus.length > 1, n = several ? ` ${i + 1}` : '';
           const sub = [several && g.name, g.celsius && g.celsius + ' °C', g.watts && g.watts + ' W'].filter(Boolean).join(' · ');
           return <React.Fragment key={i}>
-            <MetricGauge calm label={'gpu' + n} m={{ pct: g.pct }} sub={sub} />
-            {g.vram && <MetricGauge calm label={'vram' + n} m={g.vram} />}
+            {row('gpu' + (i + 1), <MetricGauge calm label={'gpu' + n} m={{ pct: g.pct }} sub={sub} />)}
+            {g.vram && row('vram' + (i + 1), <MetricGauge calm label={'vram' + n} m={g.vram} />)}
           </React.Fragment>;
         })}
       </div>
+      {history && <p className="usage-caption">{t('usage.lastDay')}</p>}
+      {open && <UsageDialog uid={node.uid} name={node.name} first={open.first} onClose={() => setOpen(null)} />}
     </section>
   );
 }

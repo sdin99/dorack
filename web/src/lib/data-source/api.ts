@@ -2,6 +2,7 @@
 // Errors bubble to React Query; callers don't need try/catch.
 
 import type { ContainerView, DockerFacts } from "../../../../api/src/agents/containers";
+import type { MarkKind, Range } from "../../../../api/src/usage/samples";
 import type { McpReading } from "../../../../api/src/lib/mcp-servers";
 import type { Lang } from "@/i18n/languages";
 import type { MailServer } from "@/lib/mail-services";
@@ -245,6 +246,17 @@ export interface NodeAgent {
   agent: (AgentView & { observed?: Record<string, unknown>; containers?: ContainerView[] }) | null;
   enrollment: { expiresAt: string } | null;
 }
+/** Percent, over time. `max` is the highest reading of each step, `total` is in GiB. */
+export interface UsageSeries {
+  key: "cpu" | "mem" | "disk" | "gpu" | "vram"; gpu: number;
+  mean: (number | null)[]; max?: (number | null)[]; total?: (number | null)[];
+}
+export interface UsageHistory {
+  range: Range; from: number; to: number; since: number | null; every: number; apart: number;
+  at: number[]; series: UsageSeries[]; marks: { kind: Exclude<MarkKind, "run"> | "away"; from: number; to: number }[];
+}
+export const fetchUsage = (uid: string, range: Range) =>
+  getJSON<UsageHistory>(`/api/usage/${uid}?${new URLSearchParams({ range, tz: Intl.DateTimeFormat().resolvedOptions().timeZone })}`);
 export const fetchAgents = () => getJSON<(AgentView & { nodeId: string; nodeName: string })[]>("/api/agents");
 export const fetchNodeAgent = (uid: string) => getJSON<NodeAgent>("/api/agents/node/" + uid);
 export const createAgentCode = (uid: string) =>
