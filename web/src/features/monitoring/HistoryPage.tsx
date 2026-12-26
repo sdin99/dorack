@@ -143,7 +143,8 @@ export function HistoryPage({ onClose, onSettings, onTopology, onRunbook }: { on
             <h3>{t(searching ? "monitoring.history.found" : "monitoring.history.events")}<span>{t("monitoring.history.count", { count })}</span></h3>
             {!events.length && <Note>{t("monitoring.history.quiet")}</Note>}
             {days.map(([day, some]) => <div key={day}><h4>{heading(day)}</h4>{some.map(one => {
-              const cause = one.cause && text.cause(one.cause), note = text.note(one);
+              // A shutdown and a stopped agent already say why in their name.
+              const told = ["stopped", "quit"].includes(one.kind) && !one.cause?.node, cause = one.cause && !told && text.cause(one.cause), note = text.note(one);
               return <button type="button" className="hist-item" key={one.id} data-id={one.id} aria-pressed={one.id === here && beside} onClick={() => select(one.id)}>
                 <time>{clock(one.from)}</time><span><b>{marked(text.nameOf(one), words)}</b> {marked(text.what(one), words)}</span><em>{text.length(one)}</em>
                 {(note || cause || one.label) && <small>{marked([note, cause && !note.includes(cause) && cause].filter(Boolean).join(" · "), words)}{one.label && <i data-label={one.label}>{t("monitoring.label." + one.label)}</i>}</small>}</button>;

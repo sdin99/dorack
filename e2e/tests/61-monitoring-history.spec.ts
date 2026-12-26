@@ -72,6 +72,16 @@ async function three(page: Page) {
   return { nas, web, db, lost, pause, old, world };
 }
 
+test("an event that says why in its name does not say it again below", async ({ page }) => {
+  const web = await host(page, "web"), off = event(web, "stopped", HOUR, 5 * MIN, { cause: { key: "stopped", sure: true } });
+  await serve(page, { hosts: [web], events: [off], asked: [] });
+  await page.goto("/monitoring/history");
+  await expect(item(page, off)).toContainText("Shut down");
+  await expect(item(page, off)).not.toContainText("properly");
+  await item(page, off).click();
+  await expect(page.getByTestId("causes")).toContainText("Shut down properly");
+});
+
 test("one search narrows the lines and the events, and stays in the address", async ({ page }) => {
   const { nas, web, db, lost, pause, old } = await three(page);
   await page.goto("/monitoring");
