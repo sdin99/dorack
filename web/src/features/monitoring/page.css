@@ -41,7 +41,7 @@
 .mon-status[data-state=stale] i { background: var(--err); }
 .mon-hold[aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
 .mon .sd-dropdown { width: auto; min-width: 0; min-height: 36px; border-radius: var(--radius-lg); font-size: 13px; }
-.mon-find { display: flex; align-items: center; gap: 9px; width: 300px; height: 36px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--surface-1); color: var(--fg-3); }
+.mon-find { display: flex; align-items: center; gap: 9px; width: clamp(232px, 20vw, 300px); height: 36px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--surface-1); color: var(--fg-3); }
 .mon-find:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 .mon-find input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--fg-1); font-size: 14px; }
 .mon-find input::placeholder { color: var(--fg-3); opacity: 1; }
@@ -58,6 +58,8 @@
 .mon-heads { position: sticky; top: var(--stuck); z-index: 3; }
 .mon-heads .mon-row { border-radius: 5px 5px 0 0; background: var(--surface-1); }
 .mon[data-scrolled] .mon-heads .mon-row { border-radius: 0; }
+/* Rows out of sight cost nothing. */
+.mon-row:not(.mon-row--head) { content-visibility: auto; contain-intrinsic-height: auto 50px; }
 .mon-row { position: relative; display: grid; grid-template-columns: minmax(170px, 1.2fr) repeat(var(--cols), minmax(0, 1fr)); gap: 0 22px; align-items: center; min-height: 50px; padding: 0 18px; border-top: 1px solid var(--border); }
 .mon-row--head { min-height: 37px; border-top: 0; border-bottom: 1px solid var(--border); font-size: 13px; color: var(--fg-3); }
 .mon-heads + div > .mon-row:first-child { border-top: 0; }
@@ -86,8 +88,6 @@
 .mon-cell[data-high] b, .mon-big[data-high] strong { color: var(--warn); }
 .mon-off { grid-column: 2 / -1; color: var(--fg-3); font-size: 13px; }
 .mon-row[data-state=silent] .mon-off { color: var(--err); }
-.mon-tags { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--fg-3); }
-.mon-table[data-dense] .mon-row:not(.mon-row--head) { min-height: 36px; content-visibility: auto; contain-intrinsic-height: auto 36px; }
 .mon-spark { display: block; width: 100%; overflow: visible; }
 .mon-line { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .mon-area { fill: var(--accent); opacity: .12; }
@@ -115,7 +115,7 @@
 .mon-items [data-tone] em { font-weight: 600; }
 .mon-items [data-tone=err] em { color: var(--err); }
 .mon-items [data-tone=warn] em { color: var(--warn); }
-.mon-main > .mon-attention { margin: 6px 0 20px; }
+.mon-main > .mon-attention { margin: 6px 0 24px; }
 .mon-main > .mon-events { margin-top: 28px; }
 
 /* Below the table */
@@ -169,7 +169,6 @@
 .mon-views span > button + button { min-width: 30px; color: var(--fg-3); }
 .mon-views span > button + button svg { width: 13px; }
 .mon-views [aria-pressed=true], .mon-views > span:has([aria-pressed=true]) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
-.mon-body[data-many] .mon-main > .mon-attention { margin-bottom: 26px; }
 .mon-all > header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-bottom: 12px; }
 .mon-scale { flex: 1; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--fg-3); }
 .mon-scale span { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
@@ -226,20 +225,19 @@
 @container mon (max-width: 860px) {
   .mon-row { gap: 0 14px; padding: 6px 14px; grid-template-columns: minmax(172px, 1.4fr) repeat(var(--cols), minmax(0, 1fr)); }
   .mon-row--head { padding-block: 0; }
-  .mon-table:not([data-dense]) .mon-cell { grid-template-columns: minmax(0, 1fr); gap: 2px; }
-  .mon-table:not([data-dense]) .mon-cell .mon-level { margin: 10px 0 11px; }
-  .mon-table[data-dense] .mon-cell { grid-template-columns: 36px minmax(0, 1fr); }
+  .mon-cell { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .mon-cell .mon-level { margin: 10px 0 11px; }
 }
 /* A card for each server */
 @container mon (max-width: 620px) {
-  .mon-heads, .mon-cell[data-extra], .mon-tags { display: none; }
-  .mon-row, .mon-table[data-dense] .mon-row:not(.mon-row--head) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px 16px; padding: 11px 14px 12px; }
+  .mon-heads, .mon-cell[data-extra] { display: none; }
+  .mon-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px 16px; padding: 11px 14px 12px; }
+  .mon-row:not(.mon-row--head) { contain-intrinsic-height: auto 102px; }
   .mon-who, .mon-off { grid-column: 1 / -1; }
-  .mon-table:not([data-dense]) .mon-cell, .mon-table[data-dense] .mon-cell { grid-template-columns: minmax(0, 1fr) auto; gap: 3px 6px; }
-  .mon-cell { align-self: start; }
+  .mon-cell { grid-template-columns: minmax(0, 1fr) auto; gap: 3px 6px; align-self: start; }
   .mon-cell::before { content: attr(data-label); font-size: 12px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; }
   .mon-cell > :last-child { grid-column: 1 / -1; }
-  .mon-table .mon-cell .mon-level { margin: 4px 0 !important; }
+  .mon-cell .mon-level { margin: 4px 0; }
   .mon-machines li { grid-template-columns: 22px minmax(0, 1fr) auto; padding-block: 6px; }
   .mon-machines b { align-self: end; }
   .mon-machines .mon-quiet { grid-area: 2 / 2; align-self: start; }

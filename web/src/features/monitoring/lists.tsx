@@ -75,10 +75,10 @@ export function EventList({ paused, onPick }: { paused: boolean; onPick: (nodeId
 }
 
 const TONES: Record<string, string> = { err: "monitoring.failing" };
-export function CheckList({ onPick, collapsed }: { onPick: (nodeId: string) => void; collapsed: boolean }) {
+export function CheckList({ onPick }: { onPick: (nodeId: string) => void }) {
   const { t } = useTranslation(), { NODES } = useDorack();
   const infoOf = (node: LabNode, key: string) => checkInfo(node as never, key);
-  const checks = checksOf(NODES as Nodes, (node, key) => infoOf(node, key).status), few = checks.length <= CHECKS && !collapsed;
+  const checks = checksOf(NODES as Nodes, (node, key) => infoOf(node, key).status), few = checks.length <= CHECKS;
   const [open, setOpen] = useState(false);
   if (!checks.length) return null;
   const count = (status: string) => checks.filter(check => check.status === status).length, ok = count("ok"), err = count("err"), rest = checks.length - ok - err;

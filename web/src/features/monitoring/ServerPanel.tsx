@@ -34,6 +34,7 @@ export function ServerPanel({ server, paused, onClose, onTopology, onRunbook }: 
       <button type="button" className="mon-icon" aria-label={t("action.close")} title={t("action.close")} onClick={onClose}><Sign name="close" /></button>
     </header>
     {state !== "ok" && <p className="mon-panel-state" data-state={state}>{silence(server)}</p>}
+    {server.tags.length > 0 && <p className="mon-quiet">{server.tags.map(tag => "#" + tag).join(" ")}</p>}
     {linked.length > 0 && <p className="mon-quiet">{t("monitoring.linked", { names: linked.slice(0, LINKED).join(", ") + (linked.length > LINKED ? " +" + (linked.length - LINKED) : "") })}</p>}
     {isError && !data && <Note alert>{t("usage.failed")} <button type="button" className="mon-link" onClick={() => void refetch()}>{t("usage.retry")}</button></Note>}
     <div className="mon-charts" aria-busy={!data && !isError}>

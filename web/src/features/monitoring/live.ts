@@ -5,7 +5,7 @@ import type { HighValue, LiveNow, LiveValues } from "@/lib/data-source/api";
 import { hasUsage } from "../../../../api/src/agents/policy.ts";
 import { siblingSort } from "../../lib/sort.ts";
 
-/** As many as fit one table with a graph in every row. */
+/** Up to here the page opens with the table, beyond it with tiles. Only until somebody chooses. */
 export const FEW = 20;
 /** From here on a value has the colour of a warning. */
 export const HIGH = 90;
@@ -174,6 +174,15 @@ export function checksOf(nodes: Nodes, statusOf: (node: LabNode, checkKey: strin
 export const mbps = (...bytes: (number | null | undefined)[]) => bytes.every(one => one === null || one === undefined) ? null
   : bytes.reduce<number>((sum, one) => sum + (one ?? 0), 0) * 8 / 1e6;
 export const sumOf = (a: (number | null)[] = [], b: (number | null)[] = []) => Array.from({ length: Math.max(a.length, b.length) }, (_, i) => mbps(a[i], b[i]));
+
+export type Shape = "tiles" | "table";
+const SHAPE = "dorack-monitoring-shape";
+export function savedShape(store: Pick<Storage, "getItem"> = localStorage): Shape | undefined {
+  try { return (["tiles", "table"] as const).find(shape => shape === store.getItem(SHAPE)); } catch { return undefined; }
+}
+export function keepShape(shape: Shape, store: Pick<Storage, "setItem"> = localStorage) {
+  try { store.setItem(SHAPE, shape); } catch { /* for as long as the page is open */ }
+}
 
 const VIEWS = "dorack-monitoring-views";
 export function savedViews(store: Pick<Storage, "getItem"> = localStorage): string[] {

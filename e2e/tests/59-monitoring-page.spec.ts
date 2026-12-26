@@ -170,8 +170,7 @@ test("many servers are tiles that can be found, grouped and kept", async ({ page
   await expect(group.locator(".mon-tile")).toHaveCount(6);
   await expect(group.locator(".mon-host")).toHaveAccessibleName(pve.id + ", CPU 33%");
   await expect(mon(page).locator(`.mon-tile[data-server="${all[5].id}"]`)).toHaveAccessibleName(new RegExp("^" + all[5].id + ", Shut down · last signal"));
-  // The graphs of all of them would be too much to ask for.
-  expect(world.asked).toContain("hour");
+  await expect(page.getByTestId("attention")).toContainText(all[5].id);
   expect(await fits(page)).toBe(true);
 
   await find.fill("#blue");
@@ -195,10 +194,16 @@ test("many servers are tiles that can be found, grouped and kept", async ({ page
   await mon(page).getByRole("button", { name: "Table", exact: true }).click();
   await expect(mon(page).getByRole("table")).toBeVisible();
   await expect(row(page, all[23])).toContainText("23%");
+  await expect(row(page, all[23]).locator(".mon-spark").first()).toBeAttached();
   await expect(page).toHaveURL(/view=table/);
   if (!isMobile) {
-    await mon(page).getByRole("columnheader", { name: "Memory" }).getByRole("button").click();
-    await expect(mon(page).getByRole("columnheader", { name: "Memory" })).toHaveAttribute("aria-sort", "descending");
+    const memory = mon(page).getByRole("columnheader", { name: "Memory" }), order = page.getByTestId("monitoring-order");
+    await memory.getByRole("button").click();
+    await expect(memory).toHaveAttribute("aria-sort", "descending");
+    await expect(order).toContainText("Memory");
+    await memory.getByRole("button").click();
+    await expect(memory).toHaveAttribute("aria-sort", "none");
+    await expect(order).toContainText("Topology order");
     // The head of the page, its bar and the names of the columns stay one below the other.
     await mon(page).evaluate(el => { el.scrollTop = 700; });
     const head = mon(page).locator(".mon-top"), bar = mon(page).locator(".mon-bar"), columns = mon(page).locator(".mon-heads");
@@ -215,6 +220,30 @@ test("many servers are tiles that can be found, grouped and kept", async ({ page
     await expect.poll(() => below(head)).toBeLessThan(0);
     expect(await fits(page)).toBe(true);
   }
+});
+
+test("few servers have the same tools, and the page opens as it was left", async ({ page, isMobile }) => {
+  const pve = await host(page, "pve", { type: "host" }), db = await host(page, "db", { parentId: pve.id, tags: ["blue"] }), web = await host(page, "web");
+  await serve(page, { asked: [], servers: { [pve.uid]: values(12), [db.uid]: values(64), [web.uid]: values(30) } });
+  await page.goto("/monitoring");
+  const table = mon(page).getByRole("table"), tiles = mon(page).locator(".mon-tile"), find = mon(page).getByRole("searchbox");
+  await expect(table).toBeVisible();
+  await find.fill("#blue");
+  await expect(row(page, db)).toBeVisible();
+  await expect(row(page, web)).toHaveCount(0);
+  await find.press("Escape");
+  await expect(row(page, web)).toBeVisible();
+  await mon(page).getByRole("button", { name: "Tiles", exact: true }).click();
+  await expect(tiles.filter({ hasText: db.id })).toBeVisible();
+  await expect(page.getByTestId("attention")).toBeVisible();
+  await expect(page.getByTestId("events")).toBeVisible();
+  expect(await fits(page)).toBe(true);
+  // Without a word in the address too.
+  await page.goto("/monitoring");
+  await expect(tiles.filter({ hasText: db.id })).toBeVisible();
+  await expect(table).toHaveCount(0);
+  await tiles.filter({ hasText: db.id }).click();
+  await expect(panel(page, isMobile, db.id)).toContainText("#blue");
 });
 
 test("without any server the page says how to begin", async ({ page }) => {

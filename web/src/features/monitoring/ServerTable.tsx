@@ -24,39 +24,37 @@ function useHeldRows(servers: Server[], order: Order) {
   return { rows, hold: { ref: table, onPointerEnter: (e: React.PointerEvent) => setOver(e.pointerType === "mouse"), onPointerLeave: () => setOver(false) } };
 }
 
-export function ServerTable({ servers, order, onOrder, lines, selected, onSelect, tags }: {
-  servers: Server[]; order: Order; onOrder?: (order: Metric) => void; lines?: Record<string, Lines>; selected?: string; onSelect: (id: string) => void; tags?: boolean;
+export function ServerTable({ servers, order, onOrder, lines, nested, selected, onSelect }: {
+  servers: Server[]; order: Order; onOrder: (order: Order) => void; lines: Record<string, Lines>; nested: boolean; selected?: string; onSelect: (id: string) => void;
 }) {
   const { t } = useTranslation(), silence = useSilence(), { rows, hold } = useHeldRows(servers, order);
   const gpu = servers.some(server => server.live?.gpus?.length), names = { cpu: "CPU", mem: t("usage.names.mem"), disk: t("usage.names.disk") };
-  const network = t("monitoring.network"), columns = 5 + Number(gpu) + Number(!!tags);
+  const network = t("monitoring.network"), columns = 5 + Number(gpu);
   const cell = (label: string, value: ReactNode, chart: ReactNode, high = false, extra = false) =>
     <div role="cell" key={label} className="mon-cell" data-label={label} data-high={high || undefined} data-extra={extra || undefined}><b>{value}</b>{chart}</div>;
-  return <div className="mon-table" role="table" aria-label={t("monitoring.servers", { count: servers.length })} data-dense={!lines || undefined}
+  return <div className="mon-table" role="table" aria-label={t("monitoring.servers", { count: servers.length })}
     style={{ "--cols": columns - 1 } as React.CSSProperties} {...hold}>
     <div role="rowgroup" className="mon-heads"><div role="row" className="mon-row mon-row--head">
       <span role="columnheader">{t("monitoring.server")}</span>
-      {METRICS.map(metric => onOrder ? <span key={metric} role="columnheader" aria-sort={order === metric ? "descending" : "none"}>
-        <button type="button" onClick={() => onOrder(metric)}>{names[metric]}<i aria-hidden="true" /></button></span>
-        : <span key={metric} role="columnheader">{names[metric]}</span>)}
+      {/* Once more leads back to the order of the topology. */}
+      {METRICS.map(metric => <span key={metric} role="columnheader" aria-sort={order === metric ? "descending" : "none"}>
+        <button type="button" onClick={() => onOrder(order === metric ? "map" : metric)}>{names[metric]}<i aria-hidden="true" /></button></span>)}
       <span role="columnheader">{network} <small>Mbps</small></span>
       {gpu && <span role="columnheader">GPU</span>}
-      {tags && <span role="columnheader">{t("search.tags")}</span>}
     </div></div>
     <div role="rowgroup">{rows.map(server => {
-      const { live, id, uid, state } = server, line = lines?.[uid], io = sumOf(line?.netIn, line?.netOut), off = !live || state === "silent";
+      const { live, id, uid, state } = server, line = lines[uid], io = sumOf(line?.netIn, line?.netOut), off = !live || state === "silent";
       return <div role="row" key={uid} className="mon-row" data-state={state} data-selected={selected === id || undefined}>
-        <div role="cell" className="mon-who" style={{ "--in": order === "map" ? Math.min(server.depth, 3) : 0 } as React.CSSProperties}>
-          <NodeIcon node={server.node} size={tags ? 18 : 22} />
+        <div role="cell" className="mon-who" style={{ "--in": nested && order === "map" ? Math.min(server.depth, 3) : 0 } as React.CSSProperties}>
+          <NodeIcon node={server.node} size={22} />
           <button type="button" data-server={id} aria-pressed={selected === id} onClick={() => onSelect(id)}>{server.name}</button>
           {state === "maintenance" && live && <small>{t("status.maintenance")}</small>}
           <i className="mon-dot" data-tone={state} aria-hidden="true" />
         </div>
         {off ? <div role="cell" className="mon-off" aria-colspan={columns - 1}>{silence(server)}</div> : <>
-          {METRICS.map(metric => cell(names[metric], percent(live[metric]), metric === "disk" || !lines ? <Level value={live[metric]} /> : <Spark values={line?.[metric]} />, isHigh(live[metric])))}
-          {cell(network, rate(mbps(live.netIn, live.netOut)), lines && live.netIn !== null && <Spark values={io} max={Math.max(10, ...io.map(value => value ?? 0)) * 1.1} />, false, true)}
-          {gpu && cell("GPU", live.gpus ? percent(busiest(live)) : "", live.gpus && lines && <Spark values={line?.gpu} />, false, true)}
-          {tags && <div role="cell" className="mon-tags">{server.tags.map(tag => "#" + tag).join(" ")}</div>}
+          {METRICS.map(metric => cell(names[metric], percent(live[metric]), metric === "disk" ? <Level value={live[metric]} /> : <Spark values={line?.[metric]} />, isHigh(live[metric])))}
+          {cell(network, rate(mbps(live.netIn, live.netOut)), live.netIn !== null && <Spark values={io} max={Math.max(10, ...io.map(value => value ?? 0)) * 1.1} />, false, true)}
+          {gpu && cell("GPU", live.gpus ? percent(busiest(live)) : "", live.gpus && <Spark values={line?.gpu} />, false, true)}
         </>}
       </div>;
     })}</div>

@@ -1,7 +1,7 @@
 // What the live monitoring page is made of, without a browser.
 // Usage: node scripts/test-monitoring-page.mjs
 import assert from "node:assert/strict";
-import { attentionOf, byValue, checksOf, groupsOf, heldOrder, keepViews, matches, mbps, savedViews, serversOf, sumOf, termsOf } from "../web/src/features/monitoring/live.ts";
+import { attentionOf, byValue, checksOf, groupsOf, heldOrder, keepShape, keepViews, matches, mbps, savedShape, savedViews, serversOf, sumOf, termsOf } from "../web/src/features/monitoring/live.ts";
 
 const agent = { type: "system", transport: "agent" };
 const node = (id, more = {}) => ({ id, uid: "u-" + id, name: id, type: "vm", tags: [], ...more, meta: { ...("probe" in more ? {} : { probe: agent }), ...more.meta, ...(more.probe && { probe: more.probe }) } });
@@ -71,4 +71,10 @@ const store = new Map(), local = { getItem: key => store.get(key) ?? null, setIt
 keepViews(["#db", "cpu>80"], local);
 assert.deepEqual(savedViews(local), ["#db", "cpu>80"]);
 for (const broken of ["{", "{}", "[1,\"  \"]"]) { store.set("dorack-monitoring-views", broken); assert.deepEqual(savedViews(local), []); }
+assert.equal(savedShape(local), undefined, "nobody has chosen yet");
+keepShape("tiles", local);
+assert.equal(savedShape(local), "tiles");
+store.set("dorack-monitoring-shape", "cube");
+assert.equal(savedShape(local), undefined);
+assert.equal(savedShape({ getItem() { throw new Error("blocked"); } }), undefined);
 console.log("ok: the monitoring page");

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { memo, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { LiveValues } from "@/lib/data-source/api";
 import { HIGH } from "./live";
@@ -46,7 +46,7 @@ export function useWhen() {
 }
 
 // Unbroken stretches only: a minute without a value stays a hole.
-export function Spark({ values, max = 100, height = 26 }: { values?: (number | null)[]; max?: number; height?: number }) {
+export const Spark = memo(function Spark({ values, max = 100, height = 26 }: { values?: (number | null)[]; max?: number; height?: number }) {
   const last = Math.max(1, (values?.length ?? 60) - 1), y = (value: number) => (height - 1.5 - Math.min(1, value / max) * (height - 4)).toFixed(1);
   const parts: [number, number][][] = [];
   values?.forEach((value, i) => {
@@ -63,7 +63,7 @@ export function Spark({ values, max = 100, height = 26 }: { values?: (number | n
       </g>;
     })}
   </svg>;
-}
+});
 
 export const Level = ({ value }: { value: number | null | undefined }) =>
   <i className="mon-level" aria-hidden="true"><i style={{ width: Math.min(100, value ?? 0) + "%" }} /></i>;

@@ -96,27 +96,23 @@ test("the monitoring page has room for longer words", async ({ page, isMobile })
     made.push(id);
     uids.push((await answer.json()).uid);
   }
-  let shown = 6;
   await page.route("**/api/monitoring/**", route => {
     const path = new URL(route.request().url()).pathname.replace("/api/monitoring/", ""), now = Date.now(), some = uids.slice(0, 23);
     const value = { at: now, cpu: 64, mem: 40, memTotal: 16, disk: 91, diskTotal: 200, netIn: 1_250_000, netOut: 250_000 }, lines = { cpu: line, mem: line, disk: line, netIn: line, netOut: line };
-    if (path === "now") return route.fulfill({ json: { at: now, enabled: true, servers: Object.fromEntries(some.slice(0, shown).map((uid, i) => [uid, i === 2 ? { silent: { since: now - HOUR, cause: "stopped" } } : value])) } });
+    if (path === "now") return route.fulfill({ json: { at: now, enabled: true, servers: Object.fromEntries(some.map((uid, i) => [uid, i === 2 ? { silent: { since: now - HOUR, cause: "stopped" } } : value])) } });
     if (path === "hour") return route.fulfill({ json: { from: now - HOUR, every: 60_000, servers: Object.fromEntries(some.map(uid => [uid, lines])), high: [{ uid: uids[1], what: "disk", value: 91, since: now - 50 * HOUR, fullAt: now + 240 * HOUR }] } });
     if (path === "events") return route.fulfill({ json: { events: [{ id: uids[0], uid: uids[0], checkKey: null, kind: "lost", from: now - 2 * HOUR, to: now - 1.5 * HOUR, facts: { name: "long", boot: now - 1.5 * HOUR, others: [{ uid: uids[1], name: "other", program: "PostgreSQL" }] } }] } });
     if (path.startsWith("servers/")) return route.fulfill({ json: { from: now - HOUR, every: 60_000, lines, allowed: "on", processes: [{ name: "postgres", count: 3, cpu: 12.3, memory: 2 ** 30 }] } });
     return route.fallback();
   });
-  for (shown of [6, 23]) {
-    // The rest has no agent, or nothing at all.
-    if (shown === 6) for (const id of made.slice(6)) expect((await page.request.patch("/api/nodes/" + id, { data: { meta: { probe: null } } })).ok()).toBe(true);
-    else for (const id of made.slice(6, 23)) expect((await page.request.patch("/api/nodes/" + id, { data: { meta: { probe: { type: "system", transport: "agent" } } } })).ok()).toBe(true);
-    await page.goto("/monitoring");
-    await expect(page.locator(shown === 6 ? ".mon-table [data-server]" : ".mon-tile").first()).toBeVisible();
+  for (const view of ["table", "tiles"]) {
+    await page.goto("/monitoring?view=" + view);
+    await expect(page.locator(view === "table" ? ".mon-table [data-server]" : ".mon-tile").first()).toBeVisible();
     await page.waitForLoadState("networkidle");
-    expect(await misfits(page), shown + " servers").toEqual([]);
-    await page.goto("/monitoring?server=" + made[1]);
-    await expect(page.locator(".mon-big").first()).toBeVisible();
-    expect(await misfits(page), "one of " + shown).toEqual([]);
+    expect(await misfits(page), view).toEqual([]);
   }
+  await page.goto("/monitoring?server=" + made[1]);
+  await expect(page.locator(".mon-big").first()).toBeVisible();
+  expect(await misfits(page), "one of them").toEqual([]);
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
