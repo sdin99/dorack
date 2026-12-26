@@ -35,6 +35,8 @@ const usage = `dorack-agent reports the state of this host to Dorack.
                           add --gpu off to leave the GPUs of this host out
   dorack-agent docker on  list this host's containers; "docker off" stops that
                           "processes on" and "updates on" work alike
+  dorack-agent home on    tell how full a /home of its own is, which the service
+                          cannot see otherwise; "home off" stops that
   dorack-agent uninstall  stop the service and remove everything
   dorack-agent show       print what would be sent
   dorack-agent version
@@ -42,6 +44,7 @@ const usage = `dorack-agent reports the state of this host to Dorack.
 
 var more = map[string]func(args []string) error{
 	"docker": switchDocker,
+	"home":   change("home", func(saved *config, on bool) { saved.Home = on }, sayHome),
 	// the second service
 	"list-containers": func([]string) error { return untilStopped(listContainers) },
 	// the third
@@ -53,6 +56,7 @@ func run() error { return untilStopped(serve) }
 type service struct {
 	name, unit string
 	nvidia     bool // may use NVIDIA cards
+	home       bool // may look into /home
 }
 
 func (s service) file() string { return "/etc/systemd/system/" + s.name + ".service" }
@@ -121,14 +125,18 @@ ProtectKernelModules=yes
 
 // Where there is an NVIDIA driver, its devices are the only ones left to use.
 func (s service) sandbox() string {
+	limits := fileSystem
+	if s.home {
+		limits = strings.Replace(limits, "ProtectHome=yes\n", "ProtectHome=read-only\n", 1)
+	}
 	if !s.nvidia {
-		return fileSystem
+		return limits
 	}
 	devices := "DevicePolicy=closed\nDeviceAllow=char-nvidia* rw\n"
 	if _, err := os.Stat("/dev/dxg"); err == nil { // under WSL
 		devices += "DeviceAllow=/dev/dxg rw\n"
 	}
-	return strings.Replace(fileSystem, "PrivateDevices=yes\n", devices, 1)
+	return strings.Replace(limits, "PrivateDevices=yes\n", devices, 1)
 }
 
 const namespaceFailed = "226" // systemd's exit status for that
@@ -139,6 +147,15 @@ func finish(docker bool) error {
 		if err := listDocker(); err != nil {
 			return fmt.Errorf("%w\nOnly the list of containers is missing. After fixing this, run \"dorack-agent docker on\"", err)
 		}
+	}
+	return nil
+}
+
+func sayHome(_ config, on bool) error {
+	if on {
+		fmt.Println("The agent now sees /home and reports how full it is. It opens no files there, but it could read those that everybody on this host may read.")
+	} else {
+		fmt.Println("The agent no longer sees /home.")
 	}
 	return nil
 }
@@ -228,7 +245,7 @@ func place(saved config) error {
 		return err
 	}
 	s := reporter
-	s.nvidia = !saved.NoGPU && nvidiaSMI() != ""
+	s.nvidia, s.home = !saved.NoGPU && nvidiaSMI() != "", saved.Home
 	return start(s)
 }
 

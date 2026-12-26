@@ -3,14 +3,14 @@ package main
 import (
 	"unsafe"
 
-	"github.com/shirou/gopsutil/v4/disk"
+	diskio "github.com/shirou/gopsutil/v4/disk"
 	"golang.org/x/sys/windows"
 )
 
 func readCounters() counters {
 	var c counters
 	c.netIn, c.netOut = cardBytes()
-	if disks, err := disk.IOCounters(); err == nil && len(disks) > 0 {
+	if disks, err := diskio.IOCounters(); err == nil && len(disks) > 0 {
 		var read, written uint64
 		for _, d := range disks {
 			read, written = read+d.ReadBytes, written+d.WriteBytes

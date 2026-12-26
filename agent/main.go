@@ -107,5 +107,9 @@ func show() error {
 		list := busiest.read(cpus)
 		message.Processes = &list
 	}
+	message.Disks = new(disks).read()
+	if !saved.Home {
+		message.Disks = withoutHome(message.Disks)
+	}
 	return out.Encode(message)
 }

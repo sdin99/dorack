@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"fmt"
 	"net"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -13,23 +12,6 @@ import (
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
-
-// The drive Windows is on.
-func readDisk() (used, total uint64) {
-	home, err := windows.GetSystemWindowsDirectory()
-	if err != nil {
-		return 0, 0
-	}
-	drive, err := windows.UTF16PtrFromString(filepath.VolumeName(home) + `\`)
-	if err != nil {
-		return 0, 0
-	}
-	var free uint64
-	if windows.GetDiskFreeSpaceEx(drive, nil, &total, &free) != nil || free > total {
-		return 0, 0
-	}
-	return total - free, total
-}
 
 func readUptime() float64 { return windows.DurationSinceBoot().Seconds() }
 

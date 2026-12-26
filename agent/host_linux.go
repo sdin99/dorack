@@ -9,19 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/shirou/gopsutil/v4/disk"
 	"github.com/shirou/gopsutil/v4/host"
 )
-
-// The share in use comes out as df shows it. Blocks that are reserved for root
-// count neither as used nor as space.
-func readDisk() (used, total uint64) {
-	d, err := disk.Usage("/")
-	if err != nil {
-		return 0, 0
-	}
-	return d.Used, d.Used + d.Free
-}
 
 // Not host.Uptime: inside an LXC container that is the uptime of its host.
 func readUptime() float64 {
