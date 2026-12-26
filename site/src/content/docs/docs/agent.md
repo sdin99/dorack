@@ -5,7 +5,8 @@ description: Install dorack-agent on a Linux or Windows server to report its sta
 
 `dorack-agent` is a small service for Linux and Windows servers. It collects the
 state of the server and sends it to Dorack every 5 seconds. It opens no port and
-does not accept remote commands.
+does not run commands from Dorack. If you allow it, it accepts one kind of
+request: to [update itself](#update-from-dorack) to an official release.
 
 Use it for Linux hosts, VMs, and containers that run systemd, such as LXC
 containers, and for Windows computers that are always on. For anything else, use
@@ -16,9 +17,12 @@ a TCP or HTTP check.
 | Data | When |
 | --- | --- |
 | CPU, memory, and disk use, uptime | Every 5 seconds |
+| Network and disk speed, and on Linux how many processes were ended for lack of memory | Every 5 seconds. No disk speed in containers such as LXC |
 | [GPU](#gpus): name, use, VRAM, temperature, and power | Every 5 seconds, on servers that have one |
 | Server name, operating system, kernel, CPU type and count, kind of virtualization, IP and MAC addresses, versions of installed programs that Dorack knows | At startup, then every 10 minutes |
 | Docker containers on Linux: name, image, state, and version labels | Only after you turn it on |
+| The 8 busiest [processes](#processes): name, service, CPU and memory use | Once a minute, only after you turn it on |
+| A last signal that the server is shutting down or the agent is being stopped | When either happens in the normal way |
 
 Disk use is that of the root (`/`) file system on Linux, and of the drive that
 Windows is installed on.
@@ -76,7 +80,15 @@ the node. The install command then opens right away, so continue with step 3.
 3. Select the **Operating system** of the target server.
 4. Check **Dorack server URL**. The target server must be able to reach this
    address, so a local address such as `localhost` does not work.
-5. Select **Copy command** and run the command on the server within 15 minutes.
+5. Choose what the agent may do. Your choice is visible in the command, and after
+   the installation it can only be changed on the server.
+   - **Collect Docker container information** (Linux): see
+     [List Docker containers](#list-docker-containers).
+   - **Collect process information**: off for Windows at first, because that may
+     be a personal computer.
+   - **Allow updates from Dorack**: available if the Dorack server URL starts
+     with `https://`.
+6. Select **Copy command** and run the command on the server within 15 minutes.
    Each command works once. On Windows, right-click PowerShell, select **Run as
    administrator**, and run the command in that window.
 
@@ -98,6 +110,34 @@ tampering, but others on the network can read the reports.
 - When the computer goes to sleep, the reports stop and Dorack reports the signal
   as lost. Use the agent on computers that are always on.
 - Containers in Docker Desktop are not listed.
+
+## Processes
+
+Once a minute the agent records the 8 processes that use the most CPU or memory,
+so that you can find out later what kept a server busy. Processes with the same
+name count as one.
+
+- **Collected:** the name of the process, its service, how many there are, and
+  their CPU and memory use
+- **Not collected:** command lines and arguments, environment variables, users,
+  and file paths. A command line may contain a password. For a service such as
+  `postgresql@customer`, only the part before the `@` is sent.
+- **Kept for:** 7 days. [AI connections](/docs/ai/) cannot read them.
+
+This version only records them. A page that shows them comes with the next one.
+After the installation, turn it on or off on the server:
+
+```bash
+sudo dorack-agent processes on   # or: processes off
+```
+
+```powershell
+# In PowerShell as administrator
+& "$env:ProgramFiles\dorack-agent\dorack-agent.exe" processes on
+```
+
+If the node says **This server does not disclose its processes**, the server
+mounts `/proc` with the `hidepid` option. The agent respects that.
 
 ## GPUs
 
@@ -158,12 +198,19 @@ below that server. Its state comes from the agent on the parent node.
 | --- | --- | --- |
 | Signal late | No data for 15 seconds | No |
 | Signal lost | No data for 1 minute. You can set 30 seconds or 3 minutes. | Yes |
+| Server said it was shutting down | The server sent a signal while it shut down in the normal way, and no data since | Yes |
+| Agent said it was being stopped | The agent service was stopped on the server, and no data since | Yes |
 | Only the agent stopped | No data, but the server check port answers | No |
 | Two servers report as the same agent | A server with an agent was cloned | No |
 
 **Server check port** is optional. Set it to a port that is always open on the
 server, for example 22 for SSH, so that Dorack can tell a stopped agent from a
-server that is down.
+server that is down. If this port answers, the server counts as running, whatever
+its last signal said.
+
+A last signal only changes the words of the alert. The alert is sent all the
+same, so an intruder cannot use the signal to keep you from noticing. For planned
+work, use [maintenance mode](/docs/monitoring/#maintenance-mode).
 
 If you cloned a server, select **Reconnect** and run the new command on the
 server that the node represents. The agent on the other server stops.
@@ -199,19 +246,65 @@ signature of the agent. Exclude only this path, including the trailing slash.
 
 ## Update or remove the agent
 
-To update, run the installer without options. The connection and the settings
-for Docker and GPUs are kept. If the new version does not start on Windows, the
-previous one is restored.
+### Update from Dorack
+
+From version 0.4.0, agents can be updated under **Settings → Operations →
+Agents**. This needs:
+
+- a server that was installed with **Allow updates from Dorack**
+- a connection to Dorack over `https://`. Over http, others on the network could
+  forge the request.
+- an account with [two-factor authentication](/docs/sign-in/)
+
+1. Select **Update all**, or **Update** beside one server.
+2. Check the list of servers and enter the 6-digit code from your authenticator
+   app. Recovery codes do not work here. Five wrong codes sign you out.
+3. One server goes first. The next one follows when data arrives from the new
+   version. It continues if you close the window.
+
+If the new version does not start, or no data arrives from it, the server puts
+the previous version back and the other servers are left alone. A version that
+failed is not installed again for 24 hours. The monitoring settings of the node
+show when the agent was updated and by whom, and the system log of the server has
+an entry too.
+
+All that Dorack sends is a version number. The server downloads the release from
+GitHub itself and installs it only if it carries the signature of the key for
+agent releases. Even a compromised Dorack cannot make it install another program
+or an older version. Root or system access goes to `dorack-agent-update`, a
+separate service that runs only during an update. The agent itself keeps running
+without privileges.
+
+Only somebody on the server can change whether this is allowed:
+
+```bash
+sudo dorack-agent updates off   # to allow it again: updates on
+```
+
+```powershell
+# In PowerShell as administrator
+& "$env:ProgramFiles\dorack-agent\dorack-agent.exe" updates off
+```
+
+### Update on the server
+
+Agents up to 0.3.0 have to be updated on the server once. The same goes for a
+release that changes the services of the agent; its release notes say so. The
+installer keeps the connection and what is collected. To turn on something new,
+add its option to the end. **Show command** in the list of agents gives you the
+command for a server.
 
 ```bash
 # Linux
-curl -fsSL https://github.com/sdin99/dorack/releases/download/agent-v0.3.0/install.sh | sudo sh
+curl -fsSL https://github.com/sdin99/dorack/releases/download/agent-v0.4.0/install.sh | sudo sh -s -- --processes --updates
 ```
 
 ```powershell
 # Windows, in PowerShell as administrator
-& ([scriptblock]::Create((irm https://github.com/sdin99/dorack/releases/download/agent-v0.3.0/install.ps1)))
+& ([scriptblock]::Create((irm https://github.com/sdin99/dorack/releases/download/agent-v0.4.0/install.ps1))) -Updates
 ```
+
+### Remove
 
 To remove the agent, its key, and its account:
 
@@ -222,7 +315,7 @@ sudo dorack-agent uninstall
 
 ```powershell
 # Windows, in PowerShell as administrator
-& ([scriptblock]::Create((irm https://github.com/sdin99/dorack/releases/download/agent-v0.3.0/install.ps1))) -Uninstall
+& ([scriptblock]::Create((irm https://github.com/sdin99/dorack/releases/download/agent-v0.4.0/install.ps1))) -Uninstall
 ```
 
 Then select **Disconnect** in the monitoring settings of the node. Otherwise

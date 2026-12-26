@@ -64,7 +64,7 @@ runbooks or also propose changes. Everything is off until you turn it on.
 
 | What | How |
 | --- | --- |
-| **Linux and Windows servers** | [dorack-agent](https://dorack.dev/docs/agent/) sends CPU, memory, disk and GPU use every 5 seconds, and Dorack keeps [a year of it](https://dorack.dev/docs/monitoring/#usage-history). It opens no port and accepts no remote commands. |
+| **Linux and Windows servers** | [dorack-agent](https://dorack.dev/docs/agent/) sends CPU, memory, disk and GPU use every 5 seconds, and Dorack keeps [a year of it](https://dorack.dev/docs/monitoring/#usage-history). It opens no port and runs no commands from Dorack. |
 | **Devices without an agent** | TCP and HTTP checks confirm that they respond. |
 | **Platforms** | [Kubernetes, Proxmox VE, PostgreSQL, CloudNativePG and node_exporter](https://dorack.dev/docs/adapters/) |
 | **AI servers** | [Ollama, vLLM, llama.cpp, ComfyUI and seven more](https://dorack.dev/docs/ai-servers/), from only their address. MCP servers too. |

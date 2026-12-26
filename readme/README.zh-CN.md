@@ -60,7 +60,7 @@ Dorack 集中管理服务器、虚拟机、Kubernetes 和应用的状态、连�
 
 | 对象 | 检查方式 |
 | --- | --- |
-| **Linux 和 Windows 服务器** | [dorack-agent](https://dorack.dev/docs/agent/) 每 5 秒发送一次 CPU、内存、磁盘和 GPU 的使用情况，Dorack 会保留[一年的使用记录](https://dorack.dev/docs/monitoring/#usage-history)。它不开放端口，也不接受远程命令。 |
+| **Linux 和 Windows 服务器** | [dorack-agent](https://dorack.dev/docs/agent/) 每 5 秒发送一次 CPU、内存、磁盘和 GPU 的使用情况，Dorack 会保留[一年的使用记录](https://dorack.dev/docs/monitoring/#usage-history)。它不开放端口，也不会执行来自 Dorack 的任意命令。 |
 | **无法安装代理程序的设备** | 通过 TCP 和 HTTP 确认是否有响应。 |
 | **平台** | [Kubernetes、Proxmox VE、PostgreSQL、CloudNativePG、node_exporter](https://dorack.dev/docs/adapters/) |
 | **AI 服务器** | 只需地址即可检查 [Ollama、vLLM、llama.cpp、ComfyUI 等 11 种程序](https://dorack.dev/docs/ai-servers/)。也可以登记 MCP 服务器。 |
