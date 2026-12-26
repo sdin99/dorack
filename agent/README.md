@@ -77,11 +77,13 @@ its public half is in `releaseKeys`.
 
 ```sh
 node scripts/release-agent.mjs key <file>            # once
-node scripts/release-agent.mjs sign <version> <file> # after the tag was built
+node scripts/release-agent.mjs sign <version> <file> # once there is a draft
 ```
 
-`sign` takes the files of the draft release, builds the same version here, and
-signs only if both are the same byte for byte.
+Pushing the tag `agent-v<version>` builds and tests a release on GitHub and leaves
+it as a draft. `sign` takes the files of that draft, builds the same version here
+from a tag that is part of the current branch, and signs and publishes only if both
+are the same byte for byte. A published release cannot be changed any more.
 
 ## Build
 

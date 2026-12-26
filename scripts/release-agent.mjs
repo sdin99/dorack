@@ -10,7 +10,7 @@
 //   node scripts/release-agent.mjs sign <version> <key>    sign and publish a draft
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash, createPublicKey, verify } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46,6 +46,9 @@ export function openSignature(text) {
 export const publicKey = raw => createPublicKey({ format: "jwk", key: { kty: "OKP", crv: "Ed25519", x: raw.toString("base64url") } });
 
 const say = (...words) => console.log(...words);
+// The one in Git for Windows leaves a new key readable for others, and Windows'
+// own then refuses to use it.
+const keygen = process.platform === "win32" ? join(process.env.SystemRoot, "System32", "OpenSSH", "ssh-keygen.exe") : "ssh-keygen";
 const tool = (command, args, options) => {
   const { status, error } = spawnSync(command, args, { stdio: "inherit", ...options });
   if (error || status !== 0) throw new Error(`${command} ${args[0]} failed${error ? ": " + error.message : ""}`);
@@ -54,8 +57,8 @@ const tool = (command, args, options) => {
 function makeKey(file) {
   if (!file || existsSync(file)) throw new Error("name a file that does not exist yet");
   say("Choose a passphrase. If it is lost, so is the key.");
-  tool("ssh-keygen", ["-q", "-t", "ed25519", "-a", "200", "-C", NAME, "-f", file]);
-  if (spawnSync("ssh-keygen", ["-y", "-P", "", "-f", file]).status === 0) {
+  tool(keygen, ["-q", "-t", "ed25519", "-a", "200", "-C", NAME, "-f", file]);
+  if (spawnSync(keygen, ["-y", "-P", "", "-f", file]).status === 0) {
     throw new Error(`${file} has no passphrase. Delete it and its .pub file, and make another one`);
   }
   const raw = Buffer.from(readFileSync(file + ".pub", "utf8").split(" ")[1], "base64").subarray(-32).toString("base64");
@@ -71,12 +74,20 @@ function sign(version, key) {
     const theirs = join(work, "theirs"), ours = join(work, "ours"), source = join(work, "source");
     for (const folder of [theirs, source]) mkdirSync(folder);
     gh(["release", "download", tag, "--dir", theirs]);
-    tool("git", ["-C", root, "fetch", "--quiet", "origin", "tag", tag, "--no-tags"]);
-    tool("git", ["-C", root, "archive", "--output", join(work, "source.tar"), tag, "agent"]);
+    if (spawnSync("git", ["-C", root, "fetch", "--quiet", "origin", "tag", tag, "--no-tags"], { stdio: "inherit" }).status !== 0) {
+      throw new Error(`${tag} could not be fetched. If it exists here already, the one on GitHub is a different one: do not sign it before you know why`);
+    }
+    // GitHub is what the key protects against, so its word for the source is not enough.
+    if (spawnSync("git", ["-C", root, "merge-base", "--is-ancestor", tag, "HEAD"]).status !== 0) {
+      throw new Error(`${tag} is not part of the branch that is checked out here. Do not sign it before you know where it comes from`);
+    }
+    tool("git", ["-C", root, "-c", "core.autocrlf=false", "archive", "--output", join(work, "source.tar"), tag, "agent", "LICENSE"]);
     tool("tar", ["-xf", "source.tar", "-C", "source"], { cwd: work });
     say(`Building ${tag} here to compare…`);
     tool("docker", ["build", "--quiet", "--build-arg", "VERSION=" + version, "--output", ours, join(source, "agent")]);
-    const built = readdirSync(ours);
+    copyFileSync(join(source, "LICENSE"), join(ours, "LICENSE"));
+    const built = readdirSync(ours), extra = readdirSync(theirs).filter(file => !built.includes(file));
+    if (extra.length) throw new Error(`the draft holds more than this source gives: ${extra.join(", ")}`);
     for (const file of built) {
       if (!existsSync(join(theirs, file)) || !readFileSync(join(theirs, file)).equals(readFileSync(join(ours, file)))) {
         throw new Error(`${file} on GitHub is not what this source gives. Do not publish it, and find out why`);
@@ -86,7 +97,7 @@ function sign(version, key) {
 
     const line = releaseLine(version, ours), message = join(work, "message");
     writeFileSync(message, line);
-    tool("ssh-keygen", ["-q", "-Y", "sign", "-f", key, "-n", NAME, message]);
+    tool(keygen, ["-q", "-Y", "sign", "-f", key, "-n", NAME, message]);
     const { key: by, signature } = openSignature(readFileSync(message + ".sig", "utf8"));
     if (!readFileSync(join(source, "agent/release.go"), "utf8").includes(by.toString("base64"))) throw new Error("this agent does not know that key");
     if (!verify(null, sshSigned(line), publicKey(by), signature)) throw new Error("the signature does not hold");
