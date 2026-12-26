@@ -33,5 +33,5 @@ jobs:
           echo "$image"
           rc=0
           node scripts/check-base-versions.mjs --image "$image" || rc=1
-          bash scripts/scan-image.sh "$image" || rc=1
+          for platform in linux/amd64 linux/arm64; do bash scripts/scan-image.sh "$image" "$platform" || rc=1; done
           exit $rc

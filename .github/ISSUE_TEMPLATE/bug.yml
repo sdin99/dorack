@@ -1,0 +1,48 @@
+name: Report a problem
+description: Something does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Everyone can read this report. Leave out passwords, tokens and the addresses of your network, also in pictures and logs.
+        For a security flaw, [write to the maintainers in private](https://github.com/sdin99/dorack/security/advisories/new) instead.
+  - type: input
+    id: version
+    attributes:
+      label: Version of Dorack
+      description: See **Settings → Send feedback**. Before v0.13.0, see the image in your `compose.yaml` or overlay.
+      placeholder: 0.13.0
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Installed with
+      options:
+        - Docker Compose
+        - Kubernetes
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens?
+      description: Also say what you expected. A picture of the screen helps.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it ourselves?
+      placeholder: |
+        1. Open a node of the type VM.
+        2. Select Monitoring.
+        3. ...
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The last lines of `docker compose logs dorack`, if they say something about it.
+      render: text

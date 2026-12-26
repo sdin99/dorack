@@ -1040,6 +1040,7 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 .guide-link { flex-shrink: 0; font: 13px var(--sans); color: var(--fg-2); }
 .login-screen > .dorack-legal { justify-content: center; margin-top: 16px; }
 .settings-nav .dorack-legal { padding-inline: 12px; }
+@media (pointer: fine) { .settings-nav .dorack-legal > * { min-height: 30px; } } /* two rows, and the menu still fits */
 .sk-info .dorack-legal { margin-top: 8px; }
 .legal-dialog {
   margin: auto; padding: 0; width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - 48px);
@@ -1056,6 +1057,9 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 .legal-dialog p + p { margin: 14px 0; }
 .legal-dialog hr { margin: 20px 0; border: 0; border-top: 1px solid var(--border); }
 .legal-dialog a { display: flex; color: var(--accent); width: fit-content; }
+.feedback-links { display: grid; gap: 14px; margin: 18px 0 0; padding: 0; list-style: none; }
+.dorack-legal .feedback-links a { min-height: 0; padding-block: 4px; font-weight: 600; }
+.feedback-links span { display: block; color: var(--fg-2); }
 
 /* ── Drawer settings entry (footer) ── */
 .drawer-settings {

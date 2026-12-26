@@ -9,7 +9,7 @@ as the namespace, image, and storage class, go into an overlay that you write.
 
 ## Requirements
 
-- A Kubernetes cluster with x86-64 nodes and a storage class.
+- A Kubernetes cluster with x86-64 or ARM64 nodes and a storage class.
 - `kubectl` with Kustomize (built in since 1.14).
 - For HTTPS, an ingress controller and cert-manager.
 

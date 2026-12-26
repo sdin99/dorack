@@ -1,0 +1,16 @@
+name: 기능 제안
+description: 없거나 불편한 기능이 있을 때 사용합니다.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 어떤 일을 하려고 하나요?
+      description: 하려는 일과 지금 불편한 점을 적어 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: 어떻게 바뀌면 좋을까요?
+      description: 생각해 둔 방법이 없으면 비워 둡니다.

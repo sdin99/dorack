@@ -43,8 +43,11 @@ const has = async path => {
 
 try {
   copyFileSync(file, join(dir, "compose.yaml"));
-  sh("docker compose run --rm init >> .env");
+  const said = spawnSync("bash", ["-c", "docker compose run --rm init >> .env"], options);
+  assert.equal(said.status, 0, said.stderr);
+  assert.match(said.stderr, /From another computer: https:/);
   const first = readFileSync(settings, "utf8");
+  assert(!first.includes("From another computer"), "init wrote its advice into the settings");
   const again = spawnSync("bash", ["-c", "docker compose run --rm init >> .env"], options);
   assert.equal(again.status, 1, "init must refuse to add a second set of secrets");
   assert(readFileSync(settings, "utf8") === first, "init changed existing settings");

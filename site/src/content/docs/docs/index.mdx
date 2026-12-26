@@ -11,7 +11,8 @@ status. If you use Kubernetes, install Dorack as described in
 
 ## Requirements
 
-- An x86-64 server with Docker and Docker Compose v2.
+- An x86-64 or ARM64 server with Docker and Docker Compose v2. A Raspberry Pi
+  needs a 64-bit operating system.
 - The IP address of another server or device to check.
 
 ## 1. Install
@@ -32,16 +33,25 @@ keys cannot be used again, so include it in your [backup](/docs/backup/).
 
 ## 2. Sign in
 
-Open [http://localhost:18301](http://localhost:18301) on the server. The
-username is `admin`. To see the password:
+By default, Dorack opens only on the server where you installed it. To open it
+from your own computer, run this command there and leave it running:
+
+```bash
+ssh -L 18301:localhost:18301 user@192.0.2.10
+```
+
+Replace `user@192.0.2.10` with your account and the address of the server. If
+you work on the server itself, skip this command.
+
+Open [http://localhost:18301](http://localhost:18301). The username is `admin`.
+To see the password, run this command on the server:
 
 ```bash
 grep ADMIN_PASSWORD .env
 ```
 
-By default, Dorack opens only on the server where you installed it. To open it
-from another computer, [set the address](/docs/compose/#open-from-other-computers)
-first.
+To open Dorack without an SSH connection, or to connect agents on other servers,
+[set the address](/docs/compose/#open-from-other-computers).
 
 ## 3. Add a server
 

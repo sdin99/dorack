@@ -67,7 +67,7 @@ Dorack 集中管理服务器、虚拟机、Kubernetes 和应用的状态、连�
 
 ## 安装
 
-需要一台装有 Docker 和 Docker Compose v2 的 x86-64 服务器。
+需要一台装有 Docker 和 Docker Compose v2 的 x86-64 或 ARM64 服务器。
 
 ```bash
 mkdir -m 700 dorack && cd dorack
@@ -76,7 +76,9 @@ docker compose run --rm init >> .env
 docker compose up -d --wait
 ```
 
-在这台服务器上打开 <http://localhost:18301>，用 `admin` 登录。密码是 `.env` 文件中 `DORACK_ADMIN_PASSWORD` 的值。这个文件还包含加密密钥，请与备份一起妥善保管。
+在这台服务器上打开 <http://localhost:18301>，用 `admin` 登录。密码是 `.env` 文件中 `DORACK_ADMIN_PASSWORD` 的值。如果想在自己的电脑上打开同一地址，请先在自己的电脑上运行 `ssh -L 18301:localhost:18301 user@server`。
+
+`.env` 文件还包含加密密钥，请与备份一起妥善保管。
 
 - [从其他电脑访问](https://dorack.dev/docs/compose/#open-from-other-computers)
 - [在 Windows 上安装](https://dorack.dev/docs/compose/#install-on-windows)、[在 Kubernetes 上安装](https://dorack.dev/docs/kubernetes/)
@@ -87,12 +89,12 @@ Dorack 尚未到 1.0 版本。更新前请先阅读[版本说明](https://github
 
 ## 参与
 
-遇到问题或有想法，请提交 [issue](https://github.com/sdin99/dorack/issues)。请不要写入密码、令牌和内部网络地址。如果想自行构建或修改 Dorack，请先阅读 [Developing Dorack](../DEVELOPMENT.md)（英文）。
+提问或分享使用经验，请到 [Discussions](https://github.com/sdin99/dorack/discussions)；报告问题或提出功能建议，请提交 [issue](https://github.com/sdin99/dorack/issues/new/choose)。请不要写入密码、令牌和内部网络地址。安全漏洞请[私下报告](../SECURITY.md)（英文）。
+
+如果想自行构建或修改 Dorack，请先阅读 [Developing Dorack](../DEVELOPMENT.md)（英文）。
 
 本中文版未经中文母语者审校。如果有不自然的表达，欢迎通过 issue 告诉我们。
 
 ## 许可证
 
 服务器、Web 应用和远程 MCP 服务器仅采用 [GNU AGPL 第 3 版](../LICENSE)。独立使用的 [PC 适配器](../web/public/dorack-pc.mjs)采用 [Apache 2.0](../LICENSES/Apache-2.0.txt)。发布镜像或以服务形式提供修改版之前，请阅读[许可说明](../LICENSING.md)。名称和徽标的使用请遵循[品牌指南](../TRADEMARKS.md)。
-
-<!-- sourceCommit: 3f079a9ce7a58250b851d5c077898a93b39f1988 -->

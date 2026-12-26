@@ -27,6 +27,7 @@ RUN pnpm install --frozen-lockfile
 COPY . .
 # Optional for local development. Release builds pin the corresponding source.
 ARG DORACK_PUBLIC_SOURCE
+ARG DORACK_VERSION
 RUN node packaging/set-source.mjs
 # api → api/dist (tsc), web → web/dist (vite). `pnpm build` runs both and
 # typechecks on the way, so a type error fails the image build.

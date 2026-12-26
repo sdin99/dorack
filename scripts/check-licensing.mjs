@@ -23,7 +23,7 @@ assert(adapter.includes(read("LICENSES/Apache-2.0.txt")), "PC download needs the
 const label = "org.opencontainers.image.licenses=AGPL-3.0-only AND Apache-2.0";
 assert(read("Dockerfile").replaceAll('"', "").includes(label));
 assert(read(".github/workflows/release.yml").includes(label));
-assert.equal(json("api/src/distribution.json").publicSource, "", "Keep site-specific metadata out of git");
+assert.deepEqual(json("api/src/distribution.json"), { version: "", publicSource: "" }, "Keep site-specific metadata out of git");
 if (process.argv.includes("--built")) {
   const dir = "web/dist/assets";
   const matches = readdirSync(dir).filter(f => /^AGPL-3\.0-only-.*\.txt$/.test(f));

@@ -1,0 +1,16 @@
+name: Suggest a feature
+description: Something is missing or could be easier.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do?
+      description: Describe the task and what stands in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+      description: Leave it empty if you have no particular solution in mind.

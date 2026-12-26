@@ -113,3 +113,8 @@ openssl rand -base64 48
 
 Docker Compose에서는 `.env`에 적고 `docker compose up -d --wait`를 실행합니다. 쿠버네티스에서는
 `dorack-app` Secret에 추가하고 `kubectl rollout restart deploy/dorack -n dorack`을 실행합니다.
+
+## 다른 문제가 있다
+
+**설정 → 의견 보내기**에서 GitHub로 문제를 신고하거나 질문합니다. Dorack 버전도 이 창에 나옵니다.
+비밀번호, 토큰, 내부 네트워크 주소는 빼고 적습니다.

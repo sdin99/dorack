@@ -114,3 +114,9 @@ openssl rand -base64 48
 
 With Docker Compose, add it to `.env` and run `docker compose up -d --wait`. On Kubernetes, add it to the
 `dorack-app` Secret and run `kubectl rollout restart deploy/dorack -n dorack`.
+
+## Something else is wrong
+
+Select **Settings → Send feedback** to report a problem or ask a question on
+GitHub. The window also shows the version of Dorack. Leave out passwords, tokens,
+and the addresses of your network.

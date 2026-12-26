@@ -1,0 +1,48 @@
+name: 문제 신고
+description: 제대로 동작하지 않는 부분이 있을 때 사용합니다.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        이 글은 누구나 볼 수 있습니다. 화면 사진과 로그에서도 비밀번호, 토큰, 내부 네트워크 주소를 빼 주세요.
+        보안 취약점은 여기 대신 [관리자에게 비공개로](https://github.com/sdin99/dorack/security/advisories/new) 알려 주세요.
+  - type: input
+    id: version
+    attributes:
+      label: Dorack 버전
+      description: "**설정 → 의견 보내기**에서 확인합니다. v0.13.0 이전 버전은 `compose.yaml`이나 오버레이의 이미지 이름에서 확인합니다."
+      placeholder: 0.13.0
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: 설치 방법
+      options:
+        - Docker Compose
+        - 쿠버네티스
+        - 기타
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: 어떤 문제인가요?
+      description: 기대한 동작도 함께 적어 주세요. 화면 사진이 있으면 도움이 됩니다.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 문제를 다시 일으키는 방법
+      placeholder: |
+        1. 가상머신 노드를 엽니다.
+        2. 모니터링 탭을 누릅니다.
+        3. ...
+  - type: textarea
+    id: logs
+    attributes:
+      label: 로그
+      description: "`docker compose logs dorack`의 마지막 부분에 관련 내용이 있으면 붙여 넣습니다."
+      render: text

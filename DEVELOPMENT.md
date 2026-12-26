@@ -78,6 +78,10 @@ The release workflow publishes two tags for an image: the exact version and
 running. Each tag comes from exactly one build, and
 [`scripts/check-release-tags.py`](scripts/check-release-tags.py) checks this in CI.
 
+A tag names two images, one for x86-64 and one for ARM64. Each is built, installed
+and scanned on a runner with that processor. They get their tag only after both
+have passed.
+
 A tag can still be moved in a registry, so pin the digest in a deployment:
 
 ```text

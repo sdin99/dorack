@@ -59,7 +59,7 @@ export const landing = {
     aiShot: "Choosing the nodes to share with AI and how long the access lasts",
     installTitle: "Runs on your own server",
     installBody:
-      "All you need is an x86-64 server with Docker. Your data stays in PostgreSQL on your server.",
+      "All you need is an x86-64 or ARM64 server with Docker. Your data stays in PostgreSQL on your server.",
     installCopy: "Copy",
     installCopied: "Copied",
     installAfterPre: "Then open ",
@@ -134,7 +134,7 @@ export const landing = {
       "Claude나 Codex를 MCP로 연결합니다. 공유할 노드와 기간을 정하고, 런북은 읽기만 허용하거나 수정을 제안받을 수 있습니다. 직접 켜기 전에는 모두 꺼져 있습니다.",
     aiShot: "AI와 공유할 노드와 유효기간을 고르는 화면",
     installTitle: "내 서버에서 실행합니다",
-    installBody: "Docker를 설치한 x86-64 서버만 있으면 됩니다. 데이터는 내 서버의 PostgreSQL에 저장됩니다.",
+    installBody: "Docker를 설치한 x86-64 또는 ARM64 서버만 있으면 됩니다. 데이터는 내 서버의 PostgreSQL에 저장됩니다.",
     installCopy: "복사",
     installCopied: "복사함",
     installAfterPre: "설치한 서버에서 ",
