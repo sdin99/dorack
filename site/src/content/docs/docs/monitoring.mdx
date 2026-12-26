@@ -77,10 +77,21 @@ agent or by node_exporter, and the values update every 5 seconds. **Pause** keep
 
 The CPU is not on this list, because a busy server may just be working.
 
-### With many servers
+### Table and tiles
 
-With more than 20 servers, the page shows tiles instead of a table. A stronger color means more usage, and a tile with
-an outline needs a look. You can group the tiles by host or tag, or switch to a table. In the search box, you can enter:
+The page looks the same for any number of servers. You can view the servers as a table or as tiles.
+
+- The **table** shows graphs of the last hour for each server. Select the column name **CPU**, **Memory**, or **Disk** to
+  sort by the highest usage. Select it again to return to the topology order.
+- The **tiles** show many servers at a glance. A stronger color means more usage, and a tile with an outline needs a look.
+  You can group the tiles by host or tag.
+
+At first, the page opens with the table for up to 20 servers and with tiles for more. Once you choose one, that browser
+always opens the page with your choice.
+
+### Find servers
+
+In the search box, you can enter:
 
 | Search | Finds |
 | --- | --- |
