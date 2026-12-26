@@ -9,14 +9,14 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createPublicKey, generateKeyPairSync, randomUUID, sign, verify } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { releaseLine, sshSigned } from "./release-agent.mjs";
 
-const PORT = 18398, [what, folder] = process.argv.slice(2);
+const PORT = 18398, what = process.argv[2], folder = process.argv[3] && resolve(process.argv[3]);
 assert.ok(folder && ["build", "run"].includes(what), "say build or run, and a folder");
 const versions = {
   "0.4.0": "", "0.5.0": "", "0.8.0": "",
@@ -54,7 +54,7 @@ if (what === "build") {
   }).flat();
   // One container for all of them, so they are compiled once.
   const image = /golang:\S+/.exec(readFileSync(new URL("../agent/Dockerfile", import.meta.url), "utf8"))[0];
-  execFileSync("docker", ["run", "--rm", "-v", `${resolve(folder)}:/work`, "-w", "/work", "-e", "CGO_ENABLED=0", image, "sh", "-ec", steps.join("\n")], { stdio: "inherit" });
+  execFileSync("docker", ["run", "--rm", "-v", `${folder}:/work`, "-w", "/work", "-e", "CGO_ENABLED=0", image, "sh", "-ec", steps.join("\n")], { stdio: "inherit" });
   for (const version of Object.keys(versions)) {
     const out = join(folder, version);
     const line = releaseLine(version, out), by = who => line + " " + sign(null, sshSigned(line), who.privateKey).toString("base64") + "\n";
@@ -69,6 +69,7 @@ assert.equal(process.env.CI, "true", "this changes the machine it runs on; set C
 const windows = process.platform === "win32", home = windows ? join(process.env.ProgramFiles, "dorack-agent") : "/usr/local/lib/dorack-agent";
 const program = windows ? join(home, "dorack-agent.exe") : "/usr/local/bin/dorack-agent";
 const file = windows ? "dorack-agent-windows-amd64.exe" : "dorack-agent-linux-" + { x64: "amd64", arm64: "arm64", arm: "arm" }[process.arch];
+const attempts = join(windows ? home : "/var/lib/dorack-agent-update", "attempts.json");
 const places = windows ? [home] : [home, program, "/etc/dorack-agent", "/var/lib/dorack-agent-update", "/run/dorack-agent-update.sock",
   ...["", "-update"].map(name => `/etc/systemd/system/dorack-agent${name}.service`), "/etc/systemd/system/dorack-agent-update.socket"];
 assert.deepEqual(places.filter(existsSync), [], "an agent is installed here already");
@@ -121,6 +122,7 @@ async function ask(version, what, holds, seconds) {
   [order, tried] = [version, false];
   await until(what, r => tried && r.update?.result !== "trying" && holds(r), seconds);
 }
+const updater = () => good("sc.exe", "qc", "dorack-agent-update");
 const refused = (version, result, runs) => r => r.version === runs && r.update?.version === version && r.update.result === result;
 
 try {
@@ -147,6 +149,30 @@ try {
 
   await ask("0.6.0", "one that does not start is taken back", refused("0.6.0", "stopped", "0.5.0"));
   await ask("0.6.0", "and not tried again the same day", refused("0.6.0", "failed_before", "0.5.0"));
+  if (windows) {
+    // What may be done to the service that has all the rights, and by whom.
+    const list = (await good("sc.exe", "sdshow", "dorack-agent-update")).trim(), rules = [...list.matchAll(/\(A;;(\w+);;;([\w-]+)\)/g)];
+    assert.match(list, /^D:/);
+    assert.deepEqual(rules.map(([, , who]) => who.slice(0, 9)).sort(), ["BA", "IU", "S-1-5-80-", "SY"]);
+    for (const [, rights, who] of rules) if (!["BA", "SY"].includes(who)) {
+      const may = rights.match(/../g), start = may.includes("RP");
+      assert.deepEqual([start, may.filter(right => ["DC", "WP", "DT", "SD", "WD", "WO"].includes(right))], [who.startsWith("S-1-5-80-"), []], list);
+    }
+    assert.match(await updater(), /DEMAND_START[^]*dorack-agent-proven\.exe" apply-update[^]*LocalSystem/);
+    console.log("ok: the agent may start the service for updates, and nobody else may do anything with it");
+    // The power goes out while a new version is being watched.
+    const wanted = readFileSync(join(folder, "0.7.0", file)), read = path => { try { return readFileSync(path); } catch { return Buffer.alloc(0); } };
+    order = "0.7.0";
+    for (const end = Date.now() + 30_000; !(/"version":"0\.7\.0","result":"trying"/.test(read(attempts)) && read(program).equals(wanted)); await sleep(50)) {
+      assert.ok(Date.now() < end, "the update does not begin: " + read(attempts));
+    }
+    order = undefined;
+    assert.match(await updater(), /AUTO_START/); // so that Windows starts it again
+    await good("taskkill", "/F", "/PID", /PID +: (\d+)/.exec(await good("sc.exe", "queryex", "dorack-agent-update"))[1]);
+    await sleep(1000);
+    await good("sc.exe", "start", "dorack-agent-update");
+    await until("an update that was interrupted is taken back at the next start", refused("0.7.0", "error", "0.5.0"));
+  }
   await ask("0.7.0", "one that never reports is taken back", refused("0.7.0", "silent", "0.5.0"), 90);
   assert.deepEqual(readFileSync(program), readFileSync(join(folder, "0.5.0", file)));
 
@@ -165,14 +191,14 @@ try {
     // The power goes out while a new version is being watched.
     order = "0.8.0";
     given = { "dorack-agent-release.txt": ["0.8.0", "dorack-agent-release.txt"] };
-    execFileSync("sh", ["-c", "rm -f /var/lib/dorack-agent-update/attempts.json"]);
-    while (!existsSync("/var/lib/dorack-agent-update/attempts.json")) await sleep(20);
+    execFileSync("sh", ["-c", "rm -f " + attempts]);
+    while (!existsSync(attempts)) await sleep(20);
     await good("systemctl", "kill", "--signal=KILL", "dorack-agent-update.service");
     order = undefined;
-    assert.match(readFileSync("/var/lib/dorack-agent-update/attempts.json", "utf8"), /"trying"/);
+    assert.match(readFileSync(attempts, "utf8"), /"trying"/);
     await good("systemctl", "restart", "dorack-agent-update.service");
     await until("an update that was interrupted is finished at the next start",
-      r => r.version === "0.8.0" && /"updated"/.test(readFileSync("/var/lib/dorack-agent-update/attempts.json", "utf8")));
+      r => r.version === "0.8.0" && /"updated"/.test(readFileSync(attempts, "utf8")));
   } else await ask("0.8.0", "the next release is installed", r => r.version === "0.8.0");
 
   await until("the busiest programs are listed", r => r.processes?.state === "on" && r.processes.top?.length > 0, 90);
@@ -195,8 +221,13 @@ try {
   assert.equal(last.stopping, "agent");
   console.log("ok: the last report says that only the agent was stopped");
 } finally {
-  if (existsSync(program)) console.log((await run(program, ["uninstall"])).output.trim());
+  // On Windows install.ps1 deletes the program afterwards. It cannot do that itself.
+  if (existsSync(program)) console.log((await run(windows ? join(folder, "0.4.0", file) : program, ["uninstall"])).output.trim());
   standIn.close();
 }
-if (!windows) assert.deepEqual(places.filter(existsSync), []);
+if (windows) {
+  for (const name of ["dorack-agent", "dorack-agent-update"]) assert.match((await run("sc.exe", ["query", name])).output, /1060/, name + " is still there");
+  assert.deepEqual(readdirSync(home), ["dorack-agent.exe"]);
+  rmSync(home, { recursive: true, maxRetries: 10, retryDelay: 500 });
+} else assert.deepEqual(places.filter(existsSync), []);
 console.log("ok: removing the agent leaves nothing behind");
