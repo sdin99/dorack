@@ -147,13 +147,6 @@ func withoutDigest(image string) string {
 	return name
 }
 
-func clip(text string, most int) string {
-	if letters := []rune(text); len(letters) > most {
-		return string(letters[:most])
-	}
-	return text
-}
-
 func fitting(all []container) int {
 	size := 0
 	for i, c := range all {

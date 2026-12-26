@@ -15,15 +15,20 @@ COPY . .
 RUN test -z "$(gofmt -l .)" && go vet ./... && GOOS=windows go vet ./... && go test ./...
 
 ARG VERSION=dev
+# A build to try updates with has a key and a place of its own, see
+# scripts/test-agent-update.mjs. A release never sets these.
+ARG RELEASE_KEYS=
+ARG RELEASES=
 RUN set -eu; mkdir /dist; cp install.sh install.ps1 /dist/; \
+    set="-s -w -X main.version=$VERSION${RELEASE_KEYS:+ -X main.releaseKeys=$RELEASE_KEYS}${RELEASES:+ -X main.releases=$RELEASES}"; \
     for arch in amd64 arm64 arm; do \
       GOOS=linux GOARCH=$arch GOARM=6 go build -trimpath -buildvcs=false \
-        -ldflags "-s -w -X main.version=$VERSION" -o /dist/dorack-agent-linux-$arch .; \
+        -ldflags "$set" -o /dist/dorack-agent-linux-$arch .; \
       sum=$(sha256sum /dist/dorack-agent-linux-$arch | cut -d' ' -f1); \
       sed -i "s/@SHA256_$arch@/$sum/" /dist/install.sh; \
     done; \
     GOOS=windows GOARCH=amd64 go build -trimpath -buildvcs=false \
-      -ldflags "-s -w -X main.version=$VERSION" -o /dist/dorack-agent-windows-amd64.exe .; \
+      -ldflags "$set" -o /dist/dorack-agent-windows-amd64.exe .; \
     sum=$(sha256sum /dist/dorack-agent-windows-amd64.exe | cut -d' ' -f1); \
     sed -i "s/@SHA256_windows_amd64@/$sum/" /dist/install.ps1; \
     sed -i "s/@VERSION@/$VERSION/" /dist/install.sh /dist/install.ps1; \

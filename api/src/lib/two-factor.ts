@@ -5,6 +5,7 @@ import { db } from "../db/index.js";
 import { twoFactor } from "../db/schema.js";
 import { rateLimit, rateLimitReset } from "./ratelimit.js";
 import { seal, unseal } from "./seal.js";
+import { destroySession } from "./session.js";
 import { base32, clockGap, matchStep, newRecoveryCodes, recoveryHash } from "./totp.js";
 
 const CODE_LIMIT = { windowMs: 15 * 60_000, max: 5 };
@@ -36,6 +37,10 @@ async function spend(userId: string, given: SecondStep): Promise<StepResult> {
     return spent ? "ok" : "recovery_invalid";
   }
   if (!rateLimit("code:" + userId, CODE_LIMIT)) return "code_limited";
+  return spendCode(userId, given.code);
+}
+
+async function spendCode(userId: string, code: unknown): Promise<StepResult> {
   const row = await twoFactorOf(userId);
   const key = row && unseal(keyContext(userId), row.secret);
   if (!key) {
@@ -43,11 +48,33 @@ async function spend(userId: string, given: SecondStep): Promise<StepResult> {
       "Sign in with a recovery code, or run: node dist/cli/account.js disable-2fa");
     return "code_unreadable";
   }
-  const step = matchStep(Buffer.from(key, "base64"), given.code);
+  const step = matchStep(Buffer.from(key, "base64"), code);
   if (step === null) return "code_invalid";
   const [spent] = await db.update(twoFactor).set({ lastStep: step })
     .where(and(eq(twoFactor.userId, userId), lt(twoFactor.lastStep, step))).returning();
   return spent ? "ok" : "code_used";
+}
+
+const CONFIRM_TRIES = 5;
+const tries = new Map<string, number>();
+/**
+ * Confirms one action of somebody who is signed in, by a code from the app only.
+ * Whoever took over a session gets five guesses, and then it is over. They are
+ * counted apart from signing in, or guessing here would lock the owner out.
+ */
+export async function confirmByCode(userId: string, session: string, code: unknown): Promise<{ result: StepResult | "signed_out"; left?: number }> {
+  const count = (tries.get(session) ?? 0) + 1; // before the answer is known, for guesses made at once
+  tries.set(session, count);
+  const result = count > CONFIRM_TRIES ? "code_invalid" : await spendCode(userId, code);
+  if (result === "ok") tries.delete(session);
+  else if (result !== "code_invalid") tries.set(session, (tries.get(session) ?? 1) - 1);
+  else if (count >= CONFIRM_TRIES) {
+    await destroySession(session);
+    tries.delete(session);
+    console.warn("[auth] a session was ended after five wrong codes for an update");
+    return { result: "signed_out" };
+  } else return { result, left: CONFIRM_TRIES - count };
+  return { result };
 }
 
 /** A sign-in with the right password that stopped here. */

@@ -1,29 +1,18 @@
-import { createHmac } from "node:crypto";
 import { request as rawRequest } from "node:http";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { ADMIN_PASS, ADMIN_USER, expect, expectSignedIn, login, test } from "./fixtures.js";
+import { codeAt as codeOf, now, post, signIn } from "./second-step.js";
 
 // Everything here changes how the shared admin signs in, so each test must
 // leave it off again. These hold what is needed to do that after a failure.
 let secret = "";
 let spare: string[] = [];
 
-const now = () => Math.floor(Date.now() / 30_000);
-function codeAt(step: number, key = secret) {
-  const bits = [...key].map(c => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0")).join("");
-  const bytes = Buffer.from(bits.match(/.{8}/g)!.map(byte => parseInt(byte, 2)));
-  const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(step));
-  const mac = createHmac("sha1", bytes).update(counter).digest();
-  return String((mac.readUInt32BE(mac[19] & 15) & 0x7fffffff) % 1e6).padStart(6, "0");
-}
+const codeAt = (step: number, key = secret) => codeOf(step, key);
 const wrongCode = () => {
   const near = [-2, -1, 0, 1, 2].map(away => codeAt(now() + away));
   return ["000000", "111111", "222222", "333333", "444444", "555555"].find(code => !near.includes(code))!;
 };
-const post = (api: APIRequestContext, action: string, data: object) => api.post("/api/auth/two-factor/" + action, { data });
-const signIn = (api: APIRequestContext, second: object = {}) =>
-  api.post("/api/auth/login", { data: { username: ADMIN_USER, password: ADMIN_PASS, ...second } });
 
 /** Turn it on without the screens. Leaves this context signed in. */
 async function turnOn(api: APIRequestContext) {

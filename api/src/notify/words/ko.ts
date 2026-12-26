@@ -3,6 +3,7 @@ import type { Words } from "./index.js";
 export const ko: Words = {
   failed: (what: string) => what + " 장애", recovered: (what: string) => what + " 복구",
   since: "{{time}}부터", ago: (time: string) => time + " 전부터", now: "방금부터", back: "{{time}}", down: (time: string) => "장애 시간 " + time,
+  lost: { failed: (what: string) => what + " 연결 끊김", recovered: (what: string) => what + " 연결 복구", down: (time: string) => "끊긴 시간 " + time, downLabel: "끊긴 시간" },
   others: (n: number) => `함께 실패한 노드 ${n}개`, alsoBack: (n: number) => `함께 복구된 노드 ${n}개`,
   remaining: (n: number) => `아직 복구되지 않은 노드 ${n}개`, more: (n: number) => `외 ${n}개`,
   runbook: "런북", runbooks: "런북", open: "도락에서 열기", units: ["일", "시간", "분"], moment: "1분 미만",
@@ -16,6 +17,8 @@ export const ko: Words = {
     ready: "준비됨: {{value}}",
     http: "HTTP {{value}}",
     agentLost: "에이전트 연결 끊김",
+    hostShutdown: "서버 종료 신호 수신",
+    agentQuit: "에이전트 중지 신호 수신",
     k8sError: "쿠버네티스 API 오류 {{value}}",
     proxmoxError: "Proxmox API 오류 {{value}}",
     exporterError: "node_exporter 오류 {{value}}",

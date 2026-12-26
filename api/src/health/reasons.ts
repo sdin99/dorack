@@ -40,6 +40,8 @@ const reasons: [RegExp, string][] = [
   [/^two hosts report as the same agent$/, "agentDuplicate"],
   [/^agent stopped, the host still answers$/, "agentStopped"],
   [/^agent signal lost$/, "agentLost"],
+  [/^the host said it was shutting down$/, "hostShutdown"],
+  [/^the agent said it was being stopped$/, "agentQuit"],
   [/^waiting for the agent$/, "agentWaiting"],
   [/^no agent connected$/, "agentNone"],
   [/^container running$/, "containerRunning"],

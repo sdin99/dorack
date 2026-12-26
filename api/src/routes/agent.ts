@@ -1,6 +1,7 @@
 // The two addresses an agent uses. No session: enrolling needs a one-time
 // code, reporting needs the key that enrolled. Answers never carry anything
-// about the app, its nodes or other agents, and never an instruction.
+// about the app, its nodes or other agents. The only request in them is to
+// install a newer official release, by its number.
 
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";

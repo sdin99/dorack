@@ -6,7 +6,7 @@ import { isIP } from "node:net";
 import { createTransport } from "nodemailer";
 import { microsoftApp, sendMicrosoft, type MicrosoftAccount } from "./microsoft.js";
 import type { Lang } from "../lib/languages.js";
-import { duration, fit, type Notice } from "./message.js";
+import { duration, fit, wordsFor, type Notice } from "./message.js";
 import { textsOf } from "./words/index.js";
 import { limited, short, type Failure, type SendError } from "./send.js";
 
@@ -83,11 +83,11 @@ const link = (text: string, url: string | undefined, style: string) => url ? `<a
 
 type Entry = { title: string; url?: string };
 export function mailMessage(notice: Notice, lang: Lang, zone: string, name?: string) {
-  const { tone, line, facts, lists, runbooks, url } = notice, { mail: t, open, runbooks: help } = textsOf(lang);
+  const { tone, line, facts, lists, runbooks, url } = notice, texts = textsOf(lang), { mail: t, open, runbooks: help } = texts;
   const title = notice.title.replace(/[\s\u0000-\u001f\u007f]+/g, " ").trim(), foot = t.foot(name);
   const rows: [string, Entry[]][] = tone === "info" ? [] : facts.recoveredAt === null
     ? [[t.start, [{ title: moment(facts.since, lang, zone) }]], ...(facts.reason ? [[t.cause, [{ title: facts.reason.text }]] as [string, Entry[]]] : [])]
-    : [[t.back, [{ title: moment(facts.recoveredAt, lang, zone) }]], [t.down, [{ title: duration(facts.recoveredAt - facts.since, lang) }]]];
+    : [[t.back, [{ title: moment(facts.recoveredAt, lang, zone) }]], [wordsFor(texts, facts.reason?.code).downLabel, [{ title: duration(facts.recoveredAt - facts.since, lang) }]]];
   for (const { title, names } of lists) {
     const { names: some, more } = fit(names, lang, 4000);
     rows.push([title, [{ title: [...some, more].filter(Boolean).join(", ") }]]);

@@ -24,6 +24,9 @@ type config struct {
 	AgentID string `json:"agentId"`
 	Key     []byte `json:"key"` // Ed25519 seed
 	NoGPU   bool   `json:"noGpu,omitempty"`
+	// Both off unless somebody turned them on here. Dorack cannot.
+	Processes bool `json:"processes,omitempty"`
+	Updates   bool `json:"updates,omitempty"`
 }
 
 func readConfig(path string) (config, error) {
@@ -66,13 +69,15 @@ func newClient(address string, key ed25519.PrivateKey) *client {
 	}}
 }
 
-// The only fields read from an answer. There is no place for an instruction.
+// The only fields read from an answer. There is no place for a command: Update
+// is the number of a release, and see update.go for what becomes of it.
 type answer struct {
 	status  int
 	place   string
 	AgentID string `json:"agentId"`
 	Next    string `json:"next"`
 	Full    bool   `json:"full"`
+	Update  string `json:"update"`
 	Error   string `json:"error"`
 }
 
@@ -107,7 +112,7 @@ func (c *client) post(ctx context.Context, path, purpose string, message any, he
 		return a, err
 	}
 	if json.Unmarshal(raw, &a) != nil {
-		a.AgentID, a.Next, a.Error = "", "", "" // a login or error page
+		a.AgentID, a.Next, a.Error, a.Update = "", "", "", "" // a login or error page
 	}
 	return a, nil
 }
@@ -185,10 +190,19 @@ type agent struct {
 	docker   string    // what it last received about Docker
 	state    string    // what the journal last said
 	refused  int
+	update   updating
+	// nil: nobody allowed the list of processes here
+	busiest     *ranking
+	processesAt time.Time
+	cpus        int
 }
 
 func newAgent(c config) *agent {
-	return &agent{client: newClient(c.URL, ed25519.NewKeyFromSeed(c.Key)), id: c.AgentID, gpus: !c.NoGPU, instance: newInstance()}
+	a := &agent{client: newClient(c.URL, ed25519.NewKeyFromSeed(c.Key)), id: c.AgentID, gpus: !c.NoGPU, instance: newInstance(), update: newUpdating(c)}
+	if c.Processes {
+		a.busiest = &ranking{}
+	}
+	return a
 }
 
 func (a *agent) run(ctx context.Context) error {
@@ -199,6 +213,7 @@ func (a *agent) run(ctx context.Context) error {
 	for wait := time.Second; ; { // the first second is what CPU use is measured over
 		select {
 		case <-ctx.Done():
+			a.leave(ctx)
 			return nil
 		case <-time.After(wait):
 		}
@@ -218,6 +233,18 @@ func (a *agent) beat(ctx context.Context) (time.Duration, bool) {
 	if a.hostAt.IsZero() || time.Since(a.hostAt) >= hostEvery {
 		host := readHost()
 		message.Host = &host
+		a.cpus = host.CPUs
+	}
+	if a.busiest != nil && time.Since(a.processesAt) >= processesEvery {
+		a.processesAt = time.Now()
+		list := a.busiest.read(a.cpus) // the first has no names, as there is nothing to compare with
+		message.Processes = &list
+	}
+	a.update.look()
+	update, _ := json.Marshal(a.update.updateInfo)
+	if message.Host != nil || string(update) != a.update.sent {
+		state := a.update.updateInfo
+		message.Update = &state
 	}
 	containers, _ := readDocker()
 	raw, _ := json.Marshal(containers)
@@ -245,10 +272,18 @@ func (a *agent) beat(ctx context.Context) (time.Duration, bool) {
 			a.hostAt = time.Now()
 		}
 		a.docker = string(raw)
+		a.update.sent = string(update)
 		if r.Full {
 			a.hostAt = time.Time{}
 		}
-		a.say("ok", "reports arrive")
+		if a.say("ok", "reports arrive") {
+			arrived()
+		}
+		if a.update.waiting() {
+			a.update.start(ctx)
+		} else if a.update.asked(r.Update) {
+			return 0, true // say so at once
+		}
 	case r.Error == "disconnected":
 		// Asked again before giving up: over http anyone on the way could say this.
 		if a.refused++; a.refused == refusedTimes {
@@ -270,10 +305,28 @@ func (a *agent) send(ctx context.Context, message report) (answer, error) {
 		map[string]string{"X-Dorack-Agent": a.id, "X-Dorack-Number": a.number})
 }
 
-// say writes to the journal when something changed, not every five seconds.
-func (a *agent) say(state, text string) {
-	if state != a.state {
-		log.Println(text)
-		a.state = state
+// leave tells Dorack that this was meant to happen, and whether only this
+// service was stopped or the whole host.
+func (a *agent) leave(stopped context.Context) {
+	if a.state != "ok" {
+		return
 	}
+	ctx, stop := context.WithTimeout(context.Background(), 3*time.Second)
+	defer stop()
+	message := report{Instance: a.instance, Version: version, Stopping: whatStops(stopped)}
+	// The answer to the last report may not have been waited for.
+	if r, err := a.send(ctx, message); err == nil && r.status == http.StatusConflict && r.Next != "" {
+		a.number = r.Next
+		a.send(ctx, message)
+	}
+}
+
+// say writes to the journal when something changed, not every five seconds.
+func (a *agent) say(state, text string) bool {
+	if state == a.state {
+		return false
+	}
+	log.Println(text)
+	a.state = state
+	return true
 }

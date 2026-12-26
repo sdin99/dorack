@@ -39,6 +39,7 @@ async function ask(text) {
 }
 const service = () => ask("Get-CimInstance Win32_Service -Filter \"Name='dorack-agent'\" | Select-Object State, StartMode, StartName, PathName, ProcessId");
 const found = async () => [existsSync(folder) && folder, await service() && "service",
+  await ask("Test-Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\dorack-agent-update'") && "update service",
   await ask("Test-Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\EventLog\\Application\\dorack-agent'") && "event log"].filter(Boolean);
 async function untouched(what) {
   assert.deepEqual(await found(), [], what);

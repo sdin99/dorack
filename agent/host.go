@@ -20,6 +20,11 @@ type report struct {
 	Host     *hostInfo   `json:"host,omitempty"`
 	Docker   *dockerInfo `json:"docker,omitempty"`
 	Metrics  metrics     `json:"metrics"`
+	// Once a minute, if somebody allowed it on this host.
+	Processes *processes  `json:"processes,omitempty"`
+	Update    *updateInfo `json:"update,omitempty"`
+	// Only in the last report: "agent" or "host", whichever is being stopped.
+	Stopping string `json:"stopping,omitempty"`
 }
 
 type hostInfo struct {
@@ -47,6 +52,13 @@ type metrics struct {
 	DiskTotal     uint64   `json:"diskTotal,omitempty"`
 	UptimeSeconds float64  `json:"uptimeSeconds,omitempty"`
 	GPUs          []gpu    `json:"gpus,omitempty"`
+	// Bytes per second since the report before.
+	NetIn     *float64 `json:"netIn,omitempty"`
+	NetOut    *float64 `json:"netOut,omitempty"`
+	DiskRead  *float64 `json:"diskRead,omitempty"`
+	DiskWrite *float64 `json:"diskWrite,omitempty"`
+	// How often Linux has ended a program because memory ran out, since the start.
+	OOMKills *uint64 `json:"oomKills,omitempty"`
 }
 
 type dockerInfo struct {
@@ -84,6 +96,8 @@ func readMetrics(withGPUs bool) metrics {
 	}
 	m.DiskUsed, m.DiskTotal = readDisk()
 	m.UptimeSeconds = readUptime()
+	m.NetIn, m.NetOut, m.DiskRead, m.DiskWrite = flow.since(readCounters(), time.Now())
+	m.OOMKills = readOOMKills()
 	return m
 }
 

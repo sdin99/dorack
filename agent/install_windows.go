@@ -36,15 +36,23 @@ const usage = `dorack-agent reports the state of this host to Dorack.
 
   dorack-agent install --url https://dorack.example.com --code XXXX-XXXX-XXXX
                           connect this host and start the service
+                          add --processes for the programs that use this host
+                          the most, --updates to let Dorack update this agent
   dorack-agent install    start the service again after an update
                           add --gpu off to leave the GPUs of this host out
+  dorack-agent processes on
+                          list those programs; "processes off" stops that and
+                          "updates on" works alike
   dorack-agent uninstall  stop the service and remove the connection;
                           install.ps1 -Uninstall removes this program as well
   dorack-agent show       print what would be sent
   dorack-agent version
 `
 
-var more map[string]func(args []string) error
+var more = map[string]func(args []string) error{
+	// the second service
+	"apply-update": func([]string) error { return serviceOf(updater, updates{}) },
+}
 
 func finish(bool) error { return nil }
 
@@ -60,11 +68,15 @@ func run() error {
 	if service, err := svc.IsWindowsService(); err != nil || !service {
 		return untilStopped(serve)
 	}
+	return serviceOf(account, service{})
+}
+
+func serviceOf(name string, work svc.Handler) error {
 	if events, err := eventlog.Open(account); err == nil {
 		defer events.Close()
 		log.SetOutput(journal{events})
 	}
-	return svc.Run(account, service{})
+	return svc.Run(name, work)
 }
 
 type journal struct{ *eventlog.Log }
@@ -75,12 +87,16 @@ func (j journal) Write(line []byte) (int, error) {
 
 type service struct{}
 
-func (service) Execute(_ []string, asked <-chan svc.ChangeRequest, tell chan<- svc.Status) (bool, uint32) {
-	ctx, stop := context.WithCancel(context.Background())
-	defer stop()
+func (service) Execute(args []string, asked <-chan svc.ChangeRequest, tell chan<- svc.Status) (bool, uint32) {
+	if len(args) == 2 {
+		proof = args[1] // started to see whether it works, see update_windows.go
+	}
+	ctx, stop := context.WithCancelCause(context.Background())
+	defer stop(nil)
 	ended := make(chan error, 1)
 	go func() { ended <- serve(ctx) }()
-	tell <- svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
+	// Told before a shutdown, while there is still a network.
+	tell <- svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptPreShutdown}
 	for {
 		select {
 		case err := <-ended:
@@ -93,9 +109,12 @@ func (service) Execute(_ []string, asked <-chan svc.ChangeRequest, tell chan<- s
 			switch r.Cmd {
 			case svc.Interrogate:
 				tell <- r.CurrentStatus
-			case svc.Stop, svc.Shutdown:
-				tell <- svc.Status{State: svc.StopPending}
-				stop()
+			case svc.Stop:
+				tell <- svc.Status{State: svc.StopPending, WaitHint: 5000}
+				stop(nil)
+			case svc.PreShutdown:
+				tell <- svc.Status{State: svc.StopPending, WaitHint: 5000}
+				stop(errHostStops)
 			}
 		}
 	}
@@ -235,18 +254,22 @@ func create(manager *mgr.Mgr) (*mgr.Service, error) {
 
 func settings(s *mgr.Service) error {
 	again := mgr.RecoveryAction{Type: mgr.ServiceRestart, Delay: 5 * time.Second}
-	// The one privilege that Windows leaves to every process anyway.
+	return errors.Join(
+		s.SetRecoveryActions([]mgr.RecoveryAction{again, again, again}, uint32((24*time.Hour).Seconds())),
+		s.SetRecoveryActionsOnNonCrashFailures(true),
+		fewPrivileges(s),
+		record())
+}
+
+// fewPrivileges leaves the one that Windows leaves to every process anyway.
+func fewPrivileges(s *mgr.Service) error {
 	only, err := windows.UTF16FromString("SeChangeNotifyPrivilege")
 	if err != nil {
 		return err
 	}
 	only = append(only, 0) // the end of the list
-	return errors.Join(
-		s.SetRecoveryActions([]mgr.RecoveryAction{again, again, again}, uint32((24*time.Hour).Seconds())),
-		s.SetRecoveryActionsOnNonCrashFailures(true),
-		windows.ChangeServiceConfig2(s.Handle, windows.SERVICE_CONFIG_REQUIRED_PRIVILEGES_INFO,
-			(*byte)(unsafe.Pointer(&struct{ list *uint16 }{&only[0]}))),
-		record())
+	return windows.ChangeServiceConfig2(s.Handle, windows.SERVICE_CONFIG_REQUIRED_PRIVILEGES_INFO,
+		(*byte)(unsafe.Pointer(&struct{ list *uint16 }{&only[0]})))
 }
 
 // record makes the name known to Event Viewer.
@@ -285,7 +308,9 @@ func halt(s *mgr.Service) error {
 			return nil
 		}
 		if now.State == svc.Running {
-			if _, err := s.Control(svc.Stop); err != nil && !errors.Is(err, windows.ERROR_SERVICE_NOT_ACTIVE) {
+			// The one that updates does not stop halfway, but soon by itself.
+			if _, err := s.Control(svc.Stop); err != nil && !errors.Is(err, windows.ERROR_SERVICE_NOT_ACTIVE) &&
+				!errors.Is(err, windows.ERROR_INVALID_SERVICE_CONTROL) && !errors.Is(err, windows.ERROR_SERVICE_CANNOT_ACCEPT_CTRL) {
 				return err
 			}
 		}
@@ -304,6 +329,9 @@ func uninstall() error {
 	}
 	defer manager.Disconnect()
 	// Carry on past what is already gone, so a second try can finish the first.
+	if err := forbidUpdates(); err != nil {
+		return err
+	}
 	if s, err := manager.OpenService(account); err == nil {
 		defer s.Close()
 		if err := errors.Join(halt(s), s.Delete()); err != nil && !errors.Is(err, windows.ERROR_SERVICE_MARKED_FOR_DELETE) {

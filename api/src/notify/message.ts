@@ -76,9 +76,13 @@ function names(list: Named[], scope: Scope, cause: Named) {
 export type Channel = Scope & { lang: Lang; baseUrl: string | null };
 export const linkTo = (baseUrl: string | null, path: string) => baseUrl ? baseUrl.replace(/\/+$/, "") + path : undefined;
 
+/** A host that is silent may have been switched off on purpose. Say only what is certain. */
+export const wordsFor = (t: Words, reason?: string) => ["agentLost", "hostShutdown", "agentQuit"].includes(reason ?? "") ? t.lost : { failed: t.failed, recovered: t.recovered, down: t.down, downLabel: t.mail.down };
+
 /** `closed` with its time makes it a recovery, whether or not the failure was sent before. */
 export function noticeOf(channel: Channel, id: string, opened: Opened, done?: { closed: Closed; at: number }, now = Date.now()): Notice {
-  const t = textsOf(channel.lang), { cause, since, reason, others, runbooks } = opened;
+  const texts = textsOf(channel.lang), { cause, since, reason, others, runbooks } = opened;
+  const t = { ...texts, ...wordsFor(texts, reason?.name) };
   const words = reason && reasonIn(t, reason.name)?.replace("{{value}}", reason.value ?? "");
   const list = (title: (n: number) => string, found: string[]) => found.length ? [{ title: title(found.length), names: found }] : [];
   const pick = (nodes: Named[] = []) => names(nodes, channel, cause);

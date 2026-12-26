@@ -1,11 +1,16 @@
 import { generateKeyPairSync, randomUUID, sign, type KeyObject } from "node:crypto";
 import { expect, type APIRequestContext } from "@playwright/test";
 
+/** The release that goes with this Dorack. An older one is offered an update. */
+export const CURRENT = "0.4.0";
+
 // What dorack-agent does, without the host behind it.
 export class Agent {
   id = "";
   next = "";
   instance = randomUUID();
+  /** The version that the last answer asked for. */
+  asked?: string;
   key: KeyObject;
   publicKey: string;
   constructor(private api: APIRequestContext, from?: Agent) {
@@ -36,7 +41,7 @@ export class Agent {
     let r = await this.send(this.next, this.key, more);
     if (r.status() === 409) r = await this.send((await r.json()).next, this.key, more);
     const body = await r.json();
-    if (body.next) this.next = body.next;
+    if (body.next) [this.next, this.asked] = [body.next, body.update];
     return r.status();
   }
 }

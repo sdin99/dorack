@@ -8,7 +8,7 @@ import { chromium } from "@playwright/test";
 const out = process.env.OUT ?? new URL("../site/src/assets/shots/", import.meta.url).pathname;
 const words = {
   ko: { locale: "ko-KR", first: "첫 노드 만들기", host: "물리 호스트", agent: "추가 후 에이전트 연결", method: "검사 방식", enable: "상태 검사 사용", test: "연결 테스트", ok: "정상", save: "모니터링 저장", newRunbook: "새 런북", template: "운영 절차", create: "만들고 편집",
-    edit: "편집", storage: "런북 저장소", runbook: { title: "데이터베이스 복원", summary: "백업에서 app 데이터베이스를 복원하는 절차", markdown: `## 사전 조건
+    edit: "편집", storage: "런북 저장소", usage: "사용량 기록", runbook: { title: "데이터베이스 복원", summary: "백업에서 app 데이터베이스를 복원하는 절차", markdown: `## 사전 조건
 
 - [x] [[node:nas]]에서 최신 백업 확인
 - [ ] [[node:web-01]]의 앱 중지
@@ -24,7 +24,7 @@ pg_restore --clean -d app app.dump
 \`\`\`
 ` } },
   en: { locale: "en-US", first: "Add your first node", host: "Physical host", agent: "Connect an agent after adding", method: "Check method", enable: "Enable check", test: "Test connection", ok: "Healthy", save: "Save monitoring", newRunbook: "New runbook", template: "Operating procedure", create: "Create and edit",
-    edit: "Edit", storage: "Runbook storage", runbook: { title: "Restore the database", summary: "How to restore the app database from a backup", markdown: `## Before you start
+    edit: "Edit", storage: "Runbook storage", usage: "Usage history", runbook: { title: "Restore the database", summary: "How to restore the app database from a backup", markdown: `## Before you start
 
 - [x] Find the latest backup on [[node:nas]]
 - [ ] Stop the app on [[node:web-01]]
@@ -167,6 +167,18 @@ listen(3000);
 await until("recovered", 1);
 await setup.close();
 
+// A day of a server that was silent for a while at night, as /api/usage would answer.
+const HOUR = 3600_000, STEP = HOUR / 12, end = Date.parse("2026-12-26T05:20:00Z"), night = Date.parse("2026-12-25T18:20:00Z");
+const away = { from: night, to: night + 25 * 60_000 }, times = Array.from({ length: 288 }, (_, i) => end - (288 - i) * STEP).filter(at => at + STEP <= away.from || at >= away.to);
+const wave = (i, size) => (Math.sin(i * 2.1) + Math.sin(i * 0.7 + 1) + Math.sin(i * 5.3)) * size, near = (at, center, width) => Math.exp(-(((at - center) / HOUR / width) ** 2));
+const line = value => times.map((at, i) => Math.round(value(at, i) * 10) / 10);
+const cpu = (at, i) => 16 + 26 * near(at, end - 17 * HOUR, 2.4) + 34 * near(at, night, 0.5) + wave(i, 0.9), memory = (at, i) => at < night ? 58 + 24 * near(at, night, 2.2) + wave(i, 0.3) : 44 + 9 * near(at, end, 6) + wave(i, 0.3);
+const usage = { range: "24h", from: end - 24 * HOUR, to: end, since: end - 90 * 24 * HOUR, every: STEP, apart: STEP * 2.5, at: times,
+  series: [{ key: "cpu", gpu: 0, mean: line(cpu), max: line((at, i) => cpu(at, i) + 9 + Math.abs(wave(i, 3))) },
+    { key: "mem", gpu: 0, mean: line(memory), max: line((at, i) => memory(at, i) + 1.5), total: times.map(() => 32) },
+    { key: "disk", gpu: 0, mean: line((_, i) => 71 + i * 0.01), total: times.map(() => 931.5) }],
+  marks: [{ kind: "silent", ...away }, { kind: "boot", from: away.to - 40_000, to: away.to - 40_000 }] };
+
 for (const lang of Object.keys(words)) {
   const { w, context, page, button, each } = await open(lang);
   await page.goto("/");
@@ -206,6 +218,20 @@ for (const lang of Object.keys(words)) {
   await page.waitForTimeout(1000);
   await each("editor", () => page.screenshot());
   await context.request.delete(`/api/runbooks/${id}`);
+
+  // Nothing measures web-01 here, so its readings are made up.
+  await page.route("**/api/usage/*", route => route.fulfill({ json: usage }));
+  await page.route("**/api/inventory", async route => {
+    const response = await route.fetch(), json = await response.json(), metrics = { cpu: { pct: 17 }, mem: { used: 17.1, total: 32, unit: "GB" }, disk: { used: 687.4, total: 931.5, unit: "GB" } };
+    for (const node of json.nodes) if (node.id === "web-01") node.meta.observed = { ...node.meta.observed, metrics };
+    await route.fulfill({ response, json });
+  });
+  await page.goto("/?node=web-01");
+  await button(w.usage).click();
+  await page.locator(".usage-dialog .usage-line").first().waitFor();
+  await page.waitForTimeout(500);
+  await each("usage", () => page.locator(".usage-dialog").screenshot({ omitBackground: true }));
+  await page.unroute("**/api/inventory");
 
   // The approval page, as an AI app opens it. External access is off here.
   const deadline = new Date(Date.now() + 8 * 60_000).toISOString();

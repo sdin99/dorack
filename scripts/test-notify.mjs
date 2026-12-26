@@ -128,7 +128,7 @@ const opened = { cause: { id: "pve 01", ...node("pve-01", { tags: ["core"] }) },
   runbooks: [{ id: "host-down", title: "서버가 응답하지 않을 때" }] };
 const ko = { lang: "ko", tags: null, baseUrl: "https://dorack.example.com" };
 const text = message => message.body.embeds.map(e => e.title + "\n" + e.description).join("\n---\n");
-assert.equal(text(discordMessage([noticeOf(ko, "o1", opened)], "ko")), `pve-01 장애
+assert.equal(text(discordMessage([noticeOf(ko, "o1", opened)], "ko")), `pve-01 연결 끊김
 <t:1766640120:f>부터 · 에이전트 연결 끊김
 
 **함께 실패한 노드 2개**
@@ -139,8 +139,8 @@ media-vm, db-vm
 
 [도락에서 열기](https://dorack.example.com/?node=pve%2001)`);
 const closed = { recovered: [node("media-vm")], remaining: [node("db-vm", { tags: ["db"] })] };
-assert.equal(text(discordMessage([noticeOf({ ...ko, lang: "en", baseUrl: null }, "o1", opened, { closed, at: opened.since + 65 * 60_000 })], "en")), `pve-01 recovered
-<t:1766644020:f> · Down for 1 h 5 min
+assert.equal(text(discordMessage([noticeOf({ ...ko, lang: "en", baseUrl: null }, "o1", opened, { closed, at: opened.since + 65 * 60_000 })], "en")), `pve-01 reconnected
+<t:1766644020:f> · Disconnected for 1 h 5 min
 
 **Also recovered: 1 node**
 media-vm
@@ -178,7 +178,7 @@ for (const wrong of [null, "", "x", hook.replace("https", "http"), hook.replace(
 
 const hostile = discordMessage([noticeOf(ko, "o1", { ...opened, cause: { ...opened.cause, name: "@everyone [x](https://example.com)\n# **big**" } })], "ko");
 assert.deepEqual(hostile.body.allowed_mentions, { parse: [] });
-assert.equal(hostile.body.embeds[0].title, "\\@everyone \\[x\\]\\(https\\://example.com\\) \\# \\*\\*big\\*\\* 장애");
+assert.equal(hostile.body.embeds[0].title, "\\@everyone \\[x\\]\\(https\\://example.com\\) \\# \\*\\*big\\*\\* 연결 끊김");
 // Discord refuses a message that is too long. The rest goes with the next one.
 const crowd = Array.from({ length: 400 }, (_, i) => node(`node-${i}-${"x".repeat(90)}`));
 const many = Array.from({ length: 30 }, () => noticeOf(ko, "o1", { ...opened, others: crowd }));
@@ -214,7 +214,7 @@ for (const wrong of [null, "x", {}, { id: "42" }, { id: 0 }, { id: 1.5 }, { id: 
 assert.deepEqual(readTarget(JSON.stringify({ token: bot, chat: home })), { token: bot, chat: home });
 for (const wrong of ["", hook, "null", JSON.stringify({ token: bot }), JSON.stringify({ token: "x", chat: home })]) assert.equal(readTarget(wrong), null);
 
-assert.equal(telegramMessage([noticeOf(ko, "o1", opened)], "ko").html, `🔴 <b>pve-01 장애</b>
+assert.equal(telegramMessage([noticeOf(ko, "o1", opened)], "ko").html, `🔴 <b>pve-01 연결 끊김</b>
 <tg-time unix="1766640120" format="Dt">2025년 12월 25일 05:22 UTC</tg-time>부터 · 에이전트 연결 끊김
 
 <b>함께 실패한 노드 2개</b>
@@ -224,8 +224,8 @@ media-vm, db-vm
 <a href="https://dorack.example.com/runbooks/host-down">서버가 응답하지 않을 때</a>
 
 <a href="https://dorack.example.com/?node=pve%2001">도락에서 열기</a>`);
-assert.equal(telegramMessage([noticeOf({ ...ko, lang: "en", baseUrl: null }, "o1", opened, { closed, at: opened.since + 65 * 60_000 })], "en").html, `🟢 <b>pve-01 recovered</b>
-<tg-time unix="1766644020" format="Dt">December 25, 2025 at 06:27 UTC</tg-time> · Down for 1 h 5 min
+assert.equal(telegramMessage([noticeOf({ ...ko, lang: "en", baseUrl: null }, "o1", opened, { closed, at: opened.since + 65 * 60_000 })], "en").html, `🟢 <b>pve-01 reconnected</b>
+<tg-time unix="1766644020" format="Dt">December 25, 2025 at 06:27 UTC</tg-time> · Disconnected for 1 h 5 min
 
 <b>Also recovered: 1 node</b>
 media-vm
@@ -234,8 +234,8 @@ media-vm
 db-vm`);
 assert.equal(telegramMessage([testNotice("ko")], "ko").html, "<b>테스트 알림</b>\n장애와 복구 알림을 이곳으로 보냅니다.");
 const odd = telegramMessage([noticeOf(ko, "o1", { ...opened, cause: { ...opened.cause, name: '</b><a href="https://example.com">x</a> & {{time}}' } })], "ko").html;
-assert.ok(odd.startsWith("🔴 <b>&lt;/b&gt;&lt;a href=&quot;https://example.com&quot;&gt;x&lt;/a&gt; &amp; {{time}} 장애</b>\n<tg-time"), odd.slice(0, 200));
-assert.ok(wordsOf(odd).startsWith('🔴 </b><a href="https://example.com">x</a> & {{time}} 장애\n2025년'));
+assert.ok(odd.startsWith("🔴 <b>&lt;/b&gt;&lt;a href=&quot;https://example.com&quot;&gt;x&lt;/a&gt; &amp; {{time}} 연결 끊김</b>\n<tg-time"), odd.slice(0, 200));
+assert.ok(wordsOf(odd).startsWith('🔴 </b><a href="https://example.com">x</a> & {{time}} 연결 끊김\n2025년'));
 // Telegram refuses more than 4096 characters. The rest goes with the next one.
 const long = telegramMessage(many, "ko");
 assert.ok(long.count >= 2 && long.count <= 5 && wordsOf(long.html).length <= 4096);
@@ -293,14 +293,24 @@ assert.deepEqual(readNtfy(JSON.stringify({ ...phone, token: "tk_example" })), { 
 for (const wrong of ["", hook, "null", JSON.stringify({ server: phone.server }), JSON.stringify({ ...phone, token: "a b" })]) assert.equal(readNtfy(wrong), null);
 
 const later = opened.since + 125_000, done = { closed, at: opened.since + 65 * 60_000 }, english = { ...ko, lang: "en", baseUrl: null };
-assert.deepEqual(ntfyMessage(phone, noticeOf(ko, "o1", opened, undefined, later), "ko"), { topic: phone.topic, title: "pve-01 장애",
+assert.deepEqual(ntfyMessage(phone, noticeOf(ko, "o1", opened, undefined, later), "ko"), { topic: phone.topic, title: "pve-01 연결 끊김",
   message: "2분 전부터 · 에이전트 연결 끊김\n함께 실패한 노드 2개: media-vm, db-vm", tags: ["red_circle"], priority: 4, click: "https://dorack.example.com/?node=pve%2001",
   actions: [{ action: "view", label: "도락에서 열기", url: "https://dorack.example.com/?node=pve%2001" }, { action: "view", label: "서버가 응답하지 않을 때", url: "https://dorack.example.com/runbooks/host-down" }] });
-assert.deepEqual(ntfyMessage(phone, noticeOf(english, "o1", opened, undefined, later), "en"), { topic: phone.topic, title: "pve-01 is down",
+assert.deepEqual(ntfyMessage(phone, noticeOf(english, "o1", opened, undefined, later), "en"), { topic: phone.topic, title: "pve-01 lost connection",
   message: "For 2 min · Agent signal lost\nFailed along with it: 2 nodes: media-vm, db-vm\nRunbooks: 서버가 응답하지 않을 때", tags: ["red_circle"], priority: 4 });
-assert.deepEqual(ntfyMessage(phone, noticeOf(english, "o1", opened, done), "en"), { topic: phone.topic, title: "pve-01 recovered",
-  message: "Down for 1 h 5 min\nAlso recovered: 1 node: media-vm\nNot recovered yet: 1 node: db-vm", tags: ["green_circle"], priority: 3 });
+assert.deepEqual(ntfyMessage(phone, noticeOf(english, "o1", opened, done), "en"), { topic: phone.topic, title: "pve-01 reconnected",
+  message: "Disconnected for 1 h 5 min\nAlso recovered: 1 node: media-vm\nNot recovered yet: 1 node: db-vm", tags: ["green_circle"], priority: 3 });
 assert.equal(noticeOf(ko, "o1", opened, undefined, opened.since + 5 * S).brief, "방금부터 · 에이전트 연결 끊김");
+// Somebody may have switched off a host that is silent. A check that got an answer, or none, failed for certain.
+{
+  const broken = { ...opened, reason: reasonFor("HTTP 503") }, [first, last] = [noticeOf(ko, "o1", broken, undefined, later), noticeOf(ko, "o1", broken, done)];
+  assert.deepEqual([first.title, last.title, last.brief], ["pve-01 장애", "pve-01 복구", "장애 시간 1시간 5분"]);
+  const again = noticeOf(ko, "o1", opened, done);
+  assert.deepEqual([again.title, again.brief], ["pve-01 연결 복구", "끊긴 시간 1시간 5분"]);
+  assert.deepEqual([noticeOf(english, "o1", broken).title, noticeOf(english, "o1", broken, done).brief], ["pve-01 is down", "Down for 1 h 5 min"]);
+  assert.match(mailMessage(last, "ko", "UTC").text, /^장애 시간: 1시간 5분$/m);
+  assert.match(mailMessage(again, "ko", "UTC").text, /^끊긴 시간: 1시간 5분$/m);
+}
 // Three buttons at most, and what has none is named.
 const helped = ntfyMessage(phone, noticeOf(ko, "o1", { ...opened, runbooks: ["하나", "둘", "셋"].map(title => ({ id: title, title })) }, undefined, later), "ko");
 assert.deepEqual(helped.actions.map(({ label }) => label), ["도락에서 열기", "하나", "둘"]);
@@ -340,11 +350,11 @@ assert.equal(calls[0][1].headers.Authorization, "Bearer tk_example");
     assert.deepEqual([message.type, contentType, contentUrl, content.type, more], ["message", "application/vnd.microsoft.card.adaptive", null, "AdaptiveCard", []]); return content; };
   const words = card => card.body.flatMap(block => block.items ?? block).map(block => block.text ?? block.inlines.map(({ text }) => text).join(""));
   const down = cardOf(teamsMessage(noticeOf(ko, "o1", opened), "ko")), up = cardOf(teamsMessage(noticeOf(english, "o1", opened, done), "en"));
-  assert.deepEqual(words(down), ["pve-01 장애", "{{DATE(2025-12-25T05:22:00Z, SHORT)}} {{TIME(2025-12-25T05:22:00Z)}}부터 · 에이전트 연결 끊김", "함께 실패한 노드 2개", "media-vm, db-vm"]);
+  assert.deepEqual(words(down), ["pve-01 연결 끊김", "{{DATE(2025-12-25T05:22:00Z, SHORT)}} {{TIME(2025-12-25T05:22:00Z)}}부터 · 에이전트 연결 끊김", "함께 실패한 노드 2개", "media-vm, db-vm"]);
   assert.deepEqual(down.actions, [{ type: "Action.OpenUrl", title: "도락에서 열기", url: "https://dorack.example.com/?node=pve%2001" },
     { type: "Action.OpenUrl", title: "런북: 서버가 응답하지 않을 때", url: "https://dorack.example.com/runbooks/host-down" }]);
   // Without the address of Dorack nothing can be opened. A runbook is still named.
-  assert.deepEqual([up.body[0].style, up.actions, words(up)[0]], ["good", undefined, "pve-01 recovered"]);
+  assert.deepEqual([up.body[0].style, up.actions, words(up)[0]], ["good", undefined, "pve-01 reconnected"]);
   assert.deepEqual(words(cardOf(teamsMessage(noticeOf({ ...ko, baseUrl: null }, "o1", opened), "ko"))).slice(-2), ["런북", "서버가 응답하지 않을 때"]);
   assert.equal(down.body[0].style, "attention");
   const check = cardOf(teamsMessage(quietNotice("ko"), "ko"));
@@ -353,7 +363,7 @@ assert.equal(calls[0][1].headers.Authorization, "Bearer tk_example");
   const link = "[x](https://example.com) **big** {{DATE(2025-12-25T05:22:00Z)}}";
   const odd = cardOf(teamsMessage(noticeOf(ko, "o1", { ...opened, cause: { ...opened.cause, name: link }, others: [node(link)] }), "ko"));
   assert.ok(odd.body.flatMap(block => block.items ?? block).filter(block => block.type === "TextBlock").every(block => !block.text.includes("example.com")));
-  assert.equal(words(odd)[0], link + " 장애");
+  assert.equal(words(odd)[0], link + " 연결 끊김");
   const crowded = teamsMessage(noticeOf(ko, "o1", { ...opened, others: crowd.map(one => ({ ...one, name: "가".repeat(120) + one.name })), runbooks: Array.from({ length: 3 }, (_, i) => ({ id: "x".repeat(200) + i, title: "가".repeat(300) })) },
     { closed: { recovered: crowd.slice(0, 200), remaining: crowd.slice(200) }, at: done.at }), "ko");
   assert.ok(Buffer.byteLength(JSON.stringify(crowded)) < 28_000, "Teams takes 28 KB");
@@ -380,7 +390,7 @@ assert.deepEqual(readWebhook(JSON.stringify({ url: flow.url })), { url: flow.url
 for (const wrong of ["", "null", "{}", JSON.stringify({ ...flow, header: { name: "Host", value: "x" } })]) assert.equal(readWebhook(wrong), null);
 
 const sent = webhookBody(noticeOf(ko, "o1", opened, undefined, later), "ko");
-assert.deepEqual(sent, { event: "outage", id: "o1", title: "pve-01 장애", text: "2분 전부터 · 에이전트 연결 끊김\n함께 실패한 노드 2개: media-vm, db-vm",
+assert.deepEqual(sent, { event: "outage", id: "o1", title: "pve-01 연결 끊김", text: "2분 전부터 · 에이전트 연결 끊김\n함께 실패한 노드 2개: media-vm, db-vm",
   node: { id: "pve 01", name: "pve-01", tags: ["core"], program: null }, reason: { code: "agentLost", text: "에이전트 연결 끊김" }, since: "2025-12-25T05:22:00.000Z", recoveredAt: null,
   others: [{ name: "media-vm" }, { name: "db-vm" }], remaining: [], runbooks: [{ title: "서버가 응답하지 않을 때", url: "https://dorack.example.com/runbooks/host-down" }], url: "https://dorack.example.com/?node=pve%2001" });
 const back = webhookBody(noticeOf(english, "o1", opened, done), "en"), trial = webhookBody(testNotice("ko"), "ko");
@@ -421,8 +431,8 @@ assert.deepEqual(readPlace(JSON.stringify(readers)), readers);
 assert.equal(readPlace(""), null);
 
 const failed = mailMessage(noticeOf(ko, "o1", opened), "ko", "Asia/Seoul", "내 메일"), over = mailMessage(noticeOf(english, "o1", opened, done), "en", "UTC", "My email");
-assert.equal(failed.subject, "[도락] pve-01 장애");
-assert.equal(failed.text, `pve-01 장애
+assert.equal(failed.subject, "[도락] pve-01 연결 끊김");
+assert.equal(failed.text, `pve-01 연결 끊김
 
 시작: 2025년 12월 25일 오후 2:22 (GMT+9)
 원인: 에이전트 연결 끊김
@@ -434,11 +444,11 @@ https://dorack.example.com/runbooks/host-down
 
 --\x20
 도락의 '내 메일' 연결에서 보냈습니다. 설정 → 외부 알림에서 바꿀 수 있습니다.`);
-assert.equal(over.subject, "[Dorack] pve-01 recovered");
-assert.equal(over.text, `pve-01 recovered
+assert.equal(over.subject, "[Dorack] pve-01 reconnected");
+assert.equal(over.text, `pve-01 reconnected
 
 Recovered: December 25, 2025 at 6:27 AM (GMT+0)
-Downtime: 1 h 5 min
+Disconnected for: 1 h 5 min
 Also recovered: 1 node: media-vm
 Not recovered yet: 1 node: db-vm
 

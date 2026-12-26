@@ -17,6 +17,8 @@ func install(args []string) error {
 	address := flags.String("url", "", "address of Dorack")
 	code := flags.String("code", "", "one-time code from the node's monitoring settings")
 	gpus := flags.String("gpu", "", "off: do not read the GPUs of this host, on: read them again")
+	processes := flags.Bool("processes", false, "list the programs that use this host the most as well")
+	updates := flags.Bool("updates", false, "let Dorack update this agent to newer official releases")
 	docker := new(bool)
 	if listsDocker {
 		docker = flags.Bool("docker", false, "list this host's Docker containers as well")
@@ -46,7 +48,7 @@ func install(args []string) error {
 			return errors.New("--code needs --url as well")
 		}
 		saved, err = enroll(context.Background(), *address, *code)
-		saved.NoGPU = before.NoGPU
+		saved.NoGPU, saved.Processes, saved.Updates = before.NoGPU, before.Processes, before.Updates
 	} else if *address != "" {
 		saved.URL = *address // Dorack moved
 	}
@@ -56,6 +58,8 @@ func install(args []string) error {
 	if *gpus != "" {
 		saved.NoGPU = *gpus == "off"
 	}
+	saved.Processes = saved.Processes || *processes
+	saved.Updates = saved.Updates || *updates
 	if err := place(saved); err != nil {
 		return fmt.Errorf("%w\nThe connection is saved. After fixing this, %s", err, retry)
 	}
@@ -63,7 +67,56 @@ func install(args []string) error {
 	if strings.HasPrefix(saved.URL, "http://") {
 		fmt.Println("Note: over http others on the network can read the reports, though not forge them.")
 	}
-	return finish(*docker)
+	return errors.Join(finish(*docker), settleUpdates(saved))
+}
+
+// settleUpdates adds or removes the service that installs a release.
+func settleUpdates(saved config) error {
+	switch saved.updates() {
+	case "on":
+		if err := allowUpdates(); err != nil {
+			return fmt.Errorf("%w\nOnly updates from Dorack do not work. After fixing this, run \"dorack-agent updates on\"", err)
+		}
+		fmt.Println("Dorack may update this agent to newer official releases.")
+		return nil
+	case "http":
+		fmt.Println("Dorack cannot update this agent over http, where others could write such a request. Connect it over https for that.")
+	default:
+		if saved.Updates {
+			fmt.Println("This build knows no key of a release, so Dorack cannot update it.")
+		}
+	}
+	return forbidUpdates()
+}
+
+// change turns something on or off that only this host decides about.
+func change(what string, set func(saved *config, on bool)) func([]string) error {
+	return func(args []string) error {
+		if len(args) != 1 || (args[0] != "on" && args[0] != "off") {
+			return fmt.Errorf("say \"%s on\" or \"%s off\"", what, what)
+		}
+		if err := ready(); err != nil {
+			return err
+		}
+		saved, err := readConfig(configFile)
+		if err != nil {
+			return err
+		}
+		set(&saved, args[0] == "on")
+		if err := place(saved); err != nil {
+			return err
+		}
+		if what == "updates" {
+			return settleUpdates(saved)
+		}
+		fmt.Printf("The list of %s is %s.\n", what, args[0])
+		return nil
+	}
+}
+
+var switches = map[string]func([]string) error{
+	"processes": change("processes", func(saved *config, on bool) { saved.Processes = on }),
+	"updates":   change("updates", func(saved *config, on bool) { saved.Updates = on }),
 }
 
 // replace writes a file completely or not at all.

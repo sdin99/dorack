@@ -70,7 +70,9 @@ export function agentProbeError(probe: AgentProbe): string | undefined {
   }
 }
 
-export type AgentState = "ok" | "late" | "duplicate" | "stopped" | "lost" | "waiting" | "disconnected";
+export type AgentState = "ok" | "late" | "duplicate" | "stopped" | "lost" | "shutdown" | "quit" | "waiting" | "disconnected";
+/** The states of an agent that should report and does not. */
+export const isSilent = (state: AgentState) => ["stopped", "lost", "shutdown", "quit"].includes(state);
 
 export const agentStatus: Record<AgentState, { status: HealthStatus; message: string }> = {
   ok: { status: "ok", message: "agent reporting" },
@@ -78,6 +80,9 @@ export const agentStatus: Record<AgentState, { status: HealthStatus; message: st
   duplicate: { status: "warn", message: "two hosts report as the same agent" },
   stopped: { status: "warn", message: "agent stopped, the host still answers" },
   lost: { status: "err", message: "agent signal lost" },
+  // Whoever broke into a host could say this too, so it raises the same alert.
+  shutdown: { status: "err", message: "the host said it was shutting down" },
+  quit: { status: "err", message: "the agent said it was being stopped" },
   waiting: { status: "unknown", message: "waiting for the agent" },
   disconnected: { status: "unknown", message: "no agent connected" },
 };
@@ -85,9 +90,12 @@ export const agentStatus: Record<AgentState, { status: HealthStatus; message: st
 // `reported` is false until the first report after a restart. The app was not
 // listening before that, so the wait starts over instead of raising an alert.
 export function agentState(now: {
-  quietMs: number; reported: boolean; lostAfterMs: number; duplicate: boolean; hostAnswers?: boolean;
+  quietMs: number; reported: boolean; lostAfterMs: number; duplicate: boolean; hostAnswers?: boolean; stopping?: "host" | "agent";
 }): AgentState {
-  if (now.quietMs >= now.lostAfterMs) return now.hostAnswers ? "stopped" : "lost";
+  if (now.quietMs >= now.lostAfterMs) {
+    if (now.hostAnswers) return "stopped";
+    return now.stopping === "host" ? "shutdown" : now.stopping ? "quit" : "lost";
+  }
   if (!now.reported) return "waiting";
   if (now.quietMs >= LATE_AFTER_MS) return "late";
   return now.duplicate ? "duplicate" : "ok";
@@ -104,7 +112,7 @@ export function containerState(name: string, docker: DockerFacts | undefined, ho
   if (host === "waiting") return null;
   if (host === "disconnected") return agentStatus.disconnected;
   // The host itself raises the alert. One for each of its containers would not help.
-  if (host === "lost" || host === "stopped") return { status: "unknown", message: "the agent on its host is silent" };
+  if (isSilent(host)) return { status: "unknown", message: "the agent on its host is silent" };
   if (docker?.state === "down") return dockerDown;
   if (docker?.state !== "on") return { status: "unknown", message: "containers are not listed" };
   const found = docker.containers?.find(c => c.name === name);

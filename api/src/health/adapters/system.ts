@@ -24,6 +24,7 @@
 // just the metrics we need with one regex per line.
 
 import http from "node:http";
+import { sampleOf } from "../../usage/samples.js";
 import type { HealthStatus, ProbeAdapter, ProbeConfig, ProbeContext, ProbeResult } from "../types.js";
 
 interface SystemProbe extends ProbeConfig {
@@ -190,6 +191,16 @@ export function buildObserved(p: Parsed, prev?: { idleSec: number; totalSec: num
   return observed;
 }
 
+function usageOf(p: Parsed, observed: Record<string, unknown>) {
+  const { cpu } = (observed.metrics ?? {}) as { cpu?: { pct: number } };
+  return sampleOf({
+    cpuPercent: cpu?.pct,
+    memoryUsed: p.memTotal && p.memTotal - (p.memAvail ?? 0), memoryTotal: p.memTotal,
+    diskUsed: p.fsSizeRoot && p.fsSizeRoot - (p.fsAvailRoot ?? 0), diskTotal: p.fsSizeRoot,
+    uptimeSeconds: p.nowTime && p.bootTime && p.nowTime > p.bootTime ? p.nowTime - p.bootTime : undefined,
+  });
+}
+
 // Per-node CPU sample memory. The collector owns this Map and passes the
 // previous entry in via ctx (we extend ProbeContext-by-convention with a
 // generic adapter-state bag); we return the new totals so the collector can
@@ -224,7 +235,7 @@ export const systemAdapter: ProbeAdapter = {
         return { status: "unknown", latencyMs: latency(), message: "no node_exporter metrics" };
       }
       cpuPrev.set(ctx.node.id, { idleSec: parsed.cpuIdleSec, totalSec: parsed.cpuTotalSec });
-      return { status: "ok" as HealthStatus, latencyMs: latency(), message: "scraped", observed };
+      return { status: "ok" as HealthStatus, latencyMs: latency(), message: "scraped", observed, usage: usageOf(parsed, observed) };
     } catch (e) {
       return { status: "err", latencyMs: latency(), message: e instanceof Error ? e.message : String(e) };
     }

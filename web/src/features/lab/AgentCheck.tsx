@@ -3,7 +3,10 @@ import { useTranslation } from "react-i18next";
 import { useNow } from "@/lib/use-now";
 import { copyText } from "@/lib/copy-text";
 import type { AgentView } from "@/lib/data-source/api";
-import { agentAddress, CODE_LASTS_MS, installCommand, isWindows, type AgentSetup } from "./agent";
+import { isSilent } from "../../../../api/src/agents/policy";
+import { AGENT_VERSION, wayToUpdate } from "../../../../api/src/agents/release";
+import { agentAddress, agentCommand, CODE_LASTS_MS, installCommand, isWindows, type AgentSetup } from "./agent";
+import { AllowedOption, CommandText, failureOf, UpdateAction, useUpdates } from "./AgentUpdate";
 import { HealthAge } from "./HealthAge";
 
 function TimeLeft({ until }: { until: number }) {
@@ -17,6 +20,9 @@ function Command({ setup, name, os }: { setup: AgentSetup; name: string; os: unk
   const [address, setAddress] = useState(location.origin);
   const [windows, setWindows] = useState(isWindows(setup.agent?.host?.os ?? os));
   const [docker, setDocker] = useState(setup.agent?.docker?.state === "on");
+  // A Windows computer is often somebody's own, so there it has to be chosen.
+  const [processes, setProcesses] = useState<boolean | null>(setup.agent?.processes ? setup.agent.processes !== "off" : null);
+  const [updates, setUpdates] = useState(setup.agent?.update?.state !== "off");
   const [copied, setCopied] = useState("");
   const { code, state, busy } = setup;
   const renew = <button type="button" className="nf-btn" disabled={busy} onClick={() => { setCopied(""); void setup.renew(); }}>
@@ -28,7 +34,9 @@ function Command({ setup, name, os }: { setup: AgentSetup; name: string; os: unk
     <div className="agent-actions">{renew}</div>
   </section>;
   const target = agentAddress(address);
-  const command = target && installCommand(windows, target.url, code.code, docker);
+  const allowed = { docker, processes: processes ?? !windows, updates: updates && !(target?.plain && !target.local) };
+  const command = target && installCommand(windows, target.url, code.code, allowed);
+  const choose = (set: (on: boolean) => void) => (on: boolean) => { set(on); setCopied(""); };
   return <section className="agent-command" data-code={state}>
     {about}
     <div className="agent-os">{t("agent.os")}
@@ -43,12 +51,13 @@ function Command({ setup, name, os }: { setup: AgentSetup; name: string; os: unk
       value={address} aria-invalid={!target} onChange={e => { setAddress(e.target.value); setCopied(""); }} /></label>
     {!target ? <p role="alert" className="node-monitor-error">{t("agent.addressInvalid")}</p>
       : (target.local || target.plain) && <p className="agent-warning">{t(target.local ? "agent.addressLocal" : "agent.addressPlain")}</p>}
-    {!windows && <label className="agent-docker"><input type="checkbox" checked={docker}
-      onChange={e => { setDocker(e.target.checked); setCopied(""); }} />
-      <span>{t("agent.docker.include")}<small>{t("agent.docker.why")}</small></span></label>}
+    {!windows && <AllowedOption name="docker" checked={docker} onChange={choose(setDocker)} />}
+    <AllowedOption name="processes" checked={allowed.processes} onChange={choose(setProcesses)} />
+    <AllowedOption name="updates" checked={allowed.updates} disabled={!!target?.plain && !target.local} onChange={choose(setUpdates)}
+      why={target?.plain && !target.local ? t("agent.updates.http") : windows ? t("agent.updates.whyWindows") : undefined} />
     {command && <>
       <p>{t(windows ? "agent.runWindows" : "agent.run", { name })}</p>
-      <pre tabIndex={0} aria-label={t("agent.command")}><code>{command}</code></pre>
+      <pre tabIndex={0} aria-label={t("agent.command")}><CommandText text={command} /></pre>
       <div className="agent-actions">
         <button type="button" className="nf-btn nf-btn--primary" onClick={async event => {
           try { await copyText(command, event.currentTarget); setCopied("agent.copied"); }
@@ -62,24 +71,36 @@ function Command({ setup, name, os }: { setup: AgentSetup; name: string; os: unk
   </section>;
 }
 
-function Agent({ agent, checkPort }: { agent: AgentView; checkPort: boolean }) {
+function Agent({ agent, name, checkPort }: { agent: AgentView; name: string; checkPort: boolean }) {
   const { t, i18n } = useTranslation();
   const { state, host, lastSeenAt } = agent;
-  const quiet = state === "lost" || state === "stopped";
-  const docker = agent.docker?.state;
-  const facts = [["agent.host", host?.name], ["agent.os", host?.os], ["agent.version", agent.version],
-    ["agent.docker.title", docker && docker !== "none" && t("agent.docker." + docker, { count: agent.docker?.total ?? 0 })]] as const;
+  const quiet = isSilent(state), windows = isWindows(host?.os);
+  const docker = agent.docker?.state, last = agent.lastUpdate, failure = failureOf(agent);
+  const updates = useUpdates();
+  const under = updates.batch?.running && updates.batch.hosts.some(host => host.agentId === agent.id && ["queued", "sent"].includes(host.state));
+  const facts = [["agent.host", host?.name], ["agent.os", host?.os],
+    ["agent.version", under ? t("agent.update.now", { version: AGENT_VERSION }) : <>{agent.version}{wayToUpdate(agent) && <>
+      {" · "}<b className="agent-new">{t("agent.update.short", { version: AGENT_VERSION })}</b></>}</>],
+    ["agent.docker.title", docker && docker !== "none" && t("agent.docker." + docker, { count: agent.docker?.total ?? 0 })],
+    ["agent.processes.title", agent.processes && t("agent.processes." + agent.processes)],
+    ["agent.updates.title", agent.update && t("agent.updates." + agent.update.state)],
+    ["agent.updates.last", last?.state === "done" && `${last.fromVersion} → ${last.version} · ${new Date(last.at).toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" })} · ${last.askedBy}`]] as const;
+  // Only somebody on that host can turn these on.
+  const off = quiet ? [] : [docker === "off" && "docker on", agent.processes === "off" && "processes on", agent.update?.state === "off" && "updates on"].filter(word => typeof word === "string");
   return <section className="agent-card" data-state={agent.status}>
     <strong role="status">{t("agent.state." + state)}</strong>
     {lastSeenAt && <p>{t("agent.lastSignal")} {quiet
       ? <time dateTime={lastSeenAt}>{new Date(lastSeenAt).toLocaleString(i18n.language)}</time>
       : <HealthAge iso={lastSeenAt} />}
-      {quiet && checkPort && " · " + t(state === "lost" ? "agent.portSilent" : "agent.portAnswers")}</p>}
-    {["late", "duplicate", "stopped", "lost"].includes(state) && <p>
-      {t(state === "stopped" && isWindows(host?.os) ? "agent.hint.stoppedWindows" : "agent.hint." + state)}</p>}
+      {quiet && checkPort && " · " + t(state === "stopped" ? "agent.portAnswers" : "agent.portSilent")}</p>}
+    {(quiet || ["late", "duplicate"].includes(state)) && <p>
+      {t(state === "stopped" && windows ? "agent.hint.stoppedWindows" : "agent.hint." + state)}</p>}
     <dl>{facts.map(([label, value]) => value && <div key={label}><dt>{t(label)}</dt><dd>{value}</dd></div>)}</dl>
-    {!quiet && docker === "off" && <p>{t("agent.docker.turnOn")} <code>sudo dorack-agent docker on</code></p>}
+    {failure && !under && <p className="agent-warning">{t("agent.update.reason." + failure.reason)}</p>}
+    {off.length > 0 && <div className="agent-turn-on"><p>{t(windows ? "agent.turnOnWindows" : "agent.turnOn")}</p>
+      {off.map(words => <code key={words}>{agentCommand(windows, words)}</code>)}</div>}
     {!quiet && docker === "stopped" && <p>{t("agent.docker.look")} <code>systemctl status dorack-agent-docker</code></p>}
+    <div className="agent-actions"><UpdateAction agent={{ ...agent, nodeName: name }} updates={updates} className="nf-btn" inPanel /></div>
   </section>;
 }
 
@@ -91,7 +112,7 @@ export function AgentCheck({ setup, name, os, checkPort, replaces, onDisconnect 
   if (setup.loading) return <p role="status">{t(setup.unreachable ? "agent.unknown" : "agent.loading")}</p>;
   return <>
     {setup.unreachable && <p role="alert" className="node-monitor-error">{t("agent.unknown")}</p>}
-    {agent && <Agent agent={agent} checkPort={checkPort} />}
+    {agent && <Agent agent={agent} name={name} checkPort={checkPort} />}
     {agent && <div className="agent-actions">
       <button type="button" className="nf-btn" disabled={busy}
         onClick={() => { if (code) setup.stopReplacing(); else void setup.renew(); }}>

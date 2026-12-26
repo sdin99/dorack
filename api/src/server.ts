@@ -10,6 +10,7 @@ import { startCollector, stopCollector } from "./health/collector.js";
 import { startAgentMonitor, stopAgentMonitor } from "./agents/monitor.js";
 import { startNotifier, stopNotifier } from "./notify/runtime.js";
 import { pruneAgents } from "./agents/store.js";
+import { startUsage, stopUsage } from "./usage/runtime.js";
 import { initialScan, startWatcher, stopWatcher } from "./runbooks/sync.js";
 import { requireAuth } from "./middleware/auth.js";
 import { summaryApi } from "./middleware/summary-api.js";
@@ -24,6 +25,7 @@ import { topologyRoutes } from "./routes/topology.js";
 import { edgesRoutes } from "./routes/edges.js";
 import { runbooksRoutes } from "./routes/runbooks.js";
 import { alertsRoutes } from "./routes/alerts.js";
+import { usageRoutes } from "./routes/usage.js";
 import { notificationsRoutes } from "./routes/notifications.js";
 import { inventoryRoutes } from "./routes/inventory.js";
 import { eventsRoutes } from "./routes/events.js";
@@ -87,6 +89,7 @@ app.route("/api/edges", edgesRoutes);
 app.route("/api/topology", topologyRoutes);
 app.route("/api/runbooks", runbooksRoutes);
 app.route("/api/alerts", alertsRoutes);
+app.route("/api/usage", usageRoutes);
 app.route("/api/notifications", notificationsRoutes);
 app.route("/api/inventory", inventoryRoutes);
 app.route("/api/events", eventsRoutes);
@@ -145,6 +148,9 @@ await bootstrapClone()
 // disk state from the first request (skipped silently if the dir is empty).
 await initialScan().catch((e) => console.warn("[runbooks] initial scan failed:", e));
 
+// Before the first reading comes in: it has to know when each host was last heard.
+await startUsage().catch(e => console.error("[usage] no history is kept:", e));
+
 // Keep the dedicated socket independent of the UI, static files, sessions
 // and normal API. Only the management listener starts background jobs.
 const summaryOnly = new Hono();
@@ -171,6 +177,8 @@ for (const sig of ["SIGINT", "SIGTERM"] as const) {
     stopAgentMonitor();
     stopNotifier();
     stopGitBackground();
+    // A database that is gone must not hold up the exit.
+    await Promise.race([stopUsage(), new Promise(done => setTimeout(done, 3_000))]);
     await stopWatcher();
     process.exit(0);
   });
