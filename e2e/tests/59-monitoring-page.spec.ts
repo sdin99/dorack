@@ -1,0 +1,252 @@
+import { randomUUID } from "node:crypto";
+import type { Locator, Page } from "@playwright/test";
+import { test, expect, login } from "./fixtures.js";
+
+// Checks are off here, so the values are made up. The servers are real nodes.
+// What the page works out from them is in scripts/test-monitoring-page.mjs.
+const HOUR = 3_600_000, agent = { type: "system", transport: "agent" };
+const made: string[] = [], line = (value: number) => Array.from({ length: 60 }, (_, i) => i === 30 ? null : value + i % 5);
+type Host = { id: string; uid: string };
+type World = { servers: Record<string, unknown>; high?: unknown[]; events?: unknown[]; asked: string[]; down?: boolean };
+const values = (cpu: number, more = {}) => ({ at: Date.now(), cpu, mem: 40, memTotal: 16, disk: 50, diskTotal: 200, netIn: 1_250_000, netOut: 250_000, ...more });
+
+async function host(page: Page, name: string, more: Record<string, unknown> = {}): Promise<Host> {
+  const id = name + "-" + randomUUID().slice(0, 6);
+  const answer = await page.request.post("/api/nodes", { data: { id, name: id, type: "vm", ...more, meta: { probe: agent, orderIdx: made.length, ...more.meta as object } } });
+  expect(answer.ok(), await answer.text()).toBe(true);
+  made.push(id);
+  return { id, uid: (await answer.json()).uid };
+}
+async function serve(page: Page, world: World) {
+  await page.route("**/api/monitoring/**", async route => {
+    const path = new URL(route.request().url()).pathname.replace("/api/monitoring/", "");
+    world.asked.push(path);
+    if (path === "settings") return route.fallback();
+    if (world.down) return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    if (path === "now") return route.fulfill({ json: { at: Date.now(), enabled: true, servers: world.servers } });
+    if (path === "events") return route.fulfill({ json: { events: world.events ?? [] } });
+    const live = Object.fromEntries(Object.keys(world.servers).map(uid => [uid, { cpu: line(20), mem: line(40), disk: line(50), netIn: line(1e6), netOut: line(1e5) }]));
+    if (path === "hour") return route.fulfill({ json: { from: Date.now() - HOUR, every: 60_000, servers: live, high: world.high ?? [] } });
+    return route.fulfill({ json: { from: Date.now() - HOUR, every: 60_000, lines: Object.values(live)[0], allowed: "on", processes: [{ name: "postgres", count: 3, cpu: 12.34, memory: 3 * 2 ** 30 }] } });
+  });
+}
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("dorack-lang", "en"));
+  await login(page);
+});
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  for (const id of made.splice(0).reverse()) await page.request.delete("/api/nodes/" + id);
+});
+const mon = (page: Page) => page.getByTestId("monitoring"), row = (page: Page, one: Host) => mon(page).getByRole("row").filter({ has: page.locator(`[data-server="${one.id}"]`) });
+const panel = (page: Page, isMobile: boolean, name: string) => isMobile ? page.getByRole("dialog", { name }) : page.getByRole("complementary", { name });
+const top = (one: Locator) => one.evaluate(el => Math.round(el.getBoundingClientRect().top));
+const fits = (page: Page) => mon(page).evaluate(el => el.scrollWidth <= el.clientWidth);
+
+test("the servers, what needs a look, and one of them in detail", async ({ page, isMobile }) => {
+  const nas = await host(page, "nas", { type: "host" }), pve = await host(page, "pve", { type: "host" }), db = await host(page, "db", { parentId: pve.id }), bare = await host(page, "bare", { type: "host", meta: { probe: undefined } });
+  const world: World = { asked: [], servers: { [nas.uid]: { silent: { since: Date.now() - 12 * 60_000, cause: null } }, [pve.uid]: values(12), [db.uid]: values(64, { disk: 91.4 }) },
+    high: [{ uid: db.uid, what: "disk", value: 91.4, since: Date.now() - 50 * HOUR, fullAt: Date.now() + 240 * HOUR }],
+    events: [{ id: randomUUID(), uid: pve.uid, checkKey: null, kind: "lost", from: Date.now() - 2 * HOUR, to: Date.now() - 1.5 * HOUR, facts: { name: "pve", boot: Date.now() - 1.5 * HOUR, others: [{ uid: db.uid, name: "db", program: "PostgreSQL" }] } }] };
+  await serve(page, world);
+  await page.goto(isMobile ? "/" : "/?node=" + bare.id);
+  const enter = async () => {
+    if (isMobile) await page.locator("button.topbar-menu").click();
+    await page.getByTestId("open-monitoring").click();
+  };
+  await enter();
+  await page.getByTestId("monitoring-close").click();
+  await expect(page).toHaveURL(isMobile ? /\/$/ : new RegExp("node=" + bare.id));
+  await enter();
+  await expect(page).toHaveURL(/\/monitoring$/);
+  await expect(mon(page).getByRole("heading", { level: 1, name: "Monitoring" })).toBeFocused();
+
+  await expect(row(page, db)).toContainText("64%");
+  await expect(row(page, nas)).toContainText("Disconnected · last signal");
+  await expect(row(page, db).locator("[data-high]")).toContainText("91%");
+  // The missing minute is a hole.
+  await expect(row(page, db).locator("[data-label=CPU] .mon-line")).toHaveCount(2);
+  const order = await mon(page).locator("[data-server]").evaluateAll(list => list.map(one => one.getAttribute("data-server")!));
+  expect(order.filter(id => made.includes(id))).toEqual([nas.id, pve.id, db.id]);
+  const look = page.getByTestId("attention").getByRole("listitem");
+  await expect(look.filter({ hasText: nas.id })).toContainText("No values for 12 minutes.");
+  await expect(look.filter({ hasText: db.id })).toContainText("At this rate it is full around");
+  await expect(page.getByTestId("events").getByRole("listitem")).toContainText(/Disconnected · 30 minutes.*Restarted · Also failing: db PostgreSQL/s);
+  await expect(page.getByTestId("missing")).toContainText("without usage data");
+  expect(await fits(page)).toBe(true);
+
+  // One server: in the address, and Back closes it before the page.
+  // All of the row answers, though the button is the name.
+  await row(page, db).locator(".mon-cell").first().click({ force: true });
+  const one = panel(page, isMobile, db.id);
+  await expect(one.getByRole("heading", { level: 2 })).toHaveText(db.id);
+  await expect(one).toContainText("Connected to " + pve.id);
+  await expect(one).toContainText("182.8 / 200.0 GB");
+  await expect(one).toContainText("In 10 · out 2");
+  await expect(one.getByRole("row", { name: /postgres/ })).toContainText(/×3.*12%.*3\.0 GB/);
+  await expect(page).toHaveURL(new RegExp("server=" + db.id));
+  await page.reload();
+  await expect(one).toBeVisible();
+  await page.goBack();
+  await expect(one).toBeHidden();
+  await expect(page).toHaveURL(/\/monitoring$/);
+  await page.goForward();
+  await expect(one).toBeVisible();
+  await one.getByRole("button", { name: "Close" }).click();
+  await expect(one).toBeHidden();
+  await expect(page).toHaveURL(/\/monitoring$/);
+  await look.filter({ hasText: db.id }).getByRole("button").click();
+  await expect(one.getByRole("heading", { level: 2 })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(one).toBeHidden();
+  // Focus goes back to where the dialog was opened, or to the row of the server beside it.
+  await expect(isMobile ? look.filter({ hasText: db.id }).getByRole("button") : mon(page).locator(`[data-server="${db.id}"]`)).toBeFocused();
+
+  // One more does nothing. The panel of the node on the map behind it must not answer.
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/\/monitoring$/);
+
+  // Settings open in front of it. Closing them leads back.
+  await page.getByTestId("monitoring-settings").click();
+  await expect(page.getByTestId("keep-days")).toBeVisible();
+  await expect(mon(page)).toBeAttached();
+  await page.goBack();
+  await expect(page.getByTestId("keep-days")).toBeHidden();
+  await expect(page).toHaveURL(/\/monitoring$/);
+
+  // The map stands still behind the page. What changed meanwhile is there when it comes back.
+  const renamed = bare.id + "-new";
+  expect((await page.request.patch("/api/nodes/" + bare.id, { data: { name: renamed } })).ok()).toBe(true);
+  // Whoever is not connected yet can be, from here.
+  await expect(page.getByTestId("missing")).toContainText(renamed, { timeout: 15_000 });
+  await page.getByTestId("missing").getByRole("button", { name: "Connect", exact: true }).click();
+  await page.getByRole("button", { name: "Connect an agent on " + renamed }).click();
+  await expect(page).toHaveURL(new RegExp("node=" + bare.id));
+  await expect(mon(page)).toHaveCount(0);
+  await expect(page.locator(`.react-flow__node[data-id="${bare.id}"]`)).toContainText(renamed);
+});
+
+test("the order holds still under the pointer, and a pause asks for nothing", async ({ page, isMobile }) => {
+  test.skip(isMobile, "a finger does not rest on a row");
+  const a = await host(page, "a"), b = await host(page, "b"), world: World = { asked: [], servers: { [a.uid]: values(80), [b.uid]: values(30) } };
+  await serve(page, world);
+  await page.goto("/monitoring?sort=cpu");
+  const order = () => mon(page).locator("[data-server]").evaluateAll(list => list.map(one => one.getAttribute("data-server")!));
+  const mine = async () => (await order()).filter(id => made.includes(id));
+  await expect.poll(mine).toEqual([a.id, b.id]);
+  await row(page, b).hover();
+  world.servers = { [a.uid]: values(10), [b.uid]: values(90) };
+  await expect(row(page, b)).toContainText("90%", { timeout: 9000 });
+  expect(await mine()).toEqual([a.id, b.id]);
+  await page.mouse.move(700, 5);
+  await expect.poll(mine).toEqual([b.id, a.id]);
+
+  const pause = mon(page).locator(".mon-hold"), status = mon(page).getByRole("status");
+  await pause.click();
+  await expect(status).toContainText("Paused · values from");
+  await expect(pause).toHaveAttribute("aria-pressed", "true");
+  world.asked.length = 0;
+  await page.waitForTimeout(6000);
+  expect(world.asked).toEqual([]);
+  await pause.click();
+  await expect(status).toHaveText("Updates every 5 seconds");
+  // The last values stay when nothing comes any more.
+  world.down = true;
+  await expect(status).toContainText("No new values", { timeout: 12_000 });
+  await expect(row(page, b)).toContainText("90%");
+});
+
+test("many servers are tiles that can be found, grouped and kept", async ({ page, isMobile }) => {
+  test.setTimeout(60_000);
+  const pve = await host(page, "pve", { type: "host" }), world: World = { asked: [], servers: { [pve.uid]: values(33) } }, all: Host[] = [];
+  for (let i = 0; i < 24; i++) {
+    const one = await host(page, "box" + i, { parentId: i < 6 ? pve.id : undefined, tags: i % 8 ? [] : ["blue"] });
+    all.push(one);
+    world.servers[one.uid] = i === 5 ? { silent: { since: Date.now() - HOUR, cause: "host" } } : values(i, { mem: i * 4 });
+  }
+  await serve(page, world);
+  await page.goto("/monitoring");
+  const tiles = mon(page).locator(".mon-tile"), find = mon(page).getByRole("searchbox"), group = mon(page).locator(".mon-group").filter({ hasText: pve.id });
+  await expect(group.locator(".mon-tile")).toHaveCount(6);
+  await expect(group.locator(".mon-host")).toHaveAccessibleName(pve.id + ", CPU 33%");
+  await expect(mon(page).locator(`.mon-tile[data-server="${all[5].id}"]`)).toHaveAccessibleName(new RegExp("^" + all[5].id + ", Shut down · last signal"));
+  // The graphs of all of them would be too much to ask for.
+  expect(world.asked).toContain("hour");
+  expect(await fits(page)).toBe(true);
+
+  await find.fill("#blue");
+  await expect(tiles).toHaveCount(3);
+  await expect(page).toHaveURL(/q=%23blue/);
+  await mon(page).getByRole("button", { name: "Save this search" }).click();
+  await find.fill("box memory>=88");
+  await expect(tiles).toHaveCount(2);
+  await find.fill("nothing like this");
+  await expect(mon(page)).toContainText("No server matches.");
+  await mon(page).getByRole("button", { name: "Clear" }).click();
+  await expect(find).toHaveValue("");
+  await page.reload();
+  const kept = mon(page).getByRole("navigation", { name: "Saved views" });
+  await kept.getByRole("button", { name: "#blue", exact: true }).click();
+  await expect(tiles).toHaveCount(3);
+  await kept.getByRole("button", { name: "Remove the view #blue" }).click();
+  await find.press("Escape");
+  await expect(kept).toHaveCount(0);
+
+  await mon(page).getByRole("button", { name: "Table", exact: true }).click();
+  await expect(mon(page).getByRole("table")).toBeVisible();
+  await expect(row(page, all[23])).toContainText("23%");
+  await expect(page).toHaveURL(/view=table/);
+  if (!isMobile) {
+    await mon(page).getByRole("columnheader", { name: "Memory" }).getByRole("button").click();
+    await expect(mon(page).getByRole("columnheader", { name: "Memory" })).toHaveAttribute("aria-sort", "descending");
+    // The head of the page, its bar and the names of the columns stay one below the other.
+    await mon(page).evaluate(el => { el.scrollTop = 700; });
+    const head = mon(page).locator(".mon-top"), bar = mon(page).locator(".mon-bar"), columns = mon(page).locator(".mon-heads");
+    await expect.poll(() => top(head)).toBe(0);
+    const below = async (one: Locator) => one.evaluate(el => Math.round(el.getBoundingClientRect().bottom));
+    expect(await top(bar)).toBe(await below(head));
+    expect(await top(columns)).toBe(await below(bar));
+    // In a low window they would cover everything.
+    await page.setViewportSize({ width: 640, height: 320 });
+    await mon(page).evaluate(el => { el.scrollTop = 700; });
+    await expect.poll(() => below(head)).toBeLessThan(0);
+    expect(await fits(page)).toBe(true);
+  }
+});
+
+test("without any server the page says how to begin", async ({ page }) => {
+  const bare = await host(page, "bare", { type: "host", meta: { probe: undefined } });
+  await serve(page, { asked: [], servers: {} });
+  await page.goto("/monitoring");
+  await expect(mon(page).getByRole("heading", { name: "No server sends usage data yet" })).toBeVisible();
+  await expect(mon(page).getByRole("link", { name: /guide/i })).toHaveAttribute("href", /monitoring\//);
+  await expect(mon(page).getByRole("button", { name: "Connect an agent on " + bare.id })).toBeVisible();
+});
+
+test("a shorter time asks before it deletes", async ({ page }) => {
+  let saved: number | undefined;
+  await page.goto("/settings/monitoring");
+  const choice = page.getByTestId("keep-days"), pick = async (name: string) => { await choice.click(); await page.getByRole("option", { name, exact: true }).click(); };
+  await expect(choice).toContainText("1 year");
+  await pick("Forever");
+  await expect(choice).toContainText("Forever");
+  await expect.poll(async () => (await (await page.request.get("/api/monitoring/settings")).json()).keepDays).toBe(0);
+  // Nothing is that old here, so nothing has to be asked.
+  await pick("1 year");
+  await expect.poll(async () => (await (await page.request.get("/api/monitoring/settings")).json()).keepDays).toBe(365);
+  await page.route("**/api/monitoring/settings", async route => {
+    if (route.request().method() === "PATCH") saved = route.request().postDataJSON().keepDays;
+    return route.fulfill({ json: { keepDays: saved ?? 365, choices: [90, 180, 365, 730, 0], bytes: 9_000_000, oldest: Date.now() - 300 * 24 * HOUR, servers: 3 } });
+  });
+  await page.reload();
+  await pick("3 months");
+  const ask = page.getByRole("alertdialog");
+  await expect(ask).toBeVisible();
+  await ask.getByRole("button", { name: "Cancel" }).click();
+  await expect(choice).toContainText("1 year");
+  expect(saved).toBeUndefined();
+  await pick("3 months");
+  await ask.getByRole("button", { name: /delete/i }).click();
+  await expect(choice).toContainText("3 months");
+  expect(saved).toBe(90);
+});

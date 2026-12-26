@@ -23,13 +23,14 @@ import { LicenseLinks } from "@/components/LicenseLinks";
 import { dismissChild, GuardSettings, useSettingsGuard } from "./SettingsGuard";
 import { SummaryKeys } from "./SummaryKeys";
 import { Agents } from "./Agents";
+import { MonitoringSettings } from "./MonitoringSettings";
 import { Notifications } from "./Notifications";
 import { AiConnections } from "./AiConnections";
 import { TwoFactor } from "./TwoFactor";
 
-export type SettingsCategory = "appearance" | "account" | "runbook" | "agents" | "notifications" | "api-keys" | "mcp";
+export type SettingsCategory = "appearance" | "account" | "runbook" | "agents" | "monitoring" | "notifications" | "api-keys" | "mcp";
 
-const KNOWN_CATEGORIES: SettingsCategory[] = ["appearance", "account", "runbook", "agents", "notifications", "api-keys", "mcp"];
+const KNOWN_CATEGORIES: SettingsCategory[] = ["appearance", "account", "runbook", "agents", "monitoring", "notifications", "api-keys", "mcp"];
 
 interface Props {
   theme: "dark" | "light";
@@ -46,6 +47,7 @@ const icons = {
   account: "M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21q0-6 8-6t8 6",
   runbook: "M5 2h9l5 5v15H5zM14 2v6h5M9 12h6m-6 4h4",
   agents: "M4 4h16v6H4zM4 14h16v6H4zM8 7h.5M8 17h.5",
+  monitoring: "M3 12h4l3-8 4 16 3-8h4",
   notifications: "M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 8h-17c0-1 2.5-2 2.5-8M10 21h4",
   "api-keys": "M14 4a6 6 0 1 1-1 10l-3 3H7v3H3v-4l6-6a6 6 0 0 1 5-6M16 8h.5",
   mcp: "M8 3v5m8-5v5M5 8h14v2a7 7 0 0 1-14 0zM12 17v4",
@@ -80,6 +82,7 @@ export function SettingsView({ theme, setTheme, category, initialList, onCategor
     ["account", "personal", t("settings.account"), [t("settings.changePassword"), t("auth.signOut"), t("twoFactor.title"), "2FA OTP"].join(" ")],
     ["runbook", "operations", t("settings.window.storage"), "Git " + t("runbook.storageMode")],
     ["agents", "operations", t("agent.title"), "agent " + t("sw.monitor") + " " + t("agent.update.title")],
+    ["monitoring", "operations", t("monitoring.title"), [t("monitoring.settings.keepTitle"), t("usage.title")].join(" ")],
     ["notifications", "operations", t("notify.title"), ["Discord Webhook Telegram Microsoft Teams Microsoft 365 ntfy n8n", t("notify.address"), t("notify.telegram.token"), t("alerts.title")].join(" ")],
     ["api-keys", "access", t("restricted.tab"), "API TLS HTTPS " + t("restricted.external")],
     ["mcp", "access", t("mcp.title"), "MCP AI " + t("mcp.device")],
@@ -187,6 +190,7 @@ export function SettingsView({ theme, setTheme, category, initialList, onCategor
             {cat === "account" && <AccountPanel />}
             {cat === "runbook" && <RunbookPanel />}
             {cat === "agents" && <Agents />}
+            {cat === "monitoring" && <MonitoringSettings />}
             {cat === "notifications" && <Notifications backSlot={backSlot} />}
             {cat === "api-keys" && <SummaryKeys />}
             {cat === "mcp" && <AiConnections backSlot={backSlot} />}

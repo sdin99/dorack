@@ -64,16 +64,17 @@ export function RunbookScreen({ runbookId, onClose, onJumpNode, settingsAction }
     return () => media.removeEventListener("change", sync);
   }, []);
   const compact = narrow && !!runbookId && !editing;
+  const back = state?.mapFrom?.monitoring === undefined ? ui("map") : t("monitoring.backTo");
   const navigation = <>
     {!editing && <><GitInline />{settingsAction}</>}
-    <button className="rw-btn rw-map" data-testid="runbook-close" onClick={onClose}><Glyph name="back" />{ui("map")}</button>
+    <button className="rw-btn rw-map" data-testid="runbook-close" onClick={onClose}><Glyph name="back" />{back}</button>
   </>;
   const copy = rb && <CopyButton link label={ui("link")} value={() => new URL("/runbooks/" + encodeURIComponent(rb.id), window.location.origin).href} />;
   const drag = useRef<{ x: number; width: number } | null>(null);
 
   return <div className="rb-fs rw" style={{ "--rw-width": width + "px" } as React.CSSProperties}>
     {!compact && <header className="rw-top">
-      <button onClick={onClose} aria-label={ui("map")}><DorackLogo /></button>
+      <button onClick={onClose} aria-label={back}><DorackLogo /></button>
       <button onClick={list}>{t("runbook.title")}</button>
       <div className="rw-space" />
       {navigation}

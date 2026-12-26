@@ -2,7 +2,7 @@
 // React Query handles fetching / caching / refetching; description overrides
 // are kept client-side (localStorage) via data.tsx.
 // @ts-nocheck — same scope as the design components it serves.
-import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
+import { createContext, memo, useContext, useEffect, useMemo, type ReactNode } from "react";
 import {
   useQuery,
   useMutation,
@@ -525,6 +525,12 @@ function DataInner({ children }: { children: ReactNode }) {
 export function DorackDataProvider({ children }: { children: ReactNode }) {
   return <DataInner>{children}</DataInner>;
 }
+
+/** Stands still while a page covers it: new data every few seconds would draw a large map again that nobody sees.
+ *  It is up to date again as soon as the page is gone. */
+export const Behind = memo(function Behind({ data, children }: { data: DorackData; covered: boolean; children: ReactNode }) {
+  return <DorackCtx.Provider value={data}>{children}</DorackCtx.Provider>;
+}, (before, after) => before.covered && after.covered);
 
 export function useDorack(): DorackData {
   const ctx = useContext(DorackCtx);
