@@ -61,6 +61,8 @@ Only checks set the status. You cannot set a node to healthy by hand.
 **Monitoring** in the sidebar shows the current usage of all servers on one page. It lists the servers checked by the
 agent or by node_exporter, and the values update every 5 seconds. **Pause** keeps the values of that moment.
 
+<Shot name="live" alt="The monitoring page. A failed check of Jellyfin and an almost full disk need a look, and five servers show their CPU, memory, disk, and network with graphs of the last hour" />
+
 - Select a server to see graphs of the last hour, its busiest processes, the nodes it is connected to, and its runbooks.
   The network and processes are shown only for servers connected by the agent.
 - **Services and network devices** lists every other check with its response time.
@@ -76,6 +78,9 @@ agent or by node_exporter, and the values update every 5 seconds. **Pause** keep
 | Disk | It is at 90% or more. If it keeps growing and would be full within 90 days, the expected date is shown as well. This takes more than a week of records. |
 
 The CPU is not on this list, because a busy server may just be working.
+
+Only the root (`/`) file system on Linux and the drive that Windows is installed on are checked. A disk that is
+mounted elsewhere, or another drive, can fill up without being shown here.
 
 ### Table and tiles
 
@@ -113,6 +118,8 @@ events are also created from the alerts and the usage history you already have.
 The **History** tab of the monitoring page shows past usage and events. At the top, each server has a line whose color
 shows its usage. The stronger the color, the higher the usage. Below are the events of the same time. With more than 20
 servers, each host has one line together with what runs on it. Select the name of the line to see each server.
+
+<Shot name="history" alt="The history of five servers over 24 hours. An event of the NAS is open, with the order of what happened, running out of memory as a possible cause, and graphs of the same time" />
 
 ### Conditions and time range
 

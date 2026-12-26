@@ -179,6 +179,42 @@ const usage = { range: "24h", from: end - 24 * HOUR, to: end, since: end - 90 * 
     { key: "disk", gpu: 0, mean: line((_, i) => 71 + i * 0.01), total: times.map(() => 931.5) }],
   marks: [{ kind: "silent", ...away }, { kind: "boot", from: away.to - 40_000, to: away.to - 40_000 }] };
 
+// The same for the monitoring page: the NAS ran out of memory earlier, and
+// Jellyfin on web-01 failed along with it.
+const MIN = 60_000, now = Math.floor(Date.now() / MIN) * MIN, lost = now - 9 * HOUR - 12 * MIN, back = lost + 6 * MIN, lostId = "11111111-2222-4333-8444-555555555555";
+const busy = { nas: [11, 55, 72, 16], "pve-01": [24, 61, 48, 64], "db-01": [22, 68, 37, 16], "web-01": [17, 53, 74, 32], "backup-01": [5, 21, 93, 8] };
+const ripple = (value, i, seed) => Math.max(0, Math.round((value + Math.sin(i * 2.1 + seed) + Math.sin(i * 0.7 + seed * 3) * 1.4) * 10) / 10);
+const machine = ([cpu, mem, disk, memTotal]) => ({ at: Date.now(), cpu, mem, memTotal, disk, diskTotal: 931.5, netIn: cpu * 61_000, netOut: cpu * 23_000 });
+const hourOf = ([cpu, mem, disk], seed) => { const of = (value, size) => Array.from({ length: 60 }, (_, i) => ripple(value, i, seed) * size); return { cpu: of(cpu, 1), mem: of(mem, 1), disk: Array(60).fill(disk), netIn: of(cpu, 61_000), netOut: of(cpu, 23_000) }; };
+function monitoring(uid) {
+  const names = Object.keys(busy), by = pick => Object.fromEntries(names.map((name, i) => [uid[name], pick(busy[name], i, name)]));
+  const others = [{ uid: uid["web-01"], name: "web-01", program: "Jellyfin" }], cause = { key: "memory", sure: false };
+  const one = (id, name, kind, from, to, more = {}) => ({ id, uid: uid[name], checkKey: null, kind, from, to, label: null, cause: null, ...more, facts: { name, ...more.facts } });
+  const nas = one(lostId, "nas", "lost", lost, back, { cause, facts: { boot: back - 2 * MIN, others } });
+  const events = [one("e1", "web-01", "maintenance", now - 3 * HOUR, now - 2.5 * HOUR), one("e2", "db-01", "stopped", now - 6 * HOUR, now - 6 * HOUR + 9 * MIN, { facts: { boot: now - 6 * HOUR + 8 * MIN }, cause: { key: "stopped", sure: true } }), nas];
+  const silence = [{ uid: uid.nas, kind: "silent", from: lost, to: back }, { uid: uid.nas, kind: "boot", from: back - 2 * MIN, to: back - 2 * MIN }];
+  // The minutes from an hour before to half an hour after. added() is what the NAS used on top until it was gone.
+  const around = (value, seed, added) => Array.from({ length: 96 }, (_, i) => added && i >= 60 && i < 66 ? null : added && i === 59 ? value + added(1) : ripple(value + (added && i > 20 && i < 60 ? added((i - 20) / 39) : 0), i, seed));
+  return url => {
+    const path = url.pathname.replace("/api/monitoring/", ""), from = Number(url.searchParams.get("from")), to = Number(url.searchParams.get("to")), every = Number(url.searchParams.get("every"));
+    if (path === "now") return { at: Date.now(), enabled: true, servers: by(machine) };
+    if (path === "hour") return { from: now - HOUR, every: MIN, servers: by(hourOf), high: [{ uid: uid["backup-01"], what: "disk", value: 93, since: now - 50 * HOUR, fullAt: now + 21 * 24 * HOUR }] };
+    if (path === "events") return { events };
+    if (path === "events/find") return { events, count: events.length, beyond: 0, first: lost, servers: [...new Set(events.map(event => event.uid))] };
+    if (path === "events/days") return { days: [], oldest: now - 90 * 24 * HOUR };
+    if (path === "history") return { from, to, every, marks: [...silence, { uid: uid["db-01"], kind: "silent", from: events[1].from, to: events[1].to }, { uid: uid["web-01"], kind: "maintenance", from: events[0].from, to: events[0].to }],
+      servers: by(([cpu], seed, name) => Array.from({ length: Math.ceil((to - from) / MIN / every) }, (_, i) => {
+        const at = from + i * every * MIN, silent = name === "nas" && at >= lost && at < back;
+        return silent ? null : ripple(cpu + (name === "backup-01" ? 58 : name === "nas" ? 0 : 20) * near(at, name === "backup-01" ? lost - 5 * HOUR : now - 2 * HOUR, name === "backup-01" ? 0.7 : 3) + (name === "nas" && at < lost && at > lost - 40 * MIN ? 27 : 0), i, seed);
+      })) };
+    return { ...nas, own: uid.nas, marks: silence, before: { count: 0, events: [] }, after: { count: 0, events: [] },
+      machine: null, causes: [{ ...cause, why: [{ key: "mem", value: 93, usual: 55 }, { key: "grew", value: 38 }, { key: "boot" }] }],
+      steps: [{ at: lost - MIN, key: "last", values: { cpu: 38, mem: 93, disk: 72 } }, { at: lost, key: "lost" }, { at: back - 2 * MIN, key: "booted" }, { at: back, key: "back" }],
+      kept: { servers: [{ uid: uid.nas, name: "nas" }, { uid: uid["web-01"], name: "web-01" }], spans: [{ from: lost - HOUR, lines: [{ uid: uid.nas, key: "mem", v: around(55, 1, part => 38 * part) }, { uid: uid.nas, key: "cpu", v: around(11, 2, () => 27) }, { uid: uid["web-01"], key: "cpu", v: around(17, 3) }] }],
+        processes: [{ uid: uid.nas, at: lost - MIN, list: [{ name: "photoprism", count: 3, cpu: 31.4, memory: 11.2 * 2 ** 30 }, { name: "smbd", count: 8, cpu: 4.1, memory: 0.4 * 2 ** 30 }] }] } };
+  };
+}
+
 for (const lang of Object.keys(words)) {
   const { w, context, page, button, each } = await open(lang);
   await page.goto("/");
@@ -232,6 +268,38 @@ for (const lang of Object.keys(words)) {
   await page.waitForTimeout(500);
   await each("usage", () => page.locator(".usage-dialog").screenshot({ omitBackground: true }));
   await page.unroute("**/api/inventory");
+
+  // Every machine of the example, as if an agent ran on it. Here the two that do not exist answer as well.
+  const away = ["backup-01", "restic"], uid = Object.fromEntries((await (await context.request.get("/api/inventory")).json()).nodes.map(node => [node.id, node.uid])), answer = monitoring(uid);
+  await page.route("**/api/inventory", async route => {
+    const response = await route.fetch(), json = await response.json();
+    const { currentHealth, meta: { observed } } = json.nodes.find(node => node.id === "nas");
+    for (const node of json.nodes) {
+      if (busy[node.id]) node.meta.probe = { type: "system", transport: "agent" };
+      if (away.includes(node.id)) { node.currentHealth = currentHealth; node.meta.observed = observed; }
+    }
+    await route.fulfill({ response, json });
+  });
+  await page.route("**/api/alerts?*", async route => {
+    const response = await route.fetch(), json = await response.json();
+    await route.fulfill({ response, json: json.filter(row => !away.includes(row.nodeId)) });
+  });
+  await page.route("**/api/monitoring/**", route => route.fulfill({ json: answer(new URL(route.request().url())) }));
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/monitoring?view=table");
+  await page.locator(".mon-table [data-server]").nth(4).waitFor();
+  await page.waitForTimeout(1000);
+  await each("live", () => page.screenshot());
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/monitoring/history?event=" + lostId);
+  await page.locator(".hist-chart").nth(2).waitFor();
+  await page.waitForTimeout(1000);
+  // The page goes on below the graphs. Their end depends on the length of the texts above.
+  const end = await page.locator(".hist-times").evaluate(el => Math.ceil(el.getBoundingClientRect().bottom) + 20);
+  await each("history", () => page.screenshot({ clip: { x: 0, y: 0, width: 1280, height: end } }));
+  await page.unroute("**/api/inventory");
+  await page.unroute("**/api/monitoring/**");
+  await page.unroute("**/api/alerts?*");
 
   // The approval page, as an AI app opens it. External access is off here.
   const deadline = new Date(Date.now() + 8 * 60_000).toISOString();
