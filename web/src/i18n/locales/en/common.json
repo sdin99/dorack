@@ -2551,7 +2551,7 @@
     "noTag": "No tag",
     "settings": {
       "keepTitle": "Keep records for",
-      "keepHint": "Usage and events stay for this long. Usage is kept by the minute for 25 hours, every 10 minutes for 8 days, and by the hour after that.",
+      "keepHint": "Usage and events stay for this long. Usage is kept by the minute for 24 hours, every 10 minutes for 7 days, and by the hour before that.",
       "keep": {
         "0": "Forever",
         "90": "3 months",
