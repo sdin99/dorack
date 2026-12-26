@@ -70,7 +70,7 @@ test("the servers, what needs a look, and one of them in detail", async ({ page,
   expect(order.filter(id => made.includes(id))).toEqual([nas.id, pve.id, db.id]);
   const look = page.getByTestId("attention").getByRole("listitem");
   await expect(look.filter({ hasText: nas.id })).toContainText("No values for 12 minutes.");
-  await expect(look.filter({ hasText: db.id })).toContainText("At this rate it is full around");
+  await expect(look.filter({ hasText: db.id })).toContainText("Estimated to be full around");
   await expect(page.getByTestId("events").getByRole("listitem")).toContainText(/Disconnected · 30 minutes.*Restarted · Also failing: db PostgreSQL/s);
   await expect(page.getByTestId("missing")).toContainText("without usage data");
   expect(await fits(page)).toBe(true);

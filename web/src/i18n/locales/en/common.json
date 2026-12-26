@@ -2497,7 +2497,7 @@
       "stopped": "The server said that it was shutting down.",
       "quit": "The agent said that it was being stopped.",
       "mem": "At 95% or more for over 10 minutes.",
-      "full": "At this rate it is full around {{date}}.",
+      "full": "Estimated to be full around {{date}} at this rate.",
       "left": "{{size}} left."
     },
     "attention": "Needs a look",
