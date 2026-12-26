@@ -29,10 +29,11 @@ import {
   real,
   smallint,
 } from "drizzle-orm/pg-core";
+import type { UpdateState } from "../agents/release.js";
 import type { Lang } from "../lib/languages.js";
 import type { Closed, Opened } from "../notify/message.js";
 import type { Kind } from "../notify/send.js";
-import type { MarkKind } from "../usage/samples.js";
+import type { MarkCause, MarkKind } from "../usage/samples.js";
 
 // ── schemas ──────────────────────────────────────────────────────────
 
@@ -253,6 +254,16 @@ export const usage = monitoring.table("usage", {
   memoryTotal: real("memory_total"),
   disk: real("disk"),
   diskTotal: real("disk_total"),
+  // Bytes per second, and a count.
+  netIn: real("net_in"),
+  netInMax: real("net_in_max"),
+  netOut: real("net_out"),
+  netOutMax: real("net_out_max"),
+  diskRead: real("disk_read"),
+  diskReadMax: real("disk_read_max"),
+  diskWrite: real("disk_write"),
+  diskWriteMax: real("disk_write_max"),
+  oom: integer("oom"),
 }, table => [primaryKey({ columns: [table.step, table.nodeUid, table.at, table.gpu] })]);
 
 // What happened meanwhile. A run belongs to Dorack itself and has no node.
@@ -262,9 +273,38 @@ export const marks = monitoring.table("marks", {
   kind: text("kind").$type<MarkKind>().notNull(),
   startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
   endedAt: timestamp("ended_at", { withTimezone: true }),
+  cause: text("cause").$type<MarkCause>(),
 }, table => [
   index("marks_node_idx").on(table.nodeUid, table.startedAt),
   uniqueIndex("marks_one_open").on(table.nodeUid, table.kind).where(sql`${table.endedAt} IS NULL`),
+]);
+
+export const processes = monitoring.table("processes", {
+  nodeUid: uuid("node_uid").notNull().references(() => nodes.uid, { onDelete: "cascade" }),
+  at: timestamp("at", { withTimezone: true }).notNull(),
+  list: jsonb("list").notNull(),
+}, table => [primaryKey({ columns: [table.nodeUid, table.at] }), index("processes_at_idx").on(table.at)]);
+
+// Hosts that were chosen together share a batch (agents/updates.ts).
+export const agentUpdates = monitoring.table("agent_updates", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  batch: uuid("batch").notNull(),
+  place: smallint("place").notNull(),
+  agentId: uuid("agent_id").notNull().references(() => agents.id, { onDelete: "cascade" }),
+  nodeUid: uuid("node_uid").notNull().references(() => nodes.uid, { onDelete: "cascade" }),
+  fromVersion: text("from_version").notNull(),
+  version: text("version").notNull(),
+  state: text("state").$type<UpdateState>().notNull().default("queued"),
+  reason: text("reason"),
+  askedBy: text("asked_by").notNull(),
+  askedAt: timestamp("asked_at", { withTimezone: true }).notNull().defaultNow(),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+  triedAt: timestamp("tried_at", { withTimezone: true }),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+}, table => [
+  index("agent_updates_batch_idx").on(table.askedAt, table.batch),
+  index("agent_updates_agent_idx").on(table.agentId, table.endedAt),
+  uniqueIndex("agent_updates_one_sent").on(table.state).where(sql`${table.state} = 'sent'`),
 ]);
 
 // ── auth.users / auth.sessions ───────────────────────────────────────

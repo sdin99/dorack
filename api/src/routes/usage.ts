@@ -56,14 +56,14 @@ usageRoutes.get("/:uid{[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}}", async c =>
     ...(gpu ? [] : [{ key: "disk", gpu, mean: column(gpu, "disk"), total: column(gpu, "disk_total") }]),
   ]).filter(({ mean }) => mean.some(value => value !== null));
 
-  const events = (await db.execute<{ node_uid: string | null; kind: string; from: string; to: string | null }>(sql`
-    SELECT node_uid, kind, started_at::text AS "from", ended_at::text AS "to" FROM monitoring.marks
+  const events = (await db.execute<{ node_uid: string | null; kind: string; cause: string | null; from: string; to: string | null }>(sql`
+    SELECT node_uid, kind, cause, started_at::text AS "from", ended_at::text AS "to" FROM monitoring.marks
     WHERE (node_uid = ${uid} OR kind = 'run') AND (ended_at IS NULL OR ended_at >= ${start}::timestamptz) ORDER BY started_at`))
-    .map(({ kind, from, to: end }) => ({ kind, from: Date.parse(from), to: end ? Date.parse(end) : to }));
+    .map(({ kind, cause, from, to: end }) => ({ kind, ...(cause && { cause }), from: Date.parse(from), to: end ? Date.parse(end) : to }));
   const away = gapsBetween(events.filter(event => event.kind === "run"), from, to);
   const marks = [
     // Nobody knows whether it was silent while Dorack was away.
-    ...events.flatMap(({ kind, ...span }) => kind === "run" ? [] : (kind === "silent" ? outside(span, away) : [span]).map(part => ({ kind, ...part }))),
+    ...events.flatMap(({ from, to, ...what }) => what.kind === "run" ? [] : (what.kind === "silent" ? outside({ from, to }, away) : [{ from, to }]).map(part => ({ ...what, ...part }))),
     ...away.map(gap => ({ kind: "away", ...gap })),
   ];
   const [oldest] = await db.execute<{ at: string | null }>(sql`SELECT min(at)::text AS at FROM (VALUES (1), (10), (60)) steps(step),

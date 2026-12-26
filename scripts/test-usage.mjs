@@ -37,6 +37,18 @@ const GIB = 2 ** 30;
   assert.deepEqual([rows[0].busy, rows[0].memory, rows[0].memory_total, rows[0].disk], [20, 25, 32, null]);
   assert.deepEqual([rows[1].busy, rows[1].memory, rows[1].memory_max], [90, 37.5, 50]);
 }
+// Speeds and what Linux ended for want of memory. What was never read stays empty.
+{
+  const minutes = new Minutes();
+  for (const [i, more] of [{ netIn: 100, netOut: 1, diskRead: 5, oom: 0 }, { netIn: 300, netOut: 3, diskRead: 5, oom: 2 }, { oom: 1 }].entries()) minutes.add("a", { busy: 1, ...more }, T + i * 5000);
+  minutes.add("b", { busy: 1 }, T);
+  minutes.add("a", { busy: 1 }, T + MIN);
+  minutes.add("b", { busy: 1 }, T + MIN);
+  const [a, b] = minutes.take();
+  assert.deepEqual([a.net_in, a.net_in_max, a.net_out, a.disk_read, a.disk_write, a.oom], [200, 300, 2, 5, null, 3]);
+  assert.deepEqual([b.net_in, b.disk_read, b.oom], [null, null, null]);
+}
+
 // Rows that could not be saved come first the next time.
 {
   const minutes = new Minutes();
@@ -91,6 +103,7 @@ assert.ok(isRange("24h") && !isRange("toString") && !isRange("2h") && !isRange(u
 
   assert.deepEqual(momentAt(data, T + 8 * MIN), { at: T + 7.5 * MIN, index: 1, mark: null, boots: [] });
   assert.deepEqual(momentAt(data, T + 25 * MIN), { at: T + 25 * MIN, index: null, mark: "silent", boots: [] });
+  assert.deepEqual(momentAt({ ...data, marks: [{ ...data.marks[0], cause: "host" }] }, T + 25 * MIN), { at: T + 25 * MIN, index: null, mark: "silent", cause: "host", boots: [] });
   assert.deepEqual(momentAt(data, T + 43 * MIN), { at: T + 42.5 * MIN, index: 3, mark: null, boots: [T + 40 * MIN] });
   assert.deepEqual(momentAt({ ...data, at: [], marks: [] }, T + MIN), { at: T + MIN, index: null, mark: null, boots: [] });
 }

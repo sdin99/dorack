@@ -3,8 +3,9 @@
 import assert from "node:assert/strict";
 import { programOf, versionOf, versionsOf } from "../api/dist/agents/containers.js";
 import {
-  agentProbeError, agentState, containerProbeError, containerState, DUPLICATE_FOR_MS, isAgentProbe, takesTurns,
+  agentProbeError, agentState, agentStatus, containerProbeError, containerState, DUPLICATE_FOR_MS, isAgentProbe, takesTurns,
 } from "../api/dist/agents/policy.js";
+import { AGENT_VERSION, newer, wayToUpdate } from "../api/dist/agents/release.js";
 import { observedFrom, readReport } from "../api/dist/agents/report.js";
 import { currentHealth } from "../api/dist/health/current.js";
 
@@ -15,6 +16,12 @@ assert.equal(state(30, { lostAfterMs: 30_000 }), "lost");
 assert.equal(state(60, { hostAnswers: true }), "stopped");
 assert.equal(state(60, { hostAnswers: false }), "lost");
 assert.equal(state(3, { duplicate: true }), "duplicate");
+// What it said before it went silent only gives the silence a name.
+assert.equal(state(60, { stopping: "host" }), "shutdown");
+assert.equal(state(60, { stopping: "agent" }), "quit");
+assert.equal(state(20, { stopping: "host" }), "late");
+assert.equal(state(60, { stopping: "host", hostAnswers: true }), "stopped");
+for (const quiet of ["shutdown", "quit"]) assert.equal(agentStatus[quiet].status, agentStatus.lost.status, "it raises the same alert");
 // After a restart nobody is late until the whole wait has passed.
 assert.deepEqual([3, 40, 60].map(s => state(s, { reported: false })), ["waiting", "waiting", "lost"]);
 
@@ -89,6 +96,28 @@ for (const [addresses, ip, mac] of [
   assert.equal(Object.values(seen).includes(undefined), false);
 }
 
+// Programs: a name, never what it was started with, and no more than eight.
+const busiest = top => readReport({ ...good, processes: { state: "on", top } }).processes.top;
+assert.deepEqual(busiest([{ name: "postgres\u202e", service: "postgresql@customer.service", count: 9, cpu: 12.5, memory: 2 ** 30, command: "--password=secret", pid: 7 }]),
+  [{ name: "postgres", service: "postgresql", count: 9, cpu: 12.5, memory: 2 ** 30 }]);
+assert.deepEqual(busiest([{ name: "x".repeat(500), service: 7, count: -1, cpu: 101, memory: "9" }, { cpu: 1 }, 7]), [{ name: "x".repeat(64), count: 1, cpu: 0, memory: 0 }]);
+assert.equal(busiest(Array(99).fill({ name: "x" })).length, 8);
+assert.deepEqual(readReport({ ...good, processes: { state: "hidden", top: [{ name: "x" }] } }).processes, { state: "hidden" });
+for (const none of [{ state: "all" }, [], "on"]) assert.equal("processes" in readReport({ ...good, processes: none }), false);
+assert.deepEqual(readReport({ ...good, metrics: { netIn: 1e6, netOut: -1, diskRead: "9", oomKills: 3 } }).metrics, { netIn: 1e6, oomKills: 3 });
+assert.deepEqual(["host", "agent", "reboot", 1].map(stopping => readReport({ ...good, stopping }).stopping), ["host", "agent", undefined, undefined]);
+
+// Updates: known results and plain versions only.
+const said = update => readReport({ ...good, update }).update;
+assert.deepEqual(said({ state: "on", version: "0.5.0", result: "stopped", url: "http://192.0.2.7" }), { state: "on", version: "0.5.0", result: "stopped" });
+assert.deepEqual(said({ state: "on", version: "0.5.0; reboot", result: "stopped" }), { state: "on" });
+assert.deepEqual(said({ state: "on", version: "0.5.0", result: "fine" }), { state: "on", version: "0.5.0" });
+assert.equal(said({ state: "always" }), undefined);
+assert.deepEqual([["0.10.0", "0.9.9"], ["1.0.0", "0.99.99"], ["0.4.0", "0.4.0"], ["0.4.0", "0.5.0"], ["0.4", "0.3.0"], ["0.4.0", "dev"], ["0.4.0", undefined], ["0.4.0-rc1", "0.3.0"]]
+  .map(([a, b]) => newer(a, b)), [true, true, false, false, false, false, false, false]);
+assert.equal(wayToUpdate({ version: AGENT_VERSION, update: { state: "on" } }), null);
+assert.deepEqual([{ state: "on" }, { state: "off" }, { state: "http" }, undefined].map(update => wayToUpdate({ version: "0.3.0", update })), ["button", "command", "command", "command"]);
+
 // Containers: only known fields, and a version only where it is certain.
 const listed = readReport({ ...good, host: { programs: { nginx: "1.26.3", "<b>": "1", docker: 28 } }, docker: { state: "on", engine: "28.4.0", total: 300,
   containers: [{ name: "web", image: "nginx:1.27", state: "running", env: ["TOKEN=secret"], exitCode: "0" }, { state: "running" },
@@ -130,7 +159,7 @@ assert.equal(of({ name: "db" }).message, "container not found");
 assert.equal(of({ name: "db" }, "ok", { total: 300 }).status, "unknown");
 assert.equal(of({}, "ok", { state: "down" }).status, "err");
 // Its host raises the alert; and nobody guesses before the first report.
-assert.deepEqual(["lost", "stopped", "disconnected"].map(host => of({ state: "exited" }, host).status), ["unknown", "unknown", "unknown"]);
+assert.deepEqual(["lost", "stopped", "shutdown", "quit", "disconnected"].map(host => of({ state: "exited" }, host).status), Array(5).fill("unknown"));
 assert.equal(of({}, "waiting"), null);
 assert.deepEqual(["off", "stopped"].map(state => of({}, "ok", { state }).status), ["unknown", "unknown"]);
 
@@ -141,4 +170,4 @@ const policy = { enabled: true, intervalMs: 30_000, freshnessMultiplier: 2 };
 assert.equal(currentHealth({ probe: agent, observed: { health } }, policy, now).status, "ok");
 assert.equal(currentHealth({ probe: follow, observed: { health } }, policy, now).status, "ok");
 assert.equal(currentHealth({ probe: { type: "system" }, observed: { health } }, policy, now).reason, "stale");
-console.log("ok: silence, restarts, copied keys, untrusted reports, containers, versions, observed shape and freshness");
+console.log("ok: silence, restarts, copied keys, untrusted reports, updates, containers, versions, observed shape and freshness");

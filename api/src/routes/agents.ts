@@ -1,15 +1,20 @@
-// Agent management for a signed-in person: make a code, look, disconnect.
+// Agent management for a signed-in person: make a code, look, update, disconnect.
 
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
+import { getCookie } from "hono/cookie";
 import { containerFacts } from "../agents/containers.js";
 import { isAgentProbe } from "../agents/policy.js";
+import { AGENT_VERSION } from "../agents/release.js";
 import { observedFrom } from "../agents/report.js";
 import { agentOf, agentView, codeHash, forget, newCode } from "../agents/store.js";
+import { lastUpdates, latestUpdates, startUpdates, stopUpdates, updatable, updatesRunning } from "../agents/updates.js";
 import { db } from "../db/index.js";
 import { agentEnrollments, agents, nodes } from "../db/schema.js";
 import { emitEvent } from "../events.js";
 import { endMonitoring } from "../health/incidents.js";
+import { clearSessionCookie, SESSION_COOKIE } from "../lib/cookie.js";
+import { confirmByCode, twoFactorOf } from "../lib/two-factor.js";
 import { mergeNodeMeta } from "./nodes.js";
 
 export const agentsRoutes = new Hono();
@@ -24,10 +29,40 @@ agentsRoutes.get("/", async c => {
   const rows = await db.select({ uid: nodes.uid, id: nodes.id, name: nodes.name, meta: nodes.meta })
     .from(agents).innerJoin(nodes, eq(nodes.uid, agents.nodeUid))
     .where(and(isNull(agents.revokedAt), isNull(nodes.archivedAt))).orderBy(nodes.name);
+  const last = await lastUpdates();
   return c.json(rows.flatMap(row => {
     const agent = agentOf(row.uid);
-    return agent ? [{ ...agentView(agent, row.meta.probe), nodeId: row.id, nodeName: row.name }] : [];
+    return agent ? [{ ...agentView(agent, row.meta.probe), nodeId: row.id, nodeName: row.name, lastUpdate: last.get(agent.id) }] : [];
   }));
+});
+
+agentsRoutes.get("/updates", async c => c.json(await latestUpdates()));
+
+// Whoever may change what runs on every host shows a code each time. A session
+// alone is not enough, and neither is an account that has no second step.
+agentsRoutes.post("/updates", async c => {
+  const body = await c.req.json().catch(() => null) as { agents?: unknown; version?: unknown; code?: unknown } | null;
+  const ids = Array.isArray(body?.agents) ? [...new Set(body.agents)] : [];
+  if (!ids.length || ids.length > 1000 || !ids.every(id => typeof id === "string")) return c.json({ error: "invalid" }, 400);
+  // The screen may be older than the server and have shown something else.
+  if (body!.version !== AGENT_VERSION) return c.json({ error: "version" }, 409);
+  const user = c.get("user");
+  if (!await twoFactorOf(user.id)) return c.json({ error: "two_factor_off" }, 409);
+  if (updatesRunning()) return c.json({ error: "running" }, 409);
+  const chosen = updatable(ids as string[]);
+  if (!chosen) return c.json({ error: "unavailable" }, 409);
+  const { result, left } = await confirmByCode(user.id, getCookie(c, SESSION_COOKIE)!, body!.code);
+  if (result === "signed_out") {
+    clearSessionCookie(c);
+    return c.json({ error: result }, 401);
+  }
+  if (result !== "ok") return c.json({ error: result, left }, 403);
+  return await startUpdates(chosen, user.username) ? c.json({ ok: true }, 202) : c.json({ error: "running" }, 409);
+});
+
+agentsRoutes.post("/updates/stop", async c => {
+  await stopUpdates();
+  return c.json({ ok: true });
 });
 
 // Read every few seconds while one node is open, so it answers from memory.
@@ -39,7 +74,7 @@ agentsRoutes.get(`/node/:uid${id}`, async c => {
     eq(agentEnrollments.nodeUid, uid), isNull(agentEnrollments.usedAt), gt(agentEnrollments.expiresAt, sql`now()`)));
   const agent = agentOf(uid);
   return c.json({
-    agent: agent ? { ...agentView(agent, node.meta.probe), observed: observedFrom(agent.report),
+    agent: agent ? { ...agentView(agent, node.meta.probe), observed: observedFrom(agent.report), lastUpdate: (await lastUpdates(agent.id)).get(agent.id),
       containers: agent.report.docker?.containers?.map(containerFacts) } : null,
     enrollment: waiting ?? null,
   });

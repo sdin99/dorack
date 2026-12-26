@@ -6,10 +6,11 @@
 
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { isAgentProbe, isReported } from "../agents/policy.js";
+import type { ProcessFacts } from "../agents/report.js";
 import { db } from "../db/index.js";
 import { marks, nodes } from "../db/schema.js";
 import { env } from "../lib/env.js";
-import { bootAfter, KEEP, MINUTE, Minutes, RUN_GAP, type MarkKind, type Row, type Sample } from "./samples.js";
+import { bootAfter, KEEP, KEEP_PROCESSES_DAYS, MINUTE, Minutes, RUN_GAP, type MarkCause, type MarkKind, type Row, type Sample } from "./samples.js";
 
 const EVERY_MS = 5_000;
 const FOLLOW_MS = 15_000;
@@ -25,10 +26,12 @@ let tidiedAt = 0;
 const heard = new Map<string, number>();
 // Silences that are in the database and not over.
 const silences = new Map<string, string>();
-type Mark = { nodeUid: string; kind: MarkKind; startedAt: Date; endedAt: Date | null };
+type Mark = { nodeUid: string; kind: MarkKind; startedAt: Date; endedAt: Date | null; cause?: MarkCause };
 let boots: Mark[] = [];
 // What the next beat has to write: silent since then, or heard again then.
-const news = new Map<string, { since: number } | { until: number }>();
+const news = new Map<string, { since: number; cause?: MarkCause } | { until: number }>();
+type Busiest = NonNullable<ProcessFacts["top"]>;
+let lists: { node_uid: string; at: string; list: Busiest }[] = [];
 
 /** A node answered and said this. */
 export function record(nodeUid: string, sample: Sample, at = Date.now()) {
@@ -40,11 +43,16 @@ export function record(nodeUid: string, sample: Sample, at = Date.now()) {
   minutes.add(nodeUid, sample, at);
 }
 
-/** A node that should answer does not. */
-export function silent(nodeUid: string) {
+/** What used a machine the most, once a minute. */
+export function recordProcesses(nodeUid: string, list: Busiest, at: number) {
+  if (timer) lists.push({ node_uid: nodeUid, at: new Date(at).toISOString(), list });
+}
+
+/** A node that should answer does not. It may have said why. */
+export function silent(nodeUid: string, cause?: MarkCause) {
   if (!timer || !run || silences.has(nodeUid) || news.has(nodeUid)) return;
   // While Dorack was away it could not have heard anybody.
-  news.set(nodeUid, { since: Math.max(heard.get(nodeUid) ?? 0, run.startedAt) });
+  news.set(nodeUid, { since: Math.max(heard.get(nodeUid) ?? 0, run.startedAt), cause });
 }
 
 /** Nobody expects it to answer any more, or it did. */
@@ -71,7 +79,7 @@ export async function stopUsage() {
   if (!timer) return;
   clearInterval(timer);
   timer = null;
-  await Promise.all([saveRows(minutes.take()), saveMarks(), extendRun(Date.now())])
+  await Promise.all([saveRows(minutes.take()), saveProcesses(), saveMarks(), extendRun(Date.now())])
     .catch(() => console.warn("[usage] the last minute was not saved"));
 }
 
@@ -81,6 +89,7 @@ async function beat() {
   try {
     const now = Date.now();
     await saveRows(minutes.take(now));
+    await saveProcesses();
     await saveMarks();
     if (now - followedAt >= FOLLOW_MS) {
       await extendRun(now);
@@ -111,9 +120,22 @@ async function saveRows(rows: Row[]) {
   }
 }
 
-async function insertMark({ nodeUid, kind, startedAt, endedAt }: Mark) {
-  const rows = await db.execute<{ id: string }>(sql`INSERT INTO monitoring.marks (node_uid, kind, started_at, ended_at)
-    SELECT uid, ${kind}, ${startedAt.toISOString()}::timestamptz, ${endedAt?.toISOString() ?? null}::timestamptz
+async function saveProcesses() {
+  const rows = lists.splice(0);
+  if (!rows.length) return;
+  try {
+    await db.execute(sql`INSERT INTO monitoring.processes
+      SELECT r.* FROM jsonb_populate_recordset(NULL::monitoring.processes, ${JSON.stringify(rows)}::jsonb) r
+      JOIN inventory.nodes n ON n.uid = r.node_uid ON CONFLICT DO NOTHING`);
+  } catch (e) {
+    lists = [...rows, ...lists].slice(-5000);
+    throw e;
+  }
+}
+
+async function insertMark({ nodeUid, kind, startedAt, endedAt, cause }: Mark) {
+  const rows = await db.execute<{ id: string }>(sql`INSERT INTO monitoring.marks (node_uid, kind, started_at, ended_at, cause)
+    SELECT uid, ${kind}, ${startedAt.toISOString()}::timestamptz, ${endedAt?.toISOString() ?? null}::timestamptz, ${cause ?? null}
     FROM inventory.nodes WHERE uid = ${nodeUid} ON CONFLICT DO NOTHING RETURNING id`);
   return rows[0]?.id;
 }
@@ -128,7 +150,7 @@ async function saveMarks() {
   }
   for (const [nodeUid, change] of [...news]) {
     if ("since" in change) {
-      const id = await insertMark({ nodeUid, kind: "silent", startedAt: new Date(change.since), endedAt: null });
+      const id = await insertMark({ nodeUid, kind: "silent", startedAt: new Date(change.since), endedAt: null, cause: change.cause });
       if (id) silences.set(nodeUid, id);
     } else {
       await endMark(silences.get(nodeUid)!, change.until);
@@ -181,22 +203,30 @@ async function followNodes(now: number) {
 /** A machine whose readings are kept: it has an agent or node_exporter. */
 export const hasUsage = (probe: unknown) => isAgentProbe(probe) || (!isReported(probe) && (probe as { type?: string } | null)?.type === "system");
 
+// How the rows of ten minutes, or of an hour, become one.
+const THIN: [column: string, how: "avg" | "max" | "sum"][] = [["busy", "avg"], ["busy_max", "max"], ["memory", "avg"], ["memory_max", "max"], ["memory_total", "max"],
+  ["disk", "avg"], ["disk_total", "max"], ["net_in", "avg"], ["net_in_max", "max"], ["net_out", "avg"], ["net_out_max", "max"],
+  ["disk_read", "avg"], ["disk_read_max", "max"], ["disk_write", "avg"], ["disk_write_max", "max"], ["oom", "sum"]];
+const columns = sql.raw(THIN.map(([name]) => name).join(", "));
+const together = sql.raw(THIN.map(([name, how]) => `${how}(${name})`).join(", "));
+const rewritten = sql.raw(THIN.map(([name]) => `${name} = excluded.${name}`).join(", "));
+
 // Old rows make room for one that stands for them all. Late rows count too,
 // so the last hours are written again.
 async function tidy(first: boolean) {
   for (const [step, hours] of [[10, 2], [60, 3]] as const) {
     const bin = (at: ReturnType<typeof sql>) => sql`date_bin(make_interval(mins => ${step}::int), ${at}, 'epoch')`;
-    const thin = (since: ReturnType<typeof sql>, otherwise: ReturnType<typeof sql>) => db.execute(sql`INSERT INTO monitoring.usage
-      SELECT ${step}::smallint, node_uid, ${bin(sql`at`)}, gpu, avg(busy), max(busy_max), avg(memory), max(memory_max), max(memory_total), avg(disk), max(disk_total)
+    const thin = (since: ReturnType<typeof sql>, otherwise: ReturnType<typeof sql>) => db.execute(sql`INSERT INTO monitoring.usage (step, node_uid, at, gpu, ${columns})
+      SELECT ${step}::smallint, node_uid, ${bin(sql`at`)}, gpu, ${together}
       FROM monitoring.usage WHERE step = 1 AND at >= ${since} AND at < ${bin(sql`now()`)} GROUP BY 2, 3, 4
       ON CONFLICT (step, node_uid, at, gpu) DO ${otherwise}`);
     // Dorack may have been away before it could do this.
     if (first) await thin(sql`'-infinity'`, sql`NOTHING`);
-    await thin(sql`${bin(sql`now()`)} - make_interval(hours => ${hours}::int)`, sql`UPDATE SET busy = excluded.busy, busy_max = excluded.busy_max,
-      memory = excluded.memory, memory_max = excluded.memory_max, memory_total = excluded.memory_total, disk = excluded.disk, disk_total = excluded.disk_total`);
+    await thin(sql`${bin(sql`now()`)} - make_interval(hours => ${hours}::int)`, sql`UPDATE SET ${rewritten}`);
   }
   for (const [step, hours] of KEEP) {
     await db.execute(sql`DELETE FROM monitoring.usage WHERE step = ${step} AND at < now() - make_interval(hours => ${hours}::int)`);
   }
+  await db.execute(sql`DELETE FROM monitoring.processes WHERE at < now() - make_interval(days => ${KEEP_PROCESSES_DAYS}::int)`);
   await db.execute(sql`DELETE FROM monitoring.marks WHERE ended_at < now() - make_interval(hours => ${KEEP[2][1]}::int)`);
 }

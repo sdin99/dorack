@@ -21,6 +21,8 @@ export const en = {
     ready: "Ready: {{value}}",
     http: "HTTP {{value}}",
     agentLost: "Agent signal lost",
+    hostShutdown: "The host said it was shutting down",
+    agentQuit: "The agent said it was being stopped",
     k8sError: "Kubernetes API error {{value}}",
     proxmoxError: "Proxmox API error {{value}}",
     exporterError: "node_exporter error {{value}}",

@@ -3,6 +3,7 @@
 
 import { gibFromBytes, humanizeUptime } from "../health/adapters/system.js";
 import { DOCKER_STATES, versionsOf, type DockerFacts } from "./containers.js";
+import { UPDATE_RESULTS, type UpdateFacts } from "./release.js";
 
 export interface HostFacts {
   name?: string;
@@ -35,6 +36,20 @@ export interface HostMetrics {
   diskTotal?: number;
   uptimeSeconds?: number;
   gpus?: GpuFacts[];
+  /** Bytes per second since the report before. */
+  netIn?: number;
+  netOut?: number;
+  diskRead?: number;
+  diskWrite?: number;
+  /** Programs that Linux ended for want of memory, since it started. */
+  oomKills?: number;
+}
+
+/** What uses a host the most. Names only: a command line may hold a password. */
+export interface ProcessFacts {
+  // "hidden" when the host shows an account nothing but its own processes.
+  state: "on" | "hidden";
+  top?: { name: string; service?: string; container?: boolean; count: number; cpu: number; memory: number }[];
 }
 
 export interface AgentReport {
@@ -45,6 +60,12 @@ export interface AgentReport {
   // Sent along with it, and whenever it changed.
   docker?: DockerFacts;
   metrics: HostMetrics;
+  // Once a minute, if somebody allowed it on that host.
+  processes?: ProcessFacts;
+  // Whenever it changed. An agent before 0.4.0 has none.
+  update?: UpdateFacts;
+  // In the last report before the agent, or its whole host, is stopped.
+  stopping?: "agent" | "host";
 }
 
 type Bag = Record<string, unknown>;
@@ -111,6 +132,27 @@ function gpuFacts(value: unknown): GpuFacts[] | undefined {
   return gpus.length ? gpus : undefined;
 }
 
+// Anybody on a host can name a program. What follows the @ of a service is
+// often a customer or a user.
+function processFacts(value: unknown): ProcessFacts | undefined {
+  const p = bag(value);
+  if (p.state === "hidden") return { state: "hidden" };
+  if (p.state !== "on") return undefined;
+  const top = (Array.isArray(p.top) ? p.top.slice(0, 8) : []).map(bag).flatMap(({ name, service, container, count, cpu, memory }) => {
+    const called = text(name, 64);
+    return called ? [present({ name: called, service: text(typeof service === "string" ? service.split("@")[0] : undefined, 64),
+      container: container === true || undefined, count: amount(count, 1_000_000) ?? 1, cpu: amount(cpu, 100) ?? 0, memory: amount(memory) ?? 0 })] : [];
+  });
+  return { state: "on", top };
+}
+
+function updateFacts(value: unknown): UpdateFacts | undefined {
+  const u = bag(value), state = (["on", "off", "http"] as const).find(state => state === u.state);
+  if (!state) return undefined;
+  const version = typeof u.version === "string" && /^\d{1,5}(\.\d{1,5}){2}$/.test(u.version) ? u.version : undefined;
+  return present({ state, version, result: version ? UPDATE_RESULTS.find(result => result === u.result) : undefined });
+}
+
 export function readReport(value: unknown): AgentReport | null {
   const r = bag(value), m = bag(r.metrics);
   const instance = typeof r.instance === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(r.instance) ? r.instance : undefined;
@@ -123,7 +165,11 @@ export function readReport(value: unknown): AgentReport | null {
       memoryUsed: amount(m.memoryUsed), memoryTotal: amount(m.memoryTotal),
       diskUsed: amount(m.diskUsed), diskTotal: amount(m.diskTotal),
       uptimeSeconds: amount(m.uptimeSeconds), gpus: gpuFacts(m.gpus),
+      netIn: amount(m.netIn), netOut: amount(m.netOut), diskRead: amount(m.diskRead), diskWrite: amount(m.diskWrite),
+      oomKills: amount(m.oomKills),
     }),
+    processes: processFacts(r.processes), update: updateFacts(r.update),
+    stopping: (["agent", "host"] as const).find(what => what === r.stopping),
   });
 }
 

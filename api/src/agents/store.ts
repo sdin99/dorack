@@ -7,11 +7,12 @@
 import { createHash, createPublicKey, randomBytes, verify, type KeyObject } from "node:crypto";
 import { and, eq, isNull, lt, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
-import { agentEnrollments, agents } from "../db/schema.js";
+import { agentEnrollments, agents, agentUpdates } from "../db/schema.js";
 import {
   agentState, agentStatus, DEFAULT_LOST_AFTER_MS, DUPLICATE_FOR_MS, isAgentProbe, SAVE_EVERY_MS, takesTurns, type AgentState,
 } from "./policy.js";
-import { readReport, type AgentReport, type HostMetrics } from "./report.js";
+import type { UpdateResult } from "./release.js";
+import { readReport, type AgentReport, type HostMetrics, type ProcessFacts } from "./report.js";
 
 type Row = typeof agents.$inferSelect;
 export interface Live {
@@ -26,7 +27,9 @@ export interface Live {
   lastSeenAt: Date | null;
   report: Partial<AgentReport>;
   /** Readings that agents/monitor.ts has not passed on to the history yet. */
-  unread: { at: number; metrics: HostMetrics }[];
+  unread: { at: number; metrics: HostMetrics; oom?: number; processes?: ProcessFacts }[];
+  /** The version it is being asked to install, see agents/updates.ts. */
+  asked?: { version: string; tried: boolean; result?: UpdateResult };
   instances: Map<string, number>;
   duplicateUntil: number;
   port?: { at: number; target: string; open: boolean };
@@ -81,6 +84,7 @@ export function forget(id: string) {
 }
 
 export const agentOf = (nodeUid: string) => byNode.get(nodeUid);
+export const agentById = (id: string) => live.get(id);
 
 export async function loadAgents() {
   for (const row of await db.select().from(agents).where(isNull(agents.revokedAt))) {
@@ -110,17 +114,31 @@ export async function acceptReport(id: string, number: string, signature: string
 
   const now = clock(), last = agent.report;
   if (takesTurns(agent.instances, last.instance, report.instance, now)) agent.duplicateUntil = now + DUPLICATE_FOR_MS;
-  const differs = (key: "host" | "docker") => report[key] && JSON.stringify(report[key]) !== JSON.stringify(last[key]);
-  if (report.version !== last.version || differs("host") || differs("docker")) agent.changed = true;
-  agent.report = { ...report, host: report.host ?? last.host, docker: report.docker ?? last.docker };
+  const differs = (key: "host" | "docker" | "update") => report[key] && JSON.stringify(report[key]) !== JSON.stringify(last[key]);
+  if (report.version !== last.version || differs("host") || differs("docker") || differs("update") || report.stopping) agent.changed = true;
+  // One that has just started says in its first report what it is allowed to do.
+  const same = report.instance === last.instance;
+  agent.report = { ...report, host: report.host ?? last.host, docker: report.docker ?? last.docker,
+    processes: report.processes ?? (same ? last.processes : undefined), update: report.update ?? (same ? last.update : undefined) };
+  const { asked } = agent, said = report.update;
+  if (asked && said?.version === asked.version) {
+    if (said.result === "trying") asked.tried = true;
+    // Before that, it may still be telling how an earlier try ended.
+    else if (asked.tried) asked.result = said.result;
+  }
   // What it said just before a restart may not have been saved.
   const full = !agent.report.host || (agent.seenAt === undefined && !report.host);
   agent.seenAt = now;
   agent.lastSeenAt = new Date();
-  agent.unread = [...agent.unread.slice(-29), { at: agent.lastSeenAt.getTime(), metrics: report.metrics }];
+  // The count starts over with the host.
+  const kills = report.metrics.oomKills, before = last.metrics?.oomKills;
+  const oom = kills === undefined || before === undefined ? undefined : kills >= before ? kills - before : kills;
+  agent.unread = [...agent.unread.slice(-29), { at: agent.lastSeenAt.getTime(), metrics: report.metrics, oom, processes: report.processes }];
   agent.number = newNumber();
   delete agent.port;
-  return { status: 200, body: { next: agent.number, ...(full && { full: true }) } };
+  // A number and nothing else. What comes of it is up to that host.
+  const update = asked && !asked.tried && !report.stopping ? asked.version : undefined;
+  return { status: 200, body: { next: agent.number, ...(full && { full: true }), ...(update && { update }) } };
 }
 
 export async function saveAgents() {
@@ -137,6 +155,7 @@ export async function saveAgents() {
 
 // Expired codes and disconnected agents answer with a reason for a while.
 export async function pruneAgents() {
+  await db.delete(agentUpdates).where(lt(agentUpdates.endedAt, sql`now() - interval '1 year'`));
   await db.delete(agentEnrollments).where(lt(agentEnrollments.expiresAt, sql`now() - interval '1 day'`));
   await db.delete(agents).where(lt(agents.revokedAt, sql`now() - interval '30 days'`));
 }
@@ -148,16 +167,18 @@ export function stateOf(agent: Live | undefined, probe: unknown): AgentState {
     quietMs: now - Math.max(agent.seenAt ?? 0, listeningSince),
     reported: agent.seenAt !== undefined && agent.seenAt >= listeningSince,
     lostAfterMs: (isAgentProbe(probe) && probe.lostAfterMs) || DEFAULT_LOST_AFTER_MS,
-    duplicate: agent.duplicateUntil > now, hostAnswers: agent.port?.open,
+    duplicate: agent.duplicateUntil > now, hostAnswers: agent.port?.open, stopping: agent.report.stopping,
   });
 }
 
 export function agentView(agent: Live, probe: unknown) {
-  const { instance: _process, version, host, metrics, docker } = agent.report;
+  const { instance: _process, version, host, metrics, docker, processes, update } = agent.report;
   const state = stateOf(agent, probe);
   return {
     id: agent.id, nodeUid: agent.nodeUid, state, status: agentStatus[state].status,
     version, host, metrics, docker: docker && { state: docker.state, engine: docker.engine, total: docker.total },
+    // Only whether there is a list. An agent before 0.4.0 has neither.
+    processes: processes?.state ?? (update ? "off" as const : undefined), update,
     connectedAt: agent.connectedAt, lastSeenAt: agent.lastSeenAt,
   };
 }

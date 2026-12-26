@@ -1,0 +1,30 @@
+// The release of dorack-agent that goes with this Dorack. The install command
+// and the updates both use it. Pure, and shared with the web app.
+export const AGENT_VERSION = "0.4.0";
+
+/** Where one host stands while several are updated. */
+export type UpdateState = "queued" | "sent" | "done" | "failed" | "stopped";
+/** What an agent says of the last version it was asked for. */
+export const UPDATE_RESULTS = ["trying", "updated", "download", "signature", "older", "failed_before", "stopped", "silent", "error"] as const;
+export type UpdateResult = typeof UPDATE_RESULTS[number];
+export interface UpdateFacts {
+  // "http" when it is allowed there, but others could forge a request.
+  state: "on" | "off" | "http";
+  // The last one that was asked for, and what came of it.
+  version?: string;
+  result?: UpdateResult;
+}
+
+const numbers = (version: unknown) => typeof version === "string" && /^\d{1,5}(\.\d{1,5}){2}$/.test(version) ? version.split(".").map(Number) : null;
+
+/** Only between plain versions. A build without one is neither older nor newer. */
+export function newer(a: unknown, b: unknown) {
+  const x = numbers(a), y = numbers(b);
+  if (!x || !y) return false;
+  const i = x.findIndex((n, i) => n !== y[i]);
+  return i >= 0 && x[i] > y[i];
+}
+
+/** How a host gets this release: by a button here, or only by a command there. */
+export const wayToUpdate = (agent: { version?: string; update?: Pick<UpdateFacts, "state"> }) =>
+  !newer(AGENT_VERSION, agent.version) ? null : agent.update?.state === "on" ? "button" as const : "command" as const;

@@ -17,6 +17,8 @@ export const ko: Words = {
     ready: "준비됨: {{value}}",
     http: "HTTP {{value}}",
     agentLost: "에이전트 연결 끊김",
+    hostShutdown: "서버 종료 신호 수신",
+    agentQuit: "에이전트 중지 신호 수신",
     k8sError: "쿠버네티스 API 오류 {{value}}",
     proxmoxError: "Proxmox API 오류 {{value}}",
     exporterError: "node_exporter 오류 {{value}}",

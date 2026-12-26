@@ -10,16 +10,25 @@ export interface Unit {
   memoryTotal?: number;
   disk?: number;
   diskTotal?: number;
+  /** Bytes per second. Only the machine itself has these. */
+  netIn?: number;
+  netOut?: number;
+  diskRead?: number;
+  diskWrite?: number;
 }
-export interface Sample extends Unit { gpus?: Unit[]; uptimeSeconds?: number }
+/** `oom` is how many programs Linux ended for want of memory since the reading before. */
+export interface Sample extends Unit { gpus?: Unit[]; uptimeSeconds?: number; oom?: number }
 
 /** What a graph can say for certain. Silence may be a failure or somebody's wish. */
 export type MarkKind = "run" | "silent" | "maintenance" | "boot";
+/** What said that it was being stopped before it went silent. */
+export type MarkCause = "host" | "agent";
 
 export const MINUTE = 60_000;
 // Minutes per row, and how long such rows stay. An hour more than people can
 // ask for, so the oldest point of a graph is there too.
 export const KEEP = [[1, 25], [10, 8 * 24], [60, 366 * 24]] as const;
+export const KEEP_PROCESSES_DAYS = 7;
 
 export const RANGES = {
   "1h": { hours: 1, step: 1, every: 1 },
@@ -36,11 +45,13 @@ const share = (used?: number, total?: number) => used === undefined || !total ? 
 const gib = (bytes?: number) => bytes ? bytes / 2 ** 30 : undefined;
 type Bytes = {
   cpuPercent?: number; memoryUsed?: number; memoryTotal?: number; diskUsed?: number; diskTotal?: number; uptimeSeconds?: number;
+  netIn?: number; netOut?: number; diskRead?: number; diskWrite?: number;
   gpus?: { percent?: number; memoryUsed?: number; memoryTotal?: number }[];
 };
 export const sampleOf = (m: Bytes): Sample => ({
   busy: m.cpuPercent, memory: share(m.memoryUsed, m.memoryTotal), memoryTotal: gib(m.memoryTotal),
   disk: share(m.diskUsed, m.diskTotal), diskTotal: gib(m.diskTotal), uptimeSeconds: m.uptimeSeconds,
+  netIn: m.netIn, netOut: m.netOut, diskRead: m.diskRead, diskWrite: m.diskWrite,
   gpus: m.gpus?.map(g => ({ busy: g.percent, memory: share(g.memoryUsed, g.memoryTotal), memoryTotal: gib(g.memoryTotal) })),
 });
 
@@ -48,6 +59,9 @@ export interface Row {
   step: number; node_uid: string; at: string; gpu: number;
   busy: number | null; busy_max: number | null; memory: number | null; memory_max: number | null; memory_total: number | null;
   disk: number | null; disk_total: number | null;
+  net_in: number | null; net_in_max: number | null; net_out: number | null; net_out_max: number | null;
+  disk_read: number | null; disk_read_max: number | null; disk_write: number | null; disk_write_max: number | null;
+  oom: number | null;
 }
 
 class Mean {
@@ -66,9 +80,15 @@ class Tally {
   busy = new Mean();
   memory = new Mean();
   disk = new Mean();
+  netIn = new Mean();
+  netOut = new Mean();
+  diskRead = new Mean();
+  diskWrite = new Mean();
+  oom: number | null = null;
   last: Unit = {};
-  add(unit: Unit) {
-    for (const key of ["busy", "memory", "disk"] as const) this[key].add(unit[key]);
+  add(unit: Unit & { oom?: number }) {
+    for (const key of ["busy", "memory", "disk", "netIn", "netOut", "diskRead", "diskWrite"] as const) this[key].add(unit[key]);
+    if (unit.oom !== undefined) this.oom = (this.oom ?? 0) + unit.oom;
     this.last = unit;
   }
 }
@@ -89,11 +109,13 @@ export class Minutes {
   private close(nodeUid: string) {
     const { minute, tallies } = this.open.get(nodeUid)!;
     this.open.delete(nodeUid);
-    tallies.forEach(({ busy, memory, disk, last }, gpu) => {
-      if (busy.max === null && memory.max === null && disk.max === null) return;
+    tallies.forEach(({ busy, memory, disk, netIn, netOut, diskRead, diskWrite, oom, last }, gpu) => {
+      if ([busy, memory, disk, netIn, diskRead].every(mean => mean.max === null)) return;
       this.done.push({ step: 1, node_uid: nodeUid, at: new Date(minute * MINUTE).toISOString(), gpu,
         busy: busy.value, busy_max: busy.max, memory: memory.value, memory_max: memory.max, memory_total: last.memoryTotal ?? null,
-        disk: disk.value, disk_total: last.diskTotal ?? null });
+        disk: disk.value, disk_total: last.diskTotal ?? null,
+        net_in: netIn.value, net_in_max: netIn.max, net_out: netOut.value, net_out_max: netOut.max,
+        disk_read: diskRead.value, disk_read_max: diskRead.max, disk_write: diskWrite.value, disk_write_max: diskWrite.max, oom });
     });
   }
 

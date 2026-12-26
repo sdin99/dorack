@@ -14,13 +14,14 @@ import type { HealthRecord, HealthStatus } from "../health/types.js";
 import { env } from "../lib/env.js";
 import { containerFacts } from "./containers.js";
 import {
-  agentStatus, CONTAINER_DOWN_AFTER_MS, containerState, isAgentProbe, isContainerProbe, SAVE_EVERY_MS,
+  agentStatus, CONTAINER_DOWN_AFTER_MS, containerState, isAgentProbe, isContainerProbe, isSilent, SAVE_EVERY_MS,
   type AgentProbe, type ContainerProbe,
 } from "./policy.js";
 import { observedFrom } from "./report.js";
-import { heardAgain, record, silent } from "../usage/runtime.js";
+import { heardAgain, record, recordProcesses, silent } from "../usage/runtime.js";
 import { sampleOf } from "../usage/samples.js";
 import { agentOf, clock, loadAgents, restartWait, saveAgents, stateOf, type Live } from "./store.js";
+import { advanceUpdates, loadUpdates } from "./updates.js";
 
 type NodeRow = typeof nodes.$inferSelect;
 type Observed = Record<string, unknown> & { health?: HealthRecord & { awaitingCheck?: boolean } };
@@ -37,7 +38,7 @@ export function startAgentMonitor() {
   if (timer) return;
   restartWait();
   beat = clock();
-  void loadAgents().catch(e => console.error("[agents] load failed:", e));
+  void loadAgents().then(loadUpdates).catch(e => console.error("[agents] load failed:", e));
   timer = setInterval(() => void tick(), EVERY_MS);
 }
 
@@ -55,6 +56,7 @@ async function tick() {
   running = true;
   try {
     await saveAgents();
+    await advanceUpdates();
     if (!env.HEALTH_ENABLED) return;
     const rows = await db.select().from(nodes).where(and(isNull(nodes.archivedAt),
       sql`${nodes.meta}->'probe'->>'transport' in ('agent', 'container')`));
@@ -75,7 +77,7 @@ async function tryPort(node: NodeRow, agent: Live, probe: AgentProbe) {
   const result = await tcpAdapter.probe({ type: "tcp", host: probe.host, port: probe.checkPort },
     { node, signal: AbortSignal.timeout(timeoutMs), timeoutMs });
   // A report that arrived meanwhile has settled the question.
-  if (["lost", "stopped"].includes(stateOf(agent, probe))) agent.port = { at: clock(), target, open: result.status === "ok" };
+  if (isSilent(stateOf(agent, probe))) agent.port = { at: clock(), target, open: result.status === "ok" };
 }
 
 // Readings are added to those before. A GPU that is gone must not stay.
@@ -90,7 +92,7 @@ async function judge(node: NodeRow) {
   }
   if (isContainerProbe(probe)) return judgeContainer(node, probe);
   if (!isAgentProbe(probe)) return;
-  if (agent && ["lost", "stopped"].includes(stateOf(agent, probe))) {
+  if (agent && isSilent(stateOf(agent, probe))) {
     if (probe.checkPort) await tryPort(node, agent, probe);
     else delete agent.port;
   }
@@ -98,8 +100,12 @@ async function judge(node: NodeRow) {
   if (state === "waiting") return;
   const heard = state === "ok" || state === "duplicate";
   // Two machines that take turns would leave one history that is true of neither.
-  if (state === "ok" || state === "late") for (const { at, metrics } of readings) record(node.uid, sampleOf(metrics), at);
-  else if (state === "lost" || state === "stopped") silent(node.uid);
+  if (state === "ok" || state === "late") {
+    for (const { at, metrics, oom, processes } of readings) {
+      record(node.uid, { ...sampleOf(metrics), oom }, at);
+      if (processes?.top?.length) recordProcesses(node.uid, processes.top, at);
+    }
+  } else if (isSilent(state)) silent(node.uid, state === "shutdown" ? "host" : state === "quit" ? "agent" : undefined);
   else heardAgain(node.uid);
   await save(node, agentStatus[state], agent && heard ? { ...withoutGpus, ...observedFrom(agent.report) } : {});
 }
