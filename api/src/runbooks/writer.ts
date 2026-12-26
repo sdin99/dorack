@@ -4,7 +4,7 @@
 
 import { writeFile, rename, mkdir } from "node:fs/promises";
 import path from "node:path";
-import matter from "gray-matter";
+import { writeFrontMatter } from "./front-matter.js";
 import type { RunbookRow } from "./loader.js";
 
 export function pathForId(dir: string, id: string): string {
@@ -43,7 +43,7 @@ export async function writeRow(dir: string, row: RunbookRow): Promise<string> {
   // \n". The loader strips exactly one trailing \n, so user trailing blank
   // lines round-trip 1:1 instead of getting silently eaten by the writer's
   // single-\n cap.
-  const body = matter.stringify(row.markdown + "\n", fm);
+  const body = writeFrontMatter(row.markdown + "\n", fm);
   const tmp = `${target}.tmp`;
   await writeFile(tmp, body, "utf8");
   await rename(tmp, target);

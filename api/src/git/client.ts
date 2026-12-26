@@ -12,11 +12,11 @@
 //   - No shell escape surface.
 
 import git from "isomorphic-git";
-import matter from "gray-matter";
 import nodeHttp from "isomorphic-git/http/node";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { withLock, treeLockKey } from "../lib/locks.js";
+import { readFrontMatter } from "../runbooks/front-matter.js";
 
 export interface GitConfig {
   remote: string;
@@ -489,7 +489,7 @@ export class GitClient {
           const oid = await z.oid();
           if (oid === (await x?.oid()) || oid === (await y?.oid())) return undefined;
           if (!path.endsWith(".md")) return { path, valid: false };
-          try { matter(Buffer.from((await z.content())!).toString("utf8"), {}); return { path, valid: true }; }
+          try { readFrontMatter(Buffer.from((await z.content())!).toString("utf8")); return { path, valid: true }; }
           catch { return { path, valid: false }; }
         },
         reduce: async (parent, children) => [...(parent ? [parent] : []), ...children.flat()],
