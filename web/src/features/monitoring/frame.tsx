@@ -13,21 +13,25 @@ export type Tab = keyof typeof TABS;
 
 /** What is being looked at stays in the address, so that a reload or a link shows the same. */
 export function useAddress() {
-  const location = useLocation(), navigate = useNavigate(), params = useMemo(() => new URLSearchParams(location.search), [location.search]);
+  const { pathname, search: drawn } = useLocation(), navigate = useNavigate(), params = useMemo(() => new URLSearchParams(drawn), [drawn]);
+  // A change goes on top of what the browser has now. What was last drawn may be older than that, and
+  // the field above the servers, whose text follows a moment later, would close what was just opened.
+  const now = () => new URLSearchParams(window.location.search), kept = () => window.history.state?.usr ?? {};
   const changed = (changes: Record<string, string | string[] | undefined>) => {
-    const next = new URLSearchParams(location.search);
+    const next = now();
     for (const [key, value] of Object.entries(changes)) {
       next.delete(key);
       for (const one of [value ?? []].flat()) if (one) next.append(key, one);
     }
     return next.toString();
   };
-  const go = (search: string, options: { replace: boolean; state: unknown }) => navigate({ pathname: location.pathname, search }, options);
-  const set = (changes: Parameters<typeof changed>[0]) => go(changed(changes), { replace: true, state: location.state });
+  // Nor does it bring back a page that was just left.
+  const go = (search: string, options: { replace: boolean; state: unknown }) => { if (window.location.pathname === pathname) navigate({ pathname, search }, options); };
+  const set = (changes: Parameters<typeof changed>[0]) => go(changed(changes), { replace: true, state: kept() });
   // What opens in front gets an entry of its own in the history, so that Back closes it and nothing else.
   const open = (key: string, value?: string, also: Record<string, string> = {}) => {
-    const without = changed({ ...also, [key]: undefined }), { from, ...state } = location.state ?? {};
-    if (value && params.get(key)) set({ [key]: value });
+    const without = changed({ ...also, [key]: undefined }), { from, ...state } = kept();
+    if (value && now().get(key)) set({ [key]: value });
     else if (value) go(changed({ ...also, [key]: value }), { replace: false, state: { ...state, from: without } });
     else if (from === without) navigate(-1);
     else go(without, { replace: true, state });
