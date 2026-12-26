@@ -77,6 +77,7 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 .topbar-actions { display: flex; gap: 2px; align-items: center; }
 
 .dorack-logo { display: block; color: var(--fg-1); }
+@media (forced-colors: active) { .dorack-logo { color: CanvasText; } }
 .topbar-brand {
   display: flex;
   align-items: center;
