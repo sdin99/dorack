@@ -84,7 +84,7 @@ assert.deepEqual(outside({ from: T, to: T + 60 * MIN }, [{ from: T + 20 * MIN, t
 assert.deepEqual(outside({ from: T, to: T + 30_000 }, []), [], "one late answer is no silence");
 
 // Every range finds rows that are still there.
-for (const { hours, step } of Object.values(RANGES)) assert.ok(KEEP.find(([kept]) => kept === step)[1] > hours);
+for (const { hours, step } of Object.values(RANGES)) assert.ok((KEEP.find(([kept]) => kept === step)?.[1] ?? Infinity) > hours);
 assert.ok(isRange("24h") && !isRange("toString") && !isRange("2h") && !isRange(undefined));
 
 // ── The graph ──

@@ -5,11 +5,12 @@
 // assumes a single api replica.
 
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
-import { isAgentProbe, isReported } from "../agents/policy.js";
+import { hasUsage } from "../agents/policy.js";
 import type { ProcessFacts } from "../agents/report.js";
 import { db } from "../db/index.js";
 import { marks, nodes } from "../db/schema.js";
 import { env } from "../lib/env.js";
+import { keepDays, keepMinutes, recordEvents } from "./record-events.js";
 import { bootAfter, KEEP, KEEP_PROCESSES_DAYS, MINUTE, Minutes, RUN_GAP, type MarkCause, type MarkKind, type Row, type Sample } from "./samples.js";
 
 const EVERY_MS = 5_000;
@@ -24,8 +25,11 @@ let tidiedAt = 0;
 
 // When each node was last heard, to know a restart from a clock that was set.
 const heard = new Map<string, number>();
+// What each node said last. The page that shows them all reads it from here.
+const latest = new Map<string, { at: number; sample: Sample }>();
+type Silence = { id: string; since: number; cause?: MarkCause };
 // Silences that are in the database and not over.
-const silences = new Map<string, string>();
+const silences = new Map<string, Silence>();
 type Mark = { nodeUid: string; kind: MarkKind; startedAt: Date; endedAt: Date | null; cause?: MarkCause };
 let boots: Mark[] = [];
 // What the next beat has to write: silent since then, or heard again then.
@@ -39,8 +43,16 @@ export function record(nodeUid: string, sample: Sample, at = Date.now()) {
   const boot = bootAfter(sample.uptimeSeconds, at, heard.get(nodeUid));
   if (boot) boots.push({ nodeUid, kind: "boot", startedAt: new Date(boot), endedAt: new Date(boot) });
   heard.set(nodeUid, at);
+  latest.set(nodeUid, { at, sample });
   heardAgain(nodeUid, at);
   minutes.add(nodeUid, sample, at);
+}
+
+/** What every machine said last, and which of them say nothing. */
+export function liveValues(now = Date.now()) {
+  // One that was archived or watched in another way leaves its last word here.
+  for (const [uid, { at }] of latest) if (now - at > 10 * MINUTE) latest.delete(uid);
+  return { latest, silences: silences as ReadonlyMap<string, Silence> };
 }
 
 /** What used a machine the most, once a minute. */
@@ -70,7 +82,9 @@ export async function startUsage() {
       UNION ALL SELECT node_uid, started_at + interval '2 minutes' FROM monitoring.marks WHERE kind = 'boot'
     ) seen GROUP BY node_uid`);
   for (const row of known) heard.set(row.node_uid, Date.parse(row.at));
-  for (const row of await db.select().from(marks).where(and(eq(marks.kind, "silent"), isNull(marks.endedAt)))) silences.set(row.nodeUid!, row.id);
+  for (const row of await db.select().from(marks).where(and(eq(marks.kind, "silent"), isNull(marks.endedAt)))) {
+    silences.set(row.nodeUid!, { id: row.id, since: row.startedAt.getTime(), cause: row.cause ?? undefined });
+  }
   await extendRun(Date.now());
   timer = setInterval(() => void beat(), EVERY_MS);
 }
@@ -94,6 +108,8 @@ async function beat() {
     if (now - followedAt >= FOLLOW_MS) {
       await extendRun(now);
       await followNodes(now);
+      await recordEvents(now);
+      await keepMinutes(now);
       followedAt = now;
     }
     if (now - tidiedAt >= TIDY_MS) {
@@ -151,9 +167,9 @@ async function saveMarks() {
   for (const [nodeUid, change] of [...news]) {
     if ("since" in change) {
       const id = await insertMark({ nodeUid, kind: "silent", startedAt: new Date(change.since), endedAt: null, cause: change.cause });
-      if (id) silences.set(nodeUid, id);
+      if (id) silences.set(nodeUid, { id, since: change.since, cause: change.cause });
     } else {
-      await endMark(silences.get(nodeUid)!, change.until);
+      await endMark(silences.get(nodeUid)!.id, change.until);
       silences.delete(nodeUid);
     }
     // It may have been heard while this was being written.
@@ -200,8 +216,8 @@ async function followNodes(now: number) {
   }
 }
 
-/** A machine whose readings are kept: it has an agent or node_exporter. */
-export const hasUsage = (probe: unknown) => isAgentProbe(probe) || (!isReported(probe) && (probe as { type?: string } | null)?.type === "system");
+/** After the time to keep was changed, do not wait for the next round. */
+export const tidySoon = () => { tidiedAt = Math.min(tidiedAt, 1); };
 
 // How the rows of ten minutes, or of an hour, become one.
 const THIN: [column: string, how: "avg" | "max" | "sum"][] = [["busy", "avg"], ["busy_max", "max"], ["memory", "avg"], ["memory_max", "max"], ["memory_total", "max"],
@@ -214,6 +230,7 @@ const rewritten = sql.raw(THIN.map(([name]) => `${name} = excluded.${name}`).joi
 // Old rows make room for one that stands for them all. Late rows count too,
 // so the last hours are written again.
 async function tidy(first: boolean) {
+  const days = await keepDays();
   for (const [step, hours] of [[10, 2], [60, 3]] as const) {
     const bin = (at: ReturnType<typeof sql>) => sql`date_bin(make_interval(mins => ${step}::int), ${at}, 'epoch')`;
     const thin = (since: ReturnType<typeof sql>, otherwise: ReturnType<typeof sql>) => db.execute(sql`INSERT INTO monitoring.usage (step, node_uid, at, gpu, ${columns})
@@ -227,6 +244,7 @@ async function tidy(first: boolean) {
   for (const [step, hours] of KEEP) {
     await db.execute(sql`DELETE FROM monitoring.usage WHERE step = ${step} AND at < now() - make_interval(hours => ${hours}::int)`);
   }
+  if (days) await db.execute(sql`DELETE FROM monitoring.usage WHERE step = 60 AND at < now() - make_interval(days => ${days + 1}::int)`);
   await db.execute(sql`DELETE FROM monitoring.processes WHERE at < now() - make_interval(days => ${KEEP_PROCESSES_DAYS}::int)`);
-  await db.execute(sql`DELETE FROM monitoring.marks WHERE ended_at < now() - make_interval(hours => ${KEEP[2][1]}::int)`);
+  if (days) for (const table of [sql`events`, sql`marks`]) await db.execute(sql`DELETE FROM monitoring.${table} WHERE ended_at < now() - make_interval(days => ${days + 1}::int)`);
 }

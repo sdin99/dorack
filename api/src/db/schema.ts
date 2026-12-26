@@ -33,6 +33,7 @@ import type { UpdateState } from "../agents/release.js";
 import type { Lang } from "../lib/languages.js";
 import type { Closed, Opened } from "../notify/message.js";
 import type { Kind } from "../notify/send.js";
+import type { EventFacts, EventKind, Kept } from "../usage/events.js";
 import type { MarkCause, MarkKind } from "../usage/samples.js";
 
 // ── schemas ──────────────────────────────────────────────────────────
@@ -284,6 +285,31 @@ export const processes = monitoring.table("processes", {
   at: timestamp("at", { withTimezone: true }).notNull(),
   list: jsonb("list").notNull(),
 }, table => [primaryKey({ columns: [table.nodeUid, table.at] }), index("processes_at_idx").on(table.at)]);
+
+// One thing that happened, from a mark, an outage or both (usage/events.ts).
+export const events = monitoring.table("events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  nodeUid: uuid("node_uid").notNull().references(() => nodes.uid, { onDelete: "cascade" }),
+  checkKey: text("check_key"),
+  kind: text("kind").$type<EventKind>().notNull(),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+  markId: uuid("mark_id").unique().references(() => marks.id, { onDelete: "set null" }),
+  outageId: uuid("outage_id").unique().references(() => outages.id, { onDelete: "set null" }),
+  also: uuid("also").array().notNull().default([]),
+  facts: jsonb("facts").$type<EventFacts>().notNull(),
+  kept: jsonb("kept").$type<Kept>(),
+  keptUntil: timestamp("kept_until", { withTimezone: true }),
+}, table => [
+  index("events_started_idx").on(table.startedAt.desc()),
+  index("events_node_idx").on(table.nodeUid, table.startedAt.desc()),
+]);
+
+// One row. Zero days means for good.
+export const monitoringSettings = monitoring.table("settings", {
+  id: integer("id").primaryKey().default(1),
+  keepDays: integer("keep_days").notNull().default(365),
+});
 
 // Hosts that were chosen together share a batch (agents/updates.ts).
 export const agentUpdates = monitoring.table("agent_updates", {
