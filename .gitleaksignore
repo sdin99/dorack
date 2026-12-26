@@ -1,2 +1,4 @@
 # A made-up chat code in the notification tests, not a credential.
 7cf31e56339e046dc00847353e1b26cce8734b49:scripts/test-notify.mjs:generic-api-key:263
+# The public half of a key made for one test, to check a signature with.
+0ecea95355af5b72c25b5a61b158d0ff1fda4970:agent/update_test.go:generic-api-key:20
