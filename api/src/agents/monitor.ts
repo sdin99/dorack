@@ -18,6 +18,8 @@ import {
   type AgentProbe, type ContainerProbe,
 } from "./policy.js";
 import { observedFrom } from "./report.js";
+import { heardAgain, record, silent } from "../usage/runtime.js";
+import { sampleOf } from "../usage/samples.js";
 import { agentOf, clock, loadAgents, restartWait, saveAgents, stateOf, type Live } from "./store.js";
 
 type NodeRow = typeof nodes.$inferSelect;
@@ -80,14 +82,14 @@ async function tryPort(node: NodeRow, agent: Live, probe: AgentProbe) {
 const withoutGpus = { gpu: undefined, vram: undefined, gpus: undefined };
 
 async function judge(node: NodeRow) {
-  const probe = node.meta.probe;
+  const probe = node.meta.probe, agent = agentOf(node.uid);
+  const readings = agent?.unread.splice(0) ?? [];
   if (node.meta.maintenance) {
     downSince.delete(node.uid);
     return;
   }
   if (isContainerProbe(probe)) return judgeContainer(node, probe);
   if (!isAgentProbe(probe)) return;
-  const agent = agentOf(node.uid);
   if (agent && ["lost", "stopped"].includes(stateOf(agent, probe))) {
     if (probe.checkPort) await tryPort(node, agent, probe);
     else delete agent.port;
@@ -95,6 +97,10 @@ async function judge(node: NodeRow) {
   const state = stateOf(agent, probe);
   if (state === "waiting") return;
   const heard = state === "ok" || state === "duplicate";
+  // Two machines that take turns would leave one history that is true of neither.
+  if (state === "ok" || state === "late") for (const { at, metrics } of readings) record(node.uid, sampleOf(metrics), at);
+  else if (state === "lost" || state === "stopped") silent(node.uid);
+  else heardAgain(node.uid);
   await save(node, agentStatus[state], agent && heard ? { ...withoutGpus, ...observedFrom(agent.report) } : {});
 }
 

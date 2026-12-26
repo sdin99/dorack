@@ -11,7 +11,7 @@ import { agentEnrollments, agents } from "../db/schema.js";
 import {
   agentState, agentStatus, DEFAULT_LOST_AFTER_MS, DUPLICATE_FOR_MS, isAgentProbe, SAVE_EVERY_MS, takesTurns, type AgentState,
 } from "./policy.js";
-import { readReport, type AgentReport } from "./report.js";
+import { readReport, type AgentReport, type HostMetrics } from "./report.js";
 
 type Row = typeof agents.$inferSelect;
 export interface Live {
@@ -25,6 +25,8 @@ export interface Live {
   seenAt?: number;
   lastSeenAt: Date | null;
   report: Partial<AgentReport>;
+  /** Readings that agents/monitor.ts has not passed on to the history yet. */
+  unread: { at: number; metrics: HostMetrics }[];
   instances: Map<string, number>;
   duplicateUntil: number;
   port?: { at: number; target: string; open: boolean };
@@ -64,7 +66,7 @@ export function connect(row: Row, seen = false): Live | null {
   if (!key) return null;
   const agent: Live = {
     id: row.id, nodeUid: row.nodeUid, key, number: newNumber(), connectedAt: row.createdAt,
-    seenAt: seen ? clock() : undefined, lastSeenAt: row.lastSeenAt, report: row.report as Partial<AgentReport>,
+    seenAt: seen ? clock() : undefined, lastSeenAt: row.lastSeenAt, report: row.report as Partial<AgentReport>, unread: [],
     instances: new Map(), duplicateUntil: 0, savedAt: clock(), changed: false,
   };
   live.set(agent.id, agent);
@@ -115,6 +117,7 @@ export async function acceptReport(id: string, number: string, signature: string
   const full = !agent.report.host || (agent.seenAt === undefined && !report.host);
   agent.seenAt = now;
   agent.lastSeenAt = new Date();
+  agent.unread = [...agent.unread.slice(-29), { at: agent.lastSeenAt.getTime(), metrics: report.metrics }];
   agent.number = newNumber();
   delete agent.port;
   return { status: 200, body: { next: agent.number, ...(full && { full: true }) } };

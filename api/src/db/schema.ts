@@ -26,10 +26,13 @@ import {
   bigint,
   boolean,
   primaryKey,
+  real,
+  smallint,
 } from "drizzle-orm/pg-core";
 import type { Lang } from "../lib/languages.js";
 import type { Closed, Opened } from "../notify/message.js";
 import type { Kind } from "../notify/send.js";
+import type { MarkKind } from "../usage/samples.js";
 
 // ── schemas ──────────────────────────────────────────────────────────
 
@@ -233,6 +236,36 @@ export const agentEnrollments = monitoring.table("agent_enrollments", {
   agentId: uuid("agent_id").references(() => agents.id, { onDelete: "set null" }),
   usedAt: timestamp("used_at", { withTimezone: true }),
 });
+
+// ── monitoring.usage ─────────────────────────────────────────────────
+// What the gauges showed (usage/runtime.ts). `step` is how many minutes a row
+// stands for; `gpu` is 0 for the machine itself. Percent, and totals in GiB.
+
+export const usage = monitoring.table("usage", {
+  step: smallint("step").notNull(),
+  nodeUid: uuid("node_uid").notNull().references(() => nodes.uid, { onDelete: "cascade" }),
+  at: timestamp("at", { withTimezone: true }).notNull(),
+  gpu: smallint("gpu").notNull(),
+  busy: real("busy"),
+  busyMax: real("busy_max"),
+  memory: real("memory"),
+  memoryMax: real("memory_max"),
+  memoryTotal: real("memory_total"),
+  disk: real("disk"),
+  diskTotal: real("disk_total"),
+}, table => [primaryKey({ columns: [table.step, table.nodeUid, table.at, table.gpu] })]);
+
+// What happened meanwhile. A run belongs to Dorack itself and has no node.
+export const marks = monitoring.table("marks", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  nodeUid: uuid("node_uid").references(() => nodes.uid, { onDelete: "cascade" }),
+  kind: text("kind").$type<MarkKind>().notNull(),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+}, table => [
+  index("marks_node_idx").on(table.nodeUid, table.startedAt),
+  uniqueIndex("marks_one_open").on(table.nodeUid, table.kind).where(sql`${table.endedAt} IS NULL`),
+]);
 
 // ── auth.users / auth.sessions ───────────────────────────────────────
 // Single-admin auth (grafana/argocd-style built-in login). users is

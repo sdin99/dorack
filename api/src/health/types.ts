@@ -6,6 +6,7 @@
 // file implementing ProbeAdapter plus one line in registry.ts.
 
 import type { nodes } from "../db/schema.js";
+import type { Sample } from "../usage/samples.js";
 
 type NodeRow = typeof nodes.$inferSelect;
 
@@ -33,6 +34,8 @@ export interface ProbeResult {
   // (http/tcp) leave this undefined. Keys here are collector-owned and the
   // UI never writes them.
   observed?: Record<string, unknown>;
+  // The same readings before they were rounded, for the history (usage/).
+  usage?: Sample;
   // What the probe saw that could stand as a node of its own. Consumed by
   // health/discovery.ts; adapters that do not discover leave it undefined.
   //

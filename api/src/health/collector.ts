@@ -28,6 +28,8 @@ import { env } from "../lib/env.js";
 import { getAdapter } from "./registry.js";
 import type { DiscoveredNode, HealthRecord, HealthStatus, ProbeConfig } from "./types.js";
 import { reconcileDiscovered } from "./discovery.js";
+import { hasUsage, record, silent } from "../usage/runtime.js";
+import type { Sample } from "../usage/samples.js";
 
 type NodeRow = typeof nodes.$inferSelect;
 
@@ -78,6 +80,7 @@ async function tick(): Promise<void> {
 async function runProbe(node: NodeRow, cfg: ProbeConfig): Promise<{
   record: HealthRecord;
   extra?: Record<string, unknown>;
+  usage?: Sample;
   discovered?: { nodes?: DiscoveredNode[]; kindsRead?: string[] };
 }> {
   const adapter = getAdapter(cfg.type);
@@ -93,6 +96,7 @@ async function runProbe(node: NodeRow, cfg: ProbeConfig): Promise<{
     return {
       record: { status: r.status, latencyMs: r.latencyMs, message: r.message, lastCheckedAt: now(), source: cfg.type },
       extra: r.observed,
+      usage: r.usage,
       discovered: r.discovered,
     };
   } catch (e) {
@@ -147,6 +151,9 @@ async function probeNode(node: NodeRow): Promise<void> {
     const fresh = isReported(meta.probe) && await sameTargets(node);
     if (!fresh || !await persist(fresh, infra, swResults)) return;
   }
+
+  if (infra?.usage) record(node.uid, infra.usage);
+  else if (infra?.record.status === "err" && hasUsage(base)) silent(node.uid);
 
   // Reconcile after persisting, and never instead of it: a discovery that
   // throws must not cost this node its health reading. Failures are logged
