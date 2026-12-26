@@ -1,5 +1,5 @@
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -239,6 +239,29 @@ test.describe.serial("git remote", () => {
     await expect(page.locator(".settings-field-value")).toHaveText("변경 없음");
     expect(git("-C", bare("second"), "show", "main:our-change.md")).toContain("# Still needed");
     expect(git("-C", bare("second"), "show", "main:kept-here.md")).toContain("# Their heading");
+  });
+
+  test("a file whose front matter cannot be read is never merged without asking", async ({ page }) => {
+    const file = join(DIR!, "formula.md"), body = ["first", "", "one", "two", "three", "four", "", "last", ""];
+    const text = (first: string, last: string) => `---js\n{ summary: ["a", "b"].join("-") }\n---\n` + body.join("\n").replace("first", first).replace("last", last);
+    const send = async (message: string) => (await page.request.post("/api/git/commit-push", { data: { message } })).json();
+    writeFileSync(file, text("first", "last"));
+    chmodSync(file, 0o666); // the server may be another user, and writes to it below
+    expect((await send("a formula")).ok).toBe(true);
+    elsewhere("second", dir => {
+      writeFileSync(join(dir, "formula.md"), text("first", "their last"));
+      git("-C", dir, ...as, "commit", "-qam", "their formula");
+    });
+    writeFileSync(file, text("our first", "last"));
+    expect((await send("our formula")).code).toBe("diverged");
+    const asked = await (await page.request.post("/api/git/pull", { data: {} })).json();
+    expect(asked).toMatchObject({ ok: false, code: "overlap", overlaps: [{ path: "formula.md", here: text("our first", "last"), remote: text("first", "their last") }] });
+    expect(readFileSync(file, "utf8")).toBe(text("our first", "last"));
+    expect(await (await page.request.post("/api/git/pull", { data: { at: asked.at, files: { "formula.md": "remote" } } })).json()).toMatchObject({ ok: true });
+    expect(readFileSync(file, "utf8")).toBe(text("first", "their last"));
+    expect(await runbooks(page)).not.toContain("formula");
+    rmSync(file);
+    expect((await send("no formula")).ok).toBe(true);
   });
 
   test("a remote that was started over is joined through a branch", async ({ page }) => {

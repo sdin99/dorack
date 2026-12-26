@@ -24,7 +24,7 @@
 
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import matter from "gray-matter";
+import { readFrontMatter } from "./front-matter.js";
 
 export type RunbookCategory = "task" | "sop" | "incident" | "postmortem" | "design_doc";
 export type RunbookStatus = "planned" | "in_progress" | "completed" | "rolled_back";
@@ -103,10 +103,7 @@ function parseTemplate(v: unknown): TemplateRef | null {
 // do (sync skips that file with a warning).
 export async function loadFile(filePath: string): Promise<RunbookRow> {
   const raw = await readFile(filePath, "utf8");
-  // The empty options turn off gray-matter's cache. It remembers a text that
-  // failed to parse, and would return it as a document without front matter.
-  const fm = matter(raw, {});
-  const data = fm.data as Record<string, unknown>;
+  const { data, content } = readFrontMatter(raw);
   const id = idFromPath(filePath);
 
   const titleRaw = typeof data.title === "string" && data.title.trim() ? data.title.trim() : id;
@@ -136,12 +133,12 @@ export async function loadFile(filePath: string): Promise<RunbookRow> {
     category: VALID_CATEGORY.has(catRaw) ? catRaw : "task",
     status: VALID_STATUS.has(stRaw) ? stRaw : "planned",
     summary: typeof data.summary === "string" ? data.summary : "",
-    // Strip exactly ONE trailing newline — the one gray-matter's stringify
-    // always appends — so save→read→save is idempotent without eating the
+    // Strip exactly ONE trailing newline — the one the writer always
+    // appends — so save→read→save is idempotent without eating the
     // user's own trailing blank lines. The earlier `/^\n+|\n+$/g` wiped
     // every leading and trailing newline, which silently ate any paragraph
     // spacing the user typed at the end of the buffer.
-    markdown: fm.content.replace(/\n$/, ""),
+    markdown: content.replace(/\n$/, ""),
     nodeRefs: strArr(data.nodeRefs),
     meta,
   };

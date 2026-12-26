@@ -280,11 +280,17 @@ try{
   assert.equal(writeOnly.state,"applied");
   assert.equal(writeOnly.searchInclusion,"review_required");
   assert.equal(await failure("search_runbooks",{}),stale);
+  // What an assistant writes is text, also where front matter would begin.
+  await sql`UPDATE auth.mcp_connections SET attempt_times='{}' WHERE id=${id}`;
+  const dashes={...fixed,request_id:random(),title:"Dashes",text:"---js\n{ summary: [\"a\", \"b\"].join(\"-\") }"};
+  assert.equal((await book("create_runbook",dashes)).state,"applied");
+  const [saved]=await sql`SELECT markdown,summary FROM docs.runbooks WHERE title='Dashes'`;
+  assert.deepEqual([saved.markdown,saved.summary],[dashes.text,""]);
   await admin("/books-off",{id,revision:base.revision});
   assert.deepEqual(await list(),[params.name]);
   assert.equal(await failure("read_runbook",{ref:later.ref}),stale);
   const [audit]=await sql`SELECT count(*)::int AS total FROM auth.ai_book_calls WHERE connection_id=${id}`;
-  assert.equal(audit.total,14);
+  assert.equal(audit.total,15);
   console.log("ok: safe tool errors across MCP versions, no false success, search inclusion and idempotency");
   const rotateBooks={...refresh,refresh_token:bAuth.refresh_token};
   await exchange({...rotateBooks,resource},400);
