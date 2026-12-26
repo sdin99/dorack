@@ -1,5 +1,6 @@
-// dorack-agent tells one Dorack server how this host is doing. It only sends.
-// Nothing it receives can make it read, run or change anything here.
+// dorack-agent tells one Dorack server how this host is doing. It takes no
+// commands. Where somebody allowed it, Dorack can ask for a newer release by
+// its number; see update.go.
 package main
 
 import (
@@ -39,6 +40,9 @@ func main() {
 	default:
 		only := more[command] // what this system alone has
 		if only == nil {
+			only = switches[command]
+		}
+		if only == nil {
 			fmt.Fprint(os.Stderr, usage)
 			os.Exit(2)
 		}
@@ -66,7 +70,7 @@ func serve(ctx context.Context) error {
 }
 
 func show() error {
-	saved, _ := readConfig(configFile) // before it is connected, everything is shown
+	saved, unknown := readConfig(configFile) // before it is connected, everything is shown
 	ctx, stop := context.WithCancel(context.Background())
 	ended := make(chan struct{})
 	go func() {
@@ -82,7 +86,10 @@ func show() error {
 		case <-time.After(time.Second):
 		}
 	}()
+	var busiest ranking
+	cpus := readHost().CPUs
 	readMetrics(false)
+	busiest.read(cpus)
 	time.Sleep(time.Second) // CPU use is a difference between two moments
 	for wait := 0; wait < 5 && !saved.NoGPU && nvidiaSMI() != "" && len(nvidia.latest()) == 0; wait++ {
 		time.Sleep(time.Second)
@@ -94,5 +101,11 @@ func show() error {
 	}
 	out := json.NewEncoder(os.Stdout)
 	out.SetIndent("", "  ")
-	return out.Encode(report{Instance: newInstance(), Version: version, Host: &host, Docker: &containers, Metrics: readMetrics(!saved.NoGPU)})
+	message := report{Instance: newInstance(), Version: version, Host: &host, Docker: &containers, Metrics: readMetrics(!saved.NoGPU),
+		Update: &updateInfo{State: saved.updates()}}
+	if saved.Processes || unknown != nil {
+		list := busiest.read(cpus)
+		message.Processes = &list
+	}
+	return out.Encode(message)
 }

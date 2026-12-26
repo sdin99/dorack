@@ -4,7 +4,9 @@
 #
 #   curl -fsSL <this file> | sudo sh -s -- --url https://dorack.example.com --code XXXX-XXXX-XXXX
 #
-# Add --docker to list the Docker containers of this host too.
+# Add --docker to list the Docker containers of this host too, --processes for
+# the programs that use it the most, and --updates to let Dorack update the
+# agent to newer official releases.
 # Run it without --url and --code to update an agent that is already connected.
 set -eu
 

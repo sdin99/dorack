@@ -14,7 +14,11 @@ import (
 )
 
 const (
-	program     = "/usr/local/bin/dorack-agent"
+	// A folder of its own, so that the service that updates the program can
+	// write there and nowhere else. "bin" gives it the right SELinux label.
+	home        = "/usr/local/lib/dorack-agent"
+	program     = home + "/bin/dorack-agent"
+	shortcut    = "/usr/local/bin/dorack-agent"
 	configFile  = "/etc/dorack-agent/agent.json"
 	listsDocker = true
 	retry       = `run "dorack-agent install" again without a code`
@@ -24,10 +28,13 @@ const usage = `dorack-agent reports the state of this host to Dorack.
 
   dorack-agent install --url https://dorack.example.com --code XXXX-XXXX-XXXX
                           connect this host and start the service
-                          add --docker to list this host's containers as well
+                          add --docker to list this host's containers as well,
+                          --processes for the programs that use it the most,
+                          --updates to let Dorack update this agent
   dorack-agent install    start the service again after an update
                           add --gpu off to leave the GPUs of this host out
   dorack-agent docker on  list this host's containers; "docker off" stops that
+                          "processes on" and "updates on" work alike
   dorack-agent uninstall  stop the service and remove everything
   dorack-agent show       print what would be sent
   dorack-agent version
@@ -37,6 +44,8 @@ var more = map[string]func(args []string) error{
 	"docker": switchDocker,
 	// the second service
 	"list-containers": func([]string) error { return untilStopped(listContainers) },
+	// the third
+	"apply-update": func([]string) error { return applyUpdate() },
 }
 
 func run() error { return untilStopped(serve) }
@@ -58,6 +67,7 @@ After=network-online.target nvidia-persistenced.service
 [Service]
 ExecStart=` + program + ` run
 User=` + account + `
+RuntimeDirectory=` + account + `
 RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK AF_UNIX
 UMask=0077
 ` + limits}
@@ -82,7 +92,12 @@ UMask=0027
 // Takes away what a program that only reads and sends never needs.
 const limits = `Restart=on-failure
 RestartSec=5
-NoNewPrivileges=yes
+` + confined + `
+[Install]
+WantedBy=multi-user.target
+`
+
+const confined = `NoNewPrivileges=yes
 CapabilityBoundingSet=
 RestrictNamespaces=yes
 RestrictRealtime=yes
@@ -91,10 +106,7 @@ LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
-%s
-[Install]
-WantedBy=multi-user.target
-`
+%s`
 
 // These need a private view of the file system, which some LXC containers do
 // not allow. There the service cannot start with them.
@@ -225,14 +237,22 @@ func placeProgram() error {
 	if err != nil {
 		return err
 	}
-	if self == program {
-		return nil
+	if self != program {
+		raw, err := os.ReadFile(self)
+		if err != nil {
+			return err
+		}
+		if err := errors.Join(os.MkdirAll(filepath.Dir(program), 0o755), replace(program, raw, 0o755)); err != nil {
+			return err
+		}
 	}
-	raw, err := os.ReadFile(self)
-	if err != nil {
-		return err
+	if label, err := exec.LookPath("restorecon"); err == nil {
+		exec.Command(label, "-RF", home).Run() // without SELinux there is nothing to do
 	}
-	return replace(program, raw, 0o755)
+	// Before 0.4.0 the program itself was here.
+	next := shortcut + ".next"
+	os.Remove(next)
+	return errors.Join(os.Symlink(program, next), os.Rename(next, shortcut))
 }
 
 func start(s service) error {
@@ -281,8 +301,8 @@ func uninstall() error {
 			return err
 		}
 	}
-	errs := []error{os.RemoveAll(filepath.Dir(configFile))}
-	if err := os.Remove(program); !errors.Is(err, os.ErrNotExist) {
+	errs := []error{forbidUpdates(), os.RemoveAll(filepath.Dir(configFile)), os.RemoveAll(home)}
+	if err := os.Remove(shortcut); !errors.Is(err, os.ErrNotExist) {
 		errs = append(errs, err)
 	}
 	errs = append(errs, command("systemctl", "daemon-reload"))

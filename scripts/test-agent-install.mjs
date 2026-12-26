@@ -16,7 +16,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 const [dist, address] = process.argv.slice(2);
 const program = "/usr/local/bin/dorack-agent";
 const places = [program, "/etc/dorack-agent", "/etc/systemd/system/dorack-agent.service",
-  "/etc/systemd/system/dorack-agent-docker.service", "/run/dorack-agent-docker"];
+  "/etc/systemd/system/dorack-agent-docker.service", "/run/dorack-agent-docker", "/usr/local/lib/dorack-agent",
+  "/etc/systemd/system/dorack-agent-update.service", "/etc/systemd/system/dorack-agent-update.socket", "/run/dorack-agent-update.sock", "/var/lib/dorack-agent-update"];
 assert.ok(dist && address, "say where the build and Dorack are");
 assert.equal(process.env.CI, "true", "this changes the machine it runs on; set CI=true on a throwaway one");
 assert.deepEqual(places.filter(existsSync), [], "an agent is installed here already");

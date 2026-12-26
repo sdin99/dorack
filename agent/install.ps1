@@ -5,7 +5,9 @@
 #
 # Run it in PowerShell as administrator. Without -Url and -Code it updates an
 # agent that is already connected. With -Uninstall it removes the agent.
-param([string]$Url, [string]$Code, [switch]$Uninstall)
+# -Processes lists the programs that use this computer the most as well, and
+# -Updates lets Dorack update the agent to newer official releases.
+param([string]$Url, [string]$Code, [switch]$Processes, [switch]$Updates, [switch]$Uninstall)
 
 # Filled in by the release build, so this file vouches for the program it gets.
 $version = '@VERSION@'
@@ -61,5 +63,7 @@ try {
   $options = @('install')
   if ($Url) { $options += '--url', $Url }
   if ($Code) { $options += '--code', $Code }
+  if ($Processes) { $options += '--processes' }
+  if ($Updates) { $options += '--updates' }
   Start-Agent $program $options
 } finally { Remove-Folder $new }
