@@ -165,6 +165,38 @@ test("every disk of a server is there, and the fullest one stands for it", async
   await expect(panel(page, isMobile, web.id)).toContainText("Update it to 0.5.0 or newer to see every disk.");
 });
 
+test("what is opened right after the search was cleared stays open", async ({ page, isMobile }) => {
+  const nas = await host(page, "nas", { type: "host" }), web = await host(page, "web");
+  await serve(page, { asked: [], servers: { [nas.uid]: values(12, { disk: 96 }), [web.uid]: values(20) } });
+  await page.goto("/monitoring?view=table");
+  const find = mon(page).getByRole("searchbox");
+  // Both before the page has a moment to draw, as on a busy computer. The address is written after that.
+  const clearAnd = (selector: string) => page.evaluate(selector => {
+    document.querySelector("input[type=search]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    document.querySelector<HTMLElement>(selector)!.click();
+  }, selector);
+  const search = async () => {
+    await find.fill("disk>90");
+    await expect(row(page, web)).toHaveCount(0);
+    await expect(page).toHaveURL(/q=disk/);
+  };
+  await search();
+  await clearAnd(`[data-server="${nas.id}"]`);
+  await expect(page).toHaveURL(url => url.searchParams.get("server") === nas.id && !url.searchParams.has("q"));
+  await expect(panel(page, isMobile, nas.id)).toBeVisible();
+  // Back closes it and nothing else.
+  await page.goBack();
+  await expect(panel(page, isMobile, nas.id)).toHaveCount(0);
+  await expect(find).toBeVisible();
+
+  await page.goto("/monitoring?view=table");
+  await search();
+  await clearAnd('a[href^="/monitoring/history"]');
+  await expect(page).toHaveURL(/\/monitoring\/history/);
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/\/monitoring\/history/);
+});
+
 test("the order holds still under the pointer, and a pause asks for nothing", async ({ page, isMobile }) => {
   test.skip(isMobile, "a finger does not rest on a row");
   const a = await host(page, "a"), b = await host(page, "b"), world: World = { asked: [], servers: { [a.uid]: values(80), [b.uid]: values(30) } };
