@@ -3,7 +3,7 @@
 .mon {
   position: fixed; inset: 0; z-index: 60; overflow: hidden auto; outline: none; overscroll-behavior: contain;
   background: var(--bg); color: var(--fg-1); font-size: 14px; line-height: 1.5; word-break: keep-all;
-  --side: max(24px, var(--safe-l)); --wide: 1840px; --stuck: calc(var(--mon-head, 56px) + var(--mon-bar, 56px));
+  --side: max(24px, var(--safe-l)); --wide: 1840px; --stuck: calc(var(--mon-head, 56px) + var(--mon-bar, 56px) - 1px);
   scroll-padding: calc(var(--stuck) + 52px) 0 calc(16px + var(--safe-b));
 }
 .mon :is(h1, h2, h3, h4, p, ul) { margin: 0; padding: 0; }

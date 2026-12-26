@@ -42,12 +42,13 @@ function useAddress() {
 }
 
 // The parts below stick right under those above, however high a language, a zoom or a narrow window makes them.
+// A zoom leaves fractions of a pixel, so these are rounded down: they may overlap, but nothing shows between them.
 function useHeights() {
   const page = useRef<HTMLDivElement>(null), head = useRef<HTMLElement>(null), bar = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const measure = () => {
-      page.current?.style.setProperty("--mon-head", (head.current?.offsetHeight ?? 0) + "px");
-      page.current?.style.setProperty("--mon-bar", (bar.current?.offsetHeight ?? 0) + "px");
+      for (const [name, one] of [["--mon-head", head.current], ["--mon-bar", bar.current]] as const)
+        page.current?.style.setProperty(name, Math.floor(one?.getBoundingClientRect().height ?? 0) + "px");
     };
     const observer = new ResizeObserver(measure);
     for (const one of [head.current, bar.current]) if (one) observer.observe(one);

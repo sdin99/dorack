@@ -205,7 +205,10 @@ test("many servers are tiles that can be found, grouped and kept", async ({ page
     await expect.poll(() => top(head)).toBe(0);
     const below = async (one: Locator) => one.evaluate(el => Math.round(el.getBoundingClientRect().bottom));
     expect(await top(bar)).toBe(await below(head));
-    expect(await top(columns)).toBe(await below(bar));
+    // They overlap a little, so that no zoom leaves a gap where the rows show through.
+    const over = await below(bar) - await top(columns);
+    expect(over).toBeGreaterThanOrEqual(1);
+    expect(over).toBeLessThanOrEqual(3);
     // In a low window they would cover everything.
     await page.setViewportSize({ width: 640, height: 320 });
     await mon(page).evaluate(el => { el.scrollTop = 700; });
