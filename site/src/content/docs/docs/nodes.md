@@ -49,7 +49,7 @@ other types, it checks the whole namespace you enter.
 If you can fix it yourself when it breaks, it is a **Hosted App**. If you have to wait for the company that runs it,
 it is an **External Service**. For example, a function that you deploy to a serverless platform is a hosted app, and
 the platform is an external service. Also use a hosted app for an app that runs on your own server without a
-container, when you want to see it separately on the map.
+container, when you want to see it separately in the topology.
 
 ### Node or software
 
@@ -60,12 +60,12 @@ with its own IP address, add that machine or container as a node.
 Use a **Database Cluster** only for a database that a Kubernetes operator, such as CloudNativePG, runs as several
 instances. See [Database clusters](/docs/adapters/#database-clusters).
 
-An MCP server is software too. To see one separately on the map, choose **MCP server** when you add a node. See
+An MCP server is software too. To see one separately in the topology, choose **MCP server** when you add a node. See
 [MCP servers](/docs/ai-servers/#mcp-servers).
 
 ## Change the type
 
-Right-click the node on the map and select **Configure type…**. Choose a new type, review what changes, and select
+Right-click the node in the topology and select **Configure type…**. Choose a new type, review what changes, and select
 **Apply change**.
 
 The parent and the connections stay the same. Software that the new type cannot have is unregistered, and Dorack

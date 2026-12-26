@@ -55,7 +55,8 @@ export function axisTicks({ from, to }: Pick<Shape, "from" | "to">, narrow: bool
   }
   start.setHours(0, 0, 0, 0);
   if (span <= 2 * DAY) {
-    collect(date => date.setHours(date.getHours() + (narrow ? 6 : 3)));
+    const hours = span <= 10 * HOUR ? 1 : 3;
+    collect(date => date.setHours(date.getHours() + (narrow ? hours * 2 : hours)));
     return { unit: "hour" as const, at };
   }
   if (span <= 60 * DAY) {
@@ -64,7 +65,9 @@ export function axisTicks({ from, to }: Pick<Shape, "from" | "to">, narrow: bool
     return { unit: "day" as const, at };
   }
   start.setDate(1);
-  collect(date => date.setMonth(date.getMonth() + (narrow ? 3 : 1)));
+  const months = span <= 400 * DAY ? 1 : span <= 1200 * DAY ? 3 : 12;
+  if (months > 1) start.setMonth(0);
+  collect(date => date.setMonth(date.getMonth() + (narrow && months < 12 ? months * 3 : months)));
   return { unit: "month" as const, at };
 }
 

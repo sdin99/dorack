@@ -61,10 +61,10 @@ test("containers are listed with their versions, and only a picked one becomes a
     await expect(software("nginx")).toContainText("1.27.3");
     await expect(software("nginx").getByRole("img", { name: "자동으로 수집한 값" })).toBeVisible();
 
-    await row(media).getByRole("button", { name: media + " 지도에 추가" }).click();
+    await row(media).getByRole("button", { name: media + " 토폴로지에 추가" }).click();
     const placed = row(media).getByRole("button", { name: media + " 노드 열기" });
     await expect(placed).toBeVisible();
-    await expect(row("backup").getByRole("button", { name: "backup 지도에 추가" })).toBeEnabled();
+    await expect(row("backup").getByRole("button", { name: "backup 토폴로지에 추가" })).toBeEnabled();
     const nodes = await (await admin.get("/api/nodes")).json();
     const node = nodes.find((n: { name: string }) => n.name === media);
     added = node.id;

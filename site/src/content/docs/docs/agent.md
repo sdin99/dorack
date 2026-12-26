@@ -188,7 +188,7 @@ access. A second service without network access, `dorack-agent-docker`, reads th
 list and passes it on. Environment variables, commands, and mounts are not
 collected.
 
-The containers appear on the node's overview. Select **Add to map** to create a
+The containers appear on the node's overview. Select **Add to topology** to create a
 node for one of them. You can also pick one from the list when you add a node
 below that server. Its state comes from the agent on the parent node.
 

@@ -13,9 +13,11 @@ import { fetchTlsNotice, tlsNoticeKey } from "@/lib/data-source/summary-keys";
 import { fetchNotifications, notificationsKey } from "@/lib/data-source/api";
 import { secretEnds } from "@/lib/mail-services";
 import { Routes, Route, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { useDorack } from "@/lib/data-source/DorackData";
+import { Behind, useDorack } from "@/lib/data-source/DorackData";
 import { SearchBox } from "@/features/search/SearchBox";
 import { RunbookScreen } from "@/features/lab/RunbookScreen";
+import { HistoryPage } from "@/features/monitoring/HistoryPage";
+import { MonitoringPage } from "@/features/monitoring/MonitoringPage";
 import { DorackLogo } from "@/components/DorackLogo";
 import { assigned, connectionPlan, relationTypes as EDGE_TYPE_CHOICES, type EditSession } from "@/lib/connection";
 import type { DetailGuard } from "@/features/lab/useDetailGuard";
@@ -49,6 +51,7 @@ import { siblingSort, appendToSiblings } from "@/lib/sort";
 
 // ─── Icons ─────────────────────────────────────────────────────────
 const Ic = {
+  pulse: <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M2.5 10.5H6L8.5 5l3.5 10 2-4.5h3.5"/></svg>,
   sidebar: <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M8 3v14"/></svg>,
   wide: <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5"/></svg>,
   menu: (
@@ -949,7 +952,7 @@ function BottomSheet({ rename, onRenameStart, guard, leave, created, activeTags,
     if (!nodeId) return;
     // Esc closes the sheet — but when editing a field, Esc should cancel the
     // edit (the input handles it), not close the panel. Skip if typing.
-    const h = (e) => { if (document.querySelector('.rb-fs') || editor || isTypingEl(e.target) || e.defaultPrevented || document.querySelector('dialog[open], [role="dialog"], [role="menu"], [role="listbox"]')) return; if (e.key === 'Escape') onClose(); };
+    const h = (e) => { if (document.querySelector('.rb-fs, .mon') || editor || isTypingEl(e.target) || e.defaultPrevented || document.querySelector('dialog[open], [role="dialog"], [role="menu"], [role="listbox"]')) return; if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
   }, [nodeId, onClose, editor]);
@@ -1178,6 +1181,17 @@ function RunbookRoute({ onJumpNode, onClose }: { onJumpNode: (id: string) => voi
   );
 }
 
+function MonitoringRoute({ onOpenRunbook, history, ...actions }: Omit<React.ComponentProps<typeof MonitoringPage>, "onSettings" | "onRunbook" | "onConnect"> & {
+  onOpenRunbook: (id: string) => void; history?: boolean;
+}) {
+  const navigate = useNavigate();
+  const background = useLocation();
+  const onSettings = () => navigate("/settings/monitoring", { state: { background } });
+  if (history) return <HistoryPage {...actions} onRunbook={onOpenRunbook} onSettings={onSettings} />;
+  return <MonitoringPage {...actions} onRunbook={onOpenRunbook} onSettings={onSettings}
+    onConnect={node => navigate("/?node=" + encodeURIComponent(node.id), { state: { monitorTarget: { node: node.uid, id: "infra", connect: true } } })} />;
+}
+
 // No selected nodes means the list of archived nodes. Keep one identity so
 // a render never reloads it.
 const archiveList: string[] = [];
@@ -1186,8 +1200,9 @@ const noTags: string[] = [];
 // ─── Main App ──────────────────────────────────────────────────────
 export function App() {
   const { t } = useTranslation();
+  const dorack = useDorack();
   const { NODES, EDGES, RUNBOOKS, ALERTS, OUTAGES, getPath, createNode, updateNode, archivedNodes, refreshNodes,
-          saveConnection, bulkUpdate, inventoryRead, alertsRead } = useDorack();
+          saveConnection, bulkUpdate, inventoryRead, alertsRead } = dorack;
   const isDesktop = useIsDesktop();
   const navigate = useNavigate();
   const route = useLocation();
@@ -1197,11 +1212,13 @@ export function App() {
   const background = isSettings ? route.state?.background : undefined;
   const location = isSettings ? background ?? { pathname: "/", search: "" } : route;
   const [, setSearchParams] = useSearchParams();
-  const isRunbook = /^\/runbooks(?:\/|$)/.test(location.pathname);
+  const isRunbook = /^\/runbooks(?:\/|$)/.test(location.pathname), isMonitoring = /^\/monitoring(?:\/history)?\/?$/.test(location.pathname);
+  // A page of its own, in front of the map.
+  const onPage = isRunbook || isMonitoring;
   // Keep the live map and node sheet mounted behind the reader. Only carry
   // the map's query and branch, never a chain of prior history entries.
-  const mapFrom = isRunbook ? location.state?.mapFrom : undefined;
-  const mapLocation = isRunbook ? { pathname: "/", search: mapFrom?.search ?? "", state: mapFrom } : location;
+  const mapFrom = onPage ? location.state?.mapFrom : undefined;
+  const mapLocation = onPage ? { pathname: "/", search: mapFrom?.search ?? "", state: mapFrom } : location;
   const searchParams = useMemoA(() => new URLSearchParams(mapLocation.search), [mapLocation.search]);
   const lastSettings = useRefA("appearance");
   const category = route.pathname.split("/")[2];
@@ -1282,7 +1299,7 @@ export function App() {
   // Single source of truth = the URL. mainView, runbook id, and the
   // selected node are all read off location/searchParams so deep
   // links, refresh, and back-nav all do the right thing.
-  const onMap = !isRunbook;
+  const onMap = !onPage;
   const selectedId = searchParams.get('node') || null;
 
   // Keep list filters and scroll in this history entry, including on browser Back.
@@ -1377,7 +1394,7 @@ export function App() {
   const [archiveIds, setArchiveIds] = useStateA<string[] | null>(null);
   // The history entry keeps the archived node, so both Back and "To map"
   // return to the same row after a runbook was opened from the archive.
-  const archiveUid: string | undefined = isRunbook || isSettings ? undefined : location.state?.archive;
+  const archiveUid: string | undefined = onPage || isSettings ? undefined : location.state?.archive;
   const archiveOpen = !!archiveIds || !!archiveUid;
   const closeArchive = () => {
     setArchiveIds(null);
@@ -1472,7 +1489,8 @@ export function App() {
   const onOpenRunbook = (id?: string, createFor?: string) => leave(() => {
     setSearchOpen(false);
     setAlertsOpen(false);
-    const mapFrom = { search: mapLocation.search, branch: mapLocation.state?.branch };
+    // Closing it leads back to where it was opened, which can be the monitoring page.
+    const mapFrom = { search: mapLocation.search, branch: mapLocation.state?.branch, ...(isMonitoring && { page: location.pathname + location.search }) };
     navigate(id ? "/runbooks/" + encodeURIComponent(id) : "/runbooks", { state: { mapFrom, createFor } });
   });
   const onOpenArchivedRunbook = (id: string, uid: string) => leave(() => {
@@ -1481,7 +1499,16 @@ export function App() {
     setArchiveIds(null);
     navigate("/runbooks/" + encodeURIComponent(id), { state: { mapFrom } });
   });
-  const onCloseRunbook = () => navigate({ pathname: "/", search: mapFrom?.search ?? "" }, {
+  const onOpenMonitoring = () => leave(() => {
+    // Closing the page leads back to the map, not to the menu in front of it.
+    if (!isDesktop) setDrawerOpen(false);
+    setSearchOpen(false);
+    setAlertsOpen(false);
+    navigate("/monitoring", { state: { mapFrom: { search: mapLocation.search, branch: mapLocation.state?.branch } } });
+  });
+  const onCloseRunbook = () => mapFrom?.page && isRunbook ? navigate(mapFrom.page, {
+    state: { mapFrom: { ...mapFrom, page: undefined } },
+  }) : navigate({ pathname: "/", search: mapFrom?.search ?? "" }, {
     state: { branch: mapFrom?.branch, archive: mapFrom?.archive },
   });
 
@@ -1626,7 +1653,7 @@ export function App() {
   // App-level keyboard shortcuts. Component-local handlers (NodeDetail's Esc,
   // search overlay's own Cmd+K close) stay where they are — they own the
   // state they cancel. Everything here is global to the app shell.
-  const overlayOpen = isSettings || isRunbook || alertsOpen || (!isDesktop && drawerOpen)
+  const overlayOpen = isSettings || onPage || alertsOpen || (!isDesktop && drawerOpen)
     || creating || actionsCtx || archiveOpen || softwareDialog || infraGalleryNodeId || pendingEdge;
   useKeyboardShortcuts(overlayOpen ? [] : [
     // Search overlay toggle
@@ -1949,6 +1976,7 @@ export function App() {
   );
 
   const places: Place[] = [
+    { id: 'monitoring', icon: Ic.pulse, label: t('monitoring.title'), onOpen: onOpenMonitoring },
     // The mobile top bar has this one, a tap closer.
     ...(isDesktop ? [{ id: 'runbooks', icon: Ic.book, label: t('runbook.title'), onOpen: () => onOpenRunbook() }] : []),
     { id: 'archive', icon: Ic.archive, label: t('archive.title'),
@@ -1958,8 +1986,9 @@ export function App() {
   ];
 
   return (
-    <BackScope fallback={isRunbook || pendingEdge ? undefined : detailGuard} enabled={!isSettings && !(isRunbook && location.state?.editing)}>
-    <div className="app" style={appStyle} inert={isRunbook || undefined}>
+    <BackScope fallback={onPage || pendingEdge ? undefined : detailGuard} enabled={!isSettings && !(isRunbook && location.state?.editing)}>
+    <Behind data={dorack} covered={isMonitoring}>
+    <div className="app" style={appStyle} inert={onPage || undefined}>
       <TopBar
         onGitSettings={() => openSettings("runbook")}
         onMenu={toggleDrawer}
@@ -2124,8 +2153,13 @@ export function App() {
         )}
       </ConfirmDialog>
     </div>
+    </Behind>
       {isRunbook && <Routes location={location}>
         <Route path="/runbooks/:id?" element={<RunbookRoute onJumpNode={onJumpNode} onClose={onCloseRunbook} />} />
+      </Routes>}
+      {isMonitoring && <Routes location={location}>
+        <Route path="/monitoring" element={<MonitoringRoute onTopology={onJumpNode} onClose={onCloseRunbook} onOpenRunbook={onOpenRunbook} />} />
+        <Route path="/monitoring/history" element={<MonitoringRoute history onTopology={onJumpNode} onClose={onCloseRunbook} onOpenRunbook={onOpenRunbook} />} />
       </Routes>}
       {isSettings && <SettingsView theme={theme} setTheme={setTheme}
         category={category || lastSettings.current} initialList={!category}

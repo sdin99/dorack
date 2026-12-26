@@ -42,6 +42,9 @@ export function isContainerProbe(value: unknown): value is ContainerProbe {
 // Nothing to call: agents/monitor.ts judges these instead of the collector.
 export const isReported = (value: unknown) => isAgentProbe(value) || isContainerProbe(value);
 
+/** A machine whose readings are kept: it has an agent or node_exporter. */
+export const hasUsage = (probe: unknown) => isAgentProbe(probe) || (!isReported(probe) && (probe as { type?: string } | null)?.type === "system");
+
 export function containerProbeError(probe: ContainerProbe): string | undefined {
   const allowed = ["type", "transport", "hostUid", "container", "freshnessMultiplier"];
   const unknown = Object.keys(probe).find(key => !allowed.includes(key));

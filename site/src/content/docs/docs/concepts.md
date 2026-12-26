@@ -18,7 +18,7 @@ Dorack describes your infrastructure with five things.
 A **node** has one type, such as physical host, virtual machine, container, router, or cluster. The type
 decides which fields node details shows. [Node types](/docs/nodes/) has the full list.
 
-A node can have a parent. Place a virtual machine under a physical host, and the map shows which server it
+A node can have a parent. Place a virtual machine under a physical host, and the topology shows which server it
 runs on.
 
 ## Software
@@ -32,7 +32,7 @@ separate node instead.
 ## Connections
 
 A **connection** shows a relationship that a parent cannot: depends on, mounts, routes to, or runs on. See
-[Map and nodes](/docs/map/#connect-nodes).
+[Topology and nodes](/docs/map/#connect-nodes).
 
 ## Checks
 

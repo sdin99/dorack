@@ -19,7 +19,7 @@ import { emitEvent } from "../events.js";
 import { collectorPolicy } from "../lib/node-write.js";
 import { currentHealth, primaryCheck } from "./current.js";
 import { isProbeConfig } from "../lib/monitored.js";
-import { isReported } from "../agents/policy.js";
+import { hasUsage, isReported } from "../agents/policy.js";
 import { programApi, versionKey } from "../lib/program-apis.js";
 import { countFailures, due, softwareReading } from "./software-policy.js";
 import { db } from "../db/index.js";
@@ -28,7 +28,7 @@ import { env } from "../lib/env.js";
 import { getAdapter } from "./registry.js";
 import type { DiscoveredNode, HealthRecord, HealthStatus, ProbeConfig } from "./types.js";
 import { reconcileDiscovered } from "./discovery.js";
-import { hasUsage, record, silent } from "../usage/runtime.js";
+import { record, silent } from "../usage/runtime.js";
 import type { Sample } from "../usage/samples.js";
 
 type NodeRow = typeof nodes.$inferSelect;

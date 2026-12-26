@@ -22,7 +22,7 @@ Dorack 集中管理服务器、虚拟机、Kubernetes 和应用的状态、连�
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/map-en-dark.webp">
-  <img src="images/map-en-light.webp" alt="地图界面：路由器、三台主机、共享文件夹、虚拟机和容器相互连接，右侧显示所选主机的检查结果以及 CPU、内存和磁盘使用情况">
+  <img src="images/map-en-light.webp" alt="拓扑界面：路由器、三台主机、共享文件夹、虚拟机和容器相互连接，右侧显示所选主机的检查结果以及 CPU、内存和磁盘使用情况">
 </picture>
 
 ## 主要功能

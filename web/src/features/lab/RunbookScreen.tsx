@@ -64,16 +64,17 @@ export function RunbookScreen({ runbookId, onClose, onJumpNode, settingsAction }
     return () => media.removeEventListener("change", sync);
   }, []);
   const compact = narrow && !!runbookId && !editing;
+  const back = state?.mapFrom?.monitoring === undefined ? ui("map") : t("monitoring.backTo");
   const navigation = <>
     {!editing && <><GitInline />{settingsAction}</>}
-    <button className="rw-btn rw-map" data-testid="runbook-close" onClick={onClose}><Glyph name="back" />{ui("map")}</button>
+    <button className="rw-btn rw-map" data-testid="runbook-close" onClick={onClose}><Glyph name="back" />{back}</button>
   </>;
   const copy = rb && <CopyButton link label={ui("link")} value={() => new URL("/runbooks/" + encodeURIComponent(rb.id), window.location.origin).href} />;
   const drag = useRef<{ x: number; width: number } | null>(null);
 
   return <div className="rb-fs rw" style={{ "--rw-width": width + "px" } as React.CSSProperties}>
     {!compact && <header className="rw-top">
-      <button onClick={onClose} aria-label={ui("map")}><DorackLogo /></button>
+      <button onClick={onClose} aria-label={back}><DorackLogo /></button>
       <button onClick={list}>{t("runbook.title")}</button>
       <div className="rw-space" />
       {navigation}
@@ -160,6 +161,7 @@ function Reader({ rb, children, onNode, onOpen, nodeLabel }: {
   const { t, i18n } = useTranslation();
   const { NODES, RUNBOOKS } = useDorack();
   const ui = (key: string) => t("runbook.ui." + key);
+  const navigate = useNavigate(), { state } = useLocation();
   const body = useRef<HTMLDivElement>(null);
   const [titles, setTitles] = useState<string[]>([]);
   const [active, setActive] = useState(0);
@@ -212,6 +214,9 @@ function Reader({ rb, children, onNode, onOpen, nodeLabel }: {
     {!!rb.meta?.runbookRefs?.length && <section><h3>{ui("related")}</h3>
       {rb.meta.runbookRefs.map(id => <button key={id} disabled={!RUNBOOKS[id]} onClick={() => onOpen(id)}>
         {RUNBOOKS[id]?.title ?? id}</button>)}</section>}
+    {/^[0-9a-f-]{36}$/.test(String(rb.meta?.event ?? "")) && <section><h3>{t("monitoring.title")}</h3>
+      <button data-testid="runbook-event" onClick={() => navigate("/monitoring/history?event=" + rb.meta.event, { state: { mapFrom: state?.mapFrom && { ...state.mapFrom, page: undefined } } })}>
+        <span>{t("monitoring.record.toEvent")}</span><span aria-hidden="true">↗</span></button></section>}
     <section><h3>{ui("updated")}</h3><time dateTime={rb.updatedAt}>{new Date(rb.updatedAt).toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" })}</time>
       {!!rb.meta?.tags?.length && <p>{rb.meta.tags.map(tag => "#" + tag).join("　")}</p>}</section>
   </div>;

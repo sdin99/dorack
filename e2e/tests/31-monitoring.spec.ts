@@ -132,7 +132,7 @@ test("monitor saves only the selected policy, preserves the profile through stop
     await dialog.locator(".nf-btn--danger").click();
     await expect(dialog).toBeHidden();
     expect((await read()).probe).toEqual({ ...base, timeoutMs: 10000 });
-    await page.getByRole("combobox", { name: "지도 대표 검사" }).click();
+    await page.getByRole("combobox", { name: "토폴로지 대표 검사" }).click();
     await page.getByRole("option", { name: "PostgreSQL" }).click();
     await expect.poll(async () => (await read()).statusPrimary).toBe("postgresql");
     await page.locator(".node-monitor header button").click();

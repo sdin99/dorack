@@ -5,7 +5,7 @@
   <img src="site/src/assets/dorack-light.svg" alt="Dorack" width="190">
 </picture>
 
-# Your infrastructure on one map
+# Your infrastructure topology at a glance
 
 Dorack brings together the status, connections and runbooks of your servers,<br>
 virtual machines, Kubernetes and apps. Open source and self-hosted.
@@ -22,14 +22,14 @@ English · [한국어](readme/README.ko.md) · [日本語](readme/README.ja.md) 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="readme/images/map-en-dark.webp">
-  <img src="readme/images/map-en-light.webp" alt="A map with a router, three hosts, shares, a virtual machine and containers. The panel of the selected host shows its checks and its CPU, memory and disk use.">
+  <img src="readme/images/map-en-light.webp" alt="A topology with a router, three hosts, shares, a virtual machine and containers. The panel of the selected host shows its checks and its CPU, memory and disk use.">
 </picture>
 
 ## What it does
 
 ### See what depends on what
 
-Add your hosts, virtual machines, containers, shares and apps to the map and connect them. Open a node, and
+Add your hosts, virtual machines, containers, shares and apps to the topology and connect them. Open a node, and
 **Impact** lists everything that is affected if it stops.
 
 ### One failure, one message

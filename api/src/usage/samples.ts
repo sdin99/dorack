@@ -25,9 +25,10 @@ export type MarkKind = "run" | "silent" | "maintenance" | "boot";
 export type MarkCause = "host" | "agent";
 
 export const MINUTE = 60_000;
-// Minutes per row, and how long such rows stay. An hour more than people can
-// ask for, so the oldest point of a graph is there too.
-export const KEEP = [[1, 25], [10, 8 * 24], [60, 366 * 24]] as const;
+// Minutes per row, and how many hours such rows stay. An hour more than people
+// can ask for, so the oldest point of a graph is there too. How long the rows
+// of an hour stay is a setting (record-events.ts).
+export const KEEP = [[1, 25], [10, 8 * 24]] as const;
 export const KEEP_PROCESSES_DAYS = 7;
 
 export const RANGES = {

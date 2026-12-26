@@ -6,7 +6,7 @@ description: How to choose a check, read the statuses, and get alerts about fail
 import Shot from "../../../components/Shot.astro";
 
 Each node can have one check for the node itself and one for each program registered on it. Dorack runs the
-checks every 30 seconds by default and shows the result as the status of the node on the map.
+checks every 30 seconds by default and shows the result as the status of the node in the topology.
 
 <Shot name="monitor" alt="The Monitoring tab of a node with the results of its own check and its software" />
 
@@ -56,9 +56,122 @@ For **Unknown status**, the Monitoring tab may show a reason.
 
 Only checks set the status. You cannot set a node to healthy by hand.
 
+## The monitoring page
+
+**Monitoring** in the sidebar shows the current usage of all servers on one page. It lists the servers checked by the
+agent or by node_exporter, and the values update every 5 seconds. **Pause** keeps the values of that moment.
+
+<Shot name="live" alt="The monitoring page. A failed check of Jellyfin and an almost full disk need a look, and five servers show their CPU, memory, disk, and network with graphs of the last hour" />
+
+- Select a server to see graphs of the last hour, its busiest processes, the nodes it is connected to, and its runbooks.
+  The network and processes are shown only for servers connected by the agent.
+- **Services and network devices** lists every other check with its response time.
+- Servers without usage data are listed below. You can connect an agent to them from there.
+
+**Needs a look** lists only what is worth checking now. Checks that fail together take one line.
+
+| Shows | When |
+| --- | --- |
+| Disconnected, Shut down, Agent stopped | No values arrive from the server. If it sent a last signal, a shutdown and a stopped agent are told apart. |
+| Check failed | The check of a program or a network device failed and raised an alert |
+| Memory | It stays at 95% or more for over 10 minutes |
+| Disk | It is at 90% or more. If it keeps growing and is estimated to be full within 90 days, that date is shown as an estimate. This takes more than a week of records. |
+
+The CPU is not on this list, because a busy server may just be working.
+
+Only the root (`/`) file system on Linux and the drive that Windows is installed on are checked. A disk that is
+mounted elsewhere, or another drive, can fill up without being shown here.
+
+### Table and tiles
+
+The page looks the same for any number of servers. You can view the servers as a table or as tiles.
+
+- The **table** shows graphs of the last hour for each server. Select the column name **CPU**, **Memory**, or **Disk** to
+  sort by the highest usage. Select it again to return to the topology order.
+- The **tiles** show many servers at a glance. A stronger color means more usage, and a tile with an outline needs a look.
+  You can group the tiles by host or tag.
+
+At first, the page opens with the table for up to 20 servers and with tiles for more. Once you choose one, that browser
+always opens the page with your choice.
+
+### Find servers
+
+In the search box, you can enter:
+
+| Search | Finds |
+| --- | --- |
+| `db` | Servers with db in their name or in the name of their host |
+| `#prod` | Servers with a tag that starts with prod |
+| `memory>80` | Servers that use more than 80% of their memory. `cpu`, `disk`, `<`, `>=`, and `<=` work too. |
+| `#prod memory>80` | Servers that match both |
+
+**Save this search** keeps a search as a button. Saved views stay in the browser you are using.
+
+### Recent events
+
+Dorack keeps lost connections, failed checks, restarts, and maintenance as events. **Recent events** shows those that
+are over. Select an event or **See all** to open [the history](#search-the-history). When you update to version 0.16.0,
+events are also created from the alerts and the usage history you already have.
+
+## Search the history
+
+The **History** tab of the monitoring page shows past usage and events. At the top, each server has a line whose color
+shows its usage. The stronger the color, the higher the usage. Below are the events of the same time. With more than 20
+servers, each host has one line together with what runs on it. Select the name of the line to see each server.
+
+<Shot name="history" alt="The history of five servers over 24 hours. An event of the NAS is open, with the order of what happened, running out of memory as a possible cause, and graphs of the same time" />
+
+### Conditions and time range
+
+As you type in the search field, it lists servers, tags, events, and possible causes with the number of events for each.
+Words that you do not pick from the list are searched in the names, services, and processes of the events, and in the
+event types and possible causes.
+
+- Conditions of the same type are alternatives, and those of different types must all match. `Disconnected` and
+  `Restarted` find both events. If you add `nas`, only those of nas remain.
+- A search for a server also finds the events of the nodes that run on it.
+- For the time range, choose for example **Last 7 days** or **Last month**, or select the first and the last day in the
+  calendar. Days with a dot have events.
+- The conditions and the time range are part of the address. Save or share the address to open the same view.
+
+### Event details
+
+Select an event to see the order in which things happened, its possible cause, graphs of the connected servers at that
+time, and the processes that were running just before. Dorack keeps the values by the minute with the event, from 1 hour
+before it begins until 30 minutes after it ends. For an event longer than 2 hours, it keeps only the beginning and the end.
+
+With **Mark as**, you mark an event as an **Outage** or as **Planned work**. Dorack does not do this itself, because it
+cannot tell whether a server was switched off on purpose.
+
+### Possible causes
+
+A few minutes after an event began, Dorack looks for signs of its cause in what it has recorded, and shows them with the
+reasons. It looks again when the event is over.
+
+| Shows | Meaning |
+| --- | --- |
+| Confirmed | The record says so directly, for example an exit code or a signal that the server sent. |
+| Likely | The circumstances fit. Check the logs for the actual cause. |
+| Unknown | There are no signs. Dorack lists what it looked at. |
+
+- Dorack also looks for earlier events on parent nodes and on nodes connected by a dependency or a mount. It does not
+  know about relations that are missing from the topology.
+- CPU, memory, and disk count only if they were full and far above their usual value. The usual value is the average of
+  the 7 days before the event, and needs at least 3 days of history.
+- The number of programs ended for lack of memory is known from agent 0.4.0 on Linux.
+- Events from before the update to version 0.16.0 may have no possible cause and no values by the minute.
+
+### Write a runbook
+
+Select **Write a runbook** in an event to open a [runbook](/docs/runbooks/) that already contains the summary, the order of
+what happened, the possible causes, and the affected services. Add the cause you found and what you did, then select
+**Save as a runbook**. Nothing is stored before you save. The runbook and the event link to each other.
+
+If [Git sync](/docs/git-sync/) is on, the names of servers and processes in the runbook also go to the repository.
+
 ## Usage history
 
-For servers checked by the agent or by node_exporter, Dorack keeps the CPU, memory, disk, and GPU usage for one year.
+For servers checked by the agent or by node_exporter, Dorack keeps the CPU, memory, disk, and GPU usage.
 The **Overview** tab of the node shows a graph of the last 24 hours beside each current value. Select a graph or
 **Usage history** to open a larger window, where you can choose a time range from 1 hour to 1 year.
 
@@ -69,18 +182,21 @@ the graphs and use the arrow keys. The line is the average, and the lighter area
 
 | Shows | Meaning |
 | --- | --- |
-| No signal | No values arrived from the server. This does not tell whether it was switched off on purpose, lost its network, or stopped working. If the server sent a last signal, the graph adds that it was shutting down or that its agent was being stopped. |
+| Disconnected | No values arrived from the server. This does not tell whether it was switched off on purpose, lost its network, or stopped working. If the server sent a last signal, the graph adds that it was shutting down or that its agent was being stopped. |
 | Restart | The time the server started again. It comes from the uptime that the server reports, so it is not shown if the server stayed on and only the connection was lost. Windows with fast startup may not show it after a shutdown. |
 | Maintenance | The node was in [maintenance mode](#maintenance-mode). No values are kept for this time. |
 | No history | Dorack was off. The state of the server is not known. |
 
 - Dorack keeps one value per minute for the last 24 hours, one per 10 minutes for 7 days, and one per hour before
-  that. Anything older than one year is deleted automatically.
+  that.
+- Under **Settings > Monitoring**, you choose whether to keep records for 3 months, 6 months, 1 year, 2 years, or
+  forever. The default is 1 year, and older records are deleted automatically. If you choose a shorter time, everything
+  older is deleted at once and cannot be restored.
 - One year of history for 10 servers takes about 20 MB in the database.
 - The history stays when you archive a node. It is deleted when you delete the node permanently.
 - The history starts when you update to version 0.15.0. The agent does not need an update.
-- Agent 0.4.0 also sends the network and disk speed, and on Linux how many processes were ended for lack of memory. For
-  now these are only kept. The page that shows them comes with the next version.
+- Agent 0.4.0 also sends the network and disk speed, and on Linux how many processes were ended for lack of memory. The
+  network is shown on [the monitoring page](#the-monitoring-page). The rest is only kept.
 - Times in maintenance are recorded from then on as well.
 
 ## Adjust when a failure counts
@@ -99,9 +215,9 @@ the agent, the [time since the last data](/docs/agent/#when-reports-stop) decide
 
 When you change the target or the timeout, the earlier readings of that check are deleted.
 
-## Choose the check shown on the map
+## Choose the check shown in the topology
 
-If a node has more than one check, the **Primary map check** decides the status of the node. The default is the
+If a node has more than one check, the **Primary topology check** decides the status of the node. The default is the
 check of the node itself. If another check fails, the node shows the number of failures separately.
 
 ## Maintenance mode
@@ -134,7 +250,7 @@ When several checks fail together, only the failure that looks like the cause is
 virtual machines and containers are grouped as **checks failed along with it**. Select that text to see the
 list. The number on the bell counts these groups.
 
-Dorack finds the cause by following the relationships on the map.
+Dorack finds the cause by following the relationships in the topology.
 
 | Relationship | Grouped when |
 | --- | --- |
@@ -146,7 +262,7 @@ Dorack finds the cause by following the relationships on the map.
 - If a node in between is healthy, the nodes above it are not seen as the cause.
 - If a host is healthy but Docker on it has stopped, the containers of that host are grouped under Docker.
 - Failures that began more than 10 minutes apart are shown separately.
-- Dorack does not know about relationships that are not on the map. Checks that fail at the same time by
+- Dorack does not know about relationships that are not in the topology. Checks that fail at the same time by
   chance may be grouped.
 
 To receive failures and recoveries in Discord, Telegram, Microsoft Teams, ntfy or by email as well, or to pass

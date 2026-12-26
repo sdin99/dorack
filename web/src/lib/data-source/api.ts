@@ -4,6 +4,9 @@
 import type { ContainerView, DockerFacts } from "../../../../api/src/agents/containers";
 import type { AgentState } from "../../../../api/src/agents/policy";
 import type { UpdateFacts, UpdateState } from "../../../../api/src/agents/release";
+import type { Cause } from "../../../../api/src/usage/causes";
+import type { EventFacts, EventKind, EventLabel, Kept } from "../../../../api/src/usage/events";
+import type { Choices, Conditions, Step } from "../../../../api/src/usage/history";
 import type { MarkCause, MarkKind, Range } from "../../../../api/src/usage/samples";
 import type { McpReading } from "../../../../api/src/lib/mcp-servers";
 import type { Lang } from "@/i18n/languages";
@@ -60,6 +63,8 @@ export interface RunbookMeta {
   author: string;
   template: RunbookTemplateRef | null;
   schema: number;
+  /** The event it was written about. */
+  event?: string;
 }
 export interface ApiRunbook {
   id: string;
@@ -265,6 +270,66 @@ export interface UsageHistory {
   range: Range; from: number; to: number; since: number | null; every: number; apart: number;
   at: number[]; series: UsageSeries[]; marks: { kind: Exclude<MarkKind, "run"> | "away"; cause?: MarkCause; from: number; to: number }[];
 }
+/** One server now. Shares are percentages, sizes GB, the network bytes a second. */
+export interface LiveValues {
+  at: number; cpu: number | null; mem: number | null; memTotal: number | null; disk: number | null; diskTotal: number | null;
+  netIn: number | null; netOut: number | null; gpus?: { busy: number | null; mem: number | null; memTotal: number | null }[];
+}
+export interface LiveNow { at: number; enabled: boolean; servers: Record<string, LiveValues | { silent: { since: number; cause: MarkCause | null } }> }
+export const fetchNow = () => getJSON<LiveNow>("/api/monitoring/now");
+
+/** cpu, mem, disk, netIn, netOut, gpu, vram, gpu2 …: a value for each minute, or none. */
+export type Lines = Record<string, (number | null)[]>;
+export interface HighValue { uid: string; what: "mem" | "disk"; value: number; since: number | null; fullAt?: number | null }
+export const fetchHour = (lines: boolean) => getJSON<{ from: number; every: number; servers: Record<string, Lines>; high: HighValue[] }>("/api/monitoring/hour" + (lines ? "?lines=1" : ""));
+export interface ServerHour {
+  lines: Lines; processes: { name: string; service?: string; container?: boolean; count: number; cpu: number; memory: number }[] | null;
+  /** Null where the agent is too old to say, or where there is none. */
+  allowed: "on" | "hidden" | "off" | null;
+}
+export const fetchServerHour = (uid: string) => getJSON<ServerHour>("/api/monitoring/servers/" + uid);
+
+export interface MonitoringEvent {
+  id: string; uid: string; checkKey: string | null; kind: EventKind; from: number; to: number | null; facts: Omit<EventFacts, "machine" | "answers">; label: EventLabel | null;
+  /** The first of what may have caused it. */
+  cause: Pick<Cause, "key" | "sure" | "node"> | null;
+}
+export const fetchEvents = (limit: number) => getJSON<{ events: MonitoringEvent[] }>("/api/monitoring/events?limit=" + limit);
+
+/** Looking back. `every` is in minutes, the values are percentages by the uid of the server. */
+export interface HistoryMark { uid: string; kind: "silent" | "maintenance" | "boot" | "failed"; from: number; to: number | null; checkKey?: string }
+export interface MonitoringHistory { from: number; to: number; every: number; servers: Record<string, (number | null)[]>; marks: HistoryMark[] }
+const search = (from: number, to: number, conditions: Conditions = {}, more: Record<string, string | number> = {}) => {
+  const params = new URLSearchParams(Object.entries({ from, to, ...more }).map(([key, value]) => [key, String(value)]));
+  for (const [key, values] of Object.entries(conditions)) for (const value of values ?? []) params.append(key, value);
+  return "?" + params;
+};
+export const fetchHistory = (from: number, to: number, every: number, metric: string) => getJSON<MonitoringHistory>("/api/monitoring/history" + search(from, to, {}, { every, metric }));
+/** `beyond` is how many fit outside of that time, `first` when the first of all of them began. */
+export interface FoundEvents { events: MonitoringEvent[]; count: number; beyond: number; first: number | null; servers: string[] }
+export const findEvents = (from: number, to: number, conditions: Conditions, limit: number) => getJSON<FoundEvents>("/api/monitoring/events/find" + search(from, to, conditions, { limit }));
+export const fetchChoices = (from: number, to: number, conditions: Conditions, typed: string, means: string[]) => getJSON<Choices>("/api/monitoring/events/choices" + search(from, to, conditions, { typed }) + means.map(one => "&typedMeans=" + one).join(""));
+export const fetchEventDays = (from: number, to: number, conditions: Conditions, tz: string) => getJSON<{ days: string[]; oldest: number | null }>("/api/monitoring/events/days" + search(from, to, conditions, { tz }));
+interface Alike { count: number; events: { id: string; from: number; to: number | null }[] }
+export interface EventDetail extends MonitoringEvent {
+  /** None at all for events from before causes were looked for. */
+  causes: Cause[] | null; machine: EventFacts["machine"] | null; steps: Step[]; marks: HistoryMark[];
+  /** The machine it ran on, if it is among the kept ones. */
+  own: string | null; kept: Kept | null; before: Alike; after: Alike;
+}
+/** Null when it is no longer there. */
+export const fetchEvent = (id: string) => getJSON<EventDetail>("/api/monitoring/events/" + encodeURIComponent(id)).catch((error: Error) => { if (/ 404$/.test(error.message)) return null; throw error; });
+export const labelEvent = (id: string, label: EventLabel | null) => sendJSON<{ id: string; label: EventLabel | null }>("PATCH", "/api/monitoring/events/" + encodeURIComponent(id), { label });
+
+export interface MonitoringSettings {
+  /** Zero is for good. */
+  keepDays: number; choices: number[]; bytes: number; oldest: number | null;
+  /** How many servers have sent values within the last hour. */
+  servers: number;
+}
+export const fetchMonitoringSettings = () => getJSON<MonitoringSettings>("/api/monitoring/settings");
+export const saveKeepDays = (keepDays: number) => sendJSON<MonitoringSettings>("PATCH", "/api/monitoring/settings", { keepDays });
+
 export const fetchUsage = (uid: string, range: Range) =>
   getJSON<UsageHistory>(`/api/usage/${uid}?${new URLSearchParams({ range, tz: Intl.DateTimeFormat().resolvedOptions().timeZone })}`);
 export const fetchAgents = () => getJSON<(AgentView & { nodeId: string; nodeName: string })[]>("/api/agents");

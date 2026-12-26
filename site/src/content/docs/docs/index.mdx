@@ -1,11 +1,11 @@
 ---
 title: Quickstart
-description: Install Dorack, add a server to the map, and check its status.
+description: Install Dorack, add a server to the topology, and check its status.
 ---
 
 import Shot from "../../../components/Shot.astro";
 
-Install Dorack with Docker Compose, add a server to the map, and check its
+Install Dorack with Docker Compose, add a server to the topology, and check its
 status. If you use Kubernetes, install Dorack as described in
 [Kubernetes](/docs/kubernetes/) and continue with step 3.
 
@@ -70,10 +70,10 @@ To open Dorack without an SSH connection, or to connect agents on other servers,
    **Test connection**.
 4. When it shows **Healthy**, select **Save monitoring**.
 
-After the first check, the node shows a green dot on the map. Checks run every
+After the first check, the node shows a green dot in the topology. Checks run every
 30 seconds.
 
-<Shot name="first" alt="The new server on the map, shown as healthy" />
+<Shot name="first" alt="The new server in the topology, shown as healthy" />
 
 To see CPU, memory, and disk usage as well, install the
 [agent](/docs/agent/) on the server.
@@ -91,7 +91,7 @@ The runbook now appears on the **runbooks** tab of the server.
 | To | Read |
 | --- | --- |
 | Open Dorack securely from other computers and phones | [Reverse proxy and HTTPS](/docs/reverse-proxy/) |
-| Organize servers and services on the map | [Map and nodes](/docs/map/) |
+| Organize servers and services in the topology | [Topology and nodes](/docs/map/) |
 | Choose checks and see alerts | [Monitoring and alerts](/docs/monitoring/) |
 | Receive failures and recoveries in Discord, Telegram, Microsoft Teams, ntfy or by email | [Notifications](/docs/notifications/) |
 | Collect usage and containers from a server | [Agent](/docs/agent/) |
