@@ -24,7 +24,7 @@ import (
 // ones are not on GitHub, so whoever takes over the account there still cannot
 // put a program on a connected host. The second is a spare, kept elsewhere.
 // See scripts/release-agent.mjs. Without a key nothing is ever accepted.
-var releaseKeys = ""
+var releaseKeys = "mQ1EwPRPHV/5/CUkC/TbVINdciqjBiDm2y9oVoxGHRE=,9ykxqnpa4iVpHnXTOwnfI+0Fkn1eBh2G2rVv3GcYYHo="
 
 // Where releases are. A test build has a place and a key of its own.
 var releases = "https://github.com/sdin99/dorack/releases/download"
