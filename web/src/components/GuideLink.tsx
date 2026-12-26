@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { guideOf, langOf } from "@/i18n/languages";
 
-type Page = "adapters/" | "ai/" | "ai-servers/" | "git-sync/" | "monitoring/" | "notifications/";
+type Page = "adapters/" | "agent/" | "ai/" | "ai-servers/" | "git-sync/" | "monitoring/" | "notifications/";
 /** The guide, or a page of it, in the language of the app or else in English. A
  *  heading has another address in each language. */
 export function GuideLink({ page = "", text }: { page?: "" | Page | { en: `${Page}#${string}`; ko: `${Page}#${string}` }; text?: string }) {

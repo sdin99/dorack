@@ -56,6 +56,9 @@ const seen = attentionOf(servers, [
 assert.deepEqual(seen.map(one => [one.nodeId, one.what, one.tone, one.since]), [["web", "failed", "err", 900], ["nas", "lost", "err", 500], ["db", "disk", "warn", 100]], "since the last signal, and nothing twice");
 assert.equal(seen[0].message, "HTTP 502");
 assert.deepEqual(seen[1].others, [{ nodeId: "web", checkKey: "photos" }]);
+const full = [{ uid: "u-db", what: "disk", name: "/backup", value: 96, since: 200, fullAt: null, left: 40 }, { uid: "u-db", what: "mem", value: 97, since: 300 }, { uid: "u-db", what: "disk", value: 91, since: 100, fullAt: 999, left: 8 }];
+assert.deepEqual(attentionOf(servers, [], full, nodes).filter(one => one.nodeId === "db").map(one => [one.what, one.value, one.disks?.map(disk => [disk.name, disk.value, disk.left, disk.fullAt])]),
+  [["mem", 97, undefined], ["disk", 96, [["/backup", 96, 40, null], [undefined, 91, 8, 999]]]], "all disks of a server are one line");
 assert.equal(attentionOf(servers, [], [], nodes).length, 1, "a silent server counts before the alert is out");
 const quiet = serversOf(nodes, { ...now, servers: { ...now.servers, "u-nas": { silent: { since: 5, cause: "host" } }, "u-guest": { silent: { since: 6, cause: "agent" } } } }, isMachine).servers;
 assert.deepEqual(attentionOf(quiet, [], [], nodes).map(one => one.what), ["quit", "stopped"]);

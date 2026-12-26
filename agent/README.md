@@ -2,8 +2,8 @@
 
 A small program for Linux hosts with systemd, and for Windows. Every five seconds
 it sends CPU, memory and disk use, and the speed of the network and the disks, to
-one Dorack server. At the start and every ten minutes it
-adds the host name, operating system, kernel, addresses, and the versions of the
+one Dorack server. Once a minute it adds [every disk](#disks), and at the start and
+every ten minutes the host name, operating system, kernel, addresses, and the versions of the
 installed packages that Dorack knows, such as nginx, Redis and Docker. Ollama and
 Magnitude are asked for their version at their usual ports on 127.0.0.1.
 `dorack-agent show` prints all of it.
@@ -12,6 +12,24 @@ It opens no port, runs as its own account without privileges, and runs no
 command for anybody. If somebody on the host allows it, an answer to a report may
 name a newer release to [update to](#updates). Every report is signed with a key that is made
 on the host and never leaves it.
+
+## Disks
+
+Every file system that lies on a disk of this host is found and reported: path,
+volume name, size and use. Network drives, USB sticks, read-only file systems and
+what containers use internally are left out. A disk that does not answer is not
+asked again until it does, so it holds nothing else up.
+
+The service cannot look into `/home` (`ProtectHome=yes`). Where that is a partition
+of its own, the agent says that it cannot tell how full it is, until somebody on
+the host allows it:
+
+```sh
+sudo dorack-agent home on   # or: home off
+```
+
+The service then sees `/home` as read-only. The agent opens no file there, but its
+account could read what everybody on the host may read.
 
 ## Processes
 

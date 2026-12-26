@@ -268,6 +268,25 @@ export const usage = monitoring.table("usage", {
   oom: integer("oom"),
 }, table => [primaryKey({ columns: [table.step, table.nodeUid, table.at, table.gpu] })]);
 
+// The disks of a server. The one of the system has its values in `usage`, the
+// others in `disk_usage` (usage/disk-history.ts).
+export const disks = monitoring.table("disks", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  nodeUid: uuid("node_uid").notNull().references(() => nodes.uid, { onDelete: "cascade" }),
+  path: text("path").notNull(),
+  label: text("label"),
+  system: boolean("system").notNull(),
+  seenAt: timestamp("seen_at", { withTimezone: true }).notNull(),
+}, table => [uniqueIndex("disks_node_uid_path_key").on(table.nodeUid, table.path)]);
+
+export const diskUsage = monitoring.table("disk_usage", {
+  diskId: integer("disk_id").notNull().references(() => disks.id, { onDelete: "cascade" }),
+  step: smallint("step").notNull(),
+  at: timestamp("at", { withTimezone: true }).notNull(),
+  used: real("used").notNull(),
+  total: real("total"),
+}, table => [primaryKey({ columns: [table.diskId, table.step, table.at] })]);
+
 // What happened meanwhile. A run belongs to Dorack itself and has no node.
 export const marks = monitoring.table("marks", {
   id: uuid("id").primaryKey().defaultRandom(),

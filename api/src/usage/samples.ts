@@ -1,7 +1,9 @@
 // How readings become a history. Pure, so the rules can be tested without
 // waiting a year for them.
 
-/** One device. GPUs are kept beside their machine, which has the disk. */
+import type { Disk } from "./disks.js";
+
+/** One device. GPUs are kept beside their machine, which has the disk of its system. */
 export interface Unit {
   /** Percent of the time it was working. */
   busy?: number;
@@ -17,7 +19,7 @@ export interface Unit {
   diskWrite?: number;
 }
 /** `oom` is how many programs Linux ended for want of memory since the reading before. */
-export interface Sample extends Unit { gpus?: Unit[]; uptimeSeconds?: number; oom?: number }
+export interface Sample extends Unit { gpus?: Unit[]; uptimeSeconds?: number; oom?: number; disks?: Disk[] }
 
 /** What a graph can say for certain. Silence may be a failure or somebody's wish. */
 export type MarkKind = "run" | "silent" | "maintenance" | "boot";

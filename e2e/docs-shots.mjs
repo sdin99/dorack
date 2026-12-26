@@ -184,7 +184,8 @@ const usage = { range: "24h", from: end - 24 * HOUR, to: end, since: end - 90 * 
 const MIN = 60_000, now = Math.floor(Date.now() / MIN) * MIN, lost = now - 9 * HOUR - 12 * MIN, back = lost + 6 * MIN, lostId = "11111111-2222-4333-8444-555555555555";
 const busy = { nas: [11, 55, 72, 16], "pve-01": [24, 61, 48, 64], "db-01": [22, 68, 37, 16], "web-01": [17, 53, 74, 32], "backup-01": [5, 21, 93, 8] };
 const ripple = (value, i, seed) => Math.max(0, Math.round((value + Math.sin(i * 2.1 + seed) + Math.sin(i * 0.7 + seed * 3) * 1.4) * 10) / 10);
-const machine = ([cpu, mem, disk, memTotal]) => ({ at: Date.now(), cpu, mem, memTotal, disk, diskTotal: 931.5, netIn: cpu * 61_000, netOut: cpu * 23_000 });
+const backup = "/srv/backup";
+const machine = ([cpu, mem, disk, memTotal], i, name) => ({ ...(name === "backup-01" && { diskName: backup }), at: Date.now(), cpu, mem, memTotal, disk, diskTotal: 931.5, netIn: cpu * 61_000, netOut: cpu * 23_000 });
 const hourOf = ([cpu, mem, disk], seed) => { const of = (value, size) => Array.from({ length: 60 }, (_, i) => ripple(value, i, seed) * size); return { cpu: of(cpu, 1), mem: of(mem, 1), disk: Array(60).fill(disk), netIn: of(cpu, 61_000), netOut: of(cpu, 23_000) }; };
 function monitoring(uid) {
   const names = Object.keys(busy), by = pick => Object.fromEntries(names.map((name, i) => [uid[name], pick(busy[name], i, name)]));
@@ -198,7 +199,7 @@ function monitoring(uid) {
   return url => {
     const path = url.pathname.replace("/api/monitoring/", ""), from = Number(url.searchParams.get("from")), to = Number(url.searchParams.get("to")), every = Number(url.searchParams.get("every"));
     if (path === "now") return { at: Date.now(), enabled: true, servers: by(machine) };
-    if (path === "hour") return { from: now - HOUR, every: MIN, servers: by(hourOf), high: [{ uid: uid["backup-01"], what: "disk", value: 93, since: now - 50 * HOUR, fullAt: now + 21 * 24 * HOUR }] };
+    if (path === "hour") return { from: now - HOUR, every: MIN, servers: by(hourOf), high: [{ uid: uid["backup-01"], what: "disk", name: backup, value: 93, since: now - 50 * HOUR, fullAt: now + 21 * 24 * HOUR, left: 65.2 }] };
     if (path === "events") return { events };
     if (path === "events/find") return { events, count: events.length, beyond: 0, first: lost, servers: [...new Set(events.map(event => event.uid))] };
     if (path === "events/days") return { days: [], oldest: now - 90 * 24 * HOUR };

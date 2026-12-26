@@ -27,6 +27,7 @@ type config struct {
 	// Both off unless somebody turned them on here. Dorack cannot.
 	Processes bool `json:"processes,omitempty"`
 	Updates   bool `json:"updates,omitempty"`
+	Home      bool `json:"home,omitempty"` // measure /home as well, on Linux
 }
 
 func readConfig(path string) (config, error) {
@@ -195,6 +196,8 @@ type agent struct {
 	busiest     *ranking
 	processesAt time.Time
 	cpus        int
+	disks       disks
+	disksAt     time.Time
 }
 
 func newAgent(c config) *agent {
@@ -240,6 +243,10 @@ func (a *agent) beat(ctx context.Context) (time.Duration, bool) {
 		list := a.busiest.read(a.cpus) // the first has no names, as there is nothing to compare with
 		message.Processes = &list
 	}
+	if time.Since(a.disksAt) >= disksEvery {
+		a.disksAt = time.Now()
+		message.Disks = a.disks.read()
+	}
 	a.update.look()
 	update, _ := json.Marshal(a.update.updateInfo)
 	if message.Host != nil || string(update) != a.update.sent {
@@ -274,7 +281,7 @@ func (a *agent) beat(ctx context.Context) (time.Duration, bool) {
 		a.docker = string(raw)
 		a.update.sent = string(update)
 		if r.Full {
-			a.hostAt = time.Time{}
+			a.hostAt, a.disksAt = time.Time{}, time.Time{}
 		}
 		if a.say("ok", "reports arrive") {
 			arrived()

@@ -502,7 +502,7 @@ function fmtVal(v) {
 // One labeled resource bar. `m` is meta.observed.metrics[key], shaped as
 // { used, total, unit? } or { pct }. Renders "—" gracefully if partial.
 // `calm` never turns red: a GPU that is full and busy is a GPU in use.
-function MetricGauge({ label, m, calm = false, sub = undefined }) {
+function MetricGauge({ label, m, calm = false, sub = undefined, place = undefined }) {
   const pct = typeof m?.pct === 'number'
     ? Math.round(m.pct)
     : (m && typeof m.used === 'number' && m.total ? Math.round((m.used / m.total) * 100) : null);
@@ -510,7 +510,7 @@ function MetricGauge({ label, m, calm = false, sub = undefined }) {
   return (
     <div className={`nd-gauge ${tone}`}>
       <div className="nd-gauge-top">
-        <span className="nd-gauge-label">{label}</span>
+        <span className="nd-gauge-label">{label}{place && <> <span>{place}</span></>}</span>
         <span className="nd-gauge-val">{pct != null ? `${pct}%` : '—'}</span>
       </div>
       <div className="nd-gauge-track"><div className="nd-gauge-fill" style={{ width: `${pct ?? 0}%` }} /></div>
@@ -549,7 +549,8 @@ function GaugesWidget({ node, def, t }) {
       <div className="nd-section-h"><span>{t(def.header)}</span>
         {history && <button type="button" className="usage-open" aria-haspopup="dialog" onClick={() => setOpen({})}>{t('usage.title')}</button>}</div>
       <div className="nd-gauges">
-        {items.map(({ k, m }) => row(k, <MetricGauge label={k} m={m} />))}
+        {/* Of several disks the fullest one. The history has all of them. */}
+        {items.map(({ k, m }) => row(k + (m.name ? ':' + m.name : ''), <MetricGauge label={k} m={m} place={m.name} sub={m.more && t('monitoring.disks.others', { count: m.more })} />))}
         {gpus.map((g, i) => {
           const several = gpus.length > 1, n = several ? ` ${i + 1}` : '';
           const sub = [several && g.name, g.celsius && g.celsius + ' °C', g.watts && g.watts + ' W'].filter(Boolean).join(' · ');

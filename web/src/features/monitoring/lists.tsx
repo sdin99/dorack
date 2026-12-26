@@ -31,17 +31,18 @@ export function AttentionList({ items, servers, onPick }: { items: Attention[]; 
     return t("monitoring.also", { names: others.length <= NAMED ? others.map(nameOf).join(", ")
       : [hosts > 0 && t("monitoring.servers", { count: hosts }), services > 0 && t("monitoring.services", { count: services })].filter(Boolean).join(", ") });
   }
-  function why({ what, nodeId, since: from, fullAt, message }: Attention) {
+  function why({ what, since: from, disks, message }: Attention) {
     if (what === "lost") return t("monitoring.why.lost", { time: lasted(Date.now() - from!) });
     if (what === "failed") return checkMessage(t, message);
-    if (what !== "disk") return t("monitoring.why." + what);
-    const { disk, diskTotal } = machines.get(nodeId)?.live ?? {};
-    return fullAt ? t("monitoring.why.full", { date: date(fullAt) }) : diskTotal && disk != null ? t("monitoring.why.left", { size: size(diskTotal * (100 - disk) / 100) }) : "";
+    if (!disks) return t("monitoring.why." + what);
+    if (disks.length === 1) return [disks[0].fullAt && t("monitoring.why.full", { date: date(disks[0].fullAt) }), disks[0].left != null && t("monitoring.why.left", { size: size(disks[0].left) })].filter(Boolean).join(" ");
+    // The first one stands above. In short, so that all of them fit.
+    return disks.map(({ name, value, left, fullAt }, i) => [i > 0 && `${name ?? t("monitoring.disks.system")} ${Math.round(value)}%`, left != null && t("monitoring.disks.free", { size: size(left) }), fullAt && t("monitoring.disks.full", { date: date(fullAt) })].filter(Boolean).join(", ")).join(" · ");
   }
   return <section className="mon-attention" data-testid="attention">
     <h3>{t("monitoring.attention")}{items.length > 0 && <span>{items.length}</span>}</h3>
     {!items.length ? <p className="mon-quiet">{t("monitoring.nothing")}</p> : <Items limit={ROWS} items={items.map(item => ({ key: item.key, tone: item.tone, name: item.name,
-      what: item.checkKey ? t("monitoring.what.failedApp", { program: program(NODES[item.nodeId], item.checkKey)?.name ?? item.checkKey }) : t("monitoring.what." + item.what, { value: Math.round(item.value ?? 0) }),
+      what: item.checkKey ? t("monitoring.what.failedApp", { program: program(NODES[item.nodeId], item.checkKey)?.name ?? item.checkKey }) : [t("monitoring.what." + item.what, { value: Math.round(item.value ?? 0) }), item.disks?.[0].name].filter(Boolean).join(" · "),
       when: item.since === null ? "" : since(item.since), note: [why(item), also(item.others)].filter(Boolean).join(" · "), pick: () => onPick(item.nodeId) }))} />}
   </section>;
 }

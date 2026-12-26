@@ -127,11 +127,13 @@ export interface Attention {
   key: string; nodeId: string; name: string; tone: "err" | "warn"; since: number | null;
   what: "lost" | "stopped" | "quit" | "failed" | Extract<HighValue["what"], string>;
   /** The program whose check failed. */
-  checkKey?: string; value?: number; fullAt?: number | null; message?: string;
+  checkKey?: string; value?: number; message?: string;
+  /** All that are worth a look on this server, the fullest first. */
+  disks?: Pick<HighValue, "name" | "value" | "left" | "fullAt">[];
   others: { nodeId: string; checkKey: string }[];
 }
 type Outage = { cause: { nodeId: string; checkKey: string; since: number; row?: unknown }; others: { nodeId: string; checkKey: string }[] };
-/** What is worth a look, one line for each cause. A busy processor is not: it may just be at work. */
+/** What is worth a look, one line for each cause and one for all disks of a server. A busy processor is not: it may just be at work. */
 export function attentionOf(servers: Server[], outages: Outage[], high: HighValue[], nodes: Nodes): Attention[] {
   const known = new Map(servers.map(server => [server.id, server])), byUid = new Map(servers.map(server => [server.uid, server]));
   const found: Attention[] = [], told = new Set<string>();
@@ -148,9 +150,10 @@ export function attentionOf(servers: Server[], outages: Outage[], high: HighValu
       ...(cause.checkKey !== "infra" && { checkKey: cause.checkKey }), message: cause.row ? reading?.message : undefined, others: kept });
   }
   for (const server of servers) if (server.state === "silent" && !told.has(server.id)) lost(server, server.silent!.since, []);
-  for (const { uid, what, value, since, fullAt } of high) {
-    const server = byUid.get(uid);
-    if (server?.state === "ok") found.push({ key: server.id + "/" + what, nodeId: server.id, name: server.name, tone: "warn", what, value, since, fullAt, others: [] });
+  for (const { uid, what, value, since, name, left, fullAt } of high) {
+    const server = byUid.get(uid), key = server?.id + "/" + what, disk = { name, value, left, fullAt }, more = found.find(one => one.key === key && one.disks);
+    if (more) more.disks!.push(disk);
+    else if (server?.state === "ok") found.push({ key, nodeId: server.id, name: server.name, tone: "warn", what, value, since, others: [], ...(what === "disk" && { disks: [disk] }) });
   }
   return found.sort((a, b) => Number(b.tone === "err") - Number(a.tone === "err") || (b.since ?? 0) - (a.since ?? 0));
 }

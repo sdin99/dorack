@@ -100,9 +100,9 @@ test("the monitoring page has room for longer words", async ({ page, isMobile })
     const path = new URL(route.request().url()).pathname.replace("/api/monitoring/", ""), now = Date.now(), some = uids.slice(0, 23);
     const value = { at: now, cpu: 64, mem: 40, memTotal: 16, disk: 91, diskTotal: 200, netIn: 1_250_000, netOut: 250_000 }, lines = { cpu: line, mem: line, disk: line, netIn: line, netOut: line };
     if (path === "now") return route.fulfill({ json: { at: now, enabled: true, servers: Object.fromEntries(some.map((uid, i) => [uid, i === 2 ? { silent: { since: now - HOUR, cause: "stopped" } } : value])) } });
-    if (path === "hour") return route.fulfill({ json: { from: now - HOUR, every: 60_000, servers: Object.fromEntries(some.map(uid => [uid, lines])), high: [{ uid: uids[1], what: "disk", value: 91, since: now - 50 * HOUR, fullAt: now + 240 * HOUR }] } });
+    if (path === "hour") return route.fulfill({ json: { from: now - HOUR, every: 60_000, servers: Object.fromEntries(some.map(uid => [uid, lines])), high: [{ uid: uids[1], what: "disk", value: 91, since: now - 50 * HOUR, fullAt: now + 240 * HOUR, left: 18 }, { uid: uids[1], what: "disk", name: "/srv/backup", value: 90, since: null, fullAt: now + 900 * HOUR, left: 4.8 }] } });
     if (path === "events") return route.fulfill({ json: { events: [{ id: uids[0], uid: uids[0], checkKey: null, kind: "lost", from: now - 2 * HOUR, to: now - 1.5 * HOUR, facts: { name: "long", boot: now - 1.5 * HOUR, others: [{ uid: uids[1], name: "other", program: "PostgreSQL" }] } }] } });
-    if (path.startsWith("servers/")) return route.fulfill({ json: { from: now - HOUR, every: 60_000, lines, allowed: "on", processes: [{ name: "postgres", count: 3, cpu: 12.3, memory: 2 ** 30 }] } });
+    if (path.startsWith("servers/")) return route.fulfill({ json: { from: now - HOUR, every: 60_000, lines, olderAgent: true, disks: [{ path: "/", system: true, used: 91, total: 200, left: 18, fullAt: now + 240 * HOUR }, { path: "/srv/backup", used: 40, total: 200, left: 120 }, ...["hidden", "denied", "silent"].map(state => ({ path: "/home/" + state, state, used: null, total: null, left: null }))], allowed: "on", processes: [{ name: "postgres", count: 3, cpu: 12.3, memory: 2 ** 30 }] } });
     return route.fallback();
   });
   for (const view of ["table", "tiles"]) {

@@ -39,7 +39,7 @@
 .usage-charts:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 6px; border-radius: var(--radius); }
 .usage-chart { position: relative; padding-top: 14px; }
 .usage-top { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; font-size: 15px; line-height: 1.4; }
-.usage-top b { font-weight: 650; }
+.usage-top b { min-width: 0; font-weight: 650; overflow-wrap: anywhere; }
 .usage-top span { font-size: 13px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
 .usage-top strong { margin-left: auto; font-weight: 650; font-variant-numeric: tabular-nums; }
 .usage-time {

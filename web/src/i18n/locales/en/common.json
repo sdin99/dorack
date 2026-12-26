@@ -2500,6 +2500,21 @@
       "full": "Estimated to be full around {{date}} at this rate.",
       "left": "{{size}} left."
     },
+    "disks": {
+      "count": "{{count}} in total",
+      "left": "{{left}} of {{total}} left",
+      "free": "{{size}} left",
+      "full": "estimated to be full around {{date}}",
+      "gone": "Not seen since {{date}}",
+      "hidden": "Not collected because of a security setting",
+      "restart": "Restart the agent to see it",
+      "denied": "No permission",
+      "silent": "Not responding",
+      "system": "System disk",
+      "others": "and {{count}} more",
+      "howTo": "How to collect /home",
+      "older": "This agent only reports the system disk. Update it to 0.5.0 or newer to see every disk."
+    },
     "attention": "Needs a look",
     "nothing": "Nothing needs a look.",
     "also": "Also failing: {{names}}",

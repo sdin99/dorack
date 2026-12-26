@@ -7,7 +7,7 @@ import { test, expect, login } from "./fixtures.js";
 const HOUR = 3_600_000, agent = { type: "system", transport: "agent" };
 const made: string[] = [], line = (value: number) => Array.from({ length: 60 }, (_, i) => i === 30 ? null : value + i % 5);
 type Host = { id: string; uid: string };
-type World = { servers: Record<string, unknown>; high?: unknown[]; events?: unknown[]; asked: string[]; down?: boolean };
+type World = { servers: Record<string, unknown>; high?: unknown[]; events?: unknown[]; disks?: Record<string, unknown[]>; older?: string; asked: string[]; down?: boolean };
 const values = (cpu: number, more = {}) => ({ at: Date.now(), cpu, mem: 40, memTotal: 16, disk: 50, diskTotal: 200, netIn: 1_250_000, netOut: 250_000, ...more });
 
 async function host(page: Page, name: string, more: Record<string, unknown> = {}): Promise<Host> {
@@ -27,7 +27,8 @@ async function serve(page: Page, world: World) {
     if (path === "events") return route.fulfill({ json: { events: world.events ?? [] } });
     const live = Object.fromEntries(Object.keys(world.servers).map(uid => [uid, { cpu: line(20), mem: line(40), disk: line(50), netIn: line(1e6), netOut: line(1e5) }]));
     if (path === "hour") return route.fulfill({ json: { from: Date.now() - HOUR, every: 60_000, servers: live, high: world.high ?? [] } });
-    return route.fulfill({ json: { from: Date.now() - HOUR, every: 60_000, lines: Object.values(live)[0], allowed: "on", processes: [{ name: "postgres", count: 3, cpu: 12.34, memory: 3 * 2 ** 30 }] } });
+    const uid = path.replace("servers/", ""), { disk: used = null, diskTotal: total = null } = (world.servers[uid] ?? {}) as { disk?: number; diskTotal?: number };
+    return route.fulfill({ json: { from: Date.now() - HOUR, every: 60_000, lines: Object.values(live)[0], disks: world.disks?.[uid] ?? [{ path: "/", system: true, used, total, left: total && used !== null ? total * (1 - used / 100) : null }], olderAgent: world.older === uid, allowed: "on", processes: [{ name: "postgres", count: 3, cpu: 12.34, memory: 3 * 2 ** 30 }] } });
   });
 }
 test.beforeEach(async ({ page }) => {
@@ -46,7 +47,7 @@ const fits = (page: Page) => mon(page).evaluate(el => el.scrollWidth <= el.clien
 test("the servers, what needs a look, and one of them in detail", async ({ page, isMobile }) => {
   const nas = await host(page, "nas", { type: "host" }), pve = await host(page, "pve", { type: "host" }), db = await host(page, "db", { parentId: pve.id }), bare = await host(page, "bare", { type: "host", meta: { probe: undefined } });
   const world: World = { asked: [], servers: { [nas.uid]: { silent: { since: Date.now() - 12 * 60_000, cause: null } }, [pve.uid]: values(12), [db.uid]: values(64, { disk: 91.4 }) },
-    high: [{ uid: db.uid, what: "disk", value: 91.4, since: Date.now() - 50 * HOUR, fullAt: Date.now() + 240 * HOUR }],
+    high: [{ uid: db.uid, what: "disk", value: 91.4, since: Date.now() - 50 * HOUR, fullAt: Date.now() + 240 * HOUR, left: 17.2 }],
     events: [{ id: randomUUID(), uid: pve.uid, checkKey: null, kind: "lost", from: Date.now() - 2 * HOUR, to: Date.now() - 1.5 * HOUR, facts: { name: "pve", boot: Date.now() - 1.5 * HOUR, others: [{ uid: db.uid, name: "db", program: "PostgreSQL" }] } }] };
   await serve(page, world);
   await page.goto(isMobile ? "/" : "/?node=" + bare.id);
@@ -70,7 +71,7 @@ test("the servers, what needs a look, and one of them in detail", async ({ page,
   expect(order.filter(id => made.includes(id))).toEqual([nas.id, pve.id, db.id]);
   const look = page.getByTestId("attention").getByRole("listitem");
   await expect(look.filter({ hasText: nas.id })).toContainText("No values for 12 minutes.");
-  await expect(look.filter({ hasText: db.id })).toContainText("Estimated to be full around");
+  await expect(look.filter({ hasText: db.id })).toContainText(/Estimated to be full around .+ at this rate\. 17\.2\sGB left\./);
   await expect(page.getByTestId("events").getByRole("listitem")).toContainText(/Disconnected · 30 minutes.*Restarted · Also failing: db PostgreSQL/s);
   await expect(page.getByTestId("missing")).toContainText("without usage data");
   expect(await fits(page)).toBe(true);
@@ -81,9 +82,9 @@ test("the servers, what needs a look, and one of them in detail", async ({ page,
   const one = panel(page, isMobile, db.id);
   await expect(one.getByRole("heading", { level: 2 })).toHaveText(db.id);
   await expect(one).toContainText("Connected to " + pve.id);
-  await expect(one).toContainText("182.8 / 200.0 GB");
+  await expect(one).toContainText("17.2 GB of 200 GB left");
   await expect(one).toContainText("In 10 · out 2");
-  await expect(one.getByRole("row", { name: /postgres/ })).toContainText(/×3.*12%.*3\.0 GB/);
+  await expect(one.getByRole("row", { name: /postgres/ })).toContainText(/×3.*12%.*3\.0\sGB/);
   await expect(page).toHaveURL(new RegExp("server=" + db.id));
   await page.reload();
   await expect(one).toBeVisible();
@@ -124,6 +125,44 @@ test("the servers, what needs a look, and one of them in detail", async ({ page,
   await expect(page).toHaveURL(new RegExp("node=" + bare.id));
   await expect(mon(page)).toHaveCount(0);
   await expect(page.locator(`.react-flow__node[data-id="${bare.id}"]`)).toContainText(renamed);
+});
+
+test("every disk of a server is there, and the fullest one stands for it", async ({ page, isMobile }) => {
+  const nas = await host(page, "nas", { type: "host" }), web = await host(page, "web"), day = 24 * HOUR, deep = "/srv/photos/2026/originals/from-the-camera";
+  const world: World = { asked: [], older: web.uid, servers: { [nas.uid]: values(12, { disk: 96.2, diskTotal: 1800, diskName: deep }), [web.uid]: values(20, { disk: 71 }) },
+    high: [{ uid: nas.uid, what: "disk", name: deep, value: 96.2, since: Date.now() - 50 * HOUR, fullAt: null, left: 68.4 }, { uid: nas.uid, what: "disk", name: "/backup", value: 91.4, since: Date.now() - day, fullAt: Date.now() + 10 * day, left: 4.8 }],
+    disks: { [nas.uid]: [{ path: deep, used: 96.2, total: 1800, left: 68.4 }, { path: "/backup", used: 91.4, total: 55.8, left: 4.8, fullAt: Date.now() + 10 * day }, { path: "/", system: true, used: 40, total: 200, left: 120 }, { path: "/boot", used: 21, total: 1, left: 0.8 },
+      { path: "/home", state: "hidden", used: null, total: null, left: null }, { path: "/mnt/closed", state: "denied", used: null, total: null, left: null }, { path: "/srv/old", used: null, total: null, left: null, goneSince: Date.now() - 2 * day }] } };
+  await serve(page, world);
+  await page.goto("/monitoring?view=table");
+  await expect(row(page, nas).locator("[data-label=Disk]")).toContainText(deep);
+  await expect(row(page, web).locator("[data-label=Disk]")).not.toContainText("/");
+  // One line for the server, whatever the number of disks. A date is only ever an estimate.
+  const look = page.getByTestId("attention").getByRole("listitem");
+  await expect(look).toHaveCount(1);
+  await expect(look).toContainText(/96%.*from-the-camera.*68\.4\sGB left · \/backup 91%, 4\.8\sGB left, estimated to be full around/);
+  expect(await fits(page)).toBe(true);
+  const find = mon(page).getByRole("searchbox");
+  await find.fill("disk>90");
+  await expect(row(page, web)).toHaveCount(0);
+  await expect(row(page, nas)).toHaveCount(1);
+  await find.press("Escape");
+
+  await row(page, nas).locator(".mon-cell").first().click({ force: true });
+  const one = panel(page, isMobile, nas.id), disks = one.getByTestId("disks"), items = disks.getByRole("listitem");
+  await expect(disks.getByRole("heading")).toHaveText("Disk6 in total");
+  await expect(items).toHaveCount(4);
+  await expect(items.first()).toContainText("68.4 GB of 1.8 TB left");
+  await expect(items.nth(1)).toContainText("Estimated to be full around");
+  await expect(disks.getByRole("link", { name: "How to collect /home" })).toHaveAttribute("href", /docs\/agent\/#collecting-home$/);
+  await disks.getByRole("button", { name: "Show 3 more" }).click();
+  await expect(items).toHaveCount(7);
+  await expect(items.nth(4)).toContainText("Not collected because of a security setting");
+  await expect(items.nth(5)).toContainText("No permission");
+  await expect(items.nth(6)).toContainText("Not seen since");
+  expect(await one.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.goto("/monitoring?server=" + web.id);
+  await expect(panel(page, isMobile, web.id)).toContainText("Update it to 0.5.0 or newer to see every disk.");
 });
 
 test("the order holds still under the pointer, and a pause asks for nothing", async ({ page, isMobile }) => {

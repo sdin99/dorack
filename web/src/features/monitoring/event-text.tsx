@@ -47,21 +47,22 @@ export function useEventText() {
   const cause = ({ key, node }: Pick<Cause, "key" | "node">) => node ? node.name + " " + t("monitoring.what." + node.kind) : t("monitoring.cause.names." + key);
   const share = (value: number) => Math.round(value) + "%";
   const names: Record<string, string> = { cpu: "CPU", mem: t("usage.names.mem"), disk: t("usage.names.disk") };
-  const values = (last: Step["values"] = {}) => (["cpu", "mem", "disk"] as const).filter(key => last[key] !== undefined).map(key => names[key] + " " + share(last[key]!)).join(", ");
+  const named = (key: string, disk?: string) => names[key] + (key === "disk" && disk ? " " + disk : "");
+  const values = (last: Step["values"] = {}, disk?: string) => (["cpu", "mem", "disk"] as const).filter(key => last[key] !== undefined).map(key => named(key, disk) + " " + share(last[key]!)).join(", ");
   function why(one: Why, { node }: Pick<Cause, "node"> = {}) {
-    if (one.key === "cpu" || one.key === "mem" || one.key === "disk") return t(one.usual === undefined ? "monitoring.cause.last" : "monitoring.cause.unusual", { name: names[one.key], value: share(one.value), usual: share(one.usual ?? 0) });
+    if (one.key === "cpu" || one.key === "mem" || one.key === "disk") return t(one.usual === undefined ? "monitoring.cause.last" : "monitoring.cause.unusual", { name: named(one.key, one.name), value: share(one.value), usual: share(one.usual ?? 0) });
     return t("monitoring.cause.why." + one.key, { value: "value" in one ? one.value : "", count: "value" in one ? one.value : 0, name: node?.name });
   }
   /** What was looked at, where nothing explains it. */
   function looked({ kind, machine }: Pick<EventDetail, "kind" | "machine">) {
     return [kind === "lost" && t("monitoring.cause.why.noWord"),
-      ...(["cpu", "mem", "disk"] as const).flatMap(key => machine?.last[key] === undefined ? [] : [why({ key, value: machine.last[key]!, ...(machine.usual?.[key] !== undefined && { usual: machine.usual[key]! }) })]),
+      ...(["cpu", "mem", "disk"] as const).flatMap(key => machine?.last[key] === undefined ? [] : [why({ key, value: machine.last[key]!, ...(machine.usual?.[key] !== undefined && { usual: machine.usual[key]! }), ...(key === "disk" && machine.disk && { name: machine.disk }) })]),
       t("monitoring.cause.noOther"), kind === "failed" && t("monitoring.cause.readLogs")].filter((one): one is string => !!one);
   }
   const who = (step: Step) => few([...new Set((step.who ?? []).map(({ name, program }) => [name, program].filter(Boolean).join(" ")))], 4);
-  function step(one: Step, event: Pick<MonitoringEvent, "uid" | "checkKey" | "kind" | "facts">): string {
+  function step(one: Step, event: Pick<EventDetail, "uid" | "checkKey" | "kind" | "facts" | "machine">): string {
     switch (one.key) {
-      case "last": return t("monitoring.steps.last", { values: values(one.values) });
+      case "last": return t("monitoring.steps.last", { values: values(one.values, event.machine?.disk) });
       case "alsoFailed": return t("monitoring.steps.failed", { names: who(one) });
       case "alsoLost": return t("monitoring.steps.lost", { names: who(one) });
       case "alsoBack": return t("monitoring.steps.recovered", { names: who(one) });
@@ -72,7 +73,7 @@ export function useEventText() {
       default: return [what(event), one.key === "failed" && reason(one.reason ?? undefined)].filter(Boolean).join(": ");
     }
   }
-  return { idOf, nameOf, what, note, length, cause, why, looked, step, reason, names };
+  return { idOf, nameOf, what, note, length, cause, why, looked, step, reason, named };
 }
 
 /** The words of a search, marked where they stand. */

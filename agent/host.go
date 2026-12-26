@@ -20,6 +20,8 @@ type report struct {
 	Host     *hostInfo   `json:"host,omitempty"`
 	Docker   *dockerInfo `json:"docker,omitempty"`
 	Metrics  metrics     `json:"metrics"`
+	// Once a minute.
+	Disks []disk `json:"disks,omitempty"`
 	// Once a minute, if somebody allowed it on this host.
 	Processes *processes  `json:"processes,omitempty"`
 	Update    *updateInfo `json:"update,omitempty"`

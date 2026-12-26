@@ -6,14 +6,15 @@ import { test, expect, login } from "./fixtures.js";
 // and the rules behind them are in scripts/test-usage.mjs.
 const MIN = 60_000, HOUR = 60 * MIN, GB = 2 ** 30;
 const steps = { "1h": [1, 1], "24h": [24, 5], "7d": [168, 30], "30d": [720, 120], "1y": [8760, 1440] } as Record<string, [number, number]>;
-function history(range: string, { gpus = 1, days = 400 } = {}) {
+function history(range: string, { gpus = 1, days = 400, disks = [] as string[] } = {}) {
   const [hours, minutes] = steps[range], every = minutes * MIN, to = Date.now(), from = to - hours * HOUR;
   // Silent from 11 to 10 hours ago, and it came back with a restart.
   const down = { from: to - 11 * HOUR, to: to - 10 * HOUR }, at: number[] = [];
   for (let time = Math.ceil(from / every) * every; time < to; time += every) if (time > to - days * 24 * HOUR && (time + every <= down.from || time >= down.to)) at.push(time);
   const line = (base: number) => at.map((_, i) => base + i % 7);
   const series = [
-    { key: "cpu", gpu: 0, mean: line(20), max: line(50) }, { key: "mem", gpu: 0, mean: line(60), max: line(62), total: at.map(() => 32) }, { key: "disk", gpu: 0, mean: line(77), total: at.map(() => 1843.2) },
+    { key: "cpu", gpu: 0, mean: line(20), max: line(50) }, { key: "mem", gpu: 0, mean: line(60), max: line(62), total: at.map(() => 32) }, { key: "disk", gpu: 0, mean: line(77), total: at.map(() => 1843.2), ...(disks.length && { path: "/", label: null, system: true }) },
+    ...disks.map((path, i) => ({ key: "disk", gpu: 0, path, label: null, system: false, mean: line(30 + i), total: at.map(() => 400), ...(i && { goneSince: to - 50 * HOUR }) })),
     ...Array.from({ length: gpus }, (_, i) => [{ key: "gpu", gpu: i + 1, mean: line(5), max: line(30) }, { key: "vram", gpu: i + 1, mean: line(21), max: line(22), total: at.map(() => 16) }]).flat()];
   return { range, from, to, since: at[0] ?? null, every, apart: 2.5 * every, at, series,
     marks: [{ kind: "silent", ...down }, { kind: "boot", from: down.to, to: down.to }].filter(mark => mark.to > from) };
@@ -83,6 +84,15 @@ test("a graph beside every gauge opens the window with all of them", async ({ pa
   await expect(dialog(page).locator("[data-series=vram1]")).toBeInViewport();
   await dialog(page).getByRole("button", { name: "Close" }).click();
   await expect(dialog(page)).toBeHidden();
+});
+
+test("a graph for every disk", async ({ page, isMobile }) => {
+  const { node } = await open(page, isMobile, range => history(range, { gpus: 0, disks: ["/srv/data", "/srv/old \"one\""] }));
+  await page.getByTestId("usage-small-disk").first().click();
+  await expect(dialog(page).locator(".usage-top b")).toHaveText(["CPU", "Memory", "Disk /", "Disk /srv/data", "Disk /srv/old \"one\""]);
+  await expect(dialog(page).locator(".usage-chart").last()).toContainText("Not seen since");
+  expect(await dialog(page).evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
+  await expect(dialog(page).getByRole("heading")).toHaveText("Usage of " + node.id);
 });
 
 test("one line reads all graphs, with the pointer and with the keyboard", async ({ page, isMobile }) => {

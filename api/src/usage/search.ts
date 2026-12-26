@@ -5,9 +5,11 @@ import { hasUsage } from "../agents/policy.js";
 import { db } from "../db/index.js";
 import { events, nodes } from "../db/schema.js";
 import { programName } from "../notify/programs.js";
+import { diskLanes } from "./disk-history.js";
 import { spansOf, type EventKind } from "./events.js";
 import { choicesOf, sourceOf, stepsOf, type Conditions, type Hit } from "./history.js";
 import { copyMinutes, mapNow, stamp } from "./keep-minutes.js";
+import { liveValues } from "./runtime.js";
 import { gapsBetween, MINUTE, outside } from "./samples.js";
 
 const HOUR = 60 * MINUTE, DAY = 24 * HOUR;
@@ -27,6 +29,10 @@ export async function lanesOf(from: number, to: number, grain: number, metric: M
       : sql`(step = ${source} AND at < ${thinned} OR step = 1 AND at >= ${thinned})`} GROUP BY 1, 2`);
   const servers: Record<string, (number | null)[]> = {};
   for (const { uid, i, v } of rows) if (i >= 0 && i < size) (servers[uid] ??= Array(size).fill(null))[i] = v;
+  // Of several disks the fullest one counts.
+  if (metric === "disk") for (const { uid, i, v } of await diskLanes(from, to, grain, source, liveValues().latest)) {
+    if (i >= 0 && i < size) (servers[uid] ??= Array(size).fill(null))[i] = Math.max(servers[uid][i] ?? 0, Math.round(v));
+  }
   return servers;
 }
 

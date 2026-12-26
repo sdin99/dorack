@@ -4,6 +4,8 @@ import { sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { db } from "../db/index.js";
 import { env } from "../lib/env.js";
+import { diskSeries } from "../usage/disk-history.js";
+import { liveValues } from "../usage/runtime.js";
 import { gapsBetween, isRange, MINUTE, outside, RANGES } from "../usage/samples.js";
 
 export const usageRoutes = new Hono();
@@ -50,10 +52,14 @@ usageRoutes.get("/:uid{[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}}", async c =>
     for (const row of rows) if (row.gpu === gpu) values[place.get(Date.parse(row.at))!] = short(row[key]);
     return values;
   };
+  // The disk of the system is with the other values, as it was before there were more.
+  const live = liveValues(to), disks = await diskSeries(uid, { from, now: to, step, every, bin, at, live: live.silences.has(uid) ? undefined : live.latest.get(uid)?.sample });
+  const system = disks.find(disk => disk.system), named = (disk: { path: string; label: string | null }) => ({ path: disk.path, ...(disk.label && { label: disk.label }) });
   const series = [...new Set(rows.map(row => row.gpu))].sort((a, b) => a - b).flatMap(gpu => [
     { key: gpu ? "gpu" : "cpu", gpu, mean: column(gpu, "busy"), max: column(gpu, "busy_max") },
     { key: gpu ? "vram" : "mem", gpu, mean: column(gpu, "memory"), max: column(gpu, "memory_max"), total: column(gpu, "memory_total") },
-    ...(gpu ? [] : [{ key: "disk", gpu, mean: column(gpu, "disk"), total: column(gpu, "disk_total") }]),
+    ...(gpu ? [] : [{ key: "disk", gpu, ...(system && { ...named(system), system: true }), mean: column(gpu, "disk"), total: column(gpu, "disk_total") },
+      ...disks.filter(disk => !disk.system).map(({ mean, total, goneSince, ...disk }) => ({ key: "disk", gpu, ...named(disk), ...(goneSince && { goneSince }), mean, total }))]),
   ]).filter(({ mean }) => mean.some(value => value !== null));
 
   const events = (await db.execute<{ node_uid: string | null; kind: string; cause: string | null; from: string; to: string | null }>(sql`

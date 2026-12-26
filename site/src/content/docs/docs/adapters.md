@@ -45,6 +45,8 @@ control of the whole cluster. Dorack only reads, so the `PVEAuditor` role is eno
 Install [node_exporter](https://github.com/prometheus/node_exporter) on the server and let Dorack reach port
 9100. Then choose **System** as the check method of the node. If the port is empty, Dorack uses 9100.
 
+Every disk is collected, by the same rules as with [the agent](/docs/agent/#disks).
+
 node_exporter answers without a sign-in, so open port 9100 to your internal network only.
 
 ## Kubernetes

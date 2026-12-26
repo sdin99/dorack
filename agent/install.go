@@ -48,7 +48,7 @@ func install(args []string) error {
 			return errors.New("--code needs --url as well")
 		}
 		saved, err = enroll(context.Background(), *address, *code)
-		saved.NoGPU, saved.Processes, saved.Updates = before.NoGPU, before.Processes, before.Updates
+		saved.NoGPU, saved.Processes, saved.Updates, saved.Home = before.NoGPU, before.Processes, before.Updates, before.Home
 	} else if *address != "" {
 		saved.URL = *address // Dorack moved
 	}
@@ -90,7 +90,7 @@ func settleUpdates(saved config) error {
 }
 
 // change turns something on or off that only this host decides about.
-func change(what string, set func(saved *config, on bool)) func([]string) error {
+func change(what string, set func(saved *config, on bool), done func(saved config, on bool) error) func([]string) error {
 	return func(args []string) error {
 		if len(args) != 1 || (args[0] != "on" && args[0] != "off") {
 			return fmt.Errorf("say \"%s on\" or \"%s off\"", what, what)
@@ -106,17 +106,20 @@ func change(what string, set func(saved *config, on bool)) func([]string) error 
 		if err := place(saved); err != nil {
 			return err
 		}
-		if what == "updates" {
-			return settleUpdates(saved)
-		}
-		fmt.Printf("The list of %s is %s.\n", what, args[0])
-		return nil
+		return done(saved, args[0] == "on")
 	}
 }
 
 var switches = map[string]func([]string) error{
-	"processes": change("processes", func(saved *config, on bool) { saved.Processes = on }),
-	"updates":   change("updates", func(saved *config, on bool) { saved.Updates = on }),
+	"processes": change("processes", func(saved *config, on bool) { saved.Processes = on }, func(_ config, on bool) error {
+		if on {
+			fmt.Println("The programs that use this host the most are listed.")
+		} else {
+			fmt.Println("The programs of this host are no longer listed.")
+		}
+		return nil
+	}),
+	"updates": change("updates", func(saved *config, on bool) { saved.Updates = on }, func(saved config, _ bool) error { return settleUpdates(saved) }),
 }
 
 // replace writes a file completely or not at all.

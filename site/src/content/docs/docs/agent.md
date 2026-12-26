@@ -16,16 +16,14 @@ a TCP or HTTP check.
 
 | Data | When |
 | --- | --- |
-| CPU, memory, and disk use, uptime | Every 5 seconds |
+| CPU and memory use, use of the system disk, uptime | Every 5 seconds |
+| Every [disk](#disks) of the server: path, volume name, size, and use | Once a minute |
 | Network and disk speed, and on Linux how many processes were ended for lack of memory | Every 5 seconds. No disk speed in containers such as LXC |
 | [GPU](#gpus): name, use, VRAM, temperature, and power | Every 5 seconds, on servers that have one |
 | Server name, operating system, kernel, CPU type and count, kind of virtualization, IP and MAC addresses, versions of installed programs that Dorack knows | At startup, then every 10 minutes |
 | Docker containers on Linux: name, image, state, and version labels | Only after you turn it on |
 | The 8 busiest [processes](#processes): name, service, CPU and memory use | Once a minute, only after you turn it on |
 | A last signal that the server is shutting down or the agent is being stopped | When either happens in the normal way |
-
-Disk use is that of the root (`/`) file system on Linux, and of the drive that
-Windows is installed on.
 
 Run this on the server to see the exact content. On Windows, use PowerShell as
 administrator.
@@ -110,6 +108,49 @@ tampering, but others on the network can read the reports.
 - When the computer goes to sleep, the reports stop and Dorack reports the signal
   as lost. Use the agent on computers that are always on.
 - Containers in Docker Desktop are not listed.
+
+## Disks
+
+From version 0.5.0, the agent finds every disk of the server on its own and
+reports all of them. A disk that you attach or remove shows up within a minute.
+Older versions only report the root (`/`) file system on Linux, or the drive that
+Windows is installed on.
+
+- **Linux:** the root, `/boot`, and every partition or disk mounted elsewhere,
+  including LVM, RAID, and ZFS.
+- **Windows:** drives with a letter, and drives mounted in a folder.
+- **Left out:** network drives such as NFS and SMB, USB sticks, CDs, read-only
+  file systems, EFI and recovery partitions, file systems that Docker and
+  Kubernetes use internally, and virtual drives such as Google Drive.
+
+Only paths, volume names, and sizes are sent. The agent does not read the names or
+the contents of files. It reports up to 32 disks for each server.
+
+If the size of a disk is not known, Dorack shows why.
+
+| Shown | Meaning |
+| --- | --- |
+| Not collected because of a security setting | `/home` is a partition of its own. You can [turn it on](#collecting-home). |
+| No permission | The permissions of a parent folder keep the agent out of that path. |
+| Not responding | The disk does not answer within 2 seconds. It may be broken, or on Windows locked by BitLocker. |
+| Restart the agent to see it | In a container such as LXC, the path was mounted after the agent started. |
+| Not seen since | The disk was removed or unmounted. It stays in the list for 7 days. |
+
+To restart the agent, run `sudo systemctl restart dorack-agent` on the server.
+
+### Collecting /home
+
+`/home` holds personal files, so the agent is installed without a view of that
+folder. If `/home` is a partition of its own, its use is therefore unknown too. To
+collect it, run this on the server.
+
+```bash
+sudo dorack-agent home on
+```
+
+The agent can now see `/home` as read-only. It opens no files there, but its
+account could read those that every user of the server may read. `sudo dorack-agent
+home off` undoes this.
 
 ## Processes
 
@@ -296,12 +337,12 @@ command for a server.
 
 ```bash
 # Linux
-curl -fsSL https://github.com/sdin99/dorack/releases/download/agent-v0.4.0/install.sh | sudo sh -s -- --processes --updates
+curl -fsSL https://github.com/sdin99/dorack/releases/download/agent-v0.5.0/install.sh | sudo sh -s -- --processes --updates
 ```
 
 ```powershell
 # Windows, in PowerShell as administrator
-& ([scriptblock]::Create((irm https://github.com/sdin99/dorack/releases/download/agent-v0.4.0/install.ps1))) -Updates
+& ([scriptblock]::Create((irm https://github.com/sdin99/dorack/releases/download/agent-v0.5.0/install.ps1))) -Updates
 ```
 
 ### Remove
@@ -315,7 +356,7 @@ sudo dorack-agent uninstall
 
 ```powershell
 # Windows, in PowerShell as administrator
-& ([scriptblock]::Create((irm https://github.com/sdin99/dorack/releases/download/agent-v0.4.0/install.ps1))) -Uninstall
+& ([scriptblock]::Create((irm https://github.com/sdin99/dorack/releases/download/agent-v0.5.0/install.ps1))) -Uninstall
 ```
 
 Then select **Disconnect** in the monitoring settings of the node. Otherwise

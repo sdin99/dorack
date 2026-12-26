@@ -82,10 +82,12 @@ function Charts({ event }: { event: Detail }) {
     if (!kept || !span) return [];
     // What may have been the cause comes first, and the disk only then.
     const wanted: Line["key"][] = cause === "disk" ? ["disk", "cpu", "mem"] : cause === "cpu" ? ["cpu", "mem"] : ["mem", "cpu"];
-    return kept.servers.flatMap(server => span.lines.filter(line => line.uid === server.uid && (server.uid === own ? wanted.includes(line.key) || line.key === "gpu" : line.key === "cpu"))
+    // Of several disks the one that the values are about.
+    const other = (line: Line) => line.key === "disk" && line.name !== event.machine?.disk && span.lines.some(one => one.uid === own && one.key === "disk" && one.name === event.machine?.disk);
+    return kept.servers.flatMap(server => span.lines.filter(line => line.uid === server.uid && (server.uid === own ? wanted.includes(line.key) && !other(line) || line.key === "gpu" : line.key === "cpu"))
       .sort((a, b) => server.uid === own ? (wanted.indexOf(a.key) + 9) % 9 - (wanted.indexOf(b.key) + 9) % 9 || COUNT[a.key] - COUNT[b.key] || (a.gpu ?? 0) - (b.gpu ?? 0) : 0)
       .map(line => ({ server, line }))).slice(0, CHARTS);
-  }, [kept, span, own, cause]);
+  }, [kept, span, own, cause, event.machine?.disk]);
   if (!kept || !span || !charts.length) return <p>{t("monitoring.history.noMinutes")}</p>;
   const size = Math.max(...charts.map(({ line }) => line.v.length)), to = span.from + Math.max(1, size - 1) * MINUTE, view = { from: span.from, to };
   const before = event.machine?.at === undefined ? Math.floor((event.from - span.from) / MINUTE) - 1 : Math.round((event.machine.at - span.from) / MINUTE), start = before >= 0 && before < size ? before : size - 1;
@@ -95,14 +97,14 @@ function Charts({ event }: { event: Detail }) {
     const plot = e.currentTarget.querySelector(".hist-plot")!.getBoundingClientRect(), share = (e.clientX - plot.left) / plot.width;
     setAt(share < 0 || share > 1 ? null : Math.round(share * (size - 1)));
   };
-  const name = ({ key, gpu }: Line) => ({ gpu: "GPU" + (gpu && gpu > 1 ? " " + gpu : ""), vram: "VRAM", netIn: t("monitoring.network"), netOut: t("monitoring.network") } as Record<string, string>)[key] ?? text.names[key];
+  const name = ({ key, gpu, name: disk }: Line) => ({ gpu: "GPU" + (gpu && gpu > 1 ? " " + gpu : ""), vram: "VRAM", netIn: t("monitoring.network"), netOut: t("monitoring.network") } as Record<string, string>)[key] ?? text.named(key, disk);
   const value = ({ key, v }: Line) => key === "netIn" || key === "netOut" ? rate(mbps(v[looked])) + " Mbps" : percent(v[looked]);
   return <>
     <div className="hist-same-head"><p>{t(kept.servers.length > 1 ? "monitoring.history.together" : "monitoring.history.alone")}</p>
       {kept.spans.length > 1 && <div className="mon-seg" role="group" aria-label={t("monitoring.history.same")}>{kept.spans.map((one, i) => <button type="button" key={one.from} aria-pressed={i === part} onClick={() => { setPart(i); setAt(null); }}>
         {t(i ? event.to === null ? "monitoring.history.now" : "monitoring.history.atEnd" : "monitoring.history.atStart")}</button>)}</div>}</div>
     <div className="hist-charts" onPointerMove={move} onPointerLeave={e => { if (e.pointerType !== "touch") setAt(null); }}>
-      {charts.map(({ server, line }) => <div className="hist-chart" key={server.uid + line.key + (line.gpu ?? "")}>
+      {charts.map(({ server, line }) => <div className="hist-chart" key={server.uid + line.key + (line.gpu ?? line.name ?? "")}>
         <div><b>{server.name}</b><span>{name(line)}</span><strong>{value(line)}</strong></div>
         <div className="hist-plot" aria-hidden="true"><Spark values={line.v} height={40} />
           {placed(marks.filter(mark => mark.uid === server.uid && (mark.kind !== "failed" || mark.checkKey !== "infra")), view).map((mark, i) => <i key={i} data-kind={mark.kind} style={spotOf(mark, 3)} />)}

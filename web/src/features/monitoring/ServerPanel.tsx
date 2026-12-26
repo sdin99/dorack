@@ -5,6 +5,7 @@ import { NodeIcon } from "@/components/icons/NodeIcon";
 import { fetchServerHour } from "@/lib/data-source/api";
 import { useDorack } from "@/lib/data-source/DorackData";
 import { isAgentProbe } from "../../../../api/src/agents/policy";
+import { Disks } from "./Disks";
 import { mbps, sumOf, type Server } from "./live";
 import { amount, isHigh, memoryOf, Note, percent, rate, Sign, Spark } from "./parts";
 import { useSilence } from "./ServerTable";
@@ -40,7 +41,7 @@ export function ServerPanel({ server, paused, onClose, onTopology, onRunbook, on
     <div className="mon-charts" aria-busy={!data && !isError}>
       {share("cpu", "CPU", now?.cpu)}
       {share("mem", t("usage.names.mem"), now?.mem, now?.memTotal)}
-      {share("disk", t("usage.names.disk"), now?.disk, now?.diskTotal)}
+      {now && data?.disks.length ? <Disks key={uid} disks={data.disks} older={data.olderAgent} /> : share("disk", t("usage.names.disk"), now?.disk, now?.diskTotal)}
       {live?.gpus?.flatMap((gpu, i, { length }) => {
         const place = i ? String(i + 1) : "", name = length > 1 ? " " + (i + 1) : "", mine = now?.gpus?.[i];
         return [gpu.busy !== null && share("gpu" + place, "GPU" + name, mine?.busy), gpu.mem !== null && share("vram" + place, "VRAM" + name, mine?.mem, mine?.memTotal)];

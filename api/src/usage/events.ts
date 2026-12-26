@@ -19,15 +19,15 @@ export interface EventFacts {
   /** When the machine started, if it did so before the event was over. */
   boot?: number;
   others?: Other[];
-  /** The machine it ran on, its last minute before, and what is usual there. Not without three days of history. */
-  machine?: { uid: string; at?: number; last: Values; usual?: Values; grew?: number; killed?: number };
+  /** The machine it ran on, its last minute before, and what is usual there. Not without three days of history. `disk` names the disk if it is not the one of the system. */
+  machine?: { uid: string; at?: number; last: Values; usual?: Values; grew?: number; killed?: number; disk?: string };
   /** The agent was silent while the machine still answered. */
   answers?: boolean;
 }
 /** What a person says an event was. Dorack never says so by itself. */
 export const LABELS = ["outage", "planned"] as const;
 export type EventLabel = typeof LABELS[number];
-export interface Line { uid: string; key: "cpu" | "mem" | "disk" | "netIn" | "netOut" | "gpu" | "vram"; gpu?: number; v: (number | null)[] }
+export interface Line { uid: string; key: "cpu" | "mem" | "disk" | "netIn" | "netOut" | "gpu" | "vram"; gpu?: number; name?: string; v: (number | null)[] }
 /** One value a minute from `from` on. */
 export interface KeptSpan { from: number; lines: Line[] }
 export interface Kept {

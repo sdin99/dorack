@@ -4,6 +4,8 @@
 import { gibFromBytes, humanizeUptime } from "../health/adapters/system.js";
 import { DOCKER_STATES, versionsOf, type DockerFacts } from "./containers.js";
 import { UPDATE_RESULTS, type UpdateFacts } from "./release.js";
+import { DISK_STATES, freshDisks, fullestOf, MOST_DISKS, mostOf, type Disk } from "../usage/disks.js";
+import { sampleOf } from "../usage/samples.js";
 
 export interface HostFacts {
   name?: string;
@@ -62,6 +64,8 @@ export interface AgentReport {
   metrics: HostMetrics;
   // Once a minute, if somebody allowed it on that host.
   processes?: ProcessFacts;
+  // Once a minute. An agent before 0.5.0 knows only the disk of the system.
+  disks?: Disk[];
   // Whenever it changed. An agent before 0.4.0 has none.
   update?: UpdateFacts;
   // In the last report before the agent, or its whole host, is stopped.
@@ -146,6 +150,19 @@ function processFacts(value: unknown): ProcessFacts | undefined {
   return { state: "on", top };
 }
 
+function diskFacts(value: unknown): Disk[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const disks = new Map<string, Disk>();
+  for (const { path: at, label, system, used, total, state } of value.slice(0, MOST_DISKS).map(bag)) {
+    const path = text(at, 128), size = amount(total), taken = amount(used) ?? 0;
+    if (!path || disks.has(path)) continue;
+    const unknown = DISK_STATES.find(one => one === state) ?? (size ? undefined : "silent" as const);
+    disks.set(path, present({ path, label: text(label, 128), system: system === true || undefined,
+      ...(unknown ? { state: unknown } : { used: Math.min(100, taken / size! * 100), total: size! / 2 ** 30 }) }));
+  }
+  return disks.size ? mostOf([...disks.values()]) : undefined;
+}
+
 function updateFacts(value: unknown): UpdateFacts | undefined {
   const u = bag(value), state = (["on", "off", "http"] as const).find(state => state === u.state);
   if (!state) return undefined;
@@ -168,7 +185,7 @@ export function readReport(value: unknown): AgentReport | null {
       netIn: amount(m.netIn), netOut: amount(m.netOut), diskRead: amount(m.diskRead), diskWrite: amount(m.diskWrite),
       oomKills: amount(m.oomKills),
     }),
-    processes: processFacts(r.processes), update: updateFacts(r.update),
+    processes: processFacts(r.processes), disks: diskFacts(r.disks), update: updateFacts(r.update),
     stopping: (["agent", "host"] as const).find(what => what === r.stopping),
   });
 }
@@ -183,6 +200,12 @@ function mainAddress(addresses: HostFacts["addresses"] = []) {
 
 const size = (used?: number, total?: number) => used === undefined || !total ? undefined
   : { used: gibFromBytes(Math.min(used, total)), total: gibFromBytes(total), unit: "GB" };
+
+/** The fullest disk stands for all of them. The one of the system needs no name. */
+export function diskOf(disks: Disk[] | undefined) {
+  const disk = fullestOf(disks), gib = (value: number) => Math.round(value * 10) / 10;
+  return disk?.total ? present({ used: gib(disk.total * disk.used! / 100), total: gib(disk.total), unit: "GB", name: disk.system ? undefined : disk.path, more: disks!.length > 1 ? disks!.length - 1 : undefined }) : undefined;
+}
 
 // Several of one kind are named once, as people write it: RTX 4090 × 2.
 function gpusFrom(gpus: GpuFacts[]) {
@@ -204,10 +227,10 @@ function gpusFrom(gpus: GpuFacts[]) {
 
 // The same observed.* shape the node_exporter check writes, so the detail view,
 // the map and the assistant connection read both alike.
-export function observedFrom({ host, docker, metrics: m = {} }: Partial<AgentReport>): Bag {
+export function observedFrom({ host, docker, disks, metrics: m = {} }: Partial<AgentReport>): Bag {
   const metrics = present({
     cpu: m.cpuPercent === undefined ? undefined : { pct: Math.round(m.cpuPercent * 10) / 10 },
-    mem: size(m.memoryUsed, m.memoryTotal), disk: size(m.diskUsed, m.diskTotal),
+    mem: size(m.memoryUsed, m.memoryTotal), disk: diskOf(freshDisks(disks, sampleOf(m))) ?? size(m.diskUsed, m.diskTotal),
   });
   return present({
     hostname: host?.name, ...mainAddress(host?.addresses), vcpu: host?.cpus,

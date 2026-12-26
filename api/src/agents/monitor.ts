@@ -19,6 +19,7 @@ import {
 } from "./policy.js";
 import { observedFrom } from "./report.js";
 import { heardAgain, record, recordProcesses, silent } from "../usage/runtime.js";
+import { freshDisks } from "../usage/disks.js";
 import { sampleOf } from "../usage/samples.js";
 import { agentOf, clock, loadAgents, restartWait, saveAgents, stateOf, type Live } from "./store.js";
 import { advanceUpdates, loadUpdates } from "./updates.js";
@@ -102,7 +103,8 @@ async function judge(node: NodeRow) {
   // Two machines that take turns would leave one history that is true of neither.
   if (state === "ok" || state === "late") {
     for (const { at, metrics, oom, processes } of readings) {
-      record(node.uid, { ...sampleOf(metrics), oom }, at);
+      const sample = sampleOf(metrics);
+      record(node.uid, { ...sample, oom, disks: freshDisks(agent!.report.disks, sample) }, at);
       if (processes?.top?.length) recordProcesses(node.uid, processes.top, at);
     }
   } else if (isSilent(state)) silent(node.uid, state === "shutdown" ? "host" : state === "quit" ? "agent" : undefined);
