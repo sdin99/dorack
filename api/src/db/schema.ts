@@ -33,7 +33,8 @@ import type { UpdateState } from "../agents/release.js";
 import type { Lang } from "../lib/languages.js";
 import type { Closed, Opened } from "../notify/message.js";
 import type { Kind } from "../notify/send.js";
-import type { EventFacts, EventKind, Kept } from "../usage/events.js";
+import type { Cause } from "../usage/causes.js";
+import type { EventFacts, EventKind, EventLabel, Kept } from "../usage/events.js";
 import type { MarkCause, MarkKind } from "../usage/samples.js";
 
 // ── schemas ──────────────────────────────────────────────────────────
@@ -300,6 +301,13 @@ export const events = monitoring.table("events", {
   facts: jsonb("facts").$type<EventFacts>().notNull(),
   kept: jsonb("kept").$type<Kept>(),
   keptUntil: timestamp("kept_until", { withTimezone: true }),
+  // What may have caused it (usage/causes.ts), and when that was worked out.
+  causes: jsonb("causes").$type<Cause[]>(),
+  causesAt: timestamp("causes_at", { withTimezone: true }),
+  // What a person says it was.
+  label: text("label").$type<EventLabel>(),
+  // The names in it, in small letters. A trigger (0025) fills this in.
+  words: text("words").notNull().default(""),
 }, table => [
   index("events_started_idx").on(table.startedAt.desc()),
   index("events_node_idx").on(table.nodeUid, table.startedAt.desc()),

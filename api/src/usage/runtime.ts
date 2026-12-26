@@ -10,7 +10,9 @@ import type { ProcessFacts } from "../agents/report.js";
 import { db } from "../db/index.js";
 import { marks, nodes } from "../db/schema.js";
 import { env } from "../lib/env.js";
-import { keepDays, keepMinutes, recordEvents } from "./record-events.js";
+import { keepMinutes } from "./keep-minutes.js";
+import { recordCauses } from "./record-causes.js";
+import { keepDays, recordEvents } from "./record-events.js";
 import { bootAfter, KEEP, KEEP_PROCESSES_DAYS, MINUTE, Minutes, RUN_GAP, type MarkCause, type MarkKind, type Row, type Sample } from "./samples.js";
 
 const EVERY_MS = 5_000;
@@ -109,6 +111,7 @@ async function beat() {
       await extendRun(now);
       await followNodes(now);
       await recordEvents(now);
+      await recordCauses(now);
       await keepMinutes(now);
       followedAt = now;
     }

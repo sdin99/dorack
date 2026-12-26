@@ -9,9 +9,11 @@ import { monitoringSettings } from "../db/schema.js";
 import { env } from "../lib/env.js";
 import { KEEP_CHOICES } from "../usage/events.js";
 import { DISK_HIGH, fullAt, MEMORY_HIGH, MEMORY_MINUTES } from "../usage/high.js";
-import { keepDays, latestEvents } from "../usage/record-events.js";
+import { keepDays } from "../usage/record-events.js";
 import { liveValues, tidySoon } from "../usage/runtime.js";
 import { MINUTE } from "../usage/samples.js";
+import { latestEvents } from "../usage/search.js";
+import { historyRoutes } from "./monitoring-history.js";
 
 export const monitoringRoutes = new Hono();
 monitoringRoutes.use("*", async (c, next) => {
@@ -101,8 +103,9 @@ monitoringRoutes.get("/servers/:uid{[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}}
 monitoringRoutes.get("/events", async c => {
   const limit = Number(c.req.query("limit") ?? 20);
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) return c.json({ error: "invalid limit" }, 400);
-  return c.json({ events: (await latestEvents(limit)).map(({ from, to, ...event }) => ({ ...event, from: from.getTime(), to: to?.getTime() ?? null })) });
+  return c.json({ events: await latestEvents(limit) });
 });
+monitoringRoutes.route("/", historyRoutes);
 
 async function settings() {
   const [size] = await db.execute<{ bytes: string; oldest: string | null; servers: number }>(sql`SELECT

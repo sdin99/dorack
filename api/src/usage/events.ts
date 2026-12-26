@@ -19,9 +19,14 @@ export interface EventFacts {
   /** When the machine started, if it did so before the event was over. */
   boot?: number;
   others?: Other[];
-  /** The machine it ran on just before, and what is usual there. Not without three days of history. */
-  machine?: { uid: string; last: Values; usual?: Values; killed?: number };
+  /** The machine it ran on, its last minute before, and what is usual there. Not without three days of history. */
+  machine?: { uid: string; at?: number; last: Values; usual?: Values; grew?: number; killed?: number };
+  /** The agent was silent while the machine still answered. */
+  answers?: boolean;
 }
+/** What a person says an event was. Dorack never says so by itself. */
+export const LABELS = ["outage", "planned"] as const;
+export type EventLabel = typeof LABELS[number];
 export interface Line { uid: string; key: "cpu" | "mem" | "disk" | "netIn" | "netOut" | "gpu" | "vram"; gpu?: number; v: (number | null)[] }
 /** One value a minute from `from` on. */
 export interface KeptSpan { from: number; lines: Line[] }
@@ -35,7 +40,7 @@ export interface MarkIn { id: string; nodeUid: string; kind: Exclude<MarkKind, "
 export interface OutageIn { id: string; nodeUid: string; checkKey: string; opened: Opened; to: number | null }
 export interface Found {
   nodeUid: string; checkKey: string | null; kind: EventKind; from: number; to: number | null;
-  markId: string | null; outageId: string | null; facts: Omit<EventFacts, "machine">;
+  markId: string | null; outageId: string | null; facts: Omit<EventFacts, "machine" | "answers">;
 }
 
 // A silence alone is no event yet: an outage may explain it within minutes.
@@ -59,7 +64,8 @@ export function eventsFrom({ marks, outages, nodes, now }: {
 
   for (const { id, nodeUid, checkKey, opened, to } of outages) {
     if (!nodes.has(nodeUid)) continue;
-    const span = { from: opened.since, to }, own = checkKey === "infra" ? quiet.filter(mark => mark.nodeUid === nodeUid && meets(mark, span)) : [];
+    // A silence that only began when it was over is another one, however soon.
+    const span = { from: opened.since, to }, own = checkKey === "infra" ? quiet.filter(mark => mark.nodeUid === nodeUid && meets(mark, span) && mark.from <= end(span)) : [];
     const others = opened.others.map(({ uid, name, program }) => ({ uid, name, ...(program && { program }) }));
     const kind = own.length ? silence(own[0].cause) : said[opened.reason?.name ?? ""] ?? "failed";
     for (const mark of own) used.add(mark.id);

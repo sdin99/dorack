@@ -38,6 +38,8 @@ assert.equal(run([silent("nas", 0)], [outage("nas", 1)], 5).length, 1, "it is ce
 // It comes and goes within one outage.
 assert.deepEqual(brief(run([silent("nas", 0, 3), silent("nas", 5, 9)], [outage("nas", 1, 12)])), [{ who: "nas", kind: "lost", from: 0, to: 9, by: "so", others: [] }]);
 assert.equal(run([silent("nas", 0, 3), silent("nas", 5)], [outage("nas", 1)])[0].to, null);
+// Heard for some seconds between two outages: each keeps its own end.
+assert.deepEqual(brief(run([silent("nas", 0, 8), silent("nas", 8.2, 40)], [outage("nas", 1, 8), outage("nas", 10, 40)])).map(e => [e.from, e.to]), [[0, 8], [8.2, 40]]);
 // Back again while something on it still fails.
 assert.equal(run([silent("nas", 0, 3)], [outage("nas", 1, null, { others: ["app#nginx"] })])[0].to, 3);
 // A check that fails says nothing about a silence at another time.
