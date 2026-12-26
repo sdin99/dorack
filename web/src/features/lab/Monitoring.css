@@ -80,6 +80,7 @@
 .check-settings-single { grid-template-columns: minmax(0, 1fr); }
 .agent-check, .agent-check > section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .check-settings-fields > .agent-check:not(.check-settings-pair) { gap: 14px; }
+.agent-check { word-break: keep-all; overflow-wrap: anywhere; }
 .agent-check > div:not([class]) { display: grid; gap: 6px; }
 .agent-card, .agent-command { padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
 .agent-check > .agent-card { gap: 6px; }
@@ -103,6 +104,9 @@
 .agent-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .agent-actions .agent-off { color: var(--err); }
 .agent-card code { overflow-wrap: anywhere; color: var(--fg-1); }
+.agent-turn-on { display: grid; gap: 4px; margin-top: 6px; }
+.agent-card .agent-actions { margin-top: 6px; }
+.agent-card .agent-actions:empty { display: none; }
 .check-settings-fields .agent-docker { grid-template-columns: 18px minmax(0, 1fr); align-items: start; gap: 10px; color: var(--fg-1); }
 .agent-docker input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--accent); }
 .agent-docker small { display: block; margin-top: 3px; font-size: 13px; line-height: 20px; color: var(--fg-3); }

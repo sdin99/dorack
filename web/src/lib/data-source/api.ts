@@ -2,7 +2,9 @@
 // Errors bubble to React Query; callers don't need try/catch.
 
 import type { ContainerView, DockerFacts } from "../../../../api/src/agents/containers";
-import type { MarkKind, Range } from "../../../../api/src/usage/samples";
+import type { AgentState } from "../../../../api/src/agents/policy";
+import type { UpdateFacts, UpdateState } from "../../../../api/src/agents/release";
+import type { MarkCause, MarkKind, Range } from "../../../../api/src/usage/samples";
 import type { McpReading } from "../../../../api/src/lib/mcp-servers";
 import type { Lang } from "@/i18n/languages";
 import type { MailServer } from "@/lib/mail-services";
@@ -234,13 +236,21 @@ export type { ContainerView };
 export interface AgentView {
   id: string;
   nodeUid: string;
-  state: "ok" | "late" | "duplicate" | "stopped" | "lost" | "waiting" | "disconnected";
+  state: AgentState;
   status: "ok" | "warn" | "err" | "unknown";
   version?: string;
   host?: { name?: string; os?: string };
   docker?: Pick<DockerFacts, "state" | "engine" | "total">;
+  /** Neither is there for an agent before 0.4.0. */
+  processes?: "on" | "hidden" | "off";
+  update?: UpdateFacts;
+  lastUpdate?: { fromVersion: string; version: string; state: "done" | "failed"; reason: string | null; askedBy: string; at: string };
   connectedAt: string;
   lastSeenAt: string | null;
+}
+export interface UpdateBatch {
+  version: string; askedBy: string; askedAt: string; running: boolean;
+  hosts: { agentId: string; nodeId: string; nodeName: string; fromVersion: string; state: UpdateState; reason: string | null }[];
 }
 export interface NodeAgent {
   agent: (AgentView & { observed?: Record<string, unknown>; containers?: ContainerView[] }) | null;
@@ -253,11 +263,25 @@ export interface UsageSeries {
 }
 export interface UsageHistory {
   range: Range; from: number; to: number; since: number | null; every: number; apart: number;
-  at: number[]; series: UsageSeries[]; marks: { kind: Exclude<MarkKind, "run"> | "away"; from: number; to: number }[];
+  at: number[]; series: UsageSeries[]; marks: { kind: Exclude<MarkKind, "run"> | "away"; cause?: MarkCause; from: number; to: number }[];
 }
 export const fetchUsage = (uid: string, range: Range) =>
   getJSON<UsageHistory>(`/api/usage/${uid}?${new URLSearchParams({ range, tz: Intl.DateTimeFormat().resolvedOptions().timeZone })}`);
 export const fetchAgents = () => getJSON<(AgentView & { nodeId: string; nodeName: string })[]>("/api/agents");
+export const fetchAgentUpdates = () => getJSON<UpdateBatch | null>("/api/agents/updates");
+export const stopAgentUpdates = () => sendJSON<void>("POST", "/api/agents/updates/stop");
+export class UpdateRefused extends Error {
+  /** `left`: how many wrong codes more until this session ends. */
+  constructor(readonly code: string, readonly left?: number) { super(code); }
+}
+export async function updateAgents(agents: string[], version: string, code: string) {
+  const r = await fetch("/api/agents/updates", { method: "POST", credentials: "include",
+    headers: { "content-type": "application/json" }, body: JSON.stringify({ agents, version, code }) }).catch(() => null);
+  if (r?.status === 401) { onUnauthorized?.(); throw new UnauthorizedError(); }
+  if (r?.ok) return;
+  const answer = await r?.json().catch(() => null);
+  throw new UpdateRefused(answer?.error ?? "unreachable", answer?.left);
+}
 export const fetchNodeAgent = (uid: string) => getJSON<NodeAgent>("/api/agents/node/" + uid);
 export const createAgentCode = (uid: string) =>
   sendJSON<{ code: string; expiresAt: string }>("POST", `/api/agents/node/${uid}/enrollment`);

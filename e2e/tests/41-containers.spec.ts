@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { Agent, setup } from "./agent.js";
+import { Agent, CURRENT, setup } from "./agent.js";
 import { test, expect, login } from "./fixtures.js";
 
 test.beforeEach(async ({ page }) => {
@@ -88,6 +88,7 @@ test("containers are listed with their versions, and only a picked one becomes a
     await expect(panel).toBeHidden();
     expect((await (await admin.get("/api/nodes/" + added)).json()).meta.probe.container).toBe("proxy");
 
+    expect(await agent.report({ version: CURRENT })).toBe(200);
     await page.goto("/settings/agents");
     await expect(page.locator(`[data-agent="${host.id}"]`)).toContainText("Docker 수집 중");
   } finally {

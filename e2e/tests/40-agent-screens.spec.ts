@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { Agent, setup } from "./agent.js";
+import { Agent, CURRENT, setup } from "./agent.js";
 import { test, expect, login } from "./fixtures.js";
 
 test.beforeEach(async ({ page }) => {
@@ -47,12 +47,12 @@ test("choosing the agent gives a command, and the host that runs it takes over t
     await address.fill("http://dorack.example.com");
     await expect(panel).toContainText("HTTPS가 아니므로");
     await address.fill(" https://dorack.example.com/ ");
-    await expect(command).toHaveText(/^curl -fsSL https:\S+\/install\.sh \| sudo sh -s -- --url 'https:\/\/dorack\.example\.com' --code [0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/);
+    await expect(command).toHaveText(/^curl -fsSL https:\S+\/install\.sh \| sudo sh -s -- --url 'https:\/\/dorack\.example\.com' --code [0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4} --processes --updates$/);
     expect(await panel.locator(".check-settings-body").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     // Docker needs more rights on the host, so it is asked for.
     const docker = panel.getByRole("checkbox", { name: /Docker 컨테이너 정보 수집/ });
     await docker.check();
-    await expect(command).toContainText(/ --docker$/);
+    await expect(command).toContainText(" --docker --processes --updates");
     await docker.uncheck();
     await expect(command).not.toContainText("--docker");
     // Windows has its own script, and no Docker to ask for.
@@ -62,12 +62,12 @@ test("choosing the agent gives a command, and the host that runs it takes over t
     await system.getByRole("button", { name: "Windows" }).click();
     await expect(docker).toHaveCount(0);
     await expect(panel).toContainText("PowerShell을 관리자 권한으로 열고");
-    await expect(command).toHaveText(/^& \(\[scriptblock\]::Create\(\(irm https:\S+\/install\.ps1\)\)\) -Url 'https:\/\/dorack\.example\.com' -Code [0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/);
+    await expect(command).toHaveText(/^& \(\[scriptblock\]::Create\(\(irm https:\S+\/install\.ps1\)\)\) -Url 'https:\/\/dorack\.example\.com' -Code [0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4} -Updates$/);
     expect(await panel.locator(".check-settings-body").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     await system.getByRole("button", { name: "Linux" }).click();
     await docker.uncheck();
     await expect(command).toHaveText(linux!);
-    const first = (await command.textContent())!.split("--code ")[1];
+    const first = (await command.textContent())!.split("--code ")[1].split(" ")[0];
 
     // Closing loses nothing, so it does not ask. The command is not shown twice.
     await expect(save).toHaveCount(0);
@@ -85,7 +85,7 @@ test("choosing the agent gives a command, and the host that runs it takes over t
     await expect(command).toHaveCount(0);
     await panel.getByRole("button", { name: "명령 재발급" }).click();
     await expect(command).toBeVisible();
-    const second = (await command.textContent())!.split("--code ")[1];
+    const second = (await command.textContent())!.split("--code ")[1].split(" ")[0];
     expect(second).not.toBe(first);
 
     const agent = new Agent(request);
@@ -138,7 +138,7 @@ test("choosing the agent gives a command, and the host that runs it takes over t
     await panel.getByRole("button", { name: "다시 연결", exact: true }).click();
     await expect(card).toContainText("정상 수신 중");
     const rebuilt = new Agent(request);
-    expect(await rebuilt.enroll((await command.textContent())!.split("--code ")[1])).toMatchObject({ status: 200 });
+    expect(await rebuilt.enroll((await command.textContent())!.split("--code ")[1].split(" ")[0])).toMatchObject({ status: 200 });
     await expect(command).toHaveCount(0);
     await expect(panel.getByRole("button", { name: "다시 연결", exact: true })).toBeVisible();
     expect([await agent.report(), await rebuilt.report()]).toEqual([410, 200]);
@@ -226,7 +226,7 @@ test("a Windows host gets the Windows commands", async ({ page, request, isMobil
     await panel.getByRole("switch").click();
     await expect(panel.locator("pre")).toContainText("-Url 'http");
     const agent = new Agent(request);
-    expect(await agent.enroll((await panel.locator("pre").textContent())!.split("-Code ")[1])).toMatchObject({ status: 200 });
+    expect(await agent.enroll((await panel.locator("pre").textContent())!.split("-Code ")[1].split(" ")[0])).toMatchObject({ status: 200 });
     expect(await agent.report({ docker: { state: "none" }, host: { name: "WIN-01", os: "Windows Server 2022 Standard 21H2", kernel: "10.0.20348.1" } })).toBe(200);
     await expect(panel.locator(".agent-card")).toContainText("Windows Server 2022 Standard 21H2");
     await expect(panel.locator(".agent-card")).not.toContainText("Docker");
@@ -273,7 +273,7 @@ test("settings lists the agents and leads to the one that needs help", async ({ 
   const node = (id: string, meta: object = { probe }) =>
     ({ id, uid: id, name: id, type: "vm", tags: [], status: "ok", monitored: true, parentId: null, meta });
   const agent = (id: string, state: string, status: string, seconds: number) => ({ id: "agent-" + id, nodeUid: id, nodeId: id, nodeName: id,
-    state, status, version: "0.1.0", host: { name: id + "-host", os: "Debian GNU/Linux 12" }, connectedAt: at(9000), lastSeenAt: at(seconds) });
+    state, status, version: CURRENT, host: { name: id + "-host", os: "Debian GNU/Linux 12" }, connectedAt: at(9000), lastSeenAt: at(seconds) });
   const agents = [agent("clone", "duplicate", "warn", 1), agent("gone", "lost", "err", 120),
     agent("half", "stopped", "warn", 120), agent("idle", "ok", "ok", 2), agent("web", "ok", "ok", 2)];
   let failing = false, removed = "";
@@ -291,7 +291,7 @@ test("settings lists the agents and leads to the one that needs help", async ({ 
   await page.goto("/settings/agents");
   const row = (id: string) => page.locator(`[data-agent="${id}"]`), panel = panelOf(page);
   await expect(page.locator(".agents-count")).toHaveText("3대 연결 · 2대 끊김");
-  await expect(row("web")).toContainText(/0\.1\.0 · .*초 전/);
+  await expect(row("web")).toContainText(/0\.4\.0 · .*초 전/);
   await expect(row("web")).not.toContainText("모니터링에 사용하지 않음");
   await expect(row("idle")).toContainText("모니터링에 사용하지 않음");
   await expect(row("gone")).toContainText("에 끊김");

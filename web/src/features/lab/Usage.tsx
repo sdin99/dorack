@@ -140,7 +140,7 @@ function Charts({ data, first, stale }: { data: UsageHistory; first?: string; st
   const moment = cursor === null ? null : momentAt(data, cursor);
   const several = data.series.filter(one => one.key === "gpu" || one.key === "vram").some(one => one.gpu > 1);
   const nameOf = (one: UsageSeries) => t(`usage.names.${one.key}`) + (several && one.gpu ? " " + one.gpu : "");
-  const happened = ({ mark, boots }: Moment) => [mark && t(`usage.marks.${mark}`), ...boots.map(at => t("usage.booted", { time: clock.format(at) }))].filter(Boolean).join(" · ");
+  const happened = ({ mark, cause, boots }: Moment) => [mark && t(`usage.marks.${mark}`), cause && t(`usage.causes.${cause}`), ...boots.map(at => t("usage.booted", { time: clock.format(at) }))].filter(Boolean).join(" · ");
   const percent = (value: number | null | undefined) => value === null || value === undefined ? "–" : Math.round(value) + "%";
 
   // Open at the chart that was pressed.

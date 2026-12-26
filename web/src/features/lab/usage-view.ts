@@ -24,7 +24,7 @@ export function stretches(data: Shape, series: Pick<UsageSeries, "mean" | "max">
   return parts;
 }
 
-export type Moment = { at: number; index: number | null; mark: "silent" | "maintenance" | "away" | null; boots: number[] };
+export type Moment = { at: number; index: number | null; mark: "silent" | "maintenance" | "away" | null; cause?: "host" | "agent"; boots: number[] };
 /** What was at that time: the nearest reading, or the reason why there is none. */
 export function momentAt(data: Shape, time: number): Moment {
   let index: number | null = null, distance = Math.max(data.every, data.apart / 2.5);
@@ -35,8 +35,9 @@ export function momentAt(data: Shape, time: number): Moment {
   const inside = (at: number) => data.marks.find(mark => mark.kind !== "boot" && mark.from <= at && mark.to >= at);
   const found = inside(time), at = index === null ? time : middle(data, data.at[index]);
   const boots = (at: number) => data.marks.filter(mark => mark.kind === "boot" && Math.abs(mark.from - at) <= data.every).map(mark => mark.from);
-  if (found && inside(at) !== found) return { at: time, index: null, mark: found.kind as Moment["mark"], boots: boots(time) };
-  return { at, index, mark: index === null && found ? found.kind as Moment["mark"] : null, boots: boots(at) };
+  const why = found && { mark: found.kind as Moment["mark"], ...(found.cause && { cause: found.cause }) };
+  if (found && inside(at) !== found) return { at: time, index: null, ...why!, boots: boots(time) };
+  return { at, index, mark: null, ...(index === null && why), boots: boots(at) };
 }
 
 const HOUR = 3600_000, DAY = 24 * HOUR;

@@ -1049,7 +1049,9 @@
     "containerGone": "Container not found",
     "containerUnlisted": "No container list received",
     "dockerDown": "Docker daemon not responding",
-    "hostSilent": "No signal from its server"
+    "hostSilent": "No signal from its server",
+    "hostShutdown": "Server said it was shutting down",
+    "agentQuit": "Agent said it was being stopped"
   },
   "nodeWrite": {
     "conflict": "The node, connection or settings changed, or the undo record expired.",
@@ -1969,7 +1971,7 @@
     "loading": "Checking the agent…",
     "unknown": "Could not check the agent. Trying again shortly.",
     "failed": "Could not create the install command. Try again.",
-    "start": "The agent on the target server collects its state every 5 seconds and sends it to Dorack. It does not accept remote commands.",
+    "start": "The agent on the target server collects its state every 5 seconds and sends it to Dorack. It does not run commands from here. If you allow it, it accepts one kind of request: to update itself to an official release.",
     "other": "Where the agent cannot be installed, use a TCP or HTTP check.",
     "create": "Create install command",
     "creating": "Creating…",
@@ -2008,14 +2010,18 @@
       "stopped": "Only the agent stopped",
       "lost": "Signal lost",
       "waiting": "Waiting for the first report",
-      "disconnected": "No agent connected"
+      "disconnected": "No agent connected",
+      "shutdown": "Server said it was shutting down",
+      "quit": "Agent said it was being stopped"
     },
     "hint": {
       "late": "No report for over 15 seconds. If this continues, the signal counts as lost.",
       "duplicate": "This happens when a server with an agent is cloned. Choose Reconnect and run the new command on the server this node stands for. The agent on the other one will stop.",
       "stopped": "Check systemctl status dorack-agent on the server.",
       "stoppedWindows": "Check Get-Service dorack-agent in PowerShell on the server.",
-      "lost": "The server may be off or its network may be down."
+      "lost": "The server may be off or its network may be down.",
+      "shutdown": "The server shut down in the normal way, and no data has arrived since.",
+      "quit": "The agent service was stopped, and no data has arrived since. Whether the server is still on is unknown."
     },
     "lostAfter": "Count the signal as lost after",
     "minutes_one": "{{count}} minute",
@@ -2033,7 +2039,6 @@
       "off": "Disabled",
       "down": "Docker daemon not responding",
       "stopped": "Collection service stopped",
-      "turnOn": "To collect container information, run this on the server:",
       "look": "Check this on the server:",
       "short": {
         "on": "Docker collection on",
@@ -2060,7 +2065,96 @@
     "manageNode": "Manage the agent on {{name}}",
     "none": "No agents connected.",
     "noneHint": "Open the first check on the Monitoring tab of a host, VM or container. Turn the check on with Agent as the method to get an install command.",
-    "listFailed": "Could not load the agents. Trying again shortly."
+    "listFailed": "Could not load the agents. Trying again shortly.",
+    "shutdownAt": "Server said it was shutting down · {{time}}",
+    "quitAt": "Agent said it was being stopped · {{time}}",
+    "turnOn": "To turn on what is disabled, run this on the server:",
+    "turnOnWindows": "To turn on what is disabled, run this on the server in PowerShell as administrator:",
+    "processes": {
+      "title": "Process collection",
+      "include": "Collect process information",
+      "why": "Once a minute, the names and the CPU and memory use of the busiest processes. Command lines are never read.",
+      "on": "Enabled · names, CPU and memory only",
+      "off": "Disabled",
+      "hidden": "This server does not disclose its processes"
+    },
+    "updates": {
+      "title": "Updates from Dorack",
+      "last": "Last update",
+      "include": "Allow updates from Dorack",
+      "why": "Only signed official releases are installed. Root access goes to a separate service that runs only during an update.",
+      "whyWindows": "Only signed official releases are installed. System access goes to a separate service that runs only during an update.",
+      "http": "Only available when the server connects to Dorack over https.",
+      "on": "Allowed",
+      "off": "Not allowed"
+    },
+    "update": {
+      "available": "Agent {{version}} is available",
+      "short": "{{version}} available",
+      "many_one": "{{count}} server to update.",
+      "many_other": "{{count}} servers to update. One goes first, and the others follow once it reports again.",
+      "single": "One server to update.",
+      "byHand": "These servers have to be updated on the server itself. See the command for each.",
+      "needSecond": "To update from Dorack, turn on two-factor authentication first.",
+      "setSecond": "Set up two-factor",
+      "notes": "Release notes",
+      "all": "Update all",
+      "rest": "Update the rest",
+      "do": "Update",
+      "doNode": "Update the agent on {{name}}",
+      "again": "Try again",
+      "to": "Update to {{version}}",
+      "command": "Show command",
+      "commandNode": "Show the update command for {{name}}",
+      "commandLong": "Update command",
+      "running": "Updating agents to {{version}}",
+      "progress": "{{done}} of {{total}} done. It continues if you close this window.",
+      "lastOne": "{{done}} of {{total}} done. It ends with the server being updated now.",
+      "stop": "Stop",
+      "failed": "The update stopped because it failed on {{name}}.",
+      "failedHint": "{{done}} of {{total}} done. The other {{left}} keep running the previous version.",
+      "now": "Updating to {{version}}",
+      "waiting": "waiting",
+      "just": "just updated",
+      "refusedHere": "updates from Dorack not allowed",
+      "plain": "not connected over https",
+      "old": "has to be updated on the server once",
+      "title": "Update agents",
+      "confirm_one": "The agent on {{count}} server will be updated to {{version}}.",
+      "confirm_other": "The agents on {{count}} servers will be updated to {{version}}.",
+      "confirmHint": "No data arrives for a few seconds while the agent is replaced. If the new version does not work, the previous one is put back.",
+      "code": "6-digit code from your authenticator app",
+      "first": "This version has to be installed on the server once. If you allow it below, later versions can be installed from Dorack.",
+      "offHint": "This server does not allow updates from Dorack.",
+      "plainHint": "A server connected over http cannot be updated from Dorack. Reconnect it over https to use this.",
+      "run": "Run this on {{name}}. Its connection and settings stay as they are.",
+      "runWindows": "On {{name}}, open PowerShell as administrator and run this. Its connection and settings stay as they are.",
+      "reason": {
+        "stopped": "The new version did not start, so the previous one was put back. You can try again after 24 hours.",
+        "silent": "No data arrived from the new version, so the previous one was put back. You can try again after 24 hours.",
+        "failed_before": "Not installed, because this version failed here within the last 24 hours.",
+        "download": "The server could not download the release from GitHub.",
+        "signature": "Not installed, because it does not match the official signature.",
+        "older": "Not installed, because it is not newer than the installed version.",
+        "error": "The update failed on the server. Check the agent's log there.",
+        "offline": "Not updated, because no data is arriving.",
+        "duplicate": "Not updated, because two servers report as the same agent.",
+        "not_allowed": "The server does not allow updates.",
+        "disconnected": "Not updated, because the agent was disconnected.",
+        "no_answer": "There was no result within 10 minutes."
+      },
+      "error": {
+        "code_invalid_one": "That code is not right. After {{count}} more wrong code you will be signed out.",
+        "code_invalid_other": "That code is not right. After {{count}} more wrong codes you will be signed out.",
+        "code_used": "That code was used already. Wait for the next one in the app.",
+        "code_unreadable": "The server's authentication key has changed, so codes cannot be checked. Turn two-factor authentication off and on again.",
+        "two_factor_off": "Two-factor authentication is off. Turn it on in the account settings.",
+        "version": "Dorack was updated and this page is out of date. Reload it.",
+        "running": "Another update is in progress. Try again when it is done.",
+        "unavailable": "One of the chosen servers cannot be updated right now. Check the list again.",
+        "unreachable": "The request was not sent. Check the connection and try again."
+      }
+    }
   },
   "containers": {
     "title": "Containers",
@@ -2352,7 +2446,11 @@
     "since": "The history starts on {{time}}.",
     "empty": "There is no history for this time.",
     "failed": "Could not load the usage history.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "causes": {
+      "host": "Server said it was shutting down",
+      "agent": "Agent said it was being stopped"
+    }
   },
   "topology": {
     "title": "Topology",
