@@ -55,11 +55,13 @@ const tool = (command, args, options) => {
 };
 
 function makeKey(file) {
-  if (!file || existsSync(file)) throw new Error("name a file that does not exist yet");
-  say("Choose a passphrase. If it is lost, so is the key.");
+  if (!file || existsSync(file) || existsSync(file + ".pub")) throw new Error("name a file that does not exist yet");
+  say("Type a passphrase, twice. It is not shown, and an empty one is not accepted. If it is lost, so is the key.");
   tool(keygen, ["-q", "-t", "ed25519", "-a", "200", "-C", NAME, "-f", file]);
   if (spawnSync(keygen, ["-y", "-P", "", "-f", file]).status === 0) {
-    throw new Error(`${file} has no passphrase. Delete it and its .pub file, and make another one`);
+    // Not left lying around, where it would be taken for one that can be used.
+    for (const made of [file, file + ".pub"]) rmSync(made);
+    throw new Error("no key was made, because the passphrase was empty. Run this again and type one");
   }
   const raw = Buffer.from(readFileSync(file + ".pub", "utf8").split(" ")[1], "base64").subarray(-32).toString("base64");
   say(`\nPut this into releaseKeys in agent/release.go:\n\n  ${raw}\n\nKeep ${file} on this computer, out of every synced folder and repository.`);
