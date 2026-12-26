@@ -14,16 +14,14 @@ systemd를 사용하는 Linux 호스트, VM, 컨테이너(예: LXC)와 항상 �
 
 | 정보 | 시점 |
 | --- | --- |
-| CPU·메모리·디스크 사용량, 가동 시간 | 5초마다 |
+| CPU·메모리 사용량, 시스템 디스크 사용량, 가동 시간 | 5초마다 |
+| 서버에 있는 모든 [디스크](#디스크-사용량-수집)의 경로, 볼륨 이름, 전체 용량과 사용량 | 1분마다 |
 | 네트워크와 디스크의 입출력 속도, Linux에서 메모리가 부족해 강제 종료된 프로세스 수 | 5초마다. 디스크 속도는 LXC 같은 컨테이너에서 제외 |
 | [GPU](#gpu-정보-수집)의 이름, 사용률, VRAM, 온도, 전력 | 5초마다. GPU가 있는 서버에서만 |
 | 서버 이름, 운영체제, 커널, CPU 종류와 개수, 가상화 방식, IP·MAC 주소, Dorack이 아는 설치 프로그램의 버전 | 시작할 때, 이후 10분마다 |
 | Docker 컨테이너의 이름, 이미지, 상태, 버전 라벨(Linux) | 수집을 켠 경우에만 |
 | 많이 사용하는 [프로세스](#프로세스-정보-수집) 8개의 이름, 서비스 이름, CPU·메모리 사용량 | 1분마다. 수집을 켠 경우에만 |
 | 서버 종료나 에이전트 중지를 알리는 마지막 신호 | 정상적으로 종료하거나 중지할 때 |
-
-디스크 사용량은 Linux에서는 루트(`/`) 파일 시스템, Windows에서는 Windows가 설치된 드라이브의
-값입니다.
 
 서버에서 다음 명령을 실행하면 전송하는 내용을 그대로 볼 수 있습니다. Windows에서는 관리자 권한으로
 연 PowerShell을 사용합니다.
@@ -96,6 +94,42 @@ Windows에서는 `NT SERVICE\dorack-agent`입니다. 모든 데이터에 서명�
 - PC가 절전 모드에 들어가면 데이터가 끊겨 연결 끊김 알림이 발생합니다. 항상 켜 두는 PC에
   사용합니다.
 - Docker Desktop의 컨테이너는 수집하지 않습니다.
+
+## 디스크 사용량 수집
+
+에이전트 0.5.0부터 서버에 있는 디스크를 자동으로 찾아 모두 보냅니다. 디스크를 연결하거나 분리하면 1분 안에 반영됩니다.
+이전 버전은 Linux의 루트(`/`) 파일 시스템이나 Windows가 설치된 드라이브 하나만 보냅니다.
+
+- **Linux:** 루트, `/boot`, 따로 마운트한 파티션과 디스크를 수집합니다. LVM, RAID, ZFS도 포함합니다.
+- **Windows:** 드라이브 문자가 있는 드라이브와 폴더에 연결한 드라이브를 수집합니다.
+- **수집하지 않는 것:** NFS와 SMB 같은 네트워크 드라이브, USB 메모리, CD, 읽기 전용 파일 시스템, EFI와 복구 파티션,
+  Docker와 쿠버네티스가 내부에서 사용하는 파일 시스템, Google Drive 같은 가상 드라이브
+
+경로, 볼륨 이름, 용량만 보내며 파일의 이름이나 내용은 읽지 않습니다. 한 서버에서 32개까지 보냅니다.
+
+용량을 알 수 없는 디스크에는 이유가 표시됩니다.
+
+| 표시 | 의미 |
+| --- | --- |
+| 보안 설정 때문에 수집 안 함 | 별도 파티션으로 마운트한 `/home`입니다. [수집하도록 설정](#home-디스크-수집)할 수 있습니다. |
+| 권한 없음 | 상위 폴더의 권한 때문에 에이전트가 그 경로에 접근할 수 없습니다. |
+| 응답 없음 | 디스크가 2초 안에 응답하지 않습니다. 디스크가 고장 났거나, Windows에서 BitLocker로 잠긴 드라이브일 수 있습니다. |
+| 에이전트를 다시 시작하면 표시 | LXC 같은 컨테이너에서 에이전트가 실행된 뒤에 마운트한 경로입니다. |
+| 보이지 않음 | 디스크를 분리했거나 마운트를 해제했습니다. 표시한 날짜부터 7일 동안 남습니다. |
+
+에이전트를 다시 시작하려면 서버에서 `sudo systemctl restart dorack-agent`를 실행합니다.
+
+### /home 디스크 수집
+
+`/home`에는 개인 파일이 있어, 에이전트는 처음부터 이 폴더를 볼 수 없게 설치됩니다. 그래서 `/home`이 별도 파티션이면 그
+사용량도 알 수 없습니다. 사용량을 수집하려면 서버에서 다음 명령을 실행합니다.
+
+```bash
+sudo dorack-agent home on
+```
+
+이제 에이전트가 `/home`을 읽기 전용으로 볼 수 있습니다. 에이전트는 파일을 열지 않지만, 그 서버의 모든 사용자가 읽을 수
+있는 파일이라면 에이전트 계정도 읽을 수 있게 됩니다. `sudo dorack-agent home off`를 실행하면 원래대로 돌아갑니다.
 
 ## 프로세스 정보 수집
 
@@ -259,12 +293,12 @@ sudo dorack-agent updates off   # 다시 허용할 때는 updates on
 
 ```bash
 # Linux
-curl -fsSL https://github.com/sdin99/dorack/releases/download/agent-v0.4.0/install.sh | sudo sh -s -- --processes --updates
+curl -fsSL https://github.com/sdin99/dorack/releases/download/agent-v0.5.0/install.sh | sudo sh -s -- --processes --updates
 ```
 
 ```powershell
 # Windows, 관리자 권한으로 연 PowerShell
-& ([scriptblock]::Create((irm https://github.com/sdin99/dorack/releases/download/agent-v0.4.0/install.ps1))) -Updates
+& ([scriptblock]::Create((irm https://github.com/sdin99/dorack/releases/download/agent-v0.5.0/install.ps1))) -Updates
 ```
 
 ### 제거
@@ -278,7 +312,7 @@ sudo dorack-agent uninstall
 
 ```powershell
 # Windows, 관리자 권한으로 연 PowerShell
-& ([scriptblock]::Create((irm https://github.com/sdin99/dorack/releases/download/agent-v0.4.0/install.ps1))) -Uninstall
+& ([scriptblock]::Create((irm https://github.com/sdin99/dorack/releases/download/agent-v0.5.0/install.ps1))) -Uninstall
 ```
 
 그런 다음 노드의 모니터링 설정에서 **연결 해제**를 누릅니다. 해제하지 않으면 연결 끊김으로

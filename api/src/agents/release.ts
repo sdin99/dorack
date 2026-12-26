@@ -1,6 +1,6 @@
 // The release of dorack-agent that goes with this Dorack. The install command
 // and the updates both use it. Pure, and shared with the web app.
-export const AGENT_VERSION = "0.4.0";
+export const AGENT_VERSION = "0.5.0";
 
 /** Where one host stands while several are updated. */
 export type UpdateState = "queued" | "sent" | "done" | "failed" | "stopped";

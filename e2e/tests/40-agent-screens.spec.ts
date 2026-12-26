@@ -291,7 +291,7 @@ test("settings lists the agents and leads to the one that needs help", async ({ 
   await page.goto("/settings/agents");
   const row = (id: string) => page.locator(`[data-agent="${id}"]`), panel = panelOf(page);
   await expect(page.locator(".agents-count")).toHaveText("3대 연결 · 2대 끊김");
-  await expect(row("web")).toContainText(/0\.4\.0 · .*초 전/);
+  await expect(row("web")).toContainText(new RegExp(CURRENT.replaceAll(".", "\\.") + " · .*초 전"));
   await expect(row("web")).not.toContainText("모니터링에 사용하지 않음");
   await expect(row("idle")).toContainText("모니터링에 사용하지 않음");
   await expect(row("gone")).toContainText("에 끊김");

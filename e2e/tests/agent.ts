@@ -2,7 +2,7 @@ import { generateKeyPairSync, randomUUID, sign, type KeyObject } from "node:cryp
 import { expect, type APIRequestContext } from "@playwright/test";
 
 /** The release that goes with this Dorack. An older one is offered an update. */
-export const CURRENT = "0.4.0";
+export const CURRENT = "0.5.0";
 
 // What dorack-agent does, without the host behind it.
 export class Agent {
