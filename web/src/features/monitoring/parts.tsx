@@ -18,7 +18,7 @@ export const percent = (value: number | null | undefined) => value === null || v
 export const isHigh = (value: number | null | undefined) => (value ?? 0) >= HIGH;
 export const rate = (value: number | null) => value === null ? "–" : value < 10 ? String(Math.round(value * 10) / 10) : String(Math.round(value));
 /** Sizes are kept in GB, as the gauges of a node show them. */
-export const size = (gb: number) => gb >= 1000 ? (gb / 1024).toFixed(1) + " TB" : gb.toFixed(gb < 100 ? 1 : 0) + " GB";
+export const size = (gb: number) => gb >= 1000 ? (gb / 1024).toFixed(1) + "\u00a0TB" : gb.toFixed(gb < 100 ? 1 : 0) + "\u00a0GB";
 export function amount(share: number | null | undefined, total: number | null | undefined) {
   if (share === null || share === undefined || !total) return "";
   const [whole, unit] = total >= 1000 ? [total / 1024, "TB"] : [total, "GB"];
@@ -67,6 +67,9 @@ export const Spark = memo(function Spark({ values, max = 100, height = 26 }: { v
 
 export const Level = ({ value }: { value: number | null | undefined }) =>
   <i className="mon-level" aria-hidden="true"><i style={{ width: Math.min(100, value ?? 0) + "%" }} /></i>;
+
+/** A place in the file system. If there is no room, the end of it says the most. */
+export const Path = ({ text }: { text: string }) => <span className="mon-path"><bdi dir="ltr">{text}</bdi></span>;
 
 const paths = {
   back: "M12 5 7 10l5 5M7.5 10H17", pause: "M7.5 5v10M12.5 5v10", play: "M7 4.500v11l8.5-5.500z",

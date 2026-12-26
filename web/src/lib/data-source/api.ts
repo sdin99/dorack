@@ -264,15 +264,17 @@ export interface NodeAgent {
 /** Percent, over time. `max` is the highest reading of each step, `total` is in GiB. */
 export interface UsageSeries {
   key: "cpu" | "mem" | "disk" | "gpu" | "vram"; gpu: number;
+  /** Which disk it is. The one of the system has no path if it is the only one known. */
+  path?: string; label?: string; system?: boolean; goneSince?: number;
   mean: (number | null)[]; max?: (number | null)[]; total?: (number | null)[];
 }
 export interface UsageHistory {
   range: Range; from: number; to: number; since: number | null; every: number; apart: number;
   at: number[]; series: UsageSeries[]; marks: { kind: Exclude<MarkKind, "run"> | "away"; cause?: MarkCause; from: number; to: number }[];
 }
-/** One server now. Shares are percentages, sizes GB, the network bytes a second. */
+/** One server now. Shares are percentages, sizes GB, the network bytes a second. The disk is the fullest one, with a name unless it is that of the system. */
 export interface LiveValues {
-  at: number; cpu: number | null; mem: number | null; memTotal: number | null; disk: number | null; diskTotal: number | null;
+  at: number; cpu: number | null; mem: number | null; memTotal: number | null; disk: number | null; diskTotal: number | null; diskName?: string;
   netIn: number | null; netOut: number | null; gpus?: { busy: number | null; mem: number | null; memTotal: number | null }[];
 }
 export interface LiveNow { at: number; enabled: boolean; servers: Record<string, LiveValues | { silent: { since: number; cause: MarkCause | null } }> }
@@ -280,9 +282,17 @@ export const fetchNow = () => getJSON<LiveNow>("/api/monitoring/now");
 
 /** cpu, mem, disk, netIn, netOut, gpu, vram, gpu2 …: a value for each minute, or none. */
 export type Lines = Record<string, (number | null)[]>;
-export interface HighValue { uid: string; what: "mem" | "disk"; value: number; since: number | null; fullAt?: number | null }
+export interface HighValue { uid: string; what: "mem" | "disk"; value: number; since: number | null;
+  /** Of a disk: when it is estimated to be full, how much is left in GB, and which one it is if not the one of the system. */
+  fullAt?: number | null; left?: number | null; name?: string }
 export const fetchHour = (lines: boolean) => getJSON<{ from: number; every: number; servers: Record<string, Lines>; high: HighValue[] }>("/api/monitoring/hour" + (lines ? "?lines=1" : ""));
+/** With a state there are no values: closed to services, no permission, or no answer. */
+export interface Disk {
+  path: string; label?: string; system?: boolean; used: number | null; total: number | null; left: number | null;
+  state?: "hidden" | "denied" | "silent"; fullAt?: number; goneSince?: number;
+}
 export interface ServerHour {
+  disks: Disk[]; /** Too old to know more than the disk of the system. */ olderAgent: boolean;
   lines: Lines; processes: { name: string; service?: string; container?: boolean; count: number; cpu: number; memory: number }[] | null;
   /** Null where the agent is too old to say, or where there is none. */
   allowed: "on" | "hidden" | "off" | null;

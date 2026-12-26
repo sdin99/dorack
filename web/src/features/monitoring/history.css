@@ -135,6 +135,7 @@
 .hist-event > header p { font-size: 13px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
 .hist-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .hist .hist-saved { margin-bottom: 12px; padding: 4px 12px; border-radius: var(--radius-lg); background: var(--accent-soft); font-size: 13px; }
+.hist .hist-event > .mon-quiet { margin-bottom: 16px; }
 .hist-cause { margin-bottom: 16px; padding: 10px 14px 11px; border-radius: var(--radius-lg); background: var(--surface-2); }
 .hist-cause h3 { font-size: 13px; font-weight: 600; color: var(--fg-3); }
 .hist-cause > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; margin-top: 5px; }
@@ -159,7 +160,7 @@
 .hist-chart { margin-bottom: 11px; }
 .hist-chart > div:first-child { display: flex; align-items: baseline; gap: 8px; margin-bottom: 2px; font-size: 13px; }
 .hist-chart b { min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hist-chart span { color: var(--fg-3); white-space: nowrap; }
+.hist-chart span { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--fg-3); white-space: nowrap; }
 .hist-chart strong { margin-left: auto; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hist-plot { position: relative; border-bottom: 1px solid var(--border-strong); }
 .hist-plot > i[data-kind=cursor] { width: 1px; background: var(--fg-2); }

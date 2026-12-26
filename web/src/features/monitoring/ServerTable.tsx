@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import type { Lines } from "@/lib/data-source/api";
 import { byValue, heldOrder, mbps, METRICS, sumOf, type Metric, type Server } from "./live";
-import { busiest, isHigh, Level, percent, rate, Spark, useWhen } from "./parts";
+import { busiest, isHigh, Level, Path, percent, rate, Spark, useWhen } from "./parts";
 
 export type Order = Metric | "map";
 
@@ -52,7 +52,7 @@ export function ServerTable({ servers, order, onOrder, lines, nested, selected, 
           <i className="mon-dot" data-tone={state} aria-hidden="true" />
         </div>
         {off ? <div role="cell" className="mon-off" aria-colspan={columns - 1}>{silence(server)}</div> : <>
-          {METRICS.map(metric => cell(names[metric], percent(live[metric]), metric === "disk" ? <Level value={live[metric]} /> : <Spark values={line?.[metric]} />, isHigh(live[metric])))}
+          {METRICS.map(metric => cell(names[metric], percent(live[metric]), metric === "disk" ? <><Level value={live[metric]} />{live.diskName && <Path text={live.diskName} />}</> : <Spark values={line?.[metric]} />, isHigh(live[metric])))}
           {cell(network, rate(mbps(live.netIn, live.netOut)), live.netIn !== null && <Spark values={io} max={Math.max(10, ...io.map(value => value ?? 0)) * 1.1} />, false, true)}
           {gpu && cell("GPU", live.gpus ? percent(busiest(live)) : "", live.gpus && <Spark values={line?.gpu} />, false, true)}
         </>}

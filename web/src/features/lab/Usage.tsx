@@ -5,6 +5,7 @@ import { fetchUsage, type UsageHistory, type UsageSeries } from "@/lib/data-sour
 import { DismissOnBack } from "@/lib/DismissOnBack";
 import { RANGES, type Range } from "../../../../api/src/usage/samples";
 import { axisTicks, momentAt, placeLabels, seriesId, stretches, type Moment } from "./usage-view";
+import { diskName } from "../monitoring/Disks";
 import "./Usage.css";
 
 export const useUsage = (uid: string, range: Range, on: boolean) => useQuery({
@@ -137,15 +138,18 @@ function Charts({ data, first, stale }: { data: UsageHistory; first?: string; st
   const x = scale(data, width, LEFT), long = data.to - data.from > 48 * 3600_000;
   const clock = new Intl.DateTimeFormat(lang, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const full = new Intl.DateTimeFormat(lang, { month: "short", day: "numeric", ...(data.every < 86_400_000 && { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) });
+  const day = new Intl.DateTimeFormat(lang, { month: "long", day: "numeric" });
   const moment = cursor === null ? null : momentAt(data, cursor);
   const several = data.series.filter(one => one.key === "gpu" || one.key === "vram").some(one => one.gpu > 1);
-  const nameOf = (one: UsageSeries) => t(`usage.names.${one.key}`) + (several && one.gpu ? " " + one.gpu : "");
+  // With a single disk its place says nothing.
+  const disks = data.series.filter(one => one.key === "disk").length > 1;
+  const nameOf = (one: UsageSeries) => t(`usage.names.${one.key}`) + (several && one.gpu ? " " + one.gpu : "") + (disks && one.path ? " " + diskName({ path: one.path, label: one.label }) : "");
   const happened = ({ mark, cause, boots }: Moment) => [mark && t(`usage.marks.${mark}`), cause && t(`usage.causes.${cause}`), ...boots.map(at => t("usage.booted", { time: clock.format(at) }))].filter(Boolean).join(" · ");
   const percent = (value: number | null | undefined) => value === null || value === undefined ? "–" : Math.round(value) + "%";
 
   // Open at the chart that was pressed.
   useEffect(() => {
-    if (first && data.series.findIndex(one => seriesId(one) === first) > 1) ref.current?.querySelector(`[data-series="${first}"]`)?.scrollIntoView({ block: "center" });
+    if (first && data.series.findIndex(one => seriesId(one) === first) > 1) ref.current?.querySelector(`[data-series="${CSS.escape(first)}"]`)?.scrollIntoView({ block: "center" });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   function point(event: PointerEvent) {
@@ -175,7 +179,7 @@ function Charts({ data, first, stale }: { data: UsageHistory; first?: string; st
       const index = moment ? moment.index : data.to - (data.at.at(-1) ?? 0) <= data.apart ? data.at.length - 1 : null;
       const mean = one && index !== null ? one.mean[index] : null, max = one && moment && index !== null ? one.max?.[index] : null;
       const total = one && index !== null ? one.total?.[index] : null;
-      const sub = one && [mean !== null && total && amount(mean, total), max !== null && max !== undefined && t("usage.peak", { value: Math.round(max) })].filter(Boolean).join(" · ");
+      const sub = one && [mean !== null && total && amount(mean, total), max !== null && max !== undefined && t("usage.peak", { value: Math.round(max) }), !moment && one.goneSince && t("monitoring.disks.gone", { date: day.format(one.goneSince) })].filter(Boolean).join(" · ");
       const bottom = !one || i === last;
       return <div className="usage-chart" key={one ? seriesId(one) : "none"} data-series={one && seriesId(one)}>
         {one && <div className="usage-top"><b>{nameOf(one)}</b><span>{sub}</span><strong>{percent(mean)}</strong></div>}

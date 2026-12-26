@@ -1,7 +1,7 @@
 // Where things go in a usage graph. Pure, so it can be tested without a browser.
 import type { UsageHistory, UsageSeries } from "@/lib/data-source/api";
 
-export const seriesId = ({ key, gpu }: Pick<UsageSeries, "key" | "gpu">) => gpu ? key + gpu : key;
+export const seriesId = ({ key, gpu, path, system }: Pick<UsageSeries, "key" | "gpu" | "path" | "system">) => path && !system ? key + ":" + path : gpu ? key + gpu : key;
 
 type Shape = Pick<UsageHistory, "from" | "to" | "every" | "apart" | "at" | "marks">;
 /** A reading stands for the time around it, not for its first moment. */

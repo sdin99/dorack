@@ -34,7 +34,7 @@ export function Tiles({ groups, by, metric, attention, selected, onSelect }: {
     </section>)}
     {tip && createPortal(<div className="mon-tip" aria-hidden="true" data-below={tip.below || undefined} style={{ left: tip.left, top: tip.top }}>
       <b>{tip.server.name}</b>{tip.server.tags.length > 0 && <span>{tip.server.tags.map(tag => "#" + tag).join(" ")}</span>}
-      <p>{tip.server.live && tip.server.state !== "silent" ? (["cpu", "mem", "disk"] as const).map(one => names[one] + " " + percent(tip.server.live![one])).join(" · ") : silence(tip.server)}</p>
+      <p>{tip.server.live && tip.server.state !== "silent" ? (["cpu", "mem", "disk"] as const).map(one => names[one] + " " + percent(tip.server.live![one]) + (one === "disk" && tip.server.live!.diskName ? ` (${tip.server.live!.diskName})` : "")).join(" · ") : silence(tip.server)}</p>
     </div>, document.body)}
   </div>;
 }
