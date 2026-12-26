@@ -8,7 +8,9 @@ import { eq, sql } from "drizzle-orm";
 import { agentStatus } from "../agents/policy.js";
 import { db } from "../db/index.js";
 import { events, nodes } from "../db/schema.js";
-import { causesOf, type Signs } from "./causes.js";
+import { causesOf, FULL, type Signs } from "./causes.js";
+import { disksBefore } from "./disk-history.js";
+import { fullestOf } from "./disks.js";
 import type { EventFacts, Values } from "./events.js";
 import { mapNow, round, stamp, type LabMap, type Place } from "./keep-minutes.js";
 import { MINUTE } from "./samples.js";
@@ -41,7 +43,7 @@ async function signsOf(event: Event, map: LabMap, now: number): Promise<{ signs:
     kind === "lost" && !event.endedAt && !event.facts.answers ? stillAnswers(event.nodeUid) : event.facts.answers,
   ]);
   const facts: EventFacts = { ...event.facts, ...(machine && { machine }), ...(answers && { answers }) };
-  return { facts, signs: { kind, reason: facts.reason, boot: !!facts.boot, last: machine?.last, usual: machine?.usual, grew: machine?.grew, killed: machine?.killed, answers, above, together } };
+  return { facts, signs: { kind, reason: facts.reason, boot: !!facts.boot, last: machine?.last, usual: machine?.usual, disk: machine?.disk, grew: machine?.grew, killed: machine?.killed, answers, above, together } };
 }
 
 const valuesOf = (row?: { busy: number | null; memory: number | null; disk: number | null }): Values => Object.fromEntries(
@@ -60,7 +62,17 @@ async function machineOf(event: Event, path: Place[], from: number): Promise<Eve
   const killed = own.filter(row => Math.abs(row.at - from) <= NEAR).reduce((sum, row) => sum + (row.oom ?? 0), 0);
   const [usual] = await db.execute<{ busy: number; memory: number; disk: number; hours: number }>(sql`SELECT avg(busy)::real AS busy, avg(memory)::real AS memory, avg(disk)::real AS disk, count(*)::int AS hours
     FROM monitoring.usage WHERE step = 60 AND gpu = 0 AND node_uid = ${machine.uid} AND at >= ${stamp(from - 7 * 24 * HOUR)} AND at < ${stamp(from - HOUR)}`);
-  return { uid: machine.uid, ...(last && { at: last.at }), last: valuesOf(last), ...(usual.hours >= 72 && { usual: valuesOf(usual) }), ...(grew >= 1 && { grew }), ...(killed && { killed }) };
+  const known = usual.hours >= 72, said = valuesOf(last), often = known ? valuesOf(usual) : {};
+  // The disk that filled up speaks for the machine, or else the fullest one.
+  const disks = [...(last?.disk != null ? [{ path: "", used: last.disk, usual: known ? usual.disk : null, total: undefined, system: true }] : []),
+    ...(last ? await disksBefore(machine.uid, from) : []).map(({ path, value, total, usual }) => ({ path, used: value, usual, total: total ?? undefined, system: false }))];
+  const disk = fullestOf(disks.filter(one => one.used >= FULL.disk[0] && one.usual !== null && one.used - one.usual >= FULL.disk[1])) ?? fullestOf(disks), chosen = disks.find(one => one.path === disk?.path);
+  if (chosen && !chosen.system) {
+    said.disk = round(chosen.used)!;
+    delete often.disk;
+    if (chosen.usual !== null) often.disk = round(chosen.usual)!;
+  }
+  return { uid: machine.uid, ...(last && { at: last.at }), last: said, ...(Object.keys(often).length && { usual: often }), ...(grew >= 1 && { grew }), ...(killed && { killed }), ...(chosen && !chosen.system && { disk: chosen.path }) };
 }
 
 /** Something it runs on or uses, where something happened just before. The closest one counts. */

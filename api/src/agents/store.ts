@@ -119,7 +119,7 @@ export async function acceptReport(id: string, number: string, signature: string
   // One that has just started says in its first report what it is allowed to do.
   const same = report.instance === last.instance;
   agent.report = { ...report, host: report.host ?? last.host, docker: report.docker ?? last.docker,
-    processes: report.processes ?? (same ? last.processes : undefined), update: report.update ?? (same ? last.update : undefined) };
+    processes: report.processes ?? (same ? last.processes : undefined), disks: report.disks ?? (same ? last.disks : undefined), update: report.update ?? (same ? last.update : undefined) };
   const { asked } = agent, said = report.update;
   if (asked && said?.version === asked.version) {
     if (said.result === "trying") asked.tried = true;

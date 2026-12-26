@@ -3,6 +3,7 @@
 import { and, asc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { edges, events, nodes, usage } from "../db/schema.js";
+import { minutesOfDisk } from "./disk-history.js";
 import { AFTER, spansOf, type Kept, type KeptSpan, type Line } from "./events.js";
 import { MINUTE, type Span } from "./samples.js";
 
@@ -52,6 +53,14 @@ export async function copyMinutes(event: Event, parts: Span[], map: LabMap): Pro
   const first = parts.length > 1 ? old?.spans[0] : undefined;
   const spans: KeptSpan[] = parts.map(part => first && part === parts[0] ? first
     : { from: part.from, lines: linesOf(rows.filter(row => row.at.getTime() >= part.from && row.at.getTime() < part.to), part, chosen.map(one => one.uid), own) });
+
+  // Its values named another disk than the one of the system.
+  const { machine } = event.facts;
+  if (machine?.disk && machine.uid === own) for (const span of spans) {
+    if (first === span) continue;
+    const part = parts[spans.indexOf(span)], v = await minutesOfDisk(own, machine.disk, part.from, part.to);
+    if (v.some(value => value !== null)) span.lines.splice(span.lines.findLastIndex(line => line.uid === own) + 1, 0, { uid: own, key: "disk", name: machine.disk, v });
+  }
 
   let processes = old?.processes;
   if (!processes && chosen.length) {

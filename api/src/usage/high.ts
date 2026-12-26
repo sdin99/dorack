@@ -2,7 +2,6 @@
 
 import { MINUTE } from "./samples.js";
 
-export const DISK_HIGH = 90;
 export const MEMORY_HIGH = 95;
 /** Memory has to be that full for so many minutes. */
 export const MEMORY_MINUTES = 10;

@@ -10,7 +10,7 @@ import type { Reason } from "../notify/message.js";
 export const CAUSES = ["above", "stopped", "agent", "oom", "killed", "asked", "crashed", "memory", "disk", "cpu", "shared", "reboot"] as const;
 export type CauseKey = typeof CAUSES[number];
 export type Why =
-  | { key: "cpu" | "mem" | "disk"; value: number; usual?: number }
+  | { key: "cpu" | "mem" | "disk"; value: number; usual?: number; name?: string }
   | { key: "grew" | "killed" | "exit" | "together" | "earlier"; value: number }
   | { key: "holds" | "uses" | "notKilled" | "timeout" | "boot" | "said" | "agentSaid" | "answers" | "noWord" };
 export interface Cause {
@@ -24,6 +24,8 @@ export interface Signs {
   reason?: Reason | null;
   /** The machine just before, what is usual there, and by how much its memory rose within 40 minutes. */
   last?: Values; usual?: Values; grew?: number;
+  /** Which disk that is, if it is not the one of the system. */
+  disk?: string;
   /** How many programs Linux ended for want of memory around that time. */
   killed?: number;
   boot?: boolean;
@@ -37,14 +39,14 @@ export interface Signs {
 
 /** Further apart than this, what a machine runs on explains nothing for certain. */
 const SOON = 10;
-const FULL = { cpu: [95, 20], mem: [95, 10], disk: [99, 1] } as const;
+export const FULL = { cpu: [95, 20], mem: [95, 10], disk: [99, 1] } as const;
 
-export function causesOf({ kind, reason, last = {}, usual = {}, grew = 0, killed = 0, boot, answers, above, together = 0 }: Signs): Cause[] {
+export function causesOf({ kind, reason, last = {}, usual = {}, disk, grew = 0, killed = 0, boot, answers, above, together = 0 }: Signs): Cause[] {
   if (kind === "maintenance") return [];
   const list: Cause[] = [], add = (key: CauseKey, sure: boolean, ...why: (Why | false | undefined)[]) => list.push({ key, sure, why: why.filter(one => !!one) });
   // A value counts only when it is known not to be what this machine always shows.
   const odd = (of: keyof typeof FULL) => (last[of] ?? 0) >= FULL[of][0] && usual[of] !== undefined && last[of]! - usual[of]! >= FULL[of][1];
-  const value = (of: keyof typeof FULL): Why | undefined => last[of] === undefined ? undefined : { key: of, value: last[of]!, ...(usual[of] !== undefined && { usual: usual[of]! }) };
+  const value = (of: keyof typeof FULL): Why | undefined => last[of] === undefined ? undefined : { key: of, value: last[of]!, ...(usual[of] !== undefined && { usual: usual[of]! }), ...(of === "disk" && disk && { name: disk }) };
 
   if (above) {
     const { how, before, ...node } = above;

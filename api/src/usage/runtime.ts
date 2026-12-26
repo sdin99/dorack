@@ -10,6 +10,8 @@ import type { ProcessFacts } from "../agents/report.js";
 import { db } from "../db/index.js";
 import { marks, nodes } from "../db/schema.js";
 import { env } from "../lib/env.js";
+import { saveDisks, tidyDisks } from "./disk-history.js";
+import { DiskTimes } from "./disks.js";
 import { keepMinutes } from "./keep-minutes.js";
 import { recordCauses } from "./record-causes.js";
 import { keepDays, recordEvents } from "./record-events.js";
@@ -19,6 +21,7 @@ const EVERY_MS = 5_000;
 const FOLLOW_MS = 15_000;
 const TIDY_MS = 10 * MINUTE;
 const minutes = new Minutes();
+const disks = new DiskTimes();
 let timer: NodeJS.Timeout | null = null;
 let busy = false;
 let run: { id: string; startedAt: number; endedAt: number } | null = null;
@@ -48,6 +51,7 @@ export function record(nodeUid: string, sample: Sample, at = Date.now()) {
   latest.set(nodeUid, { at, sample });
   heardAgain(nodeUid, at);
   minutes.add(nodeUid, sample, at);
+  if (sample.disks) disks.add(nodeUid, sample.disks, at);
 }
 
 /** What every machine said last, and which of them say nothing. */
@@ -95,7 +99,7 @@ export async function stopUsage() {
   if (!timer) return;
   clearInterval(timer);
   timer = null;
-  await Promise.all([saveRows(minutes.take()), saveProcesses(), saveMarks(), extendRun(Date.now())])
+  await Promise.all([saveRows(minutes.take()), saveDiskRows(), saveProcesses(), saveMarks(), extendRun(Date.now())])
     .catch(() => console.warn("[usage] the last minute was not saved"));
 }
 
@@ -105,6 +109,7 @@ async function beat() {
   try {
     const now = Date.now();
     await saveRows(minutes.take(now));
+    await saveDiskRows(now);
     await saveProcesses();
     await saveMarks();
     if (now - followedAt >= FOLLOW_MS) {
@@ -135,6 +140,17 @@ async function saveRows(rows: Row[]) {
       JOIN inventory.nodes n ON n.uid = r.node_uid ON CONFLICT DO NOTHING`);
   } catch (e) {
     minutes.giveBack(rows);
+    throw e;
+  }
+}
+
+async function saveDiskRows(now?: number) {
+  const rows = disks.take(now);
+  if (!rows.length) return;
+  try {
+    await saveDisks(rows);
+  } catch (e) {
+    disks.giveBack(rows);
     throw e;
   }
 }
@@ -248,6 +264,7 @@ async function tidy(first: boolean) {
     await db.execute(sql`DELETE FROM monitoring.usage WHERE step = ${step} AND at < now() - make_interval(hours => ${hours}::int)`);
   }
   if (days) await db.execute(sql`DELETE FROM monitoring.usage WHERE step = 60 AND at < now() - make_interval(days => ${days + 1}::int)`);
+  await tidyDisks(first, days);
   await db.execute(sql`DELETE FROM monitoring.processes WHERE at < now() - make_interval(days => ${KEEP_PROCESSES_DAYS}::int)`);
   if (days) for (const table of [sql`events`, sql`marks`]) await db.execute(sql`DELETE FROM monitoring.${table} WHERE ended_at < now() - make_interval(days => ${days + 1}::int)`);
 }

@@ -14,7 +14,8 @@
 //                    collector via ctx (we just emit raw totals; collector
 //                    diffs them). First tick: no cpu reading.
 //   - metrics.mem  ← MemTotal − MemAvailable / MemTotal
-//   - metrics.disk ← filesystem size − avail at mountpoint="/"
+//   - metrics.disk ← the fullest of the disks: filesystem size − avail
+//   - disks        ← every filesystem that needs a disk (usage/disks.ts)
 //
 // Endpoint resolution mirrors tcp/proxmox: explicit config.host wins, else
 // node.meta.manual.ip, else nothing (probe goes unknown). Port defaults to
@@ -24,6 +25,8 @@
 // just the metrics we need with one regex per line.
 
 import http from "node:http";
+import { diskOf } from "../../agents/report.js";
+import { disksOf, type Disk, type FileSystem } from "../../usage/disks.js";
 import { sampleOf } from "../../usage/samples.js";
 import type { HealthStatus, ProbeAdapter, ProbeConfig, ProbeContext, ProbeResult } from "../types.js";
 
@@ -111,14 +114,19 @@ interface Parsed {
   nowTime?: number;
   memTotal?: number;
   memAvail?: number;
-  fsSizeRoot?: number;
-  fsAvailRoot?: number;
+  files: Map<string, FileSystem>;
   cpuIdleSec: number;
   cpuTotalSec: number;
 }
 
 function parseScrape(body: string): Parsed {
-  const p: Parsed = { cpuIdleSec: 0, cpuTotalSec: 0 };
+  const p: Parsed = { files: new Map(), cpuIdleSec: 0, cpuTotalSec: 0 };
+  const file = ({ device = "", mountpoint: path, fstype: kind = "" }: Record<string, string>) => {
+    if (!path || p.files.size > 2000) return {} as Partial<FileSystem>;
+    const key = device + "\n" + path;
+    if (!p.files.has(key)) p.files.set(key, { device, path, kind });
+    return p.files.get(key)!;
+  };
   forEachSample(body, (metric, labels, value) => {
     switch (metric) {
       case "node_os_info":
@@ -141,10 +149,16 @@ function parseScrape(body: string): Parsed {
         p.memAvail = value;
         return;
       case "node_filesystem_size_bytes":
-        if (labels.mountpoint === "/") p.fsSizeRoot = value;
+        file(labels).size = value;
         return;
       case "node_filesystem_avail_bytes":
-        if (labels.mountpoint === "/") p.fsAvailRoot = value;
+        file(labels).available = value;
+        return;
+      case "node_filesystem_readonly":
+        if (value === 1) file(labels).readOnly = true;
+        return;
+      case "node_filesystem_device_error":
+        if (value === 1) file(labels).error = labels.device_error || "error";
         return;
       case "node_cpu_seconds_total":
         p.cpuTotalSec += value;
@@ -158,7 +172,7 @@ function parseScrape(body: string): Parsed {
 // Build observed.* — CPU pct comes from the collector via ctx (it remembers
 // the previous scrape's idle/total totals per node and diffs them). On the
 // first tick for a node we just don't emit metrics.cpu.
-export function buildObserved(p: Parsed, prev?: { idleSec: number; totalSec: number }): Record<string, unknown> {
+export function buildObserved(p: Parsed, disks: Disk[], prev?: { idleSec: number; totalSec: number }): Record<string, unknown> {
   const observed: Record<string, unknown> = {};
   if (p.os) observed.os = p.os;
   if (p.kernel) observed.kernel = p.kernel;
@@ -174,12 +188,8 @@ export function buildObserved(p: Parsed, prev?: { idleSec: number; totalSec: num
     const used = gibFromBytes(p.memTotal - avail);
     metrics.mem = { used, total, unit: "GB" };
   }
-  if (p.fsSizeRoot && p.fsSizeRoot > 0) {
-    const total = gibFromBytes(p.fsSizeRoot);
-    const avail = p.fsAvailRoot ?? 0;
-    const used = gibFromBytes(p.fsSizeRoot - avail);
-    metrics.disk = { used, total, unit: "GB" };
-  }
+  const disk = diskOf(disks);
+  if (disk) metrics.disk = disk;
   if (prev && p.cpuTotalSec > prev.totalSec) {
     const dTotal = p.cpuTotalSec - prev.totalSec;
     const dIdle = p.cpuIdleSec - prev.idleSec;
@@ -191,14 +201,14 @@ export function buildObserved(p: Parsed, prev?: { idleSec: number; totalSec: num
   return observed;
 }
 
-function usageOf(p: Parsed, observed: Record<string, unknown>) {
-  const { cpu } = (observed.metrics ?? {}) as { cpu?: { pct: number } };
-  return sampleOf({
+function usageOf(p: Parsed, disks: Disk[], observed: Record<string, unknown>) {
+  const { cpu } = (observed.metrics ?? {}) as { cpu?: { pct: number } }, system = disks.find(disk => disk.system);
+  const sample = sampleOf({
     cpuPercent: cpu?.pct,
     memoryUsed: p.memTotal && p.memTotal - (p.memAvail ?? 0), memoryTotal: p.memTotal,
-    diskUsed: p.fsSizeRoot && p.fsSizeRoot - (p.fsAvailRoot ?? 0), diskTotal: p.fsSizeRoot,
     uptimeSeconds: p.nowTime && p.bootTime && p.nowTime > p.bootTime ? p.nowTime - p.bootTime : undefined,
   });
+  return { ...sample, disk: system?.used, diskTotal: system?.total, ...(disks.length && { disks }) };
 }
 
 // Per-node CPU sample memory. The collector owns this Map and passes the
@@ -228,14 +238,15 @@ export const systemAdapter: ProbeAdapter = {
       const body = await getMetrics(host, port, ctx.signal, ctx.timeoutMs);
       const parsed = parseScrape(body);
       const prev = cpuPrev.get(ctx.node.id);
-      const observed = buildObserved(parsed, prev);
+      const disks = disksOf(parsed.files.values());
+      const observed = buildObserved(parsed, disks, prev);
       // Any web page can answer /metrics with a 200. Without a single metric
       // there is nothing to judge the host by.
       if (!parsed.cpuTotalSec && !Object.keys(observed).length) {
         return { status: "unknown", latencyMs: latency(), message: "no node_exporter metrics" };
       }
       cpuPrev.set(ctx.node.id, { idleSec: parsed.cpuIdleSec, totalSec: parsed.cpuTotalSec });
-      return { status: "ok" as HealthStatus, latencyMs: latency(), message: "scraped", observed, usage: usageOf(parsed, observed) };
+      return { status: "ok" as HealthStatus, latencyMs: latency(), message: "scraped", observed, usage: usageOf(parsed, disks, observed) };
     } catch (e) {
       return { status: "err", latencyMs: latency(), message: e instanceof Error ? e.message : String(e) };
     }
