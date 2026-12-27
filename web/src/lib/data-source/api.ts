@@ -342,7 +342,8 @@ export interface MonitoringSettings {
   keepDays: number; choices: number[]; bytes: number; oldest: number | null;
   /** How many servers have sent values within the last hour. */
   servers: number;
-  reports: ReportSettings;
+  /** An older Dorack has none, such as right after somebody went back a version. */
+  reports?: ReportSettings;
 }
 export const fetchMonitoringSettings = () => getJSON<MonitoringSettings>("/api/monitoring/settings");
 export const saveKeepDays = (keepDays: number) => sendJSON<MonitoringSettings>("PATCH", "/api/monitoring/settings", { keepDays });

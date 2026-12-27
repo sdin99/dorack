@@ -11,7 +11,7 @@ export function MonitoringSettings() {
   const { t, i18n } = useTranslation();
   const client = useQueryClient();
   const { data, isError, refetch } = useQuery({ queryKey: key, queryFn: fetchMonitoringSettings });
-  const [asked, setAsked] = useState<number | null>(null);
+  const reports = data?.reports, [asked, setAsked] = useState<number | null>(null);
   const save = useMutation({ mutationFn: saveKeepDays, onSuccess: saved => { client.setQueryData(key, saved); setAsked(null); } });
   const report = useMutation({ mutationFn: saveReportSettings, onSuccess: saved => { client.setQueryData(key, saved); void client.invalidateQueries({ queryKey: ["monitoring", "reports"] }); } });
   // A computer that is only on a journey must not move the days of the reports by itself.
@@ -62,23 +62,25 @@ export function MonitoringSettings() {
         </div>
         <span className="settings-field-value" data-testid="keep-size">{size(data.bytes)}</span>
       </div>
-      <div className="settings-field">
-        <div className="settings-field-text">
-          <div className="settings-field-label">{t("monitoring.settings.report")}</div>
-          <div className="settings-field-hint">{t("monitoring.settings.reportHint")} {t("monitoring.settings.reportMail")}</div>
+      {reports && <>
+        <div className="settings-field">
+          <div className="settings-field-text">
+            <div className="settings-field-label">{t("monitoring.settings.report")}</div>
+            <div className="settings-field-hint">{t("monitoring.settings.reportHint")} {t("monitoring.settings.reportMail")}</div>
+          </div>
+          <button type="button" className="sw-switch" role="switch" aria-checked={reports.on} aria-label={t("monitoring.settings.report")} disabled={report.isPending} data-testid="report-on"
+            onClick={() => report.mutate({ on: !reports.on, ...(reports.zone === null && { zone: mine }) })}><span /></button>
         </div>
-        <button type="button" className="sw-switch" role="switch" aria-checked={data.reports.on} aria-label={t("monitoring.settings.report")} disabled={report.isPending} data-testid="report-on"
-          onClick={() => report.mutate({ on: !data.reports.on, ...(data.reports.zone === null && { zone: mine }) })}><span /></button>
-      </div>
-      {data.reports.on && <div className="settings-field">
-        <div className="settings-field-text">
-          <div className="settings-field-label">{t("monitoring.settings.hour")}</div>
-          <div className="settings-field-hint">{t("monitoring.settings.hourHint", { zone: data.reports.zone ?? mine })}{data.reports.zone !== null && data.reports.zone !== mine && <> <button type="button" className="settings-link" disabled={report.isPending} data-testid="report-zone" onClick={() => report.mutate({ zone: mine })}>{t("monitoring.settings.useZone", { zone: mine })}</button></>}</div>
-        </div>
-        <Dropdown className="settings-select" testId="report-hour" ariaLabel={t("monitoring.settings.hour")} disabled={report.isPending} value={String(data.reports.hour)}
-          options={Array.from({ length: 24 }, (_, hour) => ({ value: String(hour), label: new Date(2026, 0, 5, hour).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) }))}
-          onChange={value => report.mutate({ hour: Number(value), ...(data.reports.zone === null && { zone: mine }) })} />
-      </div>}
+        {reports.on && <div className="settings-field">
+          <div className="settings-field-text">
+            <div className="settings-field-label">{t("monitoring.settings.hour")}</div>
+            <div className="settings-field-hint">{t("monitoring.settings.hourHint", { zone: reports.zone ?? mine })}{reports.zone !== null && reports.zone !== mine && <> <button type="button" className="settings-link" disabled={report.isPending} data-testid="report-zone" onClick={() => report.mutate({ zone: mine })}>{t("monitoring.settings.useZone", { zone: mine })}</button></>}</div>
+          </div>
+          <Dropdown className="settings-select" testId="report-hour" ariaLabel={t("monitoring.settings.hour")} disabled={report.isPending} value={String(reports.hour)}
+            options={Array.from({ length: 24 }, (_, hour) => ({ value: String(hour), label: new Date(2026, 0, 5, hour).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) }))}
+            onChange={value => report.mutate({ hour: Number(value), ...(reports.zone === null && { zone: mine }) })} />
+        </div>}
+      </>}
       {report.isError && <p role="alert" className="settings-err">{t("monitoring.settings.saveFailed")}</p>}
     </div>}
   </section>;
