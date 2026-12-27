@@ -131,13 +131,18 @@ test("the unclassified count belongs to its label", async ({ page, isMobile }) =
   expect(Math.abs(count.y + count.height / 2 - label.y - label.height / 2)).toBeLessThan(2);
 });
 
-test("the logo does not move between the map and the runbooks", async ({ page, isMobile }) => {
-  test.skip(isMobile, "the mobile top bar starts with the menu button");
+test("the logo does not move between the map, the runbooks and the monitoring", async ({ page, isMobile }) => {
   await open(page);
-  const map = await place(page.locator(".topbar .dorack-logo"));
+  // On a phone the bar of the map starts with the menu button.
+  const map = isMobile ? null : await place(page.locator(".topbar .dorack-logo"));
   await page.getByTestId("open-runbooks").click();
-  const runbook = await place(page.locator(".rw-top .dorack-logo"));
-  for (const k of ["x", "y", "width", "height"] as const) expect(Math.abs(runbook[k] - map[k]), k).toBeLessThan(1);
+  const runbooks = await place(page.locator(".rw-top .dorack-logo"));
+  for (const path of ["/monitoring", "/monitoring/history", "/monitoring/reports"]) {
+    await page.goto(path);
+    const monitoring = await place(page.locator(".mon-top .dorack-logo"));
+    for (const other of [map, runbooks]) if (other)
+      for (const k of ["x", "y", "width", "height"] as const) expect(Math.abs(monitoring[k] - other[k]), path + " " + k).toBeLessThan(1);
+  }
 });
 
 test("group boxes stay apart and their labels off the cards", async ({ page, isMobile }) => {

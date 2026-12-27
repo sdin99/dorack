@@ -3,7 +3,7 @@
 .mon {
   position: fixed; inset: 0; z-index: 60; overflow: hidden auto; outline: none; overscroll-behavior: contain;
   background: var(--bg); color: var(--fg-1); font-size: 14px; line-height: 1.5; word-break: keep-all;
-  --side: max(24px, var(--safe-l)); --wide: 1840px; --stuck: calc(var(--mon-head, 56px) + var(--mon-bar, 56px) - 1px);
+  --side: max(var(--panel-inset), var(--safe-l)); --wide: 1840px; --stuck: calc(var(--mon-head, 56px) + var(--mon-bar, 56px) - 1px);
   scroll-padding: calc(var(--stuck) + 52px) 0 calc(16px + var(--safe-b));
 }
 .mon :is(h1, h2, h3, h4, p, ul) { margin: 0; padding: 0; }
@@ -35,12 +35,13 @@
   position: sticky; top: 0; z-index: 6; display: flex; align-items: center; gap: 8px;
   min-height: var(--topbar-h); padding: var(--safe-t) max(24px, var(--safe-r)) 0 var(--side); background: var(--surface-1); border-bottom: 1px solid var(--border);
 }
+/* Same size and place as on the map and over the runbooks, so the mark stays put. */
 .mon-top .dorack-logo { width: 108px; }
-.mon-top h1 { min-width: 0; margin-left: 10px; padding-left: 18px; font-size: 15px; font-weight: 650; border-left: 1px solid var(--border-strong); line-height: 20px; outline: none; }
+.mon-top h1 { min-width: 0; margin-left: 8px; padding-left: 17px; font-size: 14px; font-weight: 650; border-left: 1px solid var(--border-strong); line-height: 20px; outline: none; }
 .mon-bar {
   position: sticky; top: var(--mon-head, 56px); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
   /* In line with what is below it, which does not grow without end. */
-  padding: 10px max(24px, var(--safe-r), (100% - var(--wide)) / 2 + 24px) 10px max(var(--side), (100% - var(--wide)) / 2 + 24px);
+  padding: 10px max(24px, var(--safe-r), (100% - var(--wide)) / 2 + 24px) 10px max(var(--side), (100% - var(--wide)) / 2 + var(--side));
   background: var(--bg); border-bottom: 1px solid transparent;
 }
 .mon[data-scrolled] .mon-bar { border-color: var(--border); }
@@ -282,10 +283,11 @@
 
 @media (max-width: 760px) {
   .mon { --side: max(16px, var(--safe-l)); }
-  .mon-top { padding-right: max(6px, var(--safe-r)); gap: 0; }
+  .mon-top { padding-inline: max(12px, var(--safe-l)) max(6px, var(--safe-r)); gap: 0; }
+  .mon-home { justify-content: flex-start; }
   .mon-top .dorack-logo { width: 84px; clip-path: inset(0 64px 0 0); margin-right: -64px; }
   /* Where a language leaves no room for it beside the tabs, it wraps out of sight. */
-  .mon-top h1 { display: flex; flex-wrap: wrap; height: 20px; overflow: hidden; margin-left: 2px; padding-left: 10px; border: 0; font-size: 16px; white-space: nowrap; }
+  .mon-top h1 { display: flex; flex-wrap: wrap; height: 20px; overflow: hidden; margin: 0 6px 0 -6px; padding-left: 10px; border: 0; font-size: 16px; white-space: nowrap; }
   .mon-top h1::before { content: ""; height: 20px; }
   .mon-back { width: 44px; min-height: 44px; padding: 0; border: 0; }
   .mon-back span, .mon-hold span { display: none; }
