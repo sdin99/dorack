@@ -60,7 +60,7 @@ test("an address and an app password are enough, and the next connection needs o
   await name.fill("e2e-내 메일");
   await save.click();
   const row = page.locator('[data-channel="e2e-내 메일"]');
-  await expect(row).toContainText("메일 · 모든 노드 · 전송 기록 없음");
+  await expect(row).toContainText("메일 · 알림 · 모든 노드 · 전송 기록 없음");
   expect(await saved(page, "e2e-내 메일")).toMatchObject({ kind: "mail", mail: { to: ["e2e@gmail.com"], zone: "Asia/Seoul" } });
   expect((await read(page)).mail).toEqual({ address: "e2e@gmail.com", ...google, user: "e2e@gmail.com" });
   expect(await (await page.request.get(api)).text()).not.toContain(secret);
@@ -182,7 +182,7 @@ test("a company at Microsoft 365 needs an app, and gets the commands that let it
   await way.getByRole("button", { name: "Microsoft 365" }).click();
   await expect(host).toHaveCount(0);
   await expect(password).toHaveCount(0);
-  await expect(form.getByRole("heading")).toHaveText(["메일 연결", "보내는 메일 계정", "보내기 권한 설정", "받는 사람", "받을 알림 정하기"]);
+  await expect(form.getByRole("heading")).toHaveText(["메일 연결", "보내는 메일 계정", "보내기 권한 설정", "받는 사람", "받을 내용 정하기"]);
   // A complete command is all that can be copied.
   await expect(commands).toContainText("-AppId '<애플리케이션(클라이언트) ID>' -ObjectId '<개체 ID>'");
   await expect(field("copy")).toBeDisabled();

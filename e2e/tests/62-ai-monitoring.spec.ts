@@ -1,4 +1,5 @@
 import { test, expect, login } from "./fixtures.js";
+import { openLonger, misfits } from "./longer.js";
 
 test("choose what an AI connection reads of the monitoring, with the password, and turn it off", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("dorack-lang", "en"));
@@ -58,4 +59,21 @@ test("choose what an AI connection reads of the monitoring, with the password, a
   await get("off").click();
   await expect(panel.getByRole("status")).toContainText("are off");
   await expect(get("events")).not.toBeChecked();
+});
+
+test("the monitoring permissions have room for longer words", async ({ page }) => {
+  const nodes = [...Array.from({ length: 14 }, (_, i) => ({ uid: "s" + i, name: "server-" + i, server: true })), { uid: "proxy", name: "proxy", server: false }];
+  await page.route("**/api/ai", route => route.fulfill({ json: { endpoint: "https://mcp.example.com/mcp", rows: [{ id: "long", books: true, app: "Claude", uids: ["s1"], monitoringOn: true, expires: new Date(Date.now() + 60_000).toISOString() }] } }));
+  await page.route("**/api/ai/monitoring*", route => route.fulfill({ json: { revision: "one", policy: { usage: true, events: true, processes: false, uids: ["s1", "s2"] }, active: true, direct: true, nodes,
+    reads: { count: 1500, latest: ["list_servers", "get_usage_history", "list_events", "get_report"].map(tool => ({ tool, at: new Date().toISOString() })) } } }));
+  await openLonger(page);
+  await page.goto("/settings/mcp");
+  await page.getByTestId("ai-monitoring").click();
+  await page.getByTestId("monitoring-more").click();
+  await page.getByTestId("monitoring-reads").locator("summary").click();
+  expect(await misfits(page), "the permissions").toEqual([]);
+  await page.getByTestId("monitoring-processes").check();
+  await page.getByTestId("monitoring-ask").click();
+  await expect(page.getByTestId("monitoring-apply")).toBeVisible();
+  expect(await misfits(page), "the password").toEqual([]);
 });
