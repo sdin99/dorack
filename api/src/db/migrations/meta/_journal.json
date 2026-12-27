@@ -190,6 +190,27 @@
       "when": 1798420000000,
       "tag": "0026_disks",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1798460000000,
+      "tag": "0027_reports",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798470000000,
+      "tag": "0028_report_mails",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798480000000,
+      "tag": "0029_ai_monitoring",
+      "breakpoints": true
     }
   ]
 }

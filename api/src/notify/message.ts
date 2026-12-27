@@ -50,6 +50,8 @@ export function reasonFor(message?: string): Reason | null {
   return /^-?\d{1,6}$/.test(found!.value ?? "") ? { name, value: found!.value } : null;
 }
 
+export const reasonText = (reason: Reason | null, lang: Lang) => reason && reasonIn(textsOf(lang), reason.name)?.replace("{{value}}", reason.value ?? "");
+
 /** After so many days without a message, a workflow in Teams gets one that keeps it on. */
 export const QUIET_DAYS = 45;
 

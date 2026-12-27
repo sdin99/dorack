@@ -1253,6 +1253,8 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 .settings-field-text { display: grid; gap: var(--space-1); flex: 1 1 200px; min-width: 0; }
 .settings-field-label { font-size: var(--text-body); color: var(--fg-1); font-weight: 600; }
 .settings-field-hint { font-size: var(--text-sm); color: var(--fg-3); line-height: var(--control-line); }
+.settings-link { min-height: 0; min-width: 0; padding: 2px 0; font: inherit; font-weight: 600; color: var(--accent); }
+.settings-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 .settings-seg, .settings-select.sd-dropdown { width: 176px; max-width: 100%; }
 .settings-seg { display: flex; }
 .settings-seg-btn {

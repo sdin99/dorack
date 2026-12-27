@@ -6,7 +6,7 @@ type Mode = "off" | "propose" | "direct";
 type Policy = { read: boolean; create: Mode; edit: Mode; auto: boolean; uids: string[]; exclude: string[]; pinned?: string[] };
 type Review = { proof: string; docs: { uid: string; title: string; sections: {title: string; text: string}[] }[] };
 type State = {
-  revision: string; nodes: { uid: string; name: string }[]; policy: Policy | null; active: boolean;
+  revision: string; nodes: { uid: string; name: string }[]; policy: Policy | null; active: boolean; monitoring: boolean;
   history: { id: string; kind: "create" | "edit"; state: string; created: string; current: boolean;
     title: string; original: string; replacement: string }[];
 };
@@ -89,7 +89,7 @@ export function AiRunbooks({ id, link, api, update }: Props) {
   }
   return <div className="ab" data-testid="books-panel" data-leave={busy ? "busy" : dirty ? "draft" : undefined}>
     <div className="sk-top">
-      <div><h2 tabIndex={-1}>{link && (link.app === "Claude" ? link.app : t("ai.local"))} {label("title")}</h2>
+      <div><h2 tabIndex={-1}>{link ? t("books.titleOf", { app: link.app === "Claude" ? link.app : t("ai.local") }) : label("title")}</h2>
         {link && <p>Remote MCP · {id?.slice(0,8)} · {t("ai.until")} {time(Date.parse(link.expires))}</p>}</div>
       {id && state.policy && <button className="settings-btn mc-danger" disabled={busy}
         onClick={() => void act("off")}>{label("disable")}</button>}
@@ -141,7 +141,7 @@ export function AiRunbooks({ id, link, api, update }: Props) {
       </section>
     </fieldset>
     <p className={direct ? "sk-warning" : "sk-info"}>
-      {label(direct ? "directHint" : "proposeHint")}{direct && " " + label("clientApproval")}
+      {label(direct ? "directHint" : "proposeHint")}{direct && " " + label("clientApproval")}{direct && state.monitoring && " " + t("aiMonitoring.direct")}
     </p>
     <div className="ab-result" ref={result}>
     {message && <p role="status">{message}</p>}

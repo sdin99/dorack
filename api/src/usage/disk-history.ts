@@ -144,17 +144,18 @@ export async function diskSeries(uid: string, { from, now, step, every, bin, at,
 }
 
 /** For the lines of the history: how full the fullest disk was, besides the one of the system. */
-export async function diskLanes(from: number, to: number, grain: number, source: number, latest: ReadonlyMap<string, { sample: Sample }>) {
+export async function diskLanes(from: number, to: number, grain: number, source: number, latest: ReadonlyMap<string, { sample: Sample }>, only?: string) {
   const minutes = sql`extract(epoch FROM (CASE u.step WHEN ${DISK_DAY} THEN u.at - interval '12 hours' ELSE u.at END) - ${stamp(from)}) / 60`;
   const edge = source < 60 ? HOUR : DAY, found = await db.execute<{ uid: string; first: number; size: number; v: number }>(sql`SELECT uid, first, size, max(v)::real AS v FROM (
       SELECT d.node_uid AS uid, floor(${minutes} / ${grain}::int)::int AS first, greatest(1, u.step / ${grain}::int)::int AS size, sum(u.used * u.step) / sum(u.step) AS v, max(u.total) AS total
       FROM monitoring.disks d JOIN monitoring.disk_usage u ON u.disk_id = d.id AND u.at >= ${stamp(from - edge)} AND u.at < ${stamp(to + edge)} AND ${rowsFor(source, Date.now(), grain)}
-      WHERE NOT d.system GROUP BY d.id, 2, 3) one
+      WHERE NOT d.system ${only ? sql`AND d.node_uid = ${only}` : sql``} GROUP BY d.id, 2, 3) one
     WHERE total >= ${DISK_SMALL} OR v >= ${DISK_HIGH} GROUP BY 1, 2, 3`);
   // A row may stand for longer than one step of the line.
   const rows = found.flatMap(({ uid, first, size, v }) => size === 1 ? [{ uid, i: first, v }] : Array.from({ length: size }, (_, more) => ({ uid, i: first + more, v })));
   const now = Date.now();
   if (to > binOf(now)) for (const [uid, { sample }] of latest) {
+    if (only && uid !== only) continue;
     const disk = fullestOf(sample.disks?.filter(one => !one.system));
     if (disk) for (let i = Math.max(0, Math.floor((binOf(now) - from) / MINUTE / grain)); from + i * grain * MINUTE < Math.min(to, now); i++) rows.push({ uid, i, v: disk.used! });
   }

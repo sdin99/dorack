@@ -1,6 +1,6 @@
 ---
 title: Monitoring and alerts
-description: How to choose a check, read the statuses, and get alerts about failures.
+description: How to choose a check, look at the history and the reports, and get alerts about failures.
 ---
 
 import Shot from "../../../components/Shot.astro";
@@ -135,6 +135,22 @@ event types and possible causes.
   calendar. Days with a dot have events.
 - The conditions and the time range are part of the address. Save or share the address to open the same view.
 
+### Export to CSV
+
+**Export** gives you a CSV file with the time range and the conditions that you see. The file opens in Excel directly.
+
+| File | Contents |
+| --- | --- |
+| CPU, memory, and network | The average and the highest value for each server and time |
+| Disks | The usage and the total size for each disk and time |
+| Events | The beginning and the end, the reason, the possible cause, and what you marked it as |
+
+- The values are closer together than in the graph on the page, and further apart in a longer time range. Open
+  **Export** to see how far.
+- One year of more than 120 servers can have more rows than the 1,048,576 that Excel opens in a sheet. Choose fewer
+  servers or a shorter time, and export more than once.
+- The file contains the names of servers and programs. Check it before you send it to someone.
+
 ### Event details
 
 Select an event to see the order in which things happened, its possible cause, graphs of the connected servers at that
@@ -169,6 +185,37 @@ what happened, the possible causes, and the affected services. Add the cause you
 **Save as a runbook**. Nothing is stored before you save. The runbook and the event link to each other.
 
 If [Git sync](/docs/git-sync/) is on, the names of servers and processes in the runbook also go to the repository.
+
+## Reports
+
+The **Reports** tab of the monitoring page sums up a week or a month. Dorack makes a report every Monday and on the first
+of each month at 8:00, about the time before. After an update, it also makes the reports of the last 4 weeks and of the
+last month for which there are records.
+
+<Shot name="report" alt="A weekly report. It shows with graphs when the disk of backup-01 is estimated to be full, a lost connection of the NAS, and that the average CPU usage of web-01 rose" />
+
+**What changed** lists only what is worth a look compared with the time before. If there is nothing, the report says so.
+
+| Item | Listed when |
+| --- | --- |
+| CPU, memory | The average moved by 10 percentage points or more. If it only went back to the average of the times before, it is left out. |
+| Disk | It is estimated to be full within 90 days, or its usage moved by 10 percentage points or more. |
+| Event | It is not over, other nodes failed along with it, it lasted 1 hour or longer, or it came back at least 3 times in a week or 10 times in a month. |
+| Size | The memory or a disk got another size. |
+
+- The day when a disk is full is an **estimate** from the last 30 days. The actual day can differ.
+- Maintenance, normal shutdowns, and events that you marked as **Planned work** are left out.
+- Averages include only the time for which there are values. The end of the report names the servers with many gaps.
+
+Use the buttons at the top to [send the report by email](/docs/notifications/#get-reports-by-email), write a
+[runbook](/docs/runbooks/) from it, or print it. The print dialog can also save it as a PDF. If you delete a report, the
+usage and the events stay, and the report is not made again.
+
+### Report settings
+
+Under **Settings > Monitoring**, you choose whether to make reports and at what time. Days begin and end in the time zone
+of the browser that first opened the reports. You can change it from a browser in another time zone. Reports stay after
+[the records](#usage-history) they are about are gone.
 
 ## Usage history
 
@@ -271,4 +318,5 @@ Dorack finds the cause by following the relationships in the topology.
   chance may be grouped.
 
 To receive failures and recoveries in Discord, Telegram, Microsoft Teams, ntfy or by email as well, or to pass
-them to another program, set up [notifications](/docs/notifications/).
+them to another program, set up [notifications](/docs/notifications/). To let an AI app read the history and the
+reports, turn on its [monitoring permissions](/docs/ai/#monitoring-permissions).

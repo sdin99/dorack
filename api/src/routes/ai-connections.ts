@@ -16,6 +16,7 @@ import { collectorPolicy } from "../lib/node-write.js";
 import { readStatusSummary, SUMMARY_POLICY_VERSION, SUMMARY_SCOPE, uidPattern } from "../lib/status-summary.js";
 import { clientLabel, endpoint, endpointMissing, hash, limitedBody, opaque } from "./remote-mcp.js";
 
+import { manageMonitoring } from "./monitoring-access.js";
 import { manageBooks } from "./runbook-access.js";
 
 export const aiConnections = new Hono();
@@ -45,7 +46,7 @@ aiConnections.get("/", async c => {
   const rows = await db.execute(sql`SELECT g.id, g.node_uids AS uids, g.expires_at AS expires, g.last_used_at AS last,
     g.revoked_at IS NOT NULL AS revoked, g.suspended_at IS NOT NULL AS suspended,
     g.approved_generation IS DISTINCT FROM ${state.stopGeneration} AS paused,
-    l.books, l.book_policy IS NOT NULL AS "booksOn",
+    l.books, l.book_policy IS NOT NULL AS "booksOn", l.watch_policy IS NOT NULL AS "monitoringOn",
     (SELECT count(*)::integer FROM docs.ai_changes a WHERE a.connection_id=g.id AND a.state='pending') AS proposals,
     l.redirect_uri AS uri, l.code_hash IS NOT NULL AS pending, l.deadline
     FROM auth.mcp_connections g JOIN auth.ai_links l ON g.id=l.connection_id
@@ -68,10 +69,11 @@ aiConnections.post("/:action", async c => {
     return link && await stopMcpConnection(cookie,body.id,action) ? c.json({ok:true}) : conflict();
   }
   const books = ["books","books-off","books-review","books-preview","books-apply"].includes(action);
-  if (!books && !["unlock","preview","approve","deny","request"].includes(action)) return invalid();
+  const monitoring = ["monitoring","monitoring-off","monitoring-apply"].includes(action);
+  if (!books && !monitoring && !["unlock","preview","approve","deny","request"].includes(action)) return invalid();
   const live = endpoint() && c.req.header("origin") === origin;
-  if (!books && !live && !(action === "preview" && !body.ticket)) return conflict();
-  if (action === "approve" || action === "unlock" || action === "books-apply") {
+  if (!books && !monitoring && !live && !(action === "preview" && !body.ticket)) return conflict();
+  if (action === "approve" || action === "unlock" || action === "books-apply" || action === "monitoring-apply") {
     const key = "ai-reauth:" + user;
     if (!rateLimit(key,{windowMs:900000,max:10})) return c.json({error:"limit"},429);
     const [owner] = await db.select({password:users.passwordHash}).from(users).where(eq(users.id,user));
@@ -81,6 +83,10 @@ aiConnections.post("/:action", async c => {
   }
   if (books) {
     const result = await manageBooks(action,body,user,cookie,!!live).catch(()=>null);
+    return result ? c.json(result) : conflict();
+  }
+  if (monitoring) {
+    const result = await manageMonitoring(action,body,user,cookie,!!live).catch(()=>null);
     return result ? c.json(result) : conflict();
   }
   return db.transaction(async tx => {

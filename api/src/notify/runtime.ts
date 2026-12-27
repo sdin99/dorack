@@ -5,7 +5,7 @@ import { and, eq, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-o
 import { agentOf, stateOf } from "../agents/store.js";
 import { dockerDown } from "../agents/policy.js";
 import { db } from "../db/index.js";
-import { alerts, channels, deliveries, edges, nodes, notifySettings, outages, runbooks } from "../db/schema.js";
+import { alerts, channels, deliveries, edges, nodes, notifySettings, outages, reportDeliveries, runbooks } from "../db/schema.js";
 import { currentHealth } from "../health/current.js";
 import type { LabNode } from "../health/causes.js";
 import { customOf } from "../lib/custom-software.js";
@@ -14,15 +14,18 @@ import { collectorPolicy } from "../lib/node-write.js";
 import { seal, unseal } from "../lib/seal.js";
 import type { Tx } from "../lib/software-links.js";
 import { discordMessage, sendDiscord } from "./discord.js";
-import { concerns, noticeOf, QUIET_DAYS, quietNotice, reasonFor, type Closed, type Named, type Notice, type Opened } from "./message.js";
+import { concerns, linkTo, noticeOf, QUIET_DAYS, quietNotice, reasonFor, type Closed, type Named, type Notice, type Opened } from "./message.js";
 import { plan, type Alert, type Cause } from "./plan.js";
-import { mailMessage, readAccount, readPlace, sendMail, type MailAccount } from "./mail.js";
+import { mailMessage, readAccount, readPlace, sendMail, type MailAccount, type Message } from "./mail.js";
 import { ntfyMessage, readNtfy, sendNtfy } from "./ntfy.js";
 import { programName } from "./programs.js";
-import { isKind, type Failure, type Kind, type SendError, type Sent } from "./send.js";
+import { reportMail } from "./report-mail.js";
+import { getsOf, isKind, type Failure, type Kind, type SendError, type Sent } from "./send.js";
 import { sendTeams, teamsMessage } from "./teams.js";
 import { readTarget, sendTelegram, telegramMessage } from "./telegram.js";
 import { readWebhook, sendWebhook, webhookBody } from "./webhook.js";
+import { onlyFor } from "../usage/report-rules.js";
+import { readReport, type SavedReport } from "../usage/reports.js";
 
 const EVERY_MS = 5_000;
 // Nobody needs yesterday's message.
@@ -53,6 +56,7 @@ async function tick() {
   try {
     await db.transaction(update);
     await sendAll();
+    await sendReports();
     await wakeQuiet();
   } catch (e) {
     console.error("[notify] tick failed:", e);
@@ -123,7 +127,7 @@ async function update(tx: Tx) {
   };
   // `told` are the channels that have already read of it in an earlier message.
   const announce = async (outageId: string, opened: Opened, told?: string[]) => {
-    const list = people.filter(channel => concerns(channel, opened) && (!told || told.includes(channel.id)));
+    const list = people.filter(channel => getsOf(channel).includes("alerts") && concerns(channel, opened) && (!told || told.includes(channel.id)));
     if (list.length) await tx.insert(deliveries).values(list.map(channel =>
       ({ outageId, channelId: channel.id, openedSentAt: told && new Date() }))).onConflictDoNothing();
   };
@@ -205,7 +209,7 @@ async function together(sending: Promise<void>[]) {
 async function wakeQuiet() {
   const quiet = await db.select().from(channels).where(and(eq(channels.kind, "teams"), mayTry,
     lt(sql`coalesce(${channels.lastSentAt}, ${channels.createdAt})`, sql`now() - make_interval(days => ${QUIET_DAYS})`)));
-  await together(quiet.filter(channel => !isFinal(channel.error)).map(channel => say(channel, [quietNotice(channel.lang)])));
+  await together(quiet.filter(channel => !isFinal(channel.error)).map(async channel => void await say(channel, deliver(channel, openAddress(channel), [quietNotice(channel.lang)]))));
 }
 
 async function done(rows: Waiting[]) {
@@ -215,29 +219,66 @@ async function done(rows: Waiting[]) {
   }
 }
 
+// ── Reports. Whoever wants them is written down once one is made (usage/reports.ts) ──
+export async function sendReports() {
+  const rows = await db.select({ channel: channels, delivery: reportDeliveries }).from(reportDeliveries).innerJoin(channels, eq(channels.id, reportDeliveries.channelId))
+    .where(and(mayTry, isNull(reportDeliveries.sentAt))).orderBy(reportDeliveries.madeAt), byChannel = new Map<string, typeof rows>();
+  for (const row of rows) if (!isFinal(row.channel.error)) byChannel.set(row.channel.id, [...(byChannel.get(row.channel.id) ?? []), row]);
+  await together([...byChannel.values()].map(async waiting => {
+    for (const { channel, delivery: { reportId, madeAt } } of waiting) {
+      const own = and(eq(reportDeliveries.reportId, reportId), eq(reportDeliveries.channelId, channel.id)), report = Date.now() - madeAt.getTime() < OLD_MS ? await readReport(reportId) : null;
+      const mail = report && getsOf(channel).includes(report.kind) ? await reportFor(channel, report) : null;
+      // It was deleted, nobody wants it any more, or there is nothing in it for these tags.
+      if (!mail) await db.delete(reportDeliveries).where(own);
+      else if (!await say(channel, deliverMail(openAddress(channel), () => mail), async () => { await db.update(reportDeliveries).set({ sentAt: new Date() }).where(own); })) return;
+    }
+  }));
+}
+
+/** The report as this channel may see it: only the nodes that have one of its tags. */
+async function reportFor(channel: ChannelRow, { id, kind, day, zone, madeAt, content }: SavedReport, again = ""): Promise<Message | null> {
+  const { tags } = channel, some = tags && new Set((await db.select({ uid: nodes.uid, tags: nodes.tags }).from(nodes)).filter(node => node.tags.some(tag => tags.includes(tag))).map(node => node.uid));
+  const report = some ? onlyFor(content, uid => some.has(uid)) : content;
+  if (!report.servers.length && !report.events.length) return null;
+  return reportMail(report, { kind, day, zone, lang: langOf(channel.lang) }, { id: `${id}.${channel.id.slice(0, 8)}${again}`, name: channel.name, madeAt, url: linkTo(await readBaseUrl(), "/monitoring/reports?report=" + id) });
+}
+
+/** Because somebody asked for it, right now. It is a mail of its own, even if the report has been there before. */
+export async function mailReport(channelId: string, reportId: string): Promise<{ ok: true; refused?: string[] } | { ok: false; error: SendError | "unreadable" | "missing" | "nothing" }> {
+  const [channel] = await db.select().from(channels).where(and(eq(channels.id, channelId), eq(channels.kind, "mail"))), report = channel && await readReport(reportId);
+  if (!channel || !report) return { ok: false, error: "missing" };
+  const mail = await reportFor(channel, report, "." + Date.now().toString(36));
+  if (!mail) return { ok: false, error: "nothing" };
+  const { sent } = await deliverMail(openAddress(channel), () => mail);
+  if (!sent.ok) return { ok: false, error: sent.error };
+  await db.update(channels).set({ ...healthy, lastSentAt: new Date() }).where(and(eq(channels.id, channel.id), eq(channels.secret, channel.secret)));
+  return { ok: true, refused: sent.refused };
+}
+
 // One message per channel and round. What does not fit goes with the next one.
 async function sendTo(waiting: Waiting[], baseUrl: string | null) {
   const { channel } = waiting[0];
   const notices = waiting.map(({ outage }) => noticeOf({ ...channel, baseUrl }, outage.id, outage.opened,
     outage.closedAt && outage.closed ? { closed: outage.closed, at: (outage.recoveredAt ?? outage.closedAt).getTime() } : undefined));
-  await say(channel, notices, count => done(waiting.slice(0, count)));
+  await say(channel, deliver(channel, openAddress(channel), notices), count => done(waiting.slice(0, count)));
 }
 
-/** Sends, and saves how it went. `heard` gets how many of the notices went out. */
-async function say(channel: ChannelRow, notices: Notice[], heard?: (count: number) => Promise<void>) {
-  const { sent, count } = await deliver(channel, openAddress(channel), notices);
+/** Saves how it went. `heard` gets how many of the notices went out. */
+async function say(channel: ChannelRow, sending: ReturnType<typeof deliver>, heard?: (count: number) => Promise<void>) {
+  const { sent, count } = await sending;
   // The channel may have been changed meanwhile. Then this says nothing about it.
   const same = and(eq(channels.id, channel.id), eq(channels.secret, channel.secret));
   if (sent.ok) {
     await heard?.(count);
     if (sent.refused) console.warn(`[notify] mail channel ${channel.id}: ${sent.refused.length} of its addresses refused`);
     await db.update(channels).set({ ...healthy, ...(sent.secret ? { secret: sealAddress(channel.id, sent.secret) } : {}), lastSentAt: new Date() }).where(same);
-    return;
+    return true;
   }
   const wait = sent.retryAfterMs ?? RETRY_MS[Math.min(channel.failures, RETRY_MS.length - 1)];
   await db.update(channels).set({ failures: channel.failures + 1, failingSince: channel.failingSince ?? new Date(), error: sent.error,
     nextTryAt: new Date(Date.now() + wait) }).where(same);
   console.warn(`[notify] ${channel.kind} channel ${channel.id}: ${sent.error}`);
+  return false;
 }
 
 /** The state of a channel that nothing is wrong with. */
@@ -261,15 +302,17 @@ export async function deliver(channel: { kind: Kind; lang: Lang; name?: string }
     const target = readNtfy(secret);
     if (target) return { sent: await sendNtfy(target, ntfyMessage(target, notices[0], lang)), count: 1 };
   }
-  if (secret && kind === "mail") {
-    const place = readPlace(secret), from = account ?? await openAccount();
-    if (place && from) return { sent: await sendMail(from, place, mailMessage(notices[0], lang, place.zone, name)), count: 1 };
-  }
+  if (kind === "mail") return deliverMail(secret, zone => mailMessage(notices[0], lang, zone, name), account);
   if (secret && kind === "webhook") {
     const target = readWebhook(secret);
     if (target) return { sent: await sendWebhook(target, webhookBody(notices[0], lang)), count: 1 };
   }
   return { sent: { ok: false, error: "unreadable" }, count: 0 };
+}
+
+async function deliverMail(secret: string | null, write: (zone: string) => Message, account?: MailAccount): Promise<{ sent: Delivered; count: number }> {
+  const place = readPlace(secret ?? ""), from = place && (account ?? await openAccount());
+  return place && from ? { sent: await sendMail(from, place, write(place.zone)), count: 1 } : { sent: { ok: false, error: "unreadable" }, count: 0 };
 }
 
 export async function readBaseUrl() {

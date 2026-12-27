@@ -14,8 +14,8 @@ export async function manageBooks(action: string, body: Record<string,unknown>, 
     if (typeof id !== "string" || (!demo && !uidPattern.test(id))) return null;
     const [link] = demo ? [{
       id, uids:inv.active.map(n=>n.uid), revision:"preview", policy:null, generation:0
-    } as Link] : await tx.execute<Link>(sql`SELECT g.id, g.node_uids AS uids, l.generation,
-      l.book_revision AS revision, l.book_policy AS policy
+    } as Link & { monitoring?: boolean }] : await tx.execute<Link & { monitoring?: boolean }>(sql`SELECT g.id, g.node_uids AS uids, l.generation,
+      l.book_revision AS revision, l.book_policy AS policy, l.watch_policy IS NOT NULL AS monitoring
       FROM auth.mcp_connections g JOIN auth.ai_links l ON l.connection_id=g.id
       WHERE g.id=${id} AND g.issuer_id=${owner} AND l.books FOR UPDATE OF g,l`);
     if (!link) return null;
@@ -25,7 +25,7 @@ export async function manageBooks(action: string, body: Record<string,unknown>, 
       const history = demo ? [] : await tx.execute(sql`SELECT id, kind, state, title, original, replacement,
         created_at AS created, policy_revision=${link.revision} AS current
         FROM docs.ai_changes WHERE connection_id=${id} ORDER BY state='pending' DESC,created_at DESC LIMIT 100`);
-      return {revision:link.revision,policy:link.policy,history,
+      return {revision:link.revision,policy:link.policy,history,monitoring:!!link.monitoring,
         active:!demo && live && !!await activeLink(tx,who,false),
         nodes:inv.active.filter(n=>allowed.has(n.uid)).map(({uid,name})=>({uid,name}))};
     }

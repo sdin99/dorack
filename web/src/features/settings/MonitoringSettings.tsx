@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Dropdown } from "@/components/Dropdown";
-import { fetchMonitoringSettings, saveKeepDays } from "@/lib/data-source/api";
+import { fetchMonitoringSettings, saveKeepDays, saveReportSettings } from "@/lib/data-source/api";
 
 // A row of an hour, with its place in the index. One server has 8,760 of them a year.
 const BYTES_A_YEAR = 230 * 8760, DAY = 86_400_000, key = ["monitoring", "settings"];
@@ -11,8 +11,11 @@ export function MonitoringSettings() {
   const { t, i18n } = useTranslation();
   const client = useQueryClient();
   const { data, isError, refetch } = useQuery({ queryKey: key, queryFn: fetchMonitoringSettings });
-  const [asked, setAsked] = useState<number | null>(null);
+  const reports = data?.reports, [asked, setAsked] = useState<number | null>(null);
   const save = useMutation({ mutationFn: saveKeepDays, onSuccess: saved => { client.setQueryData(key, saved); setAsked(null); } });
+  const report = useMutation({ mutationFn: saveReportSettings, onSuccess: saved => { client.setQueryData(key, saved); void client.invalidateQueries({ queryKey: ["monitoring", "reports"] }); } });
+  // A computer that is only on a journey must not move the days of the reports by itself.
+  const mine = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const name = (days: number) => t("monitoring.settings.keep." + days);
   const size = (bytes: number) => {
     const [value, unit] = bytes >= 2 ** 30 ? [bytes / 2 ** 30, "gigabyte"] : [bytes / 2 ** 20, "megabyte"];
@@ -59,6 +62,26 @@ export function MonitoringSettings() {
         </div>
         <span className="settings-field-value" data-testid="keep-size">{size(data.bytes)}</span>
       </div>
+      {reports && <>
+        <div className="settings-field">
+          <div className="settings-field-text">
+            <div className="settings-field-label">{t("monitoring.settings.report")}</div>
+            <div className="settings-field-hint">{t("monitoring.settings.reportHint")} {t("monitoring.settings.reportMail")}</div>
+          </div>
+          <button type="button" className="sw-switch" role="switch" aria-checked={reports.on} aria-label={t("monitoring.settings.report")} disabled={report.isPending} data-testid="report-on"
+            onClick={() => report.mutate({ on: !reports.on, ...(reports.zone === null && { zone: mine }) })}><span /></button>
+        </div>
+        {reports.on && <div className="settings-field">
+          <div className="settings-field-text">
+            <div className="settings-field-label">{t("monitoring.settings.hour")}</div>
+            <div className="settings-field-hint">{t("monitoring.settings.hourHint", { zone: reports.zone ?? mine })}{reports.zone !== null && reports.zone !== mine && <> <button type="button" className="settings-link" disabled={report.isPending} data-testid="report-zone" onClick={() => report.mutate({ zone: mine })}>{t("monitoring.settings.useZone", { zone: mine })}</button></>}</div>
+          </div>
+          <Dropdown className="settings-select" testId="report-hour" ariaLabel={t("monitoring.settings.hour")} disabled={report.isPending} value={String(reports.hour)}
+            options={Array.from({ length: 24 }, (_, hour) => ({ value: String(hour), label: new Date(2026, 0, 5, hour).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) }))}
+            onChange={value => report.mutate({ hour: Number(value), ...(reports.zone === null && { zone: mine }) })} />
+        </div>}
+      </>}
+      {report.isError && <p role="alert" className="settings-err">{t("monitoring.settings.saveFailed")}</p>}
     </div>}
   </section>;
 }

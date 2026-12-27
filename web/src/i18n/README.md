@@ -67,7 +67,8 @@ that is the signal to check it against rule 1.
 1. `languages.ts` here and in `api/src/lib/`: the code, and the name its readers use.
 2. `locales/<code>/common.json`: a copy of the English file, translated. Give each
    counted text the plural forms of the language.
-3. `api/src/notify/words/<code>.ts`: what alerts say. Add it to `index.ts` there.
+3. `api/src/notify/words/<code>.ts`: what alerts, reports and exported files say.
+   Add it to `index.ts` there. Events and causes have the names they have in the app.
 4. `node scripts/check-locales.mjs`, then the app itself. Look at the fonts, too:
    `theme.css` picks them.
 

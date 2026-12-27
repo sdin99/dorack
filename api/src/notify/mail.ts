@@ -6,6 +6,7 @@ import { isIP } from "node:net";
 import { createTransport } from "nodemailer";
 import { microsoftApp, sendMicrosoft, type MicrosoftAccount } from "./microsoft.js";
 import type { Lang } from "../lib/languages.js";
+import { zoneOf } from "../lib/time-zone.js";
 import { duration, fit, wordsFor, type Notice } from "./message.js";
 import { textsOf } from "./words/index.js";
 import { limited, short, type Failure, type SendError } from "./send.js";
@@ -57,11 +58,8 @@ export function readAccount(secret: string): MailAccount | null {
 export function mailPlace({ to, zone }: { to?: unknown; zone?: unknown }): MailPlace | "to" | "zone" {
   const readers = Array.isArray(to) ? to.map(mailAddress) : [];
   if (!readers.length || readers.length > MAX_READERS || readers.includes(null)) return "to";
-  try {
-    if (typeof zone !== "string" || zone.length > 64) return "zone";
-    new Intl.DateTimeFormat("en", { timeZone: zone });
-  } catch { return "zone"; }
-  return { to: [...new Set(readers as string[])], zone };
+  // As it was given, so that a place that is saved already stays the same.
+  return zoneOf(zone) ? { to: [...new Set(readers as string[])], zone: zone as string } : "zone";
 }
 
 export function readPlace(secret: string): MailPlace | null {
@@ -78,11 +76,14 @@ function moment(at: number, lang: Lang, timeZone: string) {
   return `${new Intl.DateTimeFormat(lang, { timeZone, dateStyle: "long", timeStyle: "short" }).format(at)} (${offset})`;
 }
 
-const escape = (text: string) => text.replace(/[&<>"']/g, sign => `&#${sign.charCodeAt(0)};`);
-const link = (text: string, url: string | undefined, style: string) => url ? `<a href="${escape(url)}" style="${style}">${escape(text)}</a>` : escape(text);
+export const FONT = "-apple-system,'Segoe UI','Apple SD Gothic Neo','Malgun Gothic',sans-serif";
+export const escape = (text: string) => text.replace(/[&<>"']/g, sign => `&#${sign.charCodeAt(0)};`);
+export const link = (text: string, url: string | undefined, style: string) => url ? `<a href="${escape(url)}" style="${style}">${escape(text)}</a>` : escape(text);
 
+/** `about` makes the ID of the mail, and `of` that of the one it belongs to. */
+export type Message = { brand: string; subject: string; text: string; html: string; about: { id: string; of?: string } | null };
 type Entry = { title: string; url?: string };
-export function mailMessage(notice: Notice, lang: Lang, zone: string, name?: string) {
+export function mailMessage(notice: Notice, lang: Lang, zone: string, name?: string): Message {
   const { tone, line, facts, lists, runbooks, url } = notice, texts = textsOf(lang), { mail: t, open, runbooks: help } = texts;
   const title = notice.title.replace(/[\s\u0000-\u001f\u007f]+/g, " ").trim(), foot = t.foot(name);
   const rows: [string, Entry[]][] = tone === "info" ? [] : facts.recoveredAt === null
@@ -100,7 +101,7 @@ export function mailMessage(notice: Notice, lang: Lang, zone: string, name?: str
   // Mail programs drop style sheets, so every element carries its own.
   const cell = "padding:8px 0;border-top:1px solid #edf1f4;vertical-align:top;font-size:15px;line-height:1.6;overflow-wrap:anywhere;";
   const html = `<!DOCTYPE html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escape(title)}</title></head>
-<body style="margin:0;padding:24px;background:#ffffff;color:#17212b;word-break:keep-all;font-family:-apple-system,'Segoe UI','Apple SD Gothic Neo','Malgun Gothic',sans-serif;">
+<body style="margin:0;padding:24px;background:#ffffff;color:#17212b;word-break:keep-all;font-family:${FONT};">
 <div style="max-width:600px;"><div style="width:44px;height:5px;border-radius:3px;background:${colors[tone]};"></div>
 <h1 style="margin:14px 0 12px;font-size:20px;line-height:1.4;overflow-wrap:anywhere;">${escape(title)}</h1>
 ${rows.length ? `<table role="presentation" width="100%" style="border-collapse:collapse;">${rows.map(([label, entries]) =>
@@ -108,7 +109,8 @@ ${rows.length ? `<table role="presentation" width="100%" style="border-collapse:
     : `<p style="margin:0;font-size:15px;line-height:1.6;">${escape(line)}</p>`}
 ${url ? `<p style="margin:20px 0 4px;">${link(open, url, "display:inline-block;padding:10px 18px;border-radius:8px;background:#175ec4;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;")}</p>` : ""}
 <p style="margin:20px 0 0;padding-top:12px;border-top:1px solid #edf1f4;font-size:13px;line-height:1.6;color:#66727d;">${escape(foot)}</p></div></body></html>`;
-  return { brand: t.brand, subject: `[${t.brand}] ${short(title, 200)}`, text, html, about: tone === "info" ? null : { id: notice.id, over: tone === "ok" } };
+  const failure = notice.id + ".failure";
+  return { brand: t.brand, subject: `[${t.brand}] ${short(title, 200)}`, text, html, about: tone === "info" ? null : tone === "ok" ? { id: notice.id + ".recovery", of: failure } : { id: failure } };
 }
 
 /** What the server said, or what kept us from talking to it. The words are not passed on, because they can quote an address. */
@@ -127,7 +129,6 @@ export function mailProblem(e: unknown): Failure {
   return failed(code === "EENVELOPE" || code === "EMESSAGE" ? "rejected" : "unreachable");
 }
 
-type Message = ReturnType<typeof mailMessage>;
 const sealed = { disableFileAccess: true, disableUrlAccess: true };
 /** The mail as nodemailer takes it. */
 function letter(address: string, { to }: MailPlace, { brand, about, ...content }: Message) {
@@ -135,9 +136,9 @@ function letter(address: string, { to }: MailPlace, { brand, about, ...content }
   // The recovery names the failure, and mail programs put them together.
   const own = createHash("sha256").update(to.join("\n") + brand).digest("hex").slice(0, 16);
   const idOf = (what: string) => `<dorack.${what}.${own}@${address.split("@")[1]}>`;
-  const opened = about && idOf(about.id + ".failure");
+  const first = about?.of && idOf(about.of);
   return { ...content, from: { name: brand, address }, to: to.map(address => ({ name: "", address })), envelope: { from: address, to },
-    messageId: !about ? idOf(randomUUID()) : about.over ? idOf(about.id + ".recovery") : opened!, ...(about?.over ? { inReplyTo: opened!, references: opened! } : {}),
+    messageId: idOf(about?.id ?? randomUUID()), ...(first ? { inReplyTo: first, references: first } : {}),
     headers: { "Auto-Submitted": "auto-generated" } };
 }
 

@@ -214,9 +214,9 @@ function Reader({ rb, children, onNode, onOpen, nodeLabel }: {
     {!!rb.meta?.runbookRefs?.length && <section><h3>{ui("related")}</h3>
       {rb.meta.runbookRefs.map(id => <button key={id} disabled={!RUNBOOKS[id]} onClick={() => onOpen(id)}>
         {RUNBOOKS[id]?.title ?? id}</button>)}</section>}
-    {/^[0-9a-f-]{36}$/.test(String(rb.meta?.event ?? "")) && <section><h3>{t("monitoring.title")}</h3>
-      <button data-testid="runbook-event" onClick={() => navigate("/monitoring/history?event=" + rb.meta.event, { state: { mapFrom: state?.mapFrom && { ...state.mapFrom, page: undefined } } })}>
-        <span>{t("monitoring.record.toEvent")}</span><span aria-hidden="true">↗</span></button></section>}
+    {(["event", "report"] as const).filter(from => /^[0-9a-f-]{36}$/.test(String(rb.meta?.[from] ?? ""))).map(from => <section key={from}><h3>{t("monitoring.title")}</h3>
+      <button data-testid={"runbook-" + from} onClick={() => navigate((from === "event" ? "/monitoring/history?event=" : "/monitoring/reports?report=") + rb.meta[from], { state: { mapFrom: state?.mapFrom && { ...state.mapFrom, page: undefined } } })}>
+        <span>{t(from === "event" ? "monitoring.record.toEvent" : "monitoring.record.toReport")}</span><span aria-hidden="true">↗</span></button></section>)}
     <section><h3>{ui("updated")}</h3><time dateTime={rb.updatedAt}>{new Date(rb.updatedAt).toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" })}</time>
       {!!rb.meta?.tags?.length && <p>{rb.meta.tags.map(tag => "#" + tag).join("　")}</p>}</section>
   </div>;

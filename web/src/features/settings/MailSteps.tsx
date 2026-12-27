@@ -1,6 +1,6 @@
 import { useId, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import type { ChannelTarget, ChannelView, MailAccount } from "@/lib/data-source/api";
+import type { ChannelTarget, ChannelView, Gets, MailAccount, Notifications } from "@/lib/data-source/api";
 import { isMicrosoft, isOtherService, mailServiceOf, usualPort, type MailServer, type Security } from "@/lib/mail-services";
 import { Choice, Step, type Place } from "./ConnectParts";
 import { MicrosoftFields, MicrosoftLinks, MicrosoftRight, appOf, noApp, readApp, rightNeeded, type AppDraft } from "./MicrosoftSteps";
@@ -152,6 +152,18 @@ export function MailSteps({ channel, account, draft, first, onDraft, field, test
 }
 
 /** A mail shows the same time to every reader, so somebody has to say which. */
+const GETS: Gets[] = ["alerts", "week", "month"];
+/** A mail has the room for more than what just went wrong. */
+export function MailGets({ value, reports, onPick }: { value: Gets[]; reports: Notifications["reports"]; onPick: (value: Gets[]) => void }) {
+  const { t, i18n } = useTranslation(), time = new Date(2026, 0, 5, reports.hour).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  return <fieldset className="nc-gets nc-scope">
+    <legend className="settings-input-label">{t("notify.gets.title")}</legend>
+    <div>{GETS.map(one => <label key={one}><input type="checkbox" data-testid={"gets-" + one} checked={value.includes(one)} onChange={() => onPick(GETS.filter(other => value.includes(other) !== (other === one)))} />
+      <span><b>{t("notify.gets." + one)}</b><small>{t(`notify.gets.${one}Hint`, { time })}</small></span></label>)}</div>
+    {!reports.on && value.some(one => one !== "alerts") && <p className="settings-field-hint nc-note" role="status">{t("notify.gets.off")}</p>}
+  </fieldset>;
+}
+
 export function MailZone({ draft, onDraft }: { draft: MailDraft; onDraft: (draft: MailDraft) => void }) {
   const { t } = useTranslation(), zone = here();
   return <div className="nc-scope">

@@ -197,7 +197,7 @@
 @media (max-width: 940px) { .hist-range b + span { display: none; } }
 @media (max-width: 760px) {
   .mon-tabs { margin-left: 2px; margin-right: auto; }
-  .mon-tabs a { padding: 0 9px; }
+  .mon-tabs a { padding: 0 clamp(6px, 2.2vw, 9px); }
   .hist-finder { flex: 1 1 100%; max-width: none; }
   .hist-box { min-height: 44px; }
   .hist-box input { height: 34px; font-size: 16px; }

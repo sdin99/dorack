@@ -17,6 +17,7 @@ import { Behind, useDorack } from "@/lib/data-source/DorackData";
 import { SearchBox } from "@/features/search/SearchBox";
 import { RunbookScreen } from "@/features/lab/RunbookScreen";
 import { HistoryPage } from "@/features/monitoring/HistoryPage";
+import { ReportPage } from "@/features/monitoring/ReportPage";
 import { MonitoringPage } from "@/features/monitoring/MonitoringPage";
 import { DorackLogo } from "@/components/DorackLogo";
 import { assigned, connectionPlan, relationTypes as EDGE_TYPE_CHOICES, type EditSession } from "@/lib/connection";
@@ -1181,13 +1182,14 @@ function RunbookRoute({ onJumpNode, onClose }: { onJumpNode: (id: string) => voi
   );
 }
 
-function MonitoringRoute({ onOpenRunbook, history, ...actions }: Omit<React.ComponentProps<typeof MonitoringPage>, "onSettings" | "onRunbook" | "onConnect"> & {
-  onOpenRunbook: (id: string) => void; history?: boolean;
+function MonitoringRoute({ onOpenRunbook, tab, ...actions }: Omit<React.ComponentProps<typeof MonitoringPage>, "onSettings" | "onRunbook" | "onConnect"> & {
+  onOpenRunbook: (id: string) => void; tab?: "history" | "report";
 }) {
   const navigate = useNavigate();
   const background = useLocation();
-  const onSettings = () => navigate("/settings/monitoring", { state: { background } });
-  if (history) return <HistoryPage {...actions} onRunbook={onOpenRunbook} onSettings={onSettings} />;
+  const open = (page: string) => () => navigate("/settings/" + page, { state: { background } }), onSettings = open("monitoring");
+  if (tab === "report") return <ReportPage onClose={actions.onClose} onRunbook={onOpenRunbook} onSettings={onSettings} onNotifications={open("notifications")} />;
+  if (tab) return <HistoryPage {...actions} onRunbook={onOpenRunbook} onSettings={onSettings} />;
   return <MonitoringPage {...actions} onRunbook={onOpenRunbook} onSettings={onSettings}
     onConnect={node => navigate("/?node=" + encodeURIComponent(node.id), { state: { monitorTarget: { node: node.uid, id: "infra", connect: true } } })} />;
 }
@@ -1212,7 +1214,7 @@ export function App() {
   const background = isSettings ? route.state?.background : undefined;
   const location = isSettings ? background ?? { pathname: "/", search: "" } : route;
   const [, setSearchParams] = useSearchParams();
-  const isRunbook = /^\/runbooks(?:\/|$)/.test(location.pathname), isMonitoring = /^\/monitoring(?:\/history)?\/?$/.test(location.pathname);
+  const isRunbook = /^\/runbooks(?:\/|$)/.test(location.pathname), isMonitoring = /^\/monitoring(?:\/(?:history|reports))?\/?$/.test(location.pathname);
   // A page of its own, in front of the map.
   const onPage = isRunbook || isMonitoring;
   // Keep the live map and node sheet mounted behind the reader. Only carry
@@ -2159,7 +2161,8 @@ export function App() {
       </Routes>}
       {isMonitoring && <Routes location={location}>
         <Route path="/monitoring" element={<MonitoringRoute onTopology={onJumpNode} onClose={onCloseRunbook} onOpenRunbook={onOpenRunbook} />} />
-        <Route path="/monitoring/history" element={<MonitoringRoute history onTopology={onJumpNode} onClose={onCloseRunbook} onOpenRunbook={onOpenRunbook} />} />
+        <Route path="/monitoring/history" element={<MonitoringRoute tab="history" onTopology={onJumpNode} onClose={onCloseRunbook} onOpenRunbook={onOpenRunbook} />} />
+        <Route path="/monitoring/reports" element={<MonitoringRoute tab="report" onTopology={onJumpNode} onClose={onCloseRunbook} onOpenRunbook={onOpenRunbook} />} />
       </Routes>}
       {isSettings && <SettingsView theme={theme} setTheme={setTheme}
         category={category || lastSettings.current} initialList={!category}

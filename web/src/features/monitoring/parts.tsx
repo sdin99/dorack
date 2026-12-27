@@ -1,4 +1,4 @@
-import { memo, useEffect, useState, type ReactNode } from "react";
+import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { LiveValues } from "@/lib/data-source/api";
 import { HIGH } from "./live";
@@ -76,9 +76,26 @@ const paths = {
   gear: "M3 6h8m4 0h2M3 14h2m4 0h8M11 6a2 2 0 1 0 4 0 2 2 0 0 0-4 0zM5 14a2 2 0 1 0 4 0 2 2 0 0 0-4 0z",
   look: "M9 15A6 6 0 1 0 9 3a6 6 0 0 0 0 12zm4.3-1.7L17 17", book: "M4 4.500A1.5 1.5 0 0 1 5.5 3H16v14H5.500A1.5 1.5 0 0 0 4 18.500zm0 0v14M7.5 7h5",
   map: "M7.5 4 3 6v10l4.5-2 5 2L17 14V4l-4.5 2zm0 0v10m5-8v10", close: "m5 5 10 10M5 15 15 5",
+  print: "M6 8V3h8v5M6 14H4V8h12v6h-2M6 12h8v5H6z", trash: "M3.5 5.500h13M8 3h4M5.500 5.500l1 11.500h7l1-11.500", more: "M4.500 9.500v1M10 9.500v1M15.500 9.500v1", mail: "M3 5h14v10H3zM3 6l7 5 7-5",
+  file: "M10 3v9.500m-4-4 4 4 4-4M4 16.500h12",
   history: "M3 10h3l2.5-5 3.5 10 2-5h3", calendar: "M3.5 5h13v11.5h-13zM3.5 8.5h13M7 3v3.5M13 3v3.5", left: "m12 5-5 5 5 5", right: "m8 5 5 5-5 5",
 };
 export const Sign = ({ name }: { name: keyof typeof paths }) => <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor"
   strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>;
 
 export const Note = ({ children, alert }: { children: ReactNode; alert?: boolean }) => <p className="mon-note" role={alert ? "alert" : undefined}>{children}</p>;
+
+/** A button that opens a few more below it. */
+export function Drop({ name, label, text, testId, children }: { name: keyof typeof paths; label: string; text?: boolean; testId: string; children: (close: () => void) => ReactNode }) {
+  const [open, setOpen] = useState(false), place = useRef<HTMLDivElement>(null), button = useRef<HTMLButtonElement>(null);
+  const close = () => { setOpen(false); button.current?.focus(); };
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent) => { if (!place.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [open]);
+  return <div className="mon-drop" ref={place} onKeyDown={e => { if (open && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } }} onBlur={e => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}>
+    <button type="button" className="mon-btn" ref={button} data-text={text || undefined} aria-expanded={open} aria-label={label} title={text ? undefined : label} data-testid={testId} onClick={() => setOpen(!open)}><Sign name={name} />{text && <span>{label}</span>}</button>
+    {open && <div className="mon-menu">{children(close)}</div>}</div>;
+}

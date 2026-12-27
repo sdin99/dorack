@@ -8,15 +8,18 @@ import { newer } from "../agents/release.js";
 import { db } from "../db/index.js";
 import { monitoringSettings } from "../db/schema.js";
 import { env } from "../lib/env.js";
+import { zoneOf } from "../lib/time-zone.js";
 import { KEEP_CHOICES } from "../usage/events.js";
 import { disksIn, disksOfServer, highDisks } from "../usage/disk-history.js";
 import { fullestOf } from "../usage/disks.js";
 import { MEMORY_HIGH, MEMORY_MINUTES } from "../usage/high.js";
 import { keepDays } from "../usage/record-events.js";
+import { reportSettings, reportsSoon } from "../usage/reports.js";
 import { liveValues, tidySoon } from "../usage/runtime.js";
 import { MINUTE } from "../usage/samples.js";
 import { latestEvents } from "../usage/search.js";
 import { historyRoutes } from "./monitoring-history.js";
+import { reportRoutes } from "./monitoring-reports.js";
 
 export const monitoringRoutes = new Hono();
 monitoringRoutes.use("*", async (c, next) => {
@@ -97,19 +100,30 @@ monitoringRoutes.get("/events", async c => {
   return c.json({ events: await latestEvents(limit) });
 });
 monitoringRoutes.route("/", historyRoutes);
+monitoringRoutes.route("/", reportRoutes);
 
 async function settings() {
   const [size] = await db.execute<{ bytes: string; oldest: string | null; servers: number }>(sql`SELECT
-    (SELECT sum(pg_total_relation_size(('monitoring.' || name)::regclass)) FROM unnest(ARRAY['usage', 'disks', 'disk_usage', 'processes', 'marks', 'events']) name)::text AS bytes,
+    (SELECT sum(pg_total_relation_size(('monitoring.' || name)::regclass)) FROM unnest(ARRAY['usage', 'disks', 'disk_usage', 'processes', 'marks', 'events', 'reports']) name)::text AS bytes,
     (SELECT least((SELECT min(at) FROM monitoring.usage), (SELECT min(started_at) FROM monitoring.events)))::text AS oldest,
     (SELECT count(DISTINCT node_uid) FROM monitoring.usage WHERE step = 1 AND at >= now() - interval '1 hour')::int AS servers`);
-  return { keepDays: await keepDays(), choices: KEEP_CHOICES, bytes: Number(size.bytes), oldest: size.oldest ? Date.parse(size.oldest) : null, servers: size.servers };
+  return { keepDays: await keepDays(), reports: await reportSettings(), choices: KEEP_CHOICES, bytes: Number(size.bytes), oldest: size.oldest ? Date.parse(size.oldest) : null, servers: size.servers };
 }
 monitoringRoutes.get("/settings", async c => c.json(await settings()));
 monitoringRoutes.patch("/settings", async c => {
-  const body = await c.req.json().catch(() => null) as { keepDays?: unknown } | null, days = KEEP_CHOICES.find(choice => choice === body?.keepDays);
-  if (days === undefined) return c.json({ error: "invalid keepDays" }, 400);
-  await db.insert(monitoringSettings).values({ id: 1, keepDays: days }).onConflictDoUpdate({ target: monitoringSettings.id, set: { keepDays: days } });
-  tidySoon();
+  const body = (await c.req.json().catch(() => null) ?? {}) as { keepDays?: unknown; reports?: { on?: unknown; hour?: unknown; zone?: unknown } }, set: Partial<typeof monitoringSettings.$inferInsert> = {};
+  if (body.keepDays !== undefined) {
+    set.keepDays = KEEP_CHOICES.find(choice => choice === body.keepDays);
+    if (set.keepDays === undefined) return c.json({ error: "invalid keepDays" }, 400);
+  }
+  if (body.reports) {
+    const { on, hour, zone } = body.reports, known = zone === undefined ? undefined : zoneOf(zone);
+    if (on !== undefined && typeof on !== "boolean" || hour !== undefined && !(Number.isInteger(hour) && (hour as number) >= 0 && (hour as number) < 24) || known === null) return c.json({ error: "invalid reports" }, 400);
+    Object.assign(set, on !== undefined && { reports: on }, hour !== undefined && { reportHour: hour }, known && { reportZone: known });
+  }
+  if (!Object.keys(set).length) return c.json({ error: "nothing to change" }, 400);
+  await db.insert(monitoringSettings).values({ id: 1, ...set }).onConflictDoUpdate({ target: monitoringSettings.id, set });
+  if (set.keepDays !== undefined) tidySoon();
+  if (body.reports) reportsSoon();
   return c.json(await settings());
 });

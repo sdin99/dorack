@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 assert.equal(process.env.POSTGRES_DB, "node_retry_test");
 assert.equal(process.env.DORACK_HEALTH_ENABLED, "false");
 const { db } = await import("./dist/db/index.js");
-const { alerts, edges, events, marks, nodes, outages, processes, usage } = await import("./dist/db/schema.js");
+const { alerts, diskUsage, disks, edges, events, marks, nodes, outages, processes, usage } = await import("./dist/db/schema.js");
 const { recordEvents } = await import("./dist/usage/record-events.js"), { recordCauses } = await import("./dist/usage/record-causes.js"), { keepMinutes } = await import("./dist/usage/keep-minutes.js");
 const { monitoringRoutes } = await import("./dist/routes/monitoring.js");
 const { eq, inArray } = await import("drizzle-orm");
@@ -117,6 +117,40 @@ try {
   for (const wrong of ["", `from=${now}&to=${now}&every=10`, `from=1.5&to=${now}&every=10`, `from=${now - DAY}&to=${now}&every=7`, `from=${now - 30 * DAY}&to=${now}&every=1`, `from=${now - DAY}&to=${now}&every=10&metric=secret`]) await call("/history?" + wrong, 400);
   for (const wrong of ["server=x", "server=" + nas.uid + "'--", "text=" + "a".repeat(201), Array(31).fill("tag=a").join("&"), "text=a&" + Array(31).fill("means=a").join("&"), "limit=0", "limit=1001"]) await call(`/events/find?${range()}&${wrong}`, 400);
   assert.deepEqual((await find("text=%27%3B--")).ids, []);
+
+  // The same as a file. Names stay names in a spreadsheet, and hours are those of the reader.
+  const [{ id: risky }] = await db.insert(nodes).values({ id: "sum-" + key, name: '=SUM(1,"2")' + key, type: "vm", status: "ok", meta: { probe: { type: "system", transport: "agent" } } }).returning();
+  const odd = (await db.select().from(nodes).where(eq(nodes.id, risky)))[0];
+  mine.push(odd.uid);
+  await minutes(odd, -20, 0, i => ({ busy: i % 2 ? 10 : 30, busyMax: 40, memory: 50, netIn: 1234.6 }));
+  const [other] = await db.insert(disks).values([{ nodeUid: odd.uid, path: "/data", system: false, seenAt: at(0) }, { nodeUid: odd.uid, path: "C:", system: true, seenAt: at(0) }]).returning();
+  await db.insert(diskUsage).values({ diskId: other.id, step: 1, at: at(-5), used: 71.26, total: 200 });
+  const file = async (kind, query, status = 200) => {
+    const answer = await monitoringRoutes.request(`/export/${kind}.csv?${query}`);
+    assert.equal(answer.status, status, kind + query);
+    const bytes = new Uint8Array(await answer.arrayBuffer());
+    if (status === 200) assert.deepEqual([[...bytes.slice(0, 3)], answer.headers.get("content-type"), answer.headers.get("cache-control")], [[0xef, 0xbb, 0xbf], "text/csv; charset=utf-8", "no-store"]);
+    return { rows: new TextDecoder().decode(bytes).split("\r\n").slice(0, -1), name: answer.headers.get("content-disposition") };
+  };
+  const last = `from=${now - 20 * MIN}&to=${now}&tz=Asia/Seoul`, usageFile = await file("usage", last + "&server=" + odd.uid), hour = date => new Date(+date + 9 * HOUR).toISOString().slice(0, 16).replace("T", " ");
+  assert.equal(usageFile.rows.length, 21);
+  assert.equal(usageFile.rows[0], "Time (Asia/Seoul),Server,CPU average (%),CPU highest (%),Memory average (%),Memory highest (%),Memory size (GB),Network received (B/s),Network sent (B/s),Disk read (B/s),Disk written (B/s)");
+  assert.equal(usageFile.rows[1], `${hour(at(-20))},"'=SUM(1,""2"")${key}",30,40,50,50,16,1235,,,`);
+  assert.match(usageFile.name, new RegExp(`^attachment; filename="dorack-usage-${hour(at(-20)).slice(0, 10)}(_[\\d-]+)?\\.csv"$`));
+  // Of days that lie further back there is an average of ten minutes or of an hour.
+  const averaged = (await file("usage", `from=${now - 2 * DAY}&to=${now}&server=${odd.uid}&lang=ko`)).rows;
+  assert.ok(averaged.length <= 4 && averaged[0].startsWith("시각 (UTC),서버,CPU 평균 (%)") && averaged.slice(1).every(row => /T?\d\d:\d0,/.test(row)), averaged.join("\n"));
+  assert.deepEqual((await file("disks", last + "&server=" + odd.uid)).rows.filter(row => !row.includes(",C:,50,100")), ["Time (Asia/Seoul),Server,Disk,Used (%),Disk size (GB)", `${hour(at(-5))},"'=SUM(1,""2"")${key}",/data,71.3,200`]);
+  // Asked for by an event, the servers are those where it was.
+  const names = rows => [...new Set(rows.slice(1).map(row => row.split(",")[1]))];
+  assert.deepEqual(names((await file("usage", `from=${now - DAY}&to=${now}&kind=maintenance&tag=prod${key}`)).rows), [web.name]);
+  assert.deepEqual(names((await file("usage", `from=${now - DAY}&to=${now}&text=${web.name}&kind=maintenance`)).rows), [web.name]);
+  assert.deepEqual((await file("usage", last + "&tag=none" + key)).rows.length, 1);
+  const eventFile = (await file("events", `${range()}&tz=Asia/Seoul&server=${nas.uid}`)).rows;
+  assert.deepEqual(eventFile, ["Start (Asia/Seoul),End,Minutes,Node,Event,Reason,Restarted at,Also failed,Possible cause,Certainty,Marked as",
+    `${hour(at(-90))},${hour(at(-84))},6,${nas.name},Disconnected,,${hour(at(-85))},${app.name} Immich,Out of memory,Likely,`]);
+  await file("secrets", last, 404);
+  await file("usage", "from=1", 400);
   console.log("ok: events from their marks to a search");
 } finally {
   await db.delete(marks).where(eq(marks.kind, "run"));

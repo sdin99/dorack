@@ -4,6 +4,11 @@ const kinds = ["discord", "telegram", "teams", "ntfy", "mail", "webhook"] as con
 export type Kind = (typeof kinds)[number];
 /** After going back to an older version, a channel of the newer one may still be saved. */
 export const isKind = (value: unknown): value is Kind => kinds.includes(value as Kind);
+
+/** What goes to a channel. Only a mail has the room for a report. */
+export const GETS = ["alerts", "week", "month"] as const;
+export type Gets = (typeof GETS)[number];
+export const getsOf = ({ kind, gets }: { kind: string; gets: Gets[] | null }): readonly Gets[] => kind === "mail" && gets?.length ? gets : ["alerts"];
 export type SendError =
   /** The address is gone or refuses. Discord blocks senders that keep trying, so wait for a new one. */
   | "gone"

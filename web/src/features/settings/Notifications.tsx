@@ -50,7 +50,7 @@ export function Notifications({ backSlot }: { backSlot: HTMLElement | null }) {
       {backSlot && createPortal(<button onClick={back}>← {t("notify.title")}</button>, backSlot)}
       <button className="nc-back" onClick={back}>← {t("notify.title")}</button>
     </>}
-    {view.page === "connect" ? <ChannelForm kind={view.kind} channel={view.channel} account={data?.mail} renew={view.renew} onCancel={back} onDone={done} /> : <>
+    {view.page === "connect" ? <ChannelForm kind={view.kind} channel={view.channel} account={data?.mail} reports={data?.reports ?? { on: true, hour: 8 }} renew={view.renew} onCancel={back} onDone={done} /> : <>
       <div className="settings-panel-title settings-panel-head">
         <h2 tabIndex={-1}>{t(view.page === "pick" ? "notify.add" : "notify.title")}</h2>
         <GuideLink page="notifications/" />
@@ -79,8 +79,8 @@ export function Notifications({ backSlot }: { backSlot: HTMLElement | null }) {
           <Logo kind={kind} />
           <div>
             <div className="settings-field-label">{channel.name}</div>
-            <div className="settings-field-hint">{[messengerName(t, kind), channel.tags ? channel.tags.map(tag => "#" + tag).join(", ") : t("notify.all"),
-              channel.lastSentAt ? t("notify.lastSent", { time: when(channel.lastSentAt) }) : t("notify.neverSent")].join(" · ")}</div>
+            <div className="settings-field-hint">{[messengerName(t, kind), channel.gets?.map(one => t("notify.gets." + one)).join(", "), channel.tags ? channel.tags.map(tag => "#" + tag).join(", ") : t("notify.all"),
+              channel.lastSentAt ? t("notify.lastSent", { time: when(channel.lastSentAt) }) : t("notify.neverSent")].filter(Boolean).join(" · ")}</div>
             {channel.failing && <div className="settings-err" role="alert">{channel.failing.error !== "unsupported" && t("notify.notSent", { time: when(channel.failing.since) }) + " · "}
               {t(channelError(channel.failing.error, kind), { app: messengerName(t, kind) })}</div>}
           </div>

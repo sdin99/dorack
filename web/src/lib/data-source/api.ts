@@ -7,6 +7,7 @@ import type { UpdateFacts, UpdateState } from "../../../../api/src/agents/releas
 import type { Cause } from "../../../../api/src/usage/causes";
 import type { EventFacts, EventKind, EventLabel, Kept } from "../../../../api/src/usage/events";
 import type { Choices, Conditions, Step } from "../../../../api/src/usage/history";
+import type { Report, ReportKind } from "../../../../api/src/usage/report-rules";
 import type { MarkCause, MarkKind, Range } from "../../../../api/src/usage/samples";
 import type { McpReading } from "../../../../api/src/lib/mcp-servers";
 import type { Lang } from "@/i18n/languages";
@@ -65,6 +66,8 @@ export interface RunbookMeta {
   schema: number;
   /** The event it was written about. */
   event?: string;
+  /** Or the report. */
+  report?: string;
 }
 export interface ApiRunbook {
   id: string;
@@ -315,6 +318,9 @@ const search = (from: number, to: number, conditions: Conditions = {}, more: Rec
   return "?" + params;
 };
 export const fetchHistory = (from: number, to: number, every: number, metric: string) => getJSON<MonitoringHistory>("/api/monitoring/history" + search(from, to, {}, { every, metric }));
+export const EXPORTS = ["usage", "disks", "events"] as const;
+/** A file for a spreadsheet, with the times of the reader. */
+export const exportUrl = (kind: typeof EXPORTS[number], from: number, to: number, conditions: Conditions, lang: string) => `/api/monitoring/export/${kind}.csv${search(from, to, conditions, { tz: Intl.DateTimeFormat().resolvedOptions().timeZone, lang })}`;
 /** `beyond` is how many fit outside of that time, `first` when the first of all of them began. */
 export interface FoundEvents { events: MonitoringEvent[]; count: number; beyond: number; first: number | null; servers: string[] }
 export const findEvents = (from: number, to: number, conditions: Conditions, limit: number) => getJSON<FoundEvents>("/api/monitoring/events/find" + search(from, to, conditions, { limit }));
@@ -336,9 +342,22 @@ export interface MonitoringSettings {
   keepDays: number; choices: number[]; bytes: number; oldest: number | null;
   /** How many servers have sent values within the last hour. */
   servers: number;
+  /** An older Dorack has none, such as right after somebody went back a version. */
+  reports?: ReportSettings;
 }
 export const fetchMonitoringSettings = () => getJSON<MonitoringSettings>("/api/monitoring/settings");
 export const saveKeepDays = (keepDays: number) => sendJSON<MonitoringSettings>("PATCH", "/api/monitoring/settings", { keepDays });
+/** The zone is null until somebody asks for reports. It says where the days begin. */
+export interface ReportSettings { on: boolean; hour: number; zone: string | null }
+export const saveReportSettings = (reports: Partial<ReportSettings>) => sendJSON<MonitoringSettings>("PATCH", "/api/monitoring/settings", { reports });
+export interface ReportList extends ReportSettings { enabled: boolean; making: boolean; reports: { id: string; kind: ReportKind; day: string; count: number }[] }
+export interface SavedReport { id: string; kind: ReportKind; day: string; zone: string; madeAt: number; content: Report }
+export const fetchReports = () => getJSON<ReportList>("/api/monitoring/reports");
+/** Null when it is no longer there. */
+export const fetchReport = (id: string) => getJSON<SavedReport>("/api/monitoring/reports/" + encodeURIComponent(id)).catch((error: Error) => { if (/ 404$/.test(error.message)) return null; throw error; });
+/** To a mail connection that is there already. */
+export const mailReport = (id: string, channel: string) => sendJSON<{ ok: true; refused?: string[] }>("POST", "/api/monitoring/reports/" + encodeURIComponent(id) + "/mail", { channel });
+export const deleteReport = (id: string) => sendJSON<unknown>("DELETE", "/api/monitoring/reports/" + encodeURIComponent(id));
 
 export const fetchUsage = (uid: string, range: Range) =>
   getJSON<UsageHistory>(`/api/usage/${uid}?${new URLSearchParams({ range, tz: Intl.DateTimeFormat().resolvedOptions().timeZone })}`);
@@ -566,14 +585,16 @@ export type TelegramChat = { id: number; title: string; type: "private" | "group
 /** Where to send. A part that is left out stays as it is saved, and null removes it. */
 export type ChannelTarget = { address?: string; token?: string | null; chat?: TelegramChat; server?: string; topic?: string; header?: { name: string; value?: string } | null;
   to?: string[]; zone?: string; account?: { address: string } & (MailServer & { user?: string; password?: string | null } | MicrosoftApp & { clientSecret?: string }) };
-type ChannelSettings = { kind: Messenger; name: string; tags: string[] | null; lang: Lang };
+/** Outages, the reports of the weeks and those of the months. Only a mail can have more than outages. */
+export type Gets = "alerts" | "week" | "month";
+type ChannelSettings = { kind: Messenger; name: string; tags: string[] | null; lang: Lang; gets?: Gets[] };
 export type ChannelInput = ChannelSettings & ChannelTarget;
 /** Its kind may be one that only a newer version knows. */
 export type ChannelView = Omit<ChannelSettings, "kind"> & { id: string; kind: string; lastSentAt: string | null; chat?: TelegramChat | null;
   ntfy?: { server: string; topic: string; signedIn: boolean } | null; webhook?: { host: string; header: string | null } | null;
   mail?: { to: string[]; zone: string } | null;
   failing: { error: string; since: string; stopped: boolean } | null };
-export type Notifications = { channels: ChannelView[]; baseUrl: string | null; mail: MailAccount | null; available: boolean };
+export type Notifications = { channels: ChannelView[]; baseUrl: string | null; mail: MailAccount | null; reports: { on: boolean; hour: number }; available: boolean };
 export const notificationsKey = ["notifications"] as const;
 export const fetchNotifications = () => getJSON<Notifications>("/api/notifications");
 export const saveChannel = (input: ChannelInput, id?: string) =>

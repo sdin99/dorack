@@ -95,6 +95,16 @@ a.nc-link { text-decoration: none; }
 @container (width >= 600px) { .nc-scope .settings-seg { max-width: calc(50% - 7px); } }
 .nc-steps .settings-subcard-actions { width: 100%; margin-top: 8px; }
 
+.nc-gets { min-width: 0; margin: 0; padding: 0; border: 0; }
+.nc-gets legend { padding: 0 0 6px; }
+.nc-gets > div { border: 1px solid var(--border); border-radius: 10px; }
+.nc-gets label { display: flex; gap: 12px; padding: 12px 14px; cursor: pointer; }
+.nc-gets label + label { border-top: 1px solid var(--border); }
+.nc-gets input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--accent); }
+.nc-gets b { display: block; font-size: var(--text-body); font-weight: 600; }
+.nc-gets small { display: block; margin-top: 2px; color: var(--fg-3); font-size: var(--text-sm); line-height: 1.55; }
+.nc-gets .nc-note { margin: 8px 0 0; }
+
 .nc-tags { margin-top: 4px; display: flex; flex-wrap: wrap; gap: 8px; width: 100%; max-height: 168px; overflow-y: auto; }
 .nc-tags button {
   min-height: 32px; padding: 0 12px; border: 1px solid var(--border); border-radius: 16px;

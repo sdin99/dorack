@@ -11,6 +11,7 @@ import { choicesOf, sourceOf, stepsOf, type Conditions, type Hit } from "./histo
 import { copyMinutes, mapNow, stamp } from "./keep-minutes.js";
 import { liveValues } from "./runtime.js";
 import { gapsBetween, MINUTE, outside } from "./samples.js";
+import type { EventIn, Step } from "./ai-view.js";
 
 const HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 const COLUMN = { cpu: sql`busy`, mem: sql`memory`, disk: sql`disk` };
@@ -18,15 +19,18 @@ export type Metric = keyof typeof COLUMN;
 export const isMetric = (value: string): value is Metric => Object.hasOwn(COLUMN, value);
 const list = (values: string[], type: "uuid" | "text") => sql`ARRAY[${sql.join(values.map(value => sql`${value}`), sql`, `)}]::${sql.raw(type)}[]`;
 
+/** The rows to read: thinned out ones, and minute by minute the latest hour or two that are not yet. */
+function rowsBy(source: number) {
+  const thinned = stamp((Math.floor(Date.now() / (source * MINUTE)) - Math.ceil(20 / source)) * source * MINUTE);
+  return source === 1 ? sql`step = 1` : sql`(step = ${source} AND at < ${thinned} OR step = 1 AND at >= ${thinned})`;
+}
+
 /** One value for each step of `grain` minutes, for every server. */
 export async function lanesOf(from: number, to: number, grain: number, metric: Metric) {
   const source = sourceOf(grain), column = COLUMN[metric], size = Math.ceil((to - from) / MINUTE / grain);
-  // The latest hour or two are not thinned out yet, so they come minute by minute.
-  const thinned = stamp((Math.floor(Date.now() / (source * MINUTE)) - Math.ceil(20 / source)) * source * MINUTE);
   const rows = await db.execute<{ uid: string; i: number; v: number }>(sql`
     SELECT node_uid AS uid, floor(extract(epoch FROM at - ${stamp(from)}) / ${grain * 60}::int)::int AS i, round((sum(${column} * step) / sum(step))::numeric)::int AS v
-    FROM monitoring.usage WHERE gpu = 0 AND ${column} IS NOT NULL AND at >= ${stamp(from)} AND at < ${stamp(to)} AND ${source === 1 ? sql`step = 1`
-      : sql`(step = ${source} AND at < ${thinned} OR step = 1 AND at >= ${thinned})`} GROUP BY 1, 2`);
+    FROM monitoring.usage WHERE gpu = 0 AND ${column} IS NOT NULL AND at >= ${stamp(from)} AND at < ${stamp(to)} AND ${rowsBy(source)} GROUP BY 1, 2`);
   const servers: Record<string, (number | null)[]> = {};
   for (const { uid, i, v } of rows) if (i >= 0 && i < size) (servers[uid] ??= Array(size).fill(null))[i] = v;
   // Of several disks the fullest one counts.
@@ -34,6 +38,20 @@ export async function lanesOf(from: number, to: number, grain: number, metric: M
     if (i >= 0 && i < size) (servers[uid] ??= Array(size).fill(null))[i] = Math.max(servers[uid][i] ?? 0, Math.round(v));
   }
   return servers;
+}
+
+/** Everything about one server, a step at a time. */
+export async function stepsOfServer(uid: string, from: number, to: number, grain: number): Promise<Step[]> {
+  const source = sourceOf(grain), mean = (column: string) => sql`(sum(${sql.identifier(column)} * step) / nullif(sum(step) FILTER (WHERE ${sql.identifier(column)} IS NOT NULL), 0))::real`;
+  const [rows, others] = await Promise.all([
+    db.execute<Step & Record<string, unknown>>(sql`SELECT floor(extract(epoch FROM at - ${stamp(from)}) / ${grain * 60}::int)::int AS i, sum(step)::int AS n, ${mean("busy")} AS cpu, max(busy_max) AS "cpuMax",
+        ${mean("memory")} AS mem, max(memory_max) AS "memMax", ${mean("disk")} AS disk, ${mean("net_in")} AS "netIn", max(net_in_max) AS "netInMax", ${mean("net_out")} AS "netOut", max(net_out_max) AS "netOutMax"
+      FROM monitoring.usage WHERE node_uid = ${uid} AND gpu = 0 AND at >= ${stamp(from)} AND at < ${stamp(to)} AND ${rowsBy(source)} GROUP BY 1 ORDER BY 1`),
+    diskLanes(from, to, grain, source, liveValues().latest, uid)]);
+  const steps = new Map(rows.map(row => [row.i, { ...row }]));
+  // Of several disks the fullest one counts.
+  for (const { i, v } of others) { const step = steps.get(i); if (step) step.disk = Math.max(step.disk ?? 0, v); }
+  return [...steps.values()];
 }
 
 export type MarkOut = { uid: string; kind: "silent" | "maintenance" | "boot" | "failed"; from: number; to: number | null; checkKey?: string };
@@ -80,6 +98,8 @@ async function placesNow() {
 }
 type Places = Awaited<ReturnType<typeof placesNow>>;
 
+/** At one of these nodes, or one of them failed along with it. */
+const about = (uids: string[]) => uids.length ? sql`(e.node_uid = ANY(${list(uids, "uuid")}) OR e.also && ${list(uids, "uuid")})` : sql`false`;
 const caused = (keys: string[]) => sql`EXISTS (SELECT 1 FROM jsonb_array_elements(e.causes) c WHERE c->>'key' = ANY(${list(keys, "text")}))`;
 const words = (texts: string[], means: string[] = []) => sql.join([
   ...texts.map(text => sql`(strpos(e.words, ${text.toLowerCase()}) > 0 OR EXISTS (SELECT 1 FROM inventory.nodes n WHERE n.uid = e.node_uid AND strpos(lower(n.name), ${text.toLowerCase()}) > 0))`),
@@ -88,9 +108,8 @@ const words = (texts: string[], means: string[] = []) => sql.join([
   ...(means.includes("boot") ? [sql`e.facts->'boot' IS NOT NULL`] : []),
 ], sql` OR `);
 function where({ server, tag, kind, cause, label, text, means }: Conditions, places: Places): SQL {
-  const at = (uids: string[]) => uids.length ? sql`(e.node_uid = ANY(${list(uids, "uuid")}) OR e.also && ${list(uids, "uuid")})` : sql`false`;
   const all = [
-    server?.length && at(server.flatMap(places.under)), tag?.length && at(places.tagged(tag)),
+    server?.length && about(server.flatMap(places.under)), tag?.length && about(places.tagged(tag)),
     kind?.length && sql`e.kind = ANY(${list(kind, "text")})`, label?.length && sql`e.label = ANY(${list(label, "text")})`,
     cause?.length && caused(cause), text?.length && sql`(${words(text, means)})`,
   ].filter((one): one is SQL => !!one);
@@ -116,6 +135,25 @@ export async function findEvents(from: number, to: number, conditions: Condition
   ]);
   const ids = rows.map(row => row.id), found = ids.length ? await db.select(FIELDS).from(events).where(sql`${events.id} = ANY(${list(ids, "uuid")})`).orderBy(desc(events.startedAt), events.id) : [];
   return { events: found.map(eventOut), count: total.here, beyond: total.all - total.here, first: total.first ? Date.parse(total.first) : null, servers: [...new Set((total.uids ?? []).map(places.serverOf))] };
+}
+
+/** For somebody who may only know of these nodes. What it says of others has to be taken out (ai-view.ts). */
+export async function eventsAbout(uids: string[], from: number, to: number, limit: number, offset: number): Promise<EventIn[]> {
+  const ids = (await db.execute<{ id: string }>(sql`SELECT e.id FROM monitoring.events e WHERE ${about(uids)} AND ${within(from, to)} ORDER BY e.started_at DESC, e.id LIMIT ${limit} OFFSET ${offset}`)).map(row => row.id);
+  const rows = ids.length ? await db.select({ ...FIELDS, processes: sql<EventIn["processes"]>`${events.kept}->'processes'` }).from(events).where(sql`${events.id} = ANY(${list(ids, "uuid")})`).orderBy(desc(events.startedAt), events.id) : [];
+  return rows.map(({ from, to, ...row }) => ({ ...row, from: from.getTime(), to: to?.getTime() ?? null }));
+}
+
+/** All of them, the latest first. */
+export async function idsOf(from: number, to: number, conditions: Conditions) {
+  const rows = await db.execute<{ id: string }>(sql`SELECT e.id FROM monitoring.events e WHERE ${where(conditions, await placesNow())} AND ${within(from, to)} ORDER BY e.started_at DESC, e.id`);
+  return rows.map(row => row.id);
+}
+/** The servers that were asked for by name or by tag, or null if none were. */
+export async function serversWith({ server, tag }: Conditions) {
+  if (!server?.length && !tag?.length) return null;
+  const places = await placesNow();
+  return new Set([...(server ?? []), ...(tag?.length ? places.tagged(tag) : [])]);
 }
 
 export async function choicesFor(from: number, to: number, conditions: Conditions, typed: string, means: string[] = []) {
@@ -162,7 +200,7 @@ export async function eventDetail(id: string) {
 }
 
 /** When each of the others failed or fell silent, and when it was back. */
-async function othersOf({ outageId, nodeUid, checkKey, startedAt, endedAt, facts, also }: typeof events.$inferSelect) {
+export async function othersOf({ outageId, nodeUid, checkKey, startedAt, endedAt, facts, also }: typeof events.$inferSelect) {
   const failures = outageId ? await db.execute<{ uid: string; key: string; name: string | null; from: string; to: string | null }>(sql`SELECT a.node_uid AS uid, a.check_key AS key, a.detail AS name,
       (a.created_at AT TIME ZONE 'UTC')::text AS "from", a.closed_at::text AS "to" FROM monitoring.alerts a WHERE a.outage_id = ${outageId} AND a.event_kind = 'opened' ORDER BY a.created_at LIMIT 300`) : [];
   const silences = also.length ? await db.execute<{ uid: string; from: string; to: string | null }>(sql`SELECT node_uid AS uid, started_at::text AS "from", ended_at::text AS "to" FROM monitoring.marks
@@ -170,8 +208,8 @@ async function othersOf({ outageId, nodeUid, checkKey, startedAt, endedAt, facts
   const nameOf = (uid: string) => uid === nodeUid ? facts.name : facts.others?.find(other => other.uid === uid)?.name ?? "";
   const quiet = new Set(silences.map(row => row.uid)), time = (value: string | null) => value === null ? null : Date.parse(value);
   return [
-    ...silences.map(row => ({ name: nameOf(row.uid), kind: "lost" as const, from: time(row.from)!, to: time(row.to) })),
+    ...silences.map(row => ({ uid: row.uid, name: nameOf(row.uid), kind: "lost" as const, from: time(row.from)!, to: time(row.to) })),
     ...failures.filter(({ uid, key }) => uid === nodeUid ? key !== "infra" && key !== checkKey : key !== "infra" || !quiet.has(uid))
-      .map(({ uid, key, name, from, to }) => ({ name: nameOf(uid), ...(key !== "infra" && { program: name ?? programName(key) ?? key }), kind: "failed" as const, from: time(from)!, to: time(to) })),
+      .map(({ uid, key, name, from, to }) => ({ uid, name: nameOf(uid), ...(key !== "infra" && { program: name ?? programName(key) ?? key }), kind: "failed" as const, from: time(from)!, to: time(to) })),
   ].filter(one => one.name);
 }

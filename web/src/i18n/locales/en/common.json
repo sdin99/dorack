@@ -22,13 +22,14 @@
   },
   "books": {
     "title": "Runbook permissions",
+    "titleOf": "{{app}} runbook permissions",
     "on": "Enabled",
     "off": "Off",
     "kind": "Connection scope",
     "summary": "Status summary",
-    "both": "Status summary + runbooks",
-    "request": "Initially, only status counts are available. After connecting, open My connections → Runbook permissions to enable reading or writing.",
-    "reconnect": "Existing summary connections keep their current permissions. Use the Status summary + runbooks URL for a new connection.",
+    "both": "With monitoring and runbooks",
+    "request": "Initially, only status counts are available. After connecting, allow monitoring and runbooks separately under My connections.",
+    "reconnect": "Existing summary connections keep their current permissions. To use monitoring or runbooks, connect again with the “With monitoring and runbooks” URL.",
     "tasks": "Allowed actions",
     "read": "Search and read",
     "readHint": "Read titles and plain text from saved drafts. Code and links are omitted. Documents with detected sensitive text are excluded.",
@@ -54,7 +55,7 @@
     "proposeHint": "Accept proposals in the change history to save them. Deletion and command execution are disabled.",
     "directHint": "Direct saves update the draft and file immediately without Dorack review. AI cannot delete runbooks or run commands.",
     "clientApproval": "Your AI app may still ask for confirmation before writing, even when Dorack allows direct saves.",
-    "demo": "Preview only. Connect using the Status summary + runbooks URL, then apply permissions under My connections.",
+    "demo": "Preview only. Connect using the “With monitoring and runbooks” URL, then apply permissions under My connections.",
     "inactive": "This connection is inactive. Its change history remains available.",
     "visible": "Documents visible to AI",
     "caution": "Expand titles to review the content. Automated checks can miss sensitive data. AI services may process and retain results.",
@@ -74,6 +75,49 @@
     "approve": "Accept and save",
     "reject": "Reject",
     "undo": "Undo edit"
+  },
+  "aiMonitoring": {
+    "title": "Monitoring permissions",
+    "titleOf": "{{app}} monitoring permissions",
+    "on": "On",
+    "off": "Off",
+    "allOff": "Turn all off",
+    "what": "What it can read",
+    "usage": "Usage",
+    "usageHint": "Current values and history of CPU, memory, disk and network",
+    "events": "Events and reports",
+    "eventsHint": "Lost connections, restarts, maintenance, failed checks with possible causes, weekly and monthly reports",
+    "processes": "Process names",
+    "processesHint": "Names of the processes that used the most resources. This tells the AI service which programs you run.",
+    "servers": "Servers",
+    "others": "Services and network devices",
+    "all": "Select all",
+    "none": "Clear",
+    "more_one": "Show {{count}} more",
+    "more_other": "Show {{count}} more",
+    "noServers": "None of the nodes shared with this connection are monitored.",
+    "leaves": "The names, status and values of the selected servers are sent to the AI service. They cannot be taken back, even after you disconnect it.",
+    "direct": "This connection can also save runbooks directly. If the AI follows an instruction hidden in the name of a server or process, a runbook could change. It is safer to keep runbook permissions on “Propose”.",
+    "never": "IP addresses, connection details and the files on your disks are never sent.",
+    "ask": "Enter password and apply",
+    "apply": "Apply",
+    "applied": "Permissions applied. Refresh the tool list in your AI app or start a new conversation.",
+    "turnedOff": "All monitoring permissions are off.",
+    "inactive": "This connection is inactive, so its permissions cannot be changed.",
+    "reauth": "That password is not right. Try again.",
+    "limit": "Too many wrong passwords. Try again in 15 minutes.",
+    "changed": "The permissions or the connection changed meanwhile. Refresh to load the current state.",
+    "reads_one": "Reads · {{count}} in the last 30 days",
+    "reads_other": "Reads · {{count}} in the last 30 days",
+    "noReads": "Nothing has been read yet.",
+    "tool": {
+      "list_servers": "Server list",
+      "get_usage_history": "Usage history",
+      "list_events": "Events",
+      "get_report": "Report"
+    },
+    "askHelp": "You can ask this on a connection with monitoring permissions.",
+    "question": "Read last week's report in Dorack and tell me which servers changed much and what I should check. If a reason is not certain, say that it is a guess."
   },
   "ai": {
     "session": "Local MCP · Session only",
@@ -127,7 +171,7 @@
     "ask": "Query Dorack once for the approved status summary. Report failure and warning counts first, then the remaining counts. If the request fails, stop without guessing.",
     "first": "First question",
     "copyAsk": "Copy first question",
-    "askHelp": "Enable Dorack in the connected app and send the question. Only counts by status are shared.",
+    "askHelp": "Enable Dorack in the connected app and send the question. This question shares only counts by status.",
     "scope": "Preview sharing scope",
     "targets": "Select nodes to share",
     "allTree": "All branches",
@@ -1963,7 +2007,21 @@
       "timeoutMail": "The mail server did not answer in time. Check that the encryption matches the port.",
       "limitedMail": "The mail server has reached its sending limit. Dorack tries again within an hour.",
       "unreadable": "The saved connection cannot be decrypted. If DORACK_AUTH_SECRET has changed, enter it again.",
-      "baseUrl": "Enter an address without a path, such as https://dorack.example.com."
+      "baseUrl": "Enter an address without a path, such as https://dorack.example.com.",
+      "gets": "Choose at least one thing to receive."
+    },
+    "gets": {
+      "choose": "Choose what to receive",
+      "title": "What to receive",
+      "alerts": "Alerts",
+      "alertsHint": "Sent as soon as a node stops answering or recovers.",
+      "week": "Weekly report",
+      "weekHint": "Sent every Monday at {{time}}.",
+      "month": "Monthly report",
+      "monthHint": "Sent on the first of each month at {{time}}.",
+      "off": "Reports are switched off. They are sent once you switch them on in Settings → Monitoring.",
+      "allHint": "Alerts and reports cover every node.",
+      "someHint": "Alerts and reports cover only nodes that have at least one of the chosen tags."
     }
   },
   "agent": {
@@ -2566,7 +2624,8 @@
     "noTag": "No tag",
     "tabs": {
       "live": "Live",
-      "history": "History"
+      "history": "History",
+      "report": "Reports"
     },
     "allEvents": "See all",
     "history": {
@@ -2655,7 +2714,14 @@
       "before": "30 days before",
       "after": "30 days after",
       "alike_one": "The same happened {{count}} time.",
-      "alike_other": "The same happened {{count}} times."
+      "alike_other": "The same happened {{count}} times.",
+      "export": "Export",
+      "exportHint": "Saves this time range with these conditions as a CSV file. Usage has a value every {{grain}}.",
+      "exports": {
+        "usage": "CPU, memory, and network",
+        "disks": "Disks",
+        "events": "Events"
+      }
     },
     "label": {
       "title": "Marked as",
@@ -2738,7 +2804,8 @@
       "done": "What was done",
       "doneHint": "Write down what you did.",
       "next": "What to do next",
-      "nextHint": "Write down what keeps it from happening again."
+      "nextHint": "Write down what keeps it from happening again.",
+      "toReport": "The report it is about"
     },
     "settings": {
       "keepTitle": "Keep records for",
@@ -2759,7 +2826,88 @@
       "growth_one": "With {{count}} server, this grows by about {{size}} a year.",
       "growth_other": "With {{count}} servers, this grows by about {{size}} a year.",
       "loadFailed": "The settings could not be loaded.",
-      "saveFailed": "Not saved. Try again."
+      "saveFailed": "Not saved. Try again.",
+      "report": "Reports",
+      "reportHint": "Every Monday and on the first of each month, Dorack sums up the time before. Reports stay even after the records are gone.",
+      "hour": "Time of the report",
+      "hourHint": "Days begin and end in the time zone {{zone}}.",
+      "useZone": "Use {{zone}} instead",
+      "reportMail": "To get them by email, choose the reports in an email connection under Notifications."
+    },
+    "report": {
+      "list": "Reports",
+      "week": "Weekly",
+      "month": "Monthly",
+      "count_one": "{{count}} change",
+      "count_other": "{{count}} changes",
+      "older": "Earlier reports",
+      "fewer": "Show fewer",
+      "more": "More",
+      "loading": "Loading the report…",
+      "failed": "The report could not be loaded.",
+      "making": "Making the reports…",
+      "none": "No reports yet",
+      "first": "The first weekly report is made on {{date}}.",
+      "off": "New reports are switched off in the settings.",
+      "disabled": "Status checks are off in this Dorack, so no reports are made.",
+      "gone": "This report was deleted.",
+      "print": "Print or PDF",
+      "delete": "Delete report",
+      "ask": "Delete the report for {{name}}?",
+      "askHint": "A deleted report is not made again. The usage and the events stay as they are.",
+      "deleteFailed": "Not deleted. Try again.",
+      "toEvent": "See the event",
+      "toUsage": {
+        "cpu": "See the CPU history",
+        "mem": "See the memory history",
+        "disk": "See the disk history"
+      },
+      "moreChanges_one": "Show {{count}} more",
+      "moreChanges_other": "Show {{count}} more",
+      "moreServers_one": "Show {{count}} more server",
+      "moreServers_other": "Show {{count}} more servers",
+      "moreEvents_one": "Show {{count}} more event",
+      "moreEvents_other": "Show {{count}} more events",
+      "beyond_one": "There is {{count}} more event.",
+      "beyond_other": "There are {{count}} more events.",
+      "inHistory": "See them in the history",
+      "table": {
+        "mean": "Average",
+        "max": "Highest",
+        "byWeek": "vs week before",
+        "byMonth": "vs month before",
+        "weeks": "By week",
+        "monthMean": "Average",
+        "disk": "Fullest disk",
+        "name": "Name",
+        "used": "Used",
+        "inWeek": "In the week",
+        "inMonth": "In the month"
+      },
+      "graph": {
+        "disk": "Disk usage of the last 30 days",
+        "full": "Disk usage of the last 30 days and the day when it is estimated to be full",
+        "guess": "{{date}} est.",
+        "week": "Usage of this week and the week before",
+        "month": "Usage of this month and the month before",
+        "thisWeek": "This week",
+        "lastWeek": "Week before",
+        "thisMonth": "This month",
+        "lastMonth": "Month before",
+        "event": "When it did not answer, and the checks that failed along with it",
+        "often": "When it happened"
+      },
+      "mail": {
+        "open": "Send by email",
+        "choose": "Choose the email connection that gets this report.",
+        "tagged": "only nodes with {{tags}}",
+        "hint": "The mail has the names of the servers, their usage and the events. It has no IP addresses and no names of processes.",
+        "none": "There is no email connection yet. Add one under Notifications to send reports.",
+        "send": "Send",
+        "sending": "Sending…",
+        "sent": "Sent with the connection \"{{name}}\".",
+        "nothing": "Not sent: no node in this report has a tag that this connection covers."
+      }
     }
   },
   "topology": {
