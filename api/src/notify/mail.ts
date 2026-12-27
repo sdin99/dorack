@@ -6,6 +6,7 @@ import { isIP } from "node:net";
 import { createTransport } from "nodemailer";
 import { microsoftApp, sendMicrosoft, type MicrosoftAccount } from "./microsoft.js";
 import type { Lang } from "../lib/languages.js";
+import { zoneOf } from "../lib/time-zone.js";
 import { duration, fit, wordsFor, type Notice } from "./message.js";
 import { textsOf } from "./words/index.js";
 import { limited, short, type Failure, type SendError } from "./send.js";
@@ -57,11 +58,8 @@ export function readAccount(secret: string): MailAccount | null {
 export function mailPlace({ to, zone }: { to?: unknown; zone?: unknown }): MailPlace | "to" | "zone" {
   const readers = Array.isArray(to) ? to.map(mailAddress) : [];
   if (!readers.length || readers.length > MAX_READERS || readers.includes(null)) return "to";
-  try {
-    if (typeof zone !== "string" || zone.length > 64) return "zone";
-    new Intl.DateTimeFormat("en", { timeZone: zone });
-  } catch { return "zone"; }
-  return { to: [...new Set(readers as string[])], zone };
+  // As it was given, so that a place that is saved already stays the same.
+  return zoneOf(zone) ? { to: [...new Set(readers as string[])], zone: zone as string } : "zone";
 }
 
 export function readPlace(secret: string): MailPlace | null {

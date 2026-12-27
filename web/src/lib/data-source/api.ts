@@ -7,6 +7,7 @@ import type { UpdateFacts, UpdateState } from "../../../../api/src/agents/releas
 import type { Cause } from "../../../../api/src/usage/causes";
 import type { EventFacts, EventKind, EventLabel, Kept } from "../../../../api/src/usage/events";
 import type { Choices, Conditions, Step } from "../../../../api/src/usage/history";
+import type { Report, ReportKind } from "../../../../api/src/usage/report-rules";
 import type { MarkCause, MarkKind, Range } from "../../../../api/src/usage/samples";
 import type { McpReading } from "../../../../api/src/lib/mcp-servers";
 import type { Lang } from "@/i18n/languages";
@@ -65,6 +66,8 @@ export interface RunbookMeta {
   schema: number;
   /** The event it was written about. */
   event?: string;
+  /** Or the report. */
+  report?: string;
 }
 export interface ApiRunbook {
   id: string;
@@ -336,9 +339,19 @@ export interface MonitoringSettings {
   keepDays: number; choices: number[]; bytes: number; oldest: number | null;
   /** How many servers have sent values within the last hour. */
   servers: number;
+  reports: ReportSettings;
 }
 export const fetchMonitoringSettings = () => getJSON<MonitoringSettings>("/api/monitoring/settings");
 export const saveKeepDays = (keepDays: number) => sendJSON<MonitoringSettings>("PATCH", "/api/monitoring/settings", { keepDays });
+/** The zone is null until somebody asks for reports. It says where the days begin. */
+export interface ReportSettings { on: boolean; hour: number; zone: string | null }
+export const saveReportSettings = (reports: Partial<ReportSettings>) => sendJSON<MonitoringSettings>("PATCH", "/api/monitoring/settings", { reports });
+export interface ReportList extends ReportSettings { enabled: boolean; making: boolean; reports: { id: string; kind: ReportKind; day: string; count: number }[] }
+export interface SavedReport { id: string; kind: ReportKind; day: string; zone: string; madeAt: number; content: Report }
+export const fetchReports = () => getJSON<ReportList>("/api/monitoring/reports");
+/** Null when it is no longer there. */
+export const fetchReport = (id: string) => getJSON<SavedReport>("/api/monitoring/reports/" + encodeURIComponent(id)).catch((error: Error) => { if (/ 404$/.test(error.message)) return null; throw error; });
+export const deleteReport = (id: string) => sendJSON<unknown>("DELETE", "/api/monitoring/reports/" + encodeURIComponent(id));
 
 export const fetchUsage = (uid: string, range: Range) =>
   getJSON<UsageHistory>(`/api/usage/${uid}?${new URLSearchParams({ range, tz: Intl.DateTimeFormat().resolvedOptions().timeZone })}`);

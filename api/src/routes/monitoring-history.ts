@@ -4,6 +4,7 @@
 import { eq } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { db } from "../db/index.js";
+import { zoneOf } from "../lib/time-zone.js";
 import { events } from "../db/schema.js";
 import { LABELS } from "../usage/events.js";
 import { ABOUT, GRAINS, type Conditions } from "../usage/history.js";
@@ -30,13 +31,6 @@ function conditionsOf(c: Context): Conditions | null {
   if (!conditions.text) delete conditions.means;
   return conditions;
 }
-function zoneOf(value: string | undefined) {
-  try {
-    return new Intl.DateTimeFormat("en", { timeZone: value }).resolvedOptions().timeZone;
-  } catch {
-    return "UTC";
-  }
-}
 const refused = (c: Context) => c.json({ error: "invalid search" }, 400);
 
 historyRoutes.get("/history", async c => {
@@ -59,7 +53,7 @@ historyRoutes.get("/events/choices", async c => {
 historyRoutes.get("/events/days", async c => {
   const range = rangeOf(c), conditions = conditionsOf(c);
   if (!range || !conditions) return refused(c);
-  return c.json(await daysWith(range.from, range.to, conditions, zoneOf(c.req.query("tz"))));
+  return c.json(await daysWith(range.from, range.to, conditions, zoneOf(c.req.query("tz")) ?? "UTC"));
 });
 
 historyRoutes.get(`/events/:id{${UUID}}`, async c => {

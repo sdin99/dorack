@@ -79,7 +79,8 @@ export function heardAgain(nodeUid: string, at = Date.now()) {
   else news.delete(nodeUid);
 }
 
-export async function startUsage() {
+/** `then` runs after each round, when the old rows are thinned out. */
+export async function startUsage(then: (now: number) => Promise<void> = async () => {}) {
   if (timer || !env.HEALTH_ENABLED) return;
   const known = await db.execute<{ node_uid: string; at: string }>(sql`
     SELECT node_uid, max(at)::text AS at FROM (
@@ -92,7 +93,7 @@ export async function startUsage() {
     silences.set(row.nodeUid!, { id: row.id, since: row.startedAt.getTime(), cause: row.cause ?? undefined });
   }
   await extendRun(Date.now());
-  timer = setInterval(() => void beat(), EVERY_MS);
+  timer = setInterval(() => void beat(then), EVERY_MS);
 }
 
 export async function stopUsage() {
@@ -103,7 +104,7 @@ export async function stopUsage() {
     .catch(() => console.warn("[usage] the last minute was not saved"));
 }
 
-async function beat() {
+async function beat(then: (now: number) => Promise<void>) {
   if (busy) return;
   busy = true;
   try {
@@ -124,6 +125,7 @@ async function beat() {
       await tidy(!tidiedAt);
       tidiedAt = now;
     }
+    await then(now);
   } catch (e) {
     console.error("[usage] not saved:", e instanceof Error ? e.message : e);
   } finally {

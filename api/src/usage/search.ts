@@ -162,7 +162,7 @@ export async function eventDetail(id: string) {
 }
 
 /** When each of the others failed or fell silent, and when it was back. */
-async function othersOf({ outageId, nodeUid, checkKey, startedAt, endedAt, facts, also }: typeof events.$inferSelect) {
+export async function othersOf({ outageId, nodeUid, checkKey, startedAt, endedAt, facts, also }: typeof events.$inferSelect) {
   const failures = outageId ? await db.execute<{ uid: string; key: string; name: string | null; from: string; to: string | null }>(sql`SELECT a.node_uid AS uid, a.check_key AS key, a.detail AS name,
       (a.created_at AT TIME ZONE 'UTC')::text AS "from", a.closed_at::text AS "to" FROM monitoring.alerts a WHERE a.outage_id = ${outageId} AND a.event_kind = 'opened' ORDER BY a.created_at LIMIT 300`) : [];
   const silences = also.length ? await db.execute<{ uid: string; from: string; to: string | null }>(sql`SELECT node_uid AS uid, started_at::text AS "from", ended_at::text AS "to" FROM monitoring.marks
@@ -170,8 +170,8 @@ async function othersOf({ outageId, nodeUid, checkKey, startedAt, endedAt, facts
   const nameOf = (uid: string) => uid === nodeUid ? facts.name : facts.others?.find(other => other.uid === uid)?.name ?? "";
   const quiet = new Set(silences.map(row => row.uid)), time = (value: string | null) => value === null ? null : Date.parse(value);
   return [
-    ...silences.map(row => ({ name: nameOf(row.uid), kind: "lost" as const, from: time(row.from)!, to: time(row.to) })),
+    ...silences.map(row => ({ uid: row.uid, name: nameOf(row.uid), kind: "lost" as const, from: time(row.from)!, to: time(row.to) })),
     ...failures.filter(({ uid, key }) => uid === nodeUid ? key !== "infra" && key !== checkKey : key !== "infra" || !quiet.has(uid))
-      .map(({ uid, key, name, from, to }) => ({ name: nameOf(uid), ...(key !== "infra" && { program: name ?? programName(key) ?? key }), kind: "failed" as const, from: time(from)!, to: time(to) })),
+      .map(({ uid, key, name, from, to }) => ({ uid, name: nameOf(uid), ...(key !== "infra" && { program: name ?? programName(key) ?? key }), kind: "failed" as const, from: time(from)!, to: time(to) })),
   ].filter(one => one.name);
 }

@@ -2526,7 +2526,8 @@
     "noTag": "태그 없음",
     "tabs": {
       "live": "실시간",
-      "history": "기록"
+      "history": "기록",
+      "report": "리포트"
     },
     "allEvents": "모두 보기",
     "history": {
@@ -2689,7 +2690,8 @@
       "done": "조치",
       "doneHint": "무엇을 했는지 적으세요.",
       "next": "다음에 할 일",
-      "nextHint": "다시 일어나지 않게 할 일을 적으세요."
+      "nextHint": "다시 일어나지 않게 할 일을 적으세요.",
+      "toReport": "이 런북을 남긴 리포트"
     },
     "settings": {
       "keepTitle": "보관 기간",
@@ -2709,7 +2711,71 @@
       "oldest": "{{date}}부터 기록했습니다.",
       "growth_other": "지금 서버 {{count}}대라면 1년에 약 {{size}}씩 늘어납니다.",
       "loadFailed": "설정을 불러오지 못했습니다.",
-      "saveFailed": "저장하지 못했습니다. 다시 시도하세요."
+      "saveFailed": "저장하지 못했습니다. 다시 시도하세요.",
+      "report": "리포트",
+      "reportHint": "매주 월요일과 매달 1일에 지난 기간을 정리합니다. 보관 기간이 지나도 리포트는 남습니다.",
+      "hour": "리포트를 만드는 시각",
+      "hourHint": "날짜는 {{zone}} 시간대로 나눕니다.",
+      "useZone": "{{zone}} 시간대로 바꾸기"
+    },
+    "report": {
+      "list": "리포트 목록",
+      "week": "주간",
+      "month": "월간",
+      "count_other": "{{count}}건",
+      "older": "이전 리포트 보기",
+      "fewer": "줄여서 보기",
+      "more": "더 보기",
+      "loading": "리포트를 불러오는 중입니다.",
+      "failed": "리포트를 불러오지 못했습니다.",
+      "making": "리포트를 만드는 중입니다",
+      "none": "아직 리포트가 없습니다",
+      "first": "첫 주간 리포트는 {{date}}에 만듭니다.",
+      "off": "새 리포트를 만들지 않도록 설정했습니다.",
+      "disabled": "도락의 상태 검사가 꺼져 있어 리포트를 만들지 않습니다.",
+      "gone": "이 리포트는 삭제되었습니다.",
+      "print": "인쇄·PDF",
+      "delete": "리포트 삭제",
+      "ask": "{{name}} 리포트를 삭제할까요?",
+      "askHint": "삭제한 리포트는 다시 만들지 않습니다. 사용량과 이벤트 기록은 그대로 남습니다.",
+      "deleteFailed": "삭제하지 못했습니다. 다시 시도하세요.",
+      "toEvent": "이벤트 보기",
+      "toUsage": {
+        "cpu": "CPU 기록 보기",
+        "mem": "메모리 기록 보기",
+        "disk": "디스크 기록 보기"
+      },
+      "moreChanges_other": "나머지 {{count}}건 보기",
+      "moreServers_other": "나머지 서버 {{count}}대 보기",
+      "moreEvents_other": "나머지 이벤트 {{count}}건 보기",
+      "beyond_other": "이벤트가 {{count}}건 더 있습니다.",
+      "inHistory": "기록에서 보기",
+      "table": {
+        "mean": "평균",
+        "max": "최고",
+        "byWeek": "전주 대비",
+        "byMonth": "전월 대비",
+        "weeks": "주별 평균",
+        "monthMean": "한 달 평균",
+        "disk": "가장 많이 찬 디스크",
+        "name": "이름",
+        "used": "사용률",
+        "inWeek": "한 주 동안",
+        "inMonth": "한 달 동안"
+      },
+      "graph": {
+        "disk": "최근 30일의 디스크 사용률",
+        "full": "최근 30일의 디스크 사용률과 가득 찰 것으로 예상되는 날",
+        "guess": "{{date}} 예상",
+        "week": "이 주와 전주의 사용률",
+        "month": "이 달과 전월의 사용률",
+        "thisWeek": "이 주",
+        "lastWeek": "전주",
+        "thisMonth": "이 달",
+        "lastMonth": "전월",
+        "event": "응답이 없던 시간과 함께 실패한 검사",
+        "often": "일어난 때"
+      }
     }
   },
   "topology": {

@@ -8,7 +8,7 @@ import { Sign } from "./parts";
 import "./page.css";
 import "./history.css";
 
-const TABS = { live: "/monitoring", history: "/monitoring/history" } as const;
+const TABS = { live: "/monitoring", history: "/monitoring/history", report: "/monitoring/reports" } as const;
 export type Tab = keyof typeof TABS;
 
 /** What is being looked at stays in the address, so that a reload or a link shows the same. */

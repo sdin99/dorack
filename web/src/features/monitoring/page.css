@@ -18,6 +18,16 @@
 .mon-icon { flex: none; width: 36px; height: 36px; border-radius: var(--radius-lg); color: var(--fg-2); }
 @media (hover: hover) { .mon :is(.mon-btn, .mon-icon):hover { background: var(--surface-2); color: var(--fg-1); } }
 .mon svg { flex: none; }
+.mon-drop { position: relative; }
+.mon-drop > .mon-btn:not([data-text]) { width: 36px; padding: 0; }
+.mon-menu { position: absolute; z-index: 8; top: calc(100% + 6px); right: 0; width: max-content; min-width: 176px; padding: 6px; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--surface-1); box-shadow: var(--shadow-pop, 0 8px 24px rgb(0 0 0 / .16)); }
+.mon-menu .mon-btn { display: flex; align-items: center; width: 100%; justify-content: flex-start; border: 0; border-radius: var(--radius); background: none; text-decoration: none; }
+.mon-menu .mon-btn[data-danger] { color: var(--err); }
+.mon-menu > p { max-width: 264px; padding: 6px 13px 8px; font-size: 13px; color: var(--fg-3); }
+@media (max-width: 760px) {
+  .mon-drop > .mon-btn:not([data-text]) { width: 44px; min-height: 44px; }
+  .mon-menu .mon-btn { min-height: 44px; font-size: 14px; }
+}
 
 /* What stays */
 .mon-top {
@@ -273,7 +283,9 @@
   .mon { --side: max(16px, var(--safe-l)); }
   .mon-top { padding-right: max(6px, var(--safe-r)); gap: 0; }
   .mon-top .dorack-logo { width: 84px; clip-path: inset(0 64px 0 0); margin-right: -64px; }
-  .mon-top h1 { margin-left: 2px; padding-left: 10px; border: 0; font-size: 16px; }
+  /* Where a language leaves no room for it beside the tabs, it wraps out of sight. */
+  .mon-top h1 { display: flex; flex-wrap: wrap; height: 20px; overflow: hidden; margin-left: 2px; padding-left: 10px; border: 0; font-size: 16px; white-space: nowrap; }
+  .mon-top h1::before { content: ""; height: 20px; }
   .mon-back { width: 44px; min-height: 44px; padding: 0; border: 0; }
   .mon-back span, .mon-hold span { display: none; }
   .mon-top .mon-icon { width: 44px; height: 44px; }

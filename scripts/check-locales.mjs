@@ -74,6 +74,12 @@ const words = await Promise.all(codes.map(async code => [code, (await import(new
 const reasons = words.find(([code]) => code === "en")[1].reasons;
 for (const [code, { reasons: texts }] of words) for (const [name, text] of Object.entries(reasons))
   if (marks(texts[name]).join() !== marks(text).join()) problems.push(`${code} message ${name}: ${texts[name]}`);
+// A report is read in the app and in a mail. An event and a cause are called the same in both.
+for (const [code, { report }] of words) {
+  const texts = read(code);
+  for (const [name, text] of [...Object.entries(report.what).map(([key, text]) => ["what." + key, text]), ...Object.entries(report.causes).map(([key, text]) => ["cause.names." + key, text])])
+    if (texts.get("monitoring." + name) !== text) problems.push(`${code} monitoring.${name}: ${texts.get("monitoring." + name)} / ${text}`);
+}
 
 if (problems.length) {
   console.error(problems.join("\n"));

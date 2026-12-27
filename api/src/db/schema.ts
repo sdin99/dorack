@@ -25,6 +25,7 @@ import {
   integer,
   bigint,
   boolean,
+  date,
   primaryKey,
   real,
   smallint,
@@ -35,6 +36,7 @@ import type { Closed, Opened } from "../notify/message.js";
 import type { Kind } from "../notify/send.js";
 import type { Cause } from "../usage/causes.js";
 import type { EventFacts, EventKind, EventLabel, Kept } from "../usage/events.js";
+import type { Report, ReportKind } from "../usage/report-rules.js";
 import type { MarkCause, MarkKind } from "../usage/samples.js";
 
 // ── schemas ──────────────────────────────────────────────────────────
@@ -332,11 +334,28 @@ export const events = monitoring.table("events", {
   index("events_node_idx").on(table.nodeUid, table.startedAt.desc()),
 ]);
 
-// One row. Zero days means for good.
+// One row. Zero days means for good. Reports wait until somebody's browser has
+// said in which time zone a week begins.
 export const monitoringSettings = monitoring.table("settings", {
   id: integer("id").primaryKey().default(1),
   keepDays: integer("keep_days").notNull().default(365),
+  reports: boolean("reports").notNull().default(true),
+  reportHour: smallint("report_hour").notNull().default(8),
+  reportZone: text("report_zone"),
 });
+
+// What a week or a month looked like (usage/reports.ts). They stay when the
+// records they were made from are gone. One that somebody deleted keeps its
+// row without content, so that it is not made again.
+export const reports = monitoring.table("reports", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  kind: text("kind").$type<ReportKind>().notNull(),
+  // The first day, as people there call it.
+  day: date("day", { mode: "string" }).notNull(),
+  zone: text("zone").notNull(),
+  content: jsonb("content").$type<Report>(),
+  madeAt: timestamp("made_at", { withTimezone: true }).notNull().defaultNow(),
+}, table => [uniqueIndex("reports_kind_day_key").on(table.kind, table.day)]);
 
 // Hosts that were chosen together share a batch (agents/updates.ts).
 export const agentUpdates = monitoring.table("agent_updates", {

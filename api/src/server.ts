@@ -10,6 +10,7 @@ import { startCollector, stopCollector } from "./health/collector.js";
 import { startAgentMonitor, stopAgentMonitor } from "./agents/monitor.js";
 import { startNotifier, stopNotifier } from "./notify/runtime.js";
 import { pruneAgents } from "./agents/store.js";
+import { makeReports } from "./usage/reports.js";
 import { startUsage, stopUsage } from "./usage/runtime.js";
 import { initialScan, startWatcher, stopWatcher } from "./runbooks/sync.js";
 import { requireAuth } from "./middleware/auth.js";
@@ -151,7 +152,7 @@ await bootstrapClone()
 await initialScan().catch((e) => console.warn("[runbooks] initial scan failed:", e));
 
 // Before the first reading comes in: it has to know when each host was last heard.
-await startUsage().catch(e => console.error("[usage] no history is kept:", e));
+await startUsage(makeReports).catch(e => console.error("[usage] no history is kept:", e));
 
 // Keep the dedicated socket independent of the UI, static files, sessions
 // and normal API. Only the management listener starts background jobs.
