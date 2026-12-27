@@ -4,9 +4,9 @@ import { useTranslation } from "react-i18next";
 import { Dropdown } from "@/components/Dropdown";
 import { ReadNotice } from "@/components/ReadNotice";
 import { canonicalType } from "@/features/lab/node-detail-schema";
-import { fetchEvent, fetchHistory, findEvents } from "@/lib/data-source/api";
+import { exportUrl, EXPORTS, fetchEvent, fetchHistory, findEvents } from "@/lib/data-source/api";
 import { useDorack } from "@/lib/data-source/DorackData";
-import { ABOUT, type Conditions } from "../../../../api/src/usage/history";
+import { ABOUT, grainOf, type Conditions } from "../../../../api/src/usage/history";
 import { EventDetail } from "./EventDetail";
 import { marked, useEventText, withMeans } from "./event-text";
 import { Finder, type Term } from "./Finder";
@@ -14,7 +14,7 @@ import { Head, markScrolled, useAddress, useHeights } from "./frame";
 import { lanesFrom } from "./lane-rows";
 import { Lanes } from "./Lanes";
 import { FEW, groupsOf, METRICS, serversOf, type LabNode, type Metric, type Nodes } from "./live";
-import { Note, Sign, useMedia, useWhen } from "./parts";
+import { Drop, Note, Sign, useMedia, useWhen } from "./parts";
 import { around, between, dayOf, DAY, firstDayOf, MINUTE, spanOf, stepsFor, type Asked } from "./range";
 import { RangePicker } from "./RangePicker";
 import { Sheet } from "./ServerPanel";
@@ -115,6 +115,7 @@ export function HistoryPage({ onClose, onSettings, onTopology, onRunbook }: { on
   };
   const oldest = found.data?.first, wider = () => take(oldest && oldest < now - 365 * DAY ? between(dayOf(oldest), now) : { range: "1y" });
   const more = <button type="button" className="mon-link" onClick={wider}>{t(oldest && oldest < now - 365 * DAY ? "monitoring.history.seeAll" : "monitoring.history.seeYear")}</button>;
+  const grainName = (minutes: number) => minutes >= 60 ? new Intl.NumberFormat(i18n.language, { style: "unit", unit: "hour", unitDisplay: "long" }).format(minutes / 60) : new Intl.NumberFormat(i18n.language, { style: "unit", unit: "minute", unitDisplay: "long" }).format(minutes);
   const nothing = searching && found.isSuccess && !count && !lanes.length;
   const empty = !servers.length && !searching && found.isSuccess && !count && !beyond;
   const panel = read.isError && !event ? <Note alert>{t("monitoring.history.eventFailed")} <button type="button" className="mon-link" onClick={() => void read.refetch()}>{t("usage.retry")}</button></Note>
@@ -127,6 +128,8 @@ export function HistoryPage({ onClose, onSettings, onTopology, onRunbook }: { on
       <Finder terms={terms} text={query} nodes={servers.map(server => server.node)} span={span} conditions={chosen} onText={ask} onTerms={setTerms} />
       <RangePicker span={span} now={now} first={first} conditions={conditions} onPick={take} />
       <Dropdown className="mon-metric" ariaLabel={t("monitoring.metric")} value={metric} onChange={value => address.set({ metric: value === "cpu" ? undefined : value })} options={METRICS.map(one => ({ value: one, label: metrics[one] }))} />
+      {ready && <Drop name="file" label={t("monitoring.history.export")} text={!narrow} testId="history-export">{close => <><p>{t("monitoring.history.exportHint", { grain: grainName(grainOf(span.from, span.to, now, Infinity)) })}</p>
+        {EXPORTS.map(one => <a key={one} className="mon-btn" download href={exportUrl(one, span.from, span.to, conditions, i18n.language)} data-testid={"export-" + one} onClick={close}>{t("monitoring.history.exports." + one)}</a>)}</>}</Drop>}
     </div>
     {inventoryRead.failed && !Object.keys(NODES).length ? <div className="mon-loading"><ReadNotice state={inventoryRead} source="inventory" /></div>
       : !ready || found.isPending ? <p className="mon-loading" role="status">{t("monitoring.history.loading")}</p>

@@ -318,6 +318,9 @@ const search = (from: number, to: number, conditions: Conditions = {}, more: Rec
   return "?" + params;
 };
 export const fetchHistory = (from: number, to: number, every: number, metric: string) => getJSON<MonitoringHistory>("/api/monitoring/history" + search(from, to, {}, { every, metric }));
+export const EXPORTS = ["usage", "disks", "events"] as const;
+/** A file for a spreadsheet, with the times of the reader. */
+export const exportUrl = (kind: typeof EXPORTS[number], from: number, to: number, conditions: Conditions, lang: string) => `/api/monitoring/export/${kind}.csv${search(from, to, conditions, { tz: Intl.DateTimeFormat().resolvedOptions().timeZone, lang })}`;
 /** `beyond` is how many fit outside of that time, `first` when the first of all of them began. */
 export interface FoundEvents { events: MonitoringEvent[]; count: number; beyond: number; first: number | null; servers: string[] }
 export const findEvents = (from: number, to: number, conditions: Conditions, limit: number) => getJSON<FoundEvents>("/api/monitoring/events/find" + search(from, to, conditions, { limit }));

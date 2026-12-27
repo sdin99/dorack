@@ -2610,7 +2610,14 @@
       "lastValues": "{{time}} · 마지막 값",
       "before": "이전 30일",
       "after": "이후 30일",
-      "alike_other": "같은 일이 {{count}}번 있었습니다."
+      "alike_other": "같은 일이 {{count}}번 있었습니다.",
+      "export": "내보내기",
+      "exportHint": "보고 있는 기간과 조건 그대로 CSV 파일로 저장합니다. 사용량은 {{grain}} 간격입니다.",
+      "exports": {
+        "usage": "CPU·메모리·네트워크",
+        "disks": "디스크",
+        "events": "이벤트"
+      }
     },
     "label": {
       "title": "종류",

@@ -4,9 +4,11 @@
 import { eq } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { db } from "../db/index.js";
+import { langOf } from "../lib/languages.js";
 import { zoneOf } from "../lib/time-zone.js";
 import { events } from "../db/schema.js";
 import { LABELS } from "../usage/events.js";
+import { exported, exportName, EXPORTS } from "../usage/export.js";
 import { ABOUT, GRAINS, type Conditions } from "../usage/history.js";
 import { MINUTE } from "../usage/samples.js";
 import { choicesFor, daysWith, eventDetail, findEvents, isMetric, lanesOf, marksOf } from "../usage/search.js";
@@ -38,6 +40,15 @@ historyRoutes.get("/history", async c => {
   if (!range || !every || !isMetric(metric) || (range.to - range.from) / MINUTE / every > STEPS) return refused(c);
   const { from, to } = range, [servers, marks] = await Promise.all([lanesOf(from, to, every, metric), marksOf(from, to)]);
   return c.json({ from, to, every, servers, marks });
+});
+
+// The same time and the same conditions, as a file.
+historyRoutes.get("/export/:kind", c => {
+  const range = rangeOf(c), conditions = conditionsOf(c), kind = EXPORTS.find(one => one + ".csv" === c.req.param("kind"));
+  if (!kind) return c.json({ error: "not found" }, 404);
+  if (!range || !conditions) return refused(c);
+  const asked = { ...range, conditions, zone: zoneOf(c.req.query("tz")) ?? "UTC", lang: langOf(c.req.query("lang")) };
+  return c.body(exported(kind, asked), 200, { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${exportName(kind, asked)}"`, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
 });
 
 historyRoutes.get("/events/find", async c => {

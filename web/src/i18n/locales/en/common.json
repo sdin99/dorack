@@ -2656,7 +2656,14 @@
       "before": "30 days before",
       "after": "30 days after",
       "alike_one": "The same happened {{count}} time.",
-      "alike_other": "The same happened {{count}} times."
+      "alike_other": "The same happened {{count}} times.",
+      "export": "Export",
+      "exportHint": "Saves this time range with these conditions as a CSV file. Usage has a value every {{grain}}.",
+      "exports": {
+        "usage": "CPU, memory, and network",
+        "disks": "Disks",
+        "events": "Events"
+      }
     },
     "label": {
       "title": "Marked as",

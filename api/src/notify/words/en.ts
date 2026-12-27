@@ -68,6 +68,11 @@ export const en = {
     foot: (name: string) => `Sent by the connection "${name}" in Dorack. Change it in Settings → Notifications.`,
   },
   /** Why a check failed. {{value}} is a number or a count. */
+  /** The first line of a file for a spreadsheet. */
+  csv: {
+    time: (zone: string) => `Time (${zone})`, start: (zone: string) => `Start (${zone})`, end: "End", minutes: "Minutes", server: "Server", node: "Node", event: "Event", reason: "Reason", restarted: "Restarted at", sureness: "Certainty", marked: "Marked as",
+    average: (what: string) => what + " average", highest: (what: string) => what + " highest", size: (what: string) => what + " size", memory: "Memory", disk: "Disk", system: "System", used: "Used", received: "Network received", sent: "Network sent", read: "Disk read", written: "Disk written",
+  },
   reasons: {
     ready: "Ready: {{value}}",
     http: "HTTP {{value}}",

@@ -62,6 +62,10 @@ export const ko: Words = {
     recorded: (list: string) => `평균은 기록이 있는 시간만으로 계산했습니다. 기록이 빠진 서버: ${list}.`, deaf: (time: string) => `도락이 꺼져 있던 ${time} 동안에는 기록이 없습니다.`,
     foot: (name: string) => `도락의 '${name}' 연결에서 보냈습니다. 설정 → 외부 알림에서 바꿀 수 있습니다.`,
   },
+  csv: {
+    time: (zone: string) => `시각 (${zone})`, start: (zone: string) => `시작 (${zone})`, end: "끝", minutes: "길이 (분)", server: "서버", node: "노드", event: "이벤트", reason: "실패 이유", restarted: "재부팅 시각", sureness: "원인 확인", marked: "표시한 종류",
+    average: (what: string) => what + " 평균", highest: (what: string) => what + " 최고", size: (what: string) => what + " 크기", memory: "메모리", disk: "디스크", system: "시스템", used: "사용률", received: "네트워크 수신", sent: "네트워크 송신", read: "디스크 읽기", written: "디스크 쓰기",
+  },
   reasons: {
     ready: "준비됨: {{value}}",
     http: "HTTP {{value}}",

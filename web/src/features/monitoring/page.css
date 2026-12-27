@@ -26,6 +26,7 @@
 .mon-menu > p { max-width: 264px; padding: 6px 13px 8px; font-size: 13px; color: var(--fg-3); }
 @media (max-width: 760px) {
   .mon-drop > .mon-btn:not([data-text]) { width: 44px; min-height: 44px; }
+  .mon-bar .mon-drop > .mon-btn { width: 40px !important; min-height: 40px !important; }
   .mon-menu .mon-btn { min-height: 44px; font-size: 14px; }
 }
 

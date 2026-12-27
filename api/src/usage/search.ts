@@ -118,6 +118,18 @@ export async function findEvents(from: number, to: number, conditions: Condition
   return { events: found.map(eventOut), count: total.here, beyond: total.all - total.here, first: total.first ? Date.parse(total.first) : null, servers: [...new Set((total.uids ?? []).map(places.serverOf))] };
 }
 
+/** All of them, the latest first. */
+export async function idsOf(from: number, to: number, conditions: Conditions) {
+  const rows = await db.execute<{ id: string }>(sql`SELECT e.id FROM monitoring.events e WHERE ${where(conditions, await placesNow())} AND ${within(from, to)} ORDER BY e.started_at DESC, e.id`);
+  return rows.map(row => row.id);
+}
+/** The servers that were asked for by name or by tag, or null if none were. */
+export async function serversWith({ server, tag }: Conditions) {
+  if (!server?.length && !tag?.length) return null;
+  const places = await placesNow();
+  return new Set([...(server ?? []), ...(tag?.length ? places.tagged(tag) : [])]);
+}
+
 export async function choicesFor(from: number, to: number, conditions: Conditions, typed: string, means: string[] = []) {
   const places = await placesNow();
   const hits = await db.execute<Hit & Record<string, unknown>>(sql`SELECT e.node_uid AS uid, to_json(e.also) AS also, e.kind, e.label,
