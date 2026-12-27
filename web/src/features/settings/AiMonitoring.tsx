@@ -77,7 +77,7 @@ export function AiMonitoring({ id, link, api, update }: Props) {
   const ready = !!policy.uids.length && (policy.usage || policy.events);
   return <div className="ab" data-testid="monitoring-panel" data-leave={busy ? "busy" : id && dirty ? "draft" : undefined}>
     <div className="sk-top">
-      <div><h2 tabIndex={-1}>{link && (link.app === "Claude" ? link.app : t("ai.local"))} {label("title")}</h2>
+      <div><h2 tabIndex={-1}>{link ? label("titleOf", { app: link.app === "Claude" ? link.app : t("ai.local") }) : label("title")}</h2>
         {link && <p>Remote MCP · {id?.slice(0, 8)} · {t("ai.until")} {time(Date.parse(link.expires))}</p>}</div>
       {id && state.policy && <button className="settings-btn mc-danger" data-testid="monitoring-off" disabled={busy} onClick={() => void act("off")}>{label("allOff")}</button>}
     </div>

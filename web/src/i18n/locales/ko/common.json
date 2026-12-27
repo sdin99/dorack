@@ -22,6 +22,7 @@
   },
   "books": {
     "title": "런북 권한",
+    "titleOf": "{{app}} 런북 권한",
     "on": "사용 중",
     "off": "불가",
     "kind": "연결 범위",
@@ -77,6 +78,7 @@
   },
   "aiMonitoring": {
     "title": "모니터링 권한",
+    "titleOf": "{{app}} 모니터링 권한",
     "on": "켜짐",
     "off": "꺼짐",
     "allOff": "모두 끄기",

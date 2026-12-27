@@ -22,6 +22,7 @@
   },
   "books": {
     "title": "Runbook permissions",
+    "titleOf": "{{app}} runbook permissions",
     "on": "Enabled",
     "off": "Off",
     "kind": "Connection scope",
@@ -77,6 +78,7 @@
   },
   "aiMonitoring": {
     "title": "Monitoring permissions",
+    "titleOf": "{{app}} monitoring permissions",
     "on": "On",
     "off": "Off",
     "allOff": "Turn all off",

@@ -1,5 +1,6 @@
 @container (min-width: 721px) { .am-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; } }
-.am-head { min-height: 24px; margin-bottom: 12px; }
+.ab .am-head { height: 32px; min-height: 0; margin-bottom: 8px; }
+.ab .am-head > * { min-height: 0; }
 .ab .am-head h3 { margin: 0; }
 .am-grid .am-all, .am-more { border: 0; padding: 0; background: none; color: var(--accent); font: inherit; font-size: var(--text-sm); cursor: pointer; }
 .am-grid .am-all:disabled, .am-more:disabled { opacity: .5; cursor: default; }

@@ -89,7 +89,7 @@ export function AiRunbooks({ id, link, api, update }: Props) {
   }
   return <div className="ab" data-testid="books-panel" data-leave={busy ? "busy" : dirty ? "draft" : undefined}>
     <div className="sk-top">
-      <div><h2 tabIndex={-1}>{link && (link.app === "Claude" ? link.app : t("ai.local"))} {label("title")}</h2>
+      <div><h2 tabIndex={-1}>{link ? t("books.titleOf", { app: link.app === "Claude" ? link.app : t("ai.local") }) : label("title")}</h2>
         {link && <p>Remote MCP · {id?.slice(0,8)} · {t("ai.until")} {time(Date.parse(link.expires))}</p>}</div>
       {id && state.policy && <button className="settings-btn mc-danger" disabled={busy}
         onClick={() => void act("off")}>{label("disable")}</button>}
