@@ -152,6 +152,19 @@ Anyone who knows it can send mail from the account, and with some services also 
 encrypted and does not show it again. A separate account for alerts limits the damage if it leaks.
 :::
 
+### Get reports by email
+
+Under **What to receive** in an email connection, choose alerts, weekly reports and monthly reports separately. A
+connection can also be for reports only. Dorack makes and sends the [reports](/docs/monitoring/#reports) at the time
+that you set under **Settings → Monitoring**.
+
+- The mail lists what changed, the usage of each server and the events. It has no IP addresses and no names of
+  processes.
+- If you choose tags under **Nodes**, the mail covers only nodes with one of those tags. Other nodes that failed along
+  with them are only counted. A report without any of these nodes is not sent.
+- To send a report that is already there, open it and select **Send by email**.
+- If the mail cannot be sent, Dorack tries again at growing intervals for up to one day.
+
 ### What each mail service needs
 
 | Service | What to do |

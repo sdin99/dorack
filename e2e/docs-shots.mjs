@@ -216,6 +216,22 @@ function monitoring(uid) {
   };
 }
 
+// The week before this one, in which the disk of the backup server filled up further and web-01 got busier.
+const DAY = 24 * HOUR, SEOUL = 9 * HOUR, monday = (Math.floor(((now + SEOUL) / DAY + 3) / 7) - 1) * 7 * DAY - 3 * DAY - SEOUL, day = at => new Date(at + SEOUL).toISOString().slice(0, 10);
+function weekly(uid) {
+  const id = "22222222-3333-4444-8555-666666666666", names = Object.keys(busy), place = name => ({ uid: uid[name], name }), sunday = monday + 7 * DAY;
+  const by = { "backup-01": [0, 0, 2.3], "web-01": [14, 1, 0.4], nas: [1, 3, 0.6], "db-01": [-1, 0, 0.2], "pve-01": [2, 0, 0.1] }, eighths = value => Array.from({ length: 56 }, (_, i) => ripple(value(i) + 9 * near(i % 8, 6, 1.5 / HOUR), i, 4));
+  const server = name => { const [cpu, mem, disk] = busy[name], [c, m, d] = by[name], own = name === "web-01" ? 31 : cpu;
+    return { ...place(name), id: name, depth: 0, cpu: { mean: own, max: Math.min(98, own + 41), by: c }, mem: { mean: mem, max: mem + 9, by: m }, disk: { name: name === "backup-01" ? backup : "/", used: disk, by: d }, share: 1, away: name === "nas" ? 6 * MIN : 0 }; };
+  const from = monday + 2 * DAY + 18 * HOUR, event = { id: lostId, ...place("nas"), kind: "lost", from, to: from + 6 * MIN, boot: from + 4 * MIN, others: [{ ...place("web-01"), program: "Jellyfin" }], cause: { key: "memory", sure: false }, label: null };
+  const content = { servers: names.map(server), eventCount: 1, deaf: 0, events: [event], changes: [
+    { ...place("backup-01"), what: "full", disk: backup, used: 93, left: 65.2, perDay: 0.33, full: sunday + 21 * DAY, line: Array.from({ length: 31 }, (_, i) => Math.round((83.1 + i * 0.33) * 10) / 10) },
+    { ...place("nas"), what: "event", why: "others", id: lostId, rows: [{ ...place("nas"), kind: "lost", from, to: from + 6 * MIN }, { ...place("web-01"), program: "Jellyfin", kind: "failed", from: from + MIN, to: from + 7 * MIN }] },
+    { ...place("web-01"), what: "usage", of: "cpu", from: 17, mean: 31, usual: { mean: 18, of: 4 }, since: monday + 2 * DAY, top: "jellyfin", now: eighths(i => i < 16 ? 15 : 35), before: eighths(() => 15) }] };
+  const list = { on: true, hour: 8, zone: "Asia/Seoul", enabled: true, making: false, reports: [0, 1, 2, 3].map(i => ({ id: i ? id.slice(0, -1) + i : id, kind: "week", day: day(monday - i * 7 * DAY), count: [3, 1, 0, 2][i] })) };
+  return url => url.pathname.endsWith("/reports") ? list : { id, kind: "week", day: day(monday), zone: "Asia/Seoul", madeAt: sunday + 8 * HOUR, content };
+}
+
 for (const lang of Object.keys(words)) {
   const { w, context, page, button, each } = await open(lang);
   await page.goto("/");
@@ -298,8 +314,15 @@ for (const lang of Object.keys(words)) {
   // The page goes on below the graphs. Their end depends on the length of the texts above.
   const end = await page.locator(".hist-times").evaluate(el => Math.ceil(el.getBoundingClientRect().bottom) + 20);
   await each("history", () => page.screenshot({ clip: { x: 0, y: 0, width: 1280, height: end } }));
+  const week = weekly(uid);
+  await page.route("**/api/monitoring/reports**", route => route.fulfill({ json: week(new URL(route.request().url())) }));
+  await page.goto("/monitoring/reports");
+  await page.getByTestId("report-servers").waitFor();
+  await page.waitForTimeout(1000);
+  await each("report", () => page.screenshot());
   await page.unroute("**/api/inventory");
   await page.unroute("**/api/monitoring/**");
+  await page.unroute("**/api/monitoring/reports**");
   await page.unroute("**/api/alerts?*");
 
   // The approval page, as an AI app opens it. External access is off here.
@@ -312,6 +335,16 @@ for (const lang of Object.keys(words)) {
   await page.locator(".settings-content").evaluate(element => element.scrollTo(0, 0));
   await page.mouse.move(0, 0);
   await each("ai", () => page.screenshot());
+
+  const shared = [...Object.keys(busy).map(name => ({ uid: uid[name], name, server: true })), { uid: uid.router, name: "router", server: false }].sort((a, b) => a.name.localeCompare(b.name));
+  await page.route("**/api/ai", route => route.fulfill({ json: { endpoint: "https://mcp.example.com/mcp", missing: [], generation: 1, locked: false, rows: [{ id: "7c1e90ab-0000-4000-8000-000000000001", app: "Claude", books: true, booksOn: false, monitoringOn: false, proposals: 0, uids: shared.map(node => node.uid), last: null, expires: new Date(now + 29 * DAY).toISOString(), pending: false, deadline, paused: false, suspended: false, revoked: false }] } }));
+  await page.route("**/api/ai/monitoring", route => route.fulfill({ json: { revision: "one", policy: null, active: true, direct: false, nodes: shared, reads: { count: 0, latest: [] } } }));
+  await page.goto("/settings/mcp");
+  await page.getByTestId("ai-monitoring").click();
+  for (const id of ["usage", "events"]) await page.getByTestId("monitoring-" + id).check();
+  for (const name of ["db-01", "nas", "web-01"]) await page.getByTestId("monitoring-nodes").getByRole("checkbox", { name, exact: true }).check();
+  await page.mouse.move(0, 0);
+  await each("ai-monitoring", () => page.screenshot());
   await page.setViewportSize({ width: 1024, height: 640 });
 
   // The address of a repository that does not exist, with the answer it would give.

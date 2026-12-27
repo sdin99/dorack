@@ -15,7 +15,7 @@ Forward only these paths on the MCP hostname:
 | Path | Use |
 | --- | --- |
 | `/mcp` | Status summary |
-| `/mcp/runbooks` | Status summary and runbooks |
+| `/mcp/runbooks` | Status summary, monitoring and runbooks |
 | `/oauth/register`, `/oauth/authorize`, `/oauth/token` | Registration, approval and tokens |
 | `/.well-known/oauth-authorization-server` | Discovery |
 | `/.well-known/oauth-protected-resource`, also with `/mcp` or `/mcp/runbooks` appended | Discovery |
@@ -45,12 +45,16 @@ add `-f compose.mcp.yaml` after `-f compose.test.yaml`.
 | Tool | Inputs and behavior |
 | --- | --- |
 | `get_status_summary` | No arguments. Returns the six status counts of the approved nodes. |
+| `list_servers` | Optional `offset`. Returns 50 of the allowed nodes at a time with their names, types and status, and their current values if usage is allowed. |
+| `get_usage_history` | `server`, a name from `list_servers`, and optional `from` and `to`. Returns up to 60 points for CPU, memory, disk and network. The default is the last 24 hours. |
+| `list_events` | Optional `server`, `from`, `to` and `offset`. Returns 20 events at a time, the latest first. The default is the last 7 days. |
+| `get_report` | `report` (`week` or `month`) and an optional `day` in it, and `offset` for more servers. Returns the part about the allowed nodes. The default is the latest one. |
 | `search_runbooks` | Optional `query` and decimal string `offset`. Returns at most 20 titles with opaque references and a `next` offset. |
 | `read_runbook` | A current `ref` from search. Returns the title and visible sections. |
 | `create_runbook` | Plain `title` and `text`, with blank lines between paragraphs. Creates a planned task linked to every selected runbook node. |
 | `update_runbook` | Current `ref`, exact `before` and replacement `after`. Changes one unique, plain, top-level paragraph. Search again after edits or permission changes. |
 
-`/mcp` offers `get_status_summary` only. `/mcp/runbooks` adds the runbook tools that the owner has allowed. The two
+`/mcp` offers `get_status_summary` only. `/mcp/runbooks` adds the monitoring and runbook tools that the owner has allowed. The two
 resources have separate discovery, approval and token audiences, and neither accepts an API key.
 
 Both writes require the advertised `mode` (`propose` or `direct`) and a unique `request_id` of 8–80 letters, digits,
@@ -61,6 +65,19 @@ request on purpose, keep the original ID and payload.
 After an applied creation, check `searchInclusion` before looking for the new runbook. With `automatic`, search includes
 it while it meets the scope and content checks. With `review_required`, the owner has to review it and apply the
 permissions again. A missing search result is not a reason to create another copy.
+
+## What monitoring clients see
+
+- Only the nodes that the owner selected, by name. Two nodes with the same name get a number. Other nodes appear only as a
+  count, and asking for one by name gives the same answer as a name that does not exist.
+- Names are cut to 64 characters on one line, and IP and MAC addresses in them are replaced by `(address)`. They are data
+  that others may have written, and the tools tell the client so.
+- No addresses, check targets, original error messages or disk contents. Process names need a permission of their own.
+- Times have the offset of the time zone that the reports use.
+
+Each connection can call these tools 30 times a minute, apart from the limit for the other tools. Wrong arguments and a
+missing permission are answered with `result.isError: true` and a sentence that says what to change. Audit entries keep
+the connection, tool and time for 30 days.
 
 ## What runbook clients see
 
@@ -92,14 +109,14 @@ callback identifies a local process only.
 
 | Response from `/mcp` or `/mcp/runbooks` | What to check |
 | --- | --- |
-| 200 · `result.isError: true` | The runbook tool could not complete the request. Check the permissions, refresh the tool list and review the document and AI change history. This response does not tell whether a document exists. |
+| 200 · `result.isError: true` | The tool could not complete the request. For the monitoring tools, the text says why. For the runbook tools, check the permissions, refresh the tool list and review the document and AI change history. This response does not tell whether a document exists. |
 | 400 · `-32020` | The version and method headers must match the JSON body. A tool call also needs a matching `Mcp-Name`. Check for duplicate or stripped headers at the proxy. |
 | 400 · `-32022` | Select a revision from the supported versions in the response. |
 | `-32602` · 400 or legacy 200 | Check tool names and arguments against the latest tool list. Check client capabilities in `params._meta` for 2026 requests. |
 | 401 | Sign in, or check whether the grant expired, was paused or was revoked. |
 | 405 | Send a POST. Dorack does not open a standalone GET stream. |
 | 415 | Send JSON with `Content-Type: application/json`. |
-| 429 | The connection reached its limit of six calls a minute. |
+| 429 | The connection reached its limit of six calls a minute. The monitoring tools do not count towards it. |
 
 Keep tokens, headers and request bodies out of logs and support messages.
 

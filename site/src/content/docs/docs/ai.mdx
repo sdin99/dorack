@@ -1,17 +1,18 @@
 ---
 title: AI connections
-description: How to connect AI apps such as Claude and Codex to Dorack, and choose which nodes and runbooks they can use.
+description: How to connect AI apps such as Claude and Codex to Dorack, and choose which nodes, monitoring and runbooks they can use.
 ---
 
 import Shot from "../../../components/Shot.astro";
 
-Connect an AI app such as Claude or Codex over remote MCP so that it can check the status of your nodes and
-read or write runbooks. External access is off by default: [set up the server](#set-up-the-server) first, then
+Connect an AI app such as Claude or Codex over remote MCP so that it can check the status and the
+history of your nodes and read or write runbooks. External access is off by default: [set up the server](#set-up-the-server) first, then
 [connect an app](#connect-an-app).
 
 | Task | When you connect |
 | --- | --- |
 | Read the status counts of the nodes you choose | Allowed once you approve the connection |
+| Read usage, events and reports | Off. You [allow it separately](#monitoring-permissions) after connecting. |
 | Search, read, create and edit runbooks | Off. You [allow it separately](#runbook-permissions) after connecting. |
 
 A status check returns only the number of nodes in each status, such as healthy, warning and error. It does not
@@ -173,8 +174,8 @@ shows **Not ready to connect**, open each item in the list to see the setting it
 ## Connect an app
 
 1. Choose the app in **Settings → AI connections**.
-2. To use runbooks too, select **Status summary + runbooks**. It has a different address, so changing this later
-   means connecting again.
+2. To use the monitoring or runbooks too, select **With monitoring and runbooks**. It has a different address, so
+   changing this later means connecting again.
 3. Add the address or run the command that Dorack shows, then sign in from the app.
 4. [Approve the connection](#approve-a-connection) in the Dorack page that opens in the browser.
 
@@ -222,9 +223,40 @@ Nodes that you add later are not included. If you choose a single node, the coun
 To check the connection, ask the app: "Get the status summary of the nodes I approved in Dorack." Each connection
 can make 6 requests a minute.
 
+## Monitoring permissions
+
+You can allow this only for apps connected with **With monitoring and runbooks**. An app that you connected with **Status
+summary + runbooks** before does not have to connect again. Open **Settings → AI connections → My connections** and
+select **Monitoring permissions** on the connection.
+
+| Permission | What the AI can read |
+| --- | --- |
+| **Usage** | Current values and history of CPU, memory, disk and network |
+| **Events and reports** | Lost connections, restarts, maintenance, failed checks with possible causes, and [weekly and monthly reports](/docs/monitoring/#reports) |
+| **Process names** | Names of the processes that used the most resources. This needs one of the other two. |
+
+<Shot name="ai-monitoring" alt="Monitoring permissions with usage, events and reports turned on and three servers selected" />
+
+1. Choose what the AI can read, and the servers. You can choose only from the nodes that you shared when you approved
+   the connection.
+2. Select **Enter password and apply** and enter your current password.
+3. Refresh the tool list in the AI app or start a new conversation. Then ask, for example, "Read last week's report in
+   Dorack and tell me what I should check."
+
+- The names and values of other servers are not sent. If one of them failed along with a server that you selected, the
+  AI only learns how many did. Servers that you add later are not included.
+- IP addresses, connection details and original error messages are not sent. An IP address in the name of a server or a
+  process is replaced by `(address)`. A domain in a name is sent as it is.
+- Each connection can read 30 times a minute. **Reads** shows what it read in the last 30 days.
+
+:::caution[A name can hide an instruction]
+Someone else may have chosen the name of a server or a process, and the AI may follow what it says. For a connection
+that reads the monitoring, it is safer to keep runbook permissions on **Propose**.
+:::
+
 ## Runbook permissions
 
-You can allow runbooks only for apps connected with **Status summary + runbooks**. Open **Settings → AI
+You can allow runbooks only for apps connected with **With monitoring and runbooks**. Open **Settings → AI
 connections → My connections** and select **Runbook permissions** on the connection.
 
 | Permission | What the AI can do |
@@ -259,6 +291,7 @@ After you change permissions, refresh the tool list in the AI app or start a new
 | --- | --- |
 | Pause one connection | Select **Pause connection** under **My connections**. To use it again, sign in from the app and approve it again. |
 | Remove one connection for good | Select **Revoke permanently** under **My connections**. |
+| Block the monitoring only | Select **Turn all off** in **Monitoring permissions**. Status checks keep working. |
 | Block runbooks only | Select **Disable runbook access** in **Runbook permissions**. Status checks keep working. |
 | Block all external access | Select **Stop external reads**. This stops every AI connection and [API key](/docs/api/). |
 
@@ -279,6 +312,7 @@ domain from the proxy.
 | The approval page says that the request expired | A request is valid for 10 minutes. Sign in from the app again. |
 | A connection that worked returns `401` | Its period ended or it was stopped. Sign in from the app again. |
 | `429` | The connection made more than 6 requests in a minute. Try again shortly. |
+| The monitoring tools are missing | You applied the **Monitoring permissions**, and the app is not connected with **Status summary**. Then refresh the tool list. |
 
 The inputs of each tool and the supported MCP versions are listed in
 [AI-CONNECTIONS.md](https://github.com/sdin99/dorack/blob/main/AI-CONNECTIONS.md) in the repository.
