@@ -104,11 +104,11 @@ const mean = (values: (number | null)[]) => { const known = values.filter(value 
 /** The average between every two of these times. */
 const between = (hours: Hour[], of: "cpu" | "mem", bounds: number[]) => bounds.slice(0, -1).map((from, i) => mean(hours.filter(one => one.at >= from && one.at < bounds[i + 1]).map(one => one[of])));
 
-/** The process that used the most, as far as that is still there. Only for a server that may say so. */
-async function topOf(uid: string, of: "cpu" | "mem", from: number, to: number) {
-  const [row] = await db.execute<{ name: string }>(sql`SELECT left(p->>'name', 64) AS name FROM monitoring.processes, jsonb_array_elements(list) p
-    WHERE node_uid = ${uid} AND at >= ${stamp(from)} AND at < ${stamp(to)} GROUP BY 1 ORDER BY sum((p->>${sql.raw(of === "cpu" ? "'cpu'" : "'memory'")})::float8) DESC NULLS LAST LIMIT 1`);
-  return row?.name || undefined;
+/** The processes that used the most, as far as that is still there. Only for a server that may say so. */
+export async function busiest(uid: string, of: "cpu" | "mem", from: number, to: number, limit = 1) {
+  const rows = await db.execute<{ name: string }>(sql`SELECT left(p->>'name', 64) AS name FROM monitoring.processes, jsonb_array_elements(list) p
+    WHERE node_uid = ${uid} AND at >= ${stamp(from)} AND at < ${stamp(to)} GROUP BY 1 ORDER BY sum((p->>${sql.raw(of === "cpu" ? "'cpu'" : "'memory'")})::float8) DESC NULLS LAST LIMIT ${limit}`);
+  return rows.map(row => row.name).filter(Boolean);
 }
 
 // Below each other, as in the inventory. Those that are archived by now come last.
@@ -198,7 +198,7 @@ export async function reportOf(period: Period, zone: string, now = Date.now()): 
     const bins = ({ from, to }: Span, days: number[]) => step ? Array.from({ length: Math.ceil((to - from) / step) + 1 }, (_, i) => Math.min(to, from + i * step)) : days;
     const day = sinceWhen(between(own, of, [from - DAY, ...midnights]), change.from, change.mean), since = day === null ? null : midnights[day];
     const round = (values: (number | null)[]) => values.map(value => value === null ? null : Math.round(value));
-    changes.push({ uid, name: nameOf.get(uid) ?? "", of, ...change, since, ...(change.mean > change.from && { top: await topOf(uid, of, since ?? from, to) }),
+    changes.push({ uid, name: nameOf.get(uid) ?? "", of, ...change, since, ...(change.mean > change.from && { top: (await busiest(uid, of, since ?? from, to))[0] }),
       now: round(between(own, of, bins(period, midnights))), before: round(between(own, of, bins(last, daysOf(last, zone)))) });
   }
 

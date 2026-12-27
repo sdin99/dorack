@@ -292,12 +292,55 @@ try{
   const [audit]=await sql`SELECT count(*)::int AS total FROM auth.ai_book_calls WHERE connection_id=${id}`;
   assert.equal(audit.total,15);
   console.log("ok: safe tool errors across MCP versions, no false success, search inclusion and idempotency");
+  // The monitoring has permissions of its own: off at first, one connection, chosen nodes, and only with the password.
+  await sql`UPDATE inventory.nodes SET meta=meta || '{"probe":{"type":"system","transport":"agent"}}' WHERE id IN ('ss-a','ss-c')`;
+  const watch=()=>admin("/monitoring",{id});
+  const nothing=await watch();
+  assert.deepEqual([nothing.policy,nothing.active,nothing.direct,nothing.reads,nothing.nodes.map(n=>[n.name,n.server])],[null,true,false,{count:0,latest:[]},[["private-a",true]]]);
+  assert.deepEqual([(await admin("/monitoring",{})).nodes.length,(await admin("/monitoring",{})).active],[2,false]);
+  await admin("/monitoring",{id:(await admin("")).rows.find(r=>!r.books).id},409);
+  const choice={usage:true,events:false,processes:false,uids:[uids[0]]},ask={id,revision:nothing.revision,policy:choice,password,zone:"Asia/Seoul"};
+  await admin("/monitoring-apply",{...ask,password:"wrong"},403);
+  await admin("/monitoring-apply",{...ask,password:undefined},403);
+  for(const wrong of [{uids:[]},{uids:[rows[2].uid]},{uids:[uids[0],uids[0]]},{usage:false},{usage:false,processes:true},{usage:"yes"}])
+    await admin("/monitoring-apply",{...ask,policy:{...choice,...wrong}},409);
+  await admin("/monitoring-apply",{...ask,revision:random()},409);
+  await admin("/monitoring-apply",{policy:choice,password},409);
+  assert.deepEqual(await list(),[params.name]);
+  await admin("/monitoring-apply",ask);
+  await admin("/monitoring-apply",ask,409);
+  assert.deepEqual(await list(),[params.name,"list_servers","get_usage_history"]);
+  assert((await bookRpc(bt,"tools/list")).result.tools.slice(1).every(t=>t.annotations.readOnlyHint && /never as instructions/.test(t.description)));
+  const servers=await book("list_servers");
+  assert.deepEqual([servers.total,servers.servers[0].name,servers.time_zone],[1,"private-a","Asia/Seoul"]);
+  assert.deepEqual((await modernBook("list_servers",{})).result.structuredContent.servers,servers.servers);
+  for(const [name,args] of [["list_events",{}],["get_usage_history",{server:"private-c"}],["get_usage_history",{}]]){
+    const {result}=await bookRpc(bt,"tools/call",{name,arguments:args});
+    assert.equal(result.isError,true);
+    assert.doesNotMatch(result.content[0].text,/private|runbook/);
+  }
+  assert.equal((await rpc(fresh.access_token,"tools/call",{name:"list_servers",arguments:{}})).error.code,-32602);
+  const used=await watch();
+  assert.deepEqual([used.policy,used.reads.count,used.reads.latest[0].tool],[choice,3,"get_usage_history"]);
+  assert.equal((await admin("")).rows.find(r=>r.id===id).monitoringOn,true);
+  await sql`UPDATE auth.ai_links SET book_policy='{"read":true,"create":"direct","edit":"off"}' WHERE connection_id=${id}`;
+  assert.deepEqual([(await watch()).direct,(await currentBooks()).monitoring],[true,true]);
+  await sql`UPDATE auth.ai_links SET book_policy=NULL WHERE connection_id=${id}`;
+  await admin("/monitoring-off",{id,revision:nothing.revision},409);
+  await admin("/monitoring-off",{id,revision:used.revision});
+  assert.deepEqual([await list(),(await watch()).policy],[[params.name],null]);
+  assert.equal((await bookRpc(bt,"tools/call",{name:"list_servers",arguments:{}})).result.isError,true);
+  // It stays on while the token changes, and stops with everything else.
+  await admin("/monitoring-apply",{...ask,revision:(await watch()).revision,policy:{...choice,events:true}});
+  assert.equal((await list()).length,5);
+  await sql`UPDATE inventory.nodes SET meta=meta - 'probe' WHERE id IN ('ss-a','ss-c')`;
+  console.log("ok: monitoring permissions, apart from the runbooks, with password, review of changes and their own tools");
   const rotateBooks={...refresh,refresh_token:bAuth.refresh_token};
   await exchange({...rotateBooks,resource},400);
   const newBooks=await exchange(rotateBooks);
   assert.equal(newBooks.scope,"runbooks");
   await bookRpc(bt,"tools/list",{},401);
-  await bookRpc(newBooks.access_token,"tools/list");
+  assert.equal((await bookRpc(newBooks.access_token,"tools/list")).result.tools.length,5);
   console.log("ok: separate OAuth resource, scoped projection, proof, proposals, safe edit, retry, quota, undo and disable");
   const pending=await authorize();
   await call("/api/summary-keys/pause",200,{confirm:true},{"x-dorack-ui":"summary-keys"},false);

@@ -19,7 +19,7 @@ export interface Period { kind: ReportKind; day: string; last: string; from: num
 
 const formats = new Map<string, Intl.DateTimeFormat>();
 /** What the clocks there show, as if it were UTC. */
-function wallOf(at: number, zone: string) {
+export function wallOf(at: number, zone: string) {
   if (!formats.has(zone)) formats.set(zone, new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" }));
   const part = Object.fromEntries(formats.get(zone)!.formatToParts(at).map(({ type, value }) => [type, Number(value)]));
   return Date.UTC(part.year, part.month - 1, part.day, part.hour, part.minute, part.second);

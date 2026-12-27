@@ -12,6 +12,7 @@ import { decodeMcp, legacy, supportedVersions } from "../lib/mcp-protocol.js";
 import { SUMMARY_POLICY_VERSION, SUMMARY_SCOPE } from "../lib/status-summary.js";
 
 import { bookTools, callBook } from "../runbooks/mcp.js";
+import { callMonitoring, isMonitoringTool, monitoringTools } from "../usage/mcp.js";
 
 const booksPath = "/mcp/runbooks";
 const booksScope = "runbooks";
@@ -196,9 +197,14 @@ async function rpc(c: Context) {
         ? serverInfo : { name: serverInfo.name, version: serverInfo.version } });
     }
     case "ping": return result({});
-    case "tools/list": return result({ tools: [tool,...(books ? await bookTools(hash(token)) : [])], ...(modern ? cache : {}) });
+    case "tools/list": return result({ tools: [tool,...(books ? [...await bookTools(hash(token)), ...await monitoringTools(hash(token))] : [])], ...(modern ? cache : {}) });
     case "tools/call": {
       const args = params.arguments;
+      if (books && isMonitoringTool(params.name)) {
+        const read = await callMonitoring(hash(token), params.name, args, () => !!endpoint());
+        return result("data" in read ? { content: [{ type: "text", text: JSON.stringify(read.data) }], structuredContent: read.data }
+          : { isError: true, content: [{ type: "text", text: read.error }] });
+      }
       if (books && params.name !== tool.name) {
         const data = await callBook(hash(token),params.name,args,()=>!!endpoint());
         if (data === "limited") return c.body(null,429);

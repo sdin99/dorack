@@ -9,14 +9,15 @@ import { GuardSettings } from "./SettingsGuard";
 import { McpPreview } from "./McpPreview";
 import { useMcp } from "./McpScope";
 import { AiScope, type ScopeReview } from "./AiScope";
+import { AiMonitoring } from "./AiMonitoring";
 import { AiRunbooks } from "./AiRunbooks";
 import "./AiConnections.css";
 
-type Link = { books: boolean; booksOn: boolean; proposals: number; id: string; app: string; uids: string[]; last: string | null; expires: string;
+type Link = { books: boolean; booksOn: boolean; monitoringOn: boolean; proposals: number; id: string; app: string; uids: string[]; last: string | null; expires: string;
   pending: boolean; deadline: string; paused: boolean; suspended: boolean; revoked: boolean };
 type State = { endpoint: string | null; missing: string[]; generation: number; locked: boolean; rows: Link[] };
 type RequestInfo = { books: boolean; app: string; callback: string; deadline: string };
-type Page = "choose" | "books" | "manage" | "claude" | "codex" | "code" | "scope" | "demo" | "stop" | "unlock" | "revoke" | "pc";
+type Page = "choose" | "books" | "monitoring" | "manage" | "claude" | "codex" | "code" | "scope" | "demo" | "stop" | "unlock" | "revoke" | "pc";
 const primary = "settings-btn settings-btn--primary";
 const danger = "settings-btn mc-danger";
 const withStatus: Page[] = ["choose", "claude", "codex", "code", "pc", "manage"];
@@ -28,7 +29,10 @@ async function api<T>(path = "", body?: object): Promise<T> {
     headers: { "X-Dorack-UI": "ai", ...(body && { "Content-Type": "application/json" }) },
     body: body ? JSON.stringify(body) : undefined,
   });
-  if (!res.ok) throw new Error(res.status === 409 ? "changed" : "error");
+  if (!res.ok) {
+    const { error } = await res.json().catch(() => ({})) as { error?: string };
+    throw new Error(res.status === 409 ? "changed" : error === "reauth" || error === "limit" ? error : "error");
+  }
   return res.json();
 }
 
@@ -110,8 +114,8 @@ function Setup({ app, url: endpoint, ready }: { app: keyof typeof apps; url: str
   </>;
 }
 
-function LinkRow({ row, action, busy, books }: {
-  row: Link; books: () => void; action: (kind: "pause" | "revoke") => void; busy: boolean;
+function LinkRow({ row, action, busy, permissions }: {
+  row: Link; permissions: (of: "books" | "monitoring") => void; action: (kind: "pause" | "revoke") => void; busy: boolean;
 }) {
   const { t, label, time } = useMcp();
   const state = row.revoked ? label("revoked") : row.suspended ? t("ai.suspended")
@@ -123,7 +127,9 @@ function LinkRow({ row, action, busy, books }: {
       <small>{state} · {row.last ? label("last") + " " + time(Date.parse(row.last)) : label("noReads")}</small>
     </div>
     <div className="ai-buttons">
-      {row.books && <button className="settings-btn" disabled={busy} onClick={books} data-testid="ai-link-books">
+      {row.books && <button className="settings-btn" disabled={busy} onClick={() => permissions("monitoring")} data-testid="ai-link-monitoring">
+        {t("aiMonitoring.title")} · {t(row.monitoringOn ? "aiMonitoring.on" : "aiMonitoring.off")}</button>}
+      {row.books && <button className="settings-btn" disabled={busy} onClick={() => permissions("books")} data-testid="ai-link-books">
         {t("books.title")} · {t(row.booksOn ? "books.on" : "books.off")}
         {!!row.proposals && " · " + t("books.pending") + " " + row.proposals}</button>}
       {!row.paused && !row.revoked && !row.suspended &&
@@ -204,7 +210,8 @@ export function AiConnections({ backSlot }: { backSlot: HTMLElement | null }) {
   const ready = !!url && !info.locked;
   const status = <Status info={info} unlock={ticket ? undefined : () => open("unlock")} />;
   const app = page === "claude" || page === "codex" || page === "code" ? page : null;
-  const toManage = (page === "books" && selected) || ["unlock", "stop", "revoke"].includes(page);
+  const ofLink = (page === "books" || page === "monitoring") && selected;
+  const toManage = ofLink || ["unlock", "stop", "revoke"].includes(page);
   const back = () => guard(() => open(toManage ? "manage" : "choose"));
   return <section ref={root} className="sk mc ai-settings" data-testid="ai-connect"
     data-leave={busy ? "busy" : undefined}>
@@ -215,7 +222,7 @@ export function AiConnections({ backSlot }: { backSlot: HTMLElement | null }) {
       {app && <button className="settings-btn" onClick={() => open("manage")}>{t("ai.manage")}</button>}
     </div>}
     {error && <p role="alert" className="settings-err">{t("ai." + error)}</p>}
-    {page !== "choose" && (withStatus.includes(page) || (!ready && (ticket || (page === "books" && selected)))) && status}
+    {page !== "choose" && (withStatus.includes(page) || (!ready && (ticket || ofLink))) && status}
     {page === "choose" && <>
       <div className="sk-top ai-title"><h2 tabIndex={-1}>{t("mcp.title")}</h2>
         <GuideLink page="ai/" />
@@ -235,16 +242,18 @@ export function AiConnections({ backSlot }: { backSlot: HTMLElement | null }) {
       </div>
       <div className="ai-buttons ai-choices"><button className={primary} data-testid="ai-scope" onClick={() => open("scope")}>
         {t("ai.scope")}</button>
-        <button className="settings-btn" data-testid="ai-books" onClick={() => {
+        {(["monitoring", "books"] as const).map(of => <button key={of} className="settings-btn" data-testid={"ai-" + of} onClick={() => {
           const links = info.rows.filter(item => item.books && !item.revoked);
           if (links.length > 1) return open("manage");
-          setSelected(links[0]?.id ?? ""); open("books");
-        }}>{t("books.title")}</button>
+          setSelected(links[0]?.id ?? ""); open(of);
+        }}>{t(of === "books" ? "books.title" : "aiMonitoring.title")}</button>)}
         <button className="settings-btn" data-testid="ai-pc" onClick={() => open("pc")}>{t("ai.pc")}</button>
       </div>
       <div className="ai-emergency"><button className={danger} onClick={() => open("stop")}>{label("stop")}</button></div>
     </>}
     {page === "books" && <AiRunbooks id={selected || undefined} api={api}
+      link={info.rows.find(item=>item.id===selected)} update={() => void state.refetch()} />}
+    {page === "monitoring" && <AiMonitoring id={selected || undefined} api={api}
       link={info.rows.find(item=>item.id===selected)} update={() => void state.refetch()} />}
     {app && <Setup key={app} app={app} url={url} ready={ready} />}
     {page === "pc" && <>
@@ -291,14 +300,16 @@ export function AiConnections({ backSlot }: { backSlot: HTMLElement | null }) {
       </div>
       {!info.rows.length && <p>{t("ai.noRecords")}</p>}
       {info.rows.some(row => !row.books) && <p>{t("books.reconnect")}</p>}
-      {info.rows.map(row => <LinkRow key={row.id} row={row} books={() => { setSelected(row.id); open("books"); }} busy={busy} action={kind => {
+      {info.rows.map(row => <LinkRow key={row.id} row={row} permissions={of => { setSelected(row.id); open(of); }} busy={busy} action={kind => {
         if (kind === "revoke") { setSelected(row.id); open(kind); }
         else void run(async () => { await api("/pause", { id: row.id }); await refresh(); }, "unconfirmed");
       }} />)}
       {info.rows.some(row => row.paused) && <p>{t("ai.paused")}</p>}
       <p>{label("readHint")}</p>
       <section className="sk-block"><h3>{t("ai.first")}</h3><p>{t("ai.askHelp")}</p>
-        <div className="ai-text">{t("ai.ask")}</div><Copy title={t("ai.copyAsk")} text={t("ai.ask")} /></section>
+        <div className="ai-text">{t("ai.ask")}</div><Copy title={t("ai.copyAsk")} text={t("ai.ask")} />
+        {info.rows.some(row => row.monitoringOn) && <><p>{t("aiMonitoring.askHelp")}</p>
+          <div className="ai-text" data-testid="ai-ask-monitoring">{t("aiMonitoring.question")}</div><Copy title={t("ai.copyAsk")} text={t("aiMonitoring.question")} /></>}</section>
     </>}
     {["stop","revoke","unlock"].includes(page) && <>
       <h2>{page === "stop" ? label("stop") : t("ai." + page)}</h2>

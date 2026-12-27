@@ -204,6 +204,13 @@
       "when": 1798470000000,
       "tag": "0028_report_mails",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798480000000,
+      "tag": "0029_ai_monitoring",
+      "breakpoints": true
     }
   ]
 }

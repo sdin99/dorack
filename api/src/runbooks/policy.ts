@@ -4,6 +4,7 @@ import type { Tx } from "../lib/software-links.js";
 import { SUMMARY_POLICY_VERSION, SUMMARY_SCOPE, uidPattern } from "../lib/status-summary.js";
 import { summaryState } from "../lib/summary-control.js";
 import { excerpt, fingerprint, record, unsafe } from "./excerpt.js";
+import type { WatchPolicy } from "../usage/ai-view.js";
 import type { RunbookRow } from "./loader.js";
 import { synchronized, targets } from "./versions.js";
 
@@ -15,11 +16,13 @@ export type Policy = {
 export type Link = {
   id: string; revision: string; policy: Policy | null; uids: string[]; generation: number;
 };
+/** The same connection, and what it may read of the monitoring. */
+export type ActiveLink = Link & { watch: WatchPolicy | null; watchRevision: string };
 type Draft = { uid: string; revision: string; snapshot: RunbookRow };
 export type Document = Draft & { ref: string; sections: {title: string; text: string}[] };
 
 const mode = (v: unknown): v is Mode => v === "off" || v === "direct" || v === "propose";
-function ids(v: unknown): v is string[] {
+export function ids(v: unknown): v is string[] {
   return Array.isArray(v) && v.length <= 10000 && new Set(v).size === v.length &&
     v.every(s => typeof s === "string" && uidPattern.test(s));
 }
@@ -36,8 +39,9 @@ export function parsePolicy(input: unknown, allowed: string[]): Policy | null {
 
 // An AI credential is never accepted by the session-management endpoints.
 export async function activeLink(tx: Tx, who: { token: string } | { owner: string; id: string }, lock = true) {
-  const [row] = await tx.execute<Link>(sql`
-    SELECT g.id, g.node_uids AS uids, l.generation, l.book_revision AS revision, l.book_policy AS policy
+  const [row] = await tx.execute<ActiveLink>(sql`
+    SELECT g.id, g.node_uids AS uids, l.generation, l.book_revision AS revision, l.book_policy AS policy,
+      l.watch_policy AS watch, l.watch_revision AS "watchRevision"
     FROM auth.mcp_connections g JOIN auth.ai_links l ON l.connection_id=g.id
     JOIN auth.users u ON u.id=g.issuer_id
     JOIN auth.summary_control s ON s.id=1 AND s.stop_generation=l.generation
@@ -53,6 +57,10 @@ export async function activeLink(tx: Tx, who: { token: string } | { owner: strin
 export async function verify(tx: Tx, link: Link, who: Parameters<typeof activeLink>[1]) {
   if ((await summaryState(tx, "share")).stopGeneration !== link.generation ||
       (await activeLink(tx, who, false))?.revision !== link.revision) throw Error("changed");
+}
+export async function verifyWatch(tx: Tx, link: Pick<ActiveLink, "generation" | "watchRevision">, who: Parameters<typeof activeLink>[1]) {
+  if ((await summaryState(tx, "share")).stopGeneration !== link.generation ||
+      (await activeLink(tx, who, false))?.watchRevision !== link.watchRevision) throw Error("changed");
 }
 
 export async function inventory(tx: Tx) {
