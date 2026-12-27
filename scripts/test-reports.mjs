@@ -1,6 +1,7 @@
 // Pure rules only: run after the api build. Which days a report covers, what it tells, and how that reads.
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
+import { reportMail } from "../api/dist/notify/report-mail.js";
 import { addDays, before, dayAt, daysOf, diskChange, dueAt, eventChanges, momentOf, onlyFor, periodOf, ranked, sinceWhen, usageChange } from "../api/dist/usage/report-rules.js";
 import { eventNote, gapsText, periodName, signed, sizeOf, told } from "../api/dist/usage/report-text.js";
 const HOUR = 3_600_000, DAY = 24 * HOUR, iso = at => new Date(at).toISOString().slice(0, 16), seoul = "Asia/Seoul";
@@ -109,7 +110,53 @@ const report = { servers: [server("nas", 1), server("m", 1)], deaf: 0, eventCoun
 const nas = onlyFor(report, uid => uid === "nas"), media = onlyFor(report, uid => uid === "m");
 assert.ok(!/media-01|web-01|secret/.test(JSON.stringify(nas)) && !/"nas"|web-01/.test(JSON.stringify(media)));
 assert.deepEqual([nas.events[0].unnamed, nas.eventCount, media.events[0].cause], [2, 1, { key: "above", sure: true }]);
-assert.equal(told(nas.changes[0], nas, about("ko")).lines.at(-1), "함께 실패: 이름을 볼 수 없는 노드 2개");
+assert.equal(told(nas.changes[0], nas, about("ko")).lines.at(-1), "함께 실패: 그 밖의 노드 2개");
+
+// ── As a mail ──
+{
+  const levels = { cpu: { mean: 21.6, max: 80, by: 3 }, mem: { mean: 62, max: 91, by: 14 }, disk: { name: "/backup", used: 89, by: 2 } };
+  const sample = { ...report, servers: [{ ...server("nas", 1), ...levels }, server("m", .5)], changes: [{ uid: "nas", name: "nas", ...full }, { uid: "nas", name: "nas", ...usage }, ...report.changes.slice(0, 1)] };
+  const write = (content, lang = "ko", more = {}) => reportMail(content, about(lang), { id: "r1", name: "관리자 메일", url: "https://dorack.example.com/monitoring/reports?report=r1", madeAt: at, ...more }), mail = write(sample);
+  assert.equal(mail.subject, "[도락] 주간 리포트 12월 14일 ~ 20일: 달라진 것 3건");
+  assert.equal(mail.text, `12월 14일 ~ 20일
+주간 리포트 · 서버 2대
+
+달라진 것 3건
+
+* nas의 디스크가 1월 30일쯤 가득 찰 것으로 예상됩니다
+  /backup 사용률은 89%이고 37\u00a0GB 남았습니다. 최근 30일 동안 하루에 0.27%p씩 늘었습니다.
+
+* nas의 메모리 평균이 48%에서 62%로 늘었습니다
+  12월 16일 (수)부터 높아졌습니다. 그 전 4주 평균은 47%입니다.
+
+* nas의 연결이 5분 동안 끊겨 다른 노드 2개의 검사도 실패했습니다
+  12월 18일 (금) 03:24에 시작해 5분 뒤에 정상으로 돌아왔습니다. 그 사이에 서버를 다시 시작했습니다. 함께 실패: media-01, web-01 Immich
+  원인 후보: 메모리 부족 (가능성)
+
+서버별 사용량
+- nas: CPU 평균 22%, 메모리 평균 62% (+14), 디스크 89%
+- m: CPU 평균 –, 메모리 평균 –, 디스크 –
+
+이벤트 2건 · 연결 끊김 2
+
+평균은 기록이 있는 시간만으로 계산했습니다. 기록이 빠진 서버: m 50%.
+
+도락에서 리포트 보기: https://dorack.example.com/monitoring/reports?report=r1
+
+--\x20
+도락의 '관리자 메일' 연결에서 보냈습니다. 설정 → 외부 알림에서 바꿀 수 있습니다.`);
+  assert.ok(mail.html.includes('width="89%"') && !/postgres|<img|<svg|<script|class=/.test(mail.html) && !mail.text.includes("postgres"), "no pictures, no names of processes");
+  assert.deepEqual([mail.about, write(sample, "en").subject.replace(/\s/g, " ")], [{ id: "r1" }, "[Dorack] Weekly report December 14 – 20: 3 changes"]);
+  const quiet = write({ ...sample, changes: [], events: [], eventCount: 0 }, "ko", { url: undefined });
+  assert.ok(quiet.subject.endsWith(": 크게 달라진 서버가 없습니다") && !/<a |이벤트/.test(quiet.html));
+  // Names come from the inventory. They are text, however they look.
+  const sly = '</td><script>x</script><img src="//example.com">\r\nBcc: x@example.com', tricky = write({ ...sample, servers: [server(sly, 1)], changes: [{ uid: "x", name: sly, ...full, disk: sly }] }, "ko", { name: sly });
+  assert.ok(!/<script|<img/.test(tricky.html) && !/[\r\n]/.test(tricky.subject));
+  // Mail services cut off what is too long. The page has all of it.
+  const many = { ...sample, servers: line(128, i => ({ ...server("server-with-a-long-name-" + i, 1), ...levels })), changes: line(30, () => ({ uid: "nas", name: "nas", ...full })), eventCount: 140 }, long = write(many), size = Buffer.byteLength(long.html);
+  assert.ok(size < 18_000, size + " bytes");
+  assert.ok(long.html.includes("서버 108대는 도락에서") && long.html.includes("25건") && long.html.includes("이벤트 140건</b></p>"), "how many of each kind is not known");
+}
 
 // ── As a runbook ──
 // The page takes these rules from their source. Here they are built already.

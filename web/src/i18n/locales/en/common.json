@@ -1963,7 +1963,21 @@
       "timeoutMail": "The mail server did not answer in time. Check that the encryption matches the port.",
       "limitedMail": "The mail server has reached its sending limit. Dorack tries again within an hour.",
       "unreadable": "The saved connection cannot be decrypted. If DORACK_AUTH_SECRET has changed, enter it again.",
-      "baseUrl": "Enter an address without a path, such as https://dorack.example.com."
+      "baseUrl": "Enter an address without a path, such as https://dorack.example.com.",
+      "gets": "Choose at least one thing to receive."
+    },
+    "gets": {
+      "choose": "Choose what to receive",
+      "title": "What to receive",
+      "alerts": "Alerts",
+      "alertsHint": "Sent as soon as a node stops answering or recovers.",
+      "week": "Weekly report",
+      "weekHint": "Sent every Monday at {{time}}.",
+      "month": "Monthly report",
+      "monthHint": "Sent on the first of each month at {{time}}.",
+      "off": "Reports are switched off. They are sent once you switch them on in Settings → Monitoring.",
+      "allHint": "Alerts and reports cover every node.",
+      "someHint": "Alerts and reports cover only nodes that have at least one of the chosen tags."
     }
   },
   "agent": {
@@ -2773,7 +2787,8 @@
       "reportHint": "Every Monday and on the first of each month, Dorack sums up the time before. Reports stay even after the records are gone.",
       "hour": "Time of the report",
       "hourHint": "Days begin and end in the time zone {{zone}}.",
-      "useZone": "Use {{zone}} instead"
+      "useZone": "Use {{zone}} instead",
+      "reportMail": "To get them by email, choose the reports in an email connection under Notifications."
     },
     "report": {
       "list": "Reports",
@@ -2837,6 +2852,17 @@
         "lastMonth": "Month before",
         "event": "When it did not answer, and the checks that failed along with it",
         "often": "When it happened"
+      },
+      "mail": {
+        "open": "Send by email",
+        "choose": "Choose the email connection that gets this report.",
+        "tagged": "only nodes with {{tags}}",
+        "hint": "The mail has the names of the servers, their usage and the events. It has no IP addresses and no names of processes.",
+        "none": "There is no email connection yet. Add one under Notifications to send reports.",
+        "send": "Send",
+        "sending": "Sending…",
+        "sent": "Sent with the connection \"{{name}}\".",
+        "nothing": "Not sent: no node in this report has a tag that this connection covers."
       }
     }
   },

@@ -1187,8 +1187,8 @@ function MonitoringRoute({ onOpenRunbook, tab, ...actions }: Omit<React.Componen
 }) {
   const navigate = useNavigate();
   const background = useLocation();
-  const onSettings = () => navigate("/settings/monitoring", { state: { background } });
-  if (tab === "report") return <ReportPage onClose={actions.onClose} onRunbook={onOpenRunbook} onSettings={onSettings} />;
+  const open = (page: string) => () => navigate("/settings/" + page, { state: { background } }), onSettings = open("monitoring");
+  if (tab === "report") return <ReportPage onClose={actions.onClose} onRunbook={onOpenRunbook} onSettings={onSettings} onNotifications={open("notifications")} />;
   if (tab) return <HistoryPage {...actions} onRunbook={onOpenRunbook} onSettings={onSettings} />;
   return <MonitoringPage {...actions} onRunbook={onOpenRunbook} onSettings={onSettings}
     onConnect={node => navigate("/?node=" + encodeURIComponent(node.id), { state: { monitorTarget: { node: node.uid, id: "infra", connect: true } } })} />;

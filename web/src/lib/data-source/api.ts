@@ -354,6 +354,8 @@ export interface SavedReport { id: string; kind: ReportKind; day: string; zone: 
 export const fetchReports = () => getJSON<ReportList>("/api/monitoring/reports");
 /** Null when it is no longer there. */
 export const fetchReport = (id: string) => getJSON<SavedReport>("/api/monitoring/reports/" + encodeURIComponent(id)).catch((error: Error) => { if (/ 404$/.test(error.message)) return null; throw error; });
+/** To a mail connection that is there already. */
+export const mailReport = (id: string, channel: string) => sendJSON<{ ok: true; refused?: string[] }>("POST", "/api/monitoring/reports/" + encodeURIComponent(id) + "/mail", { channel });
 export const deleteReport = (id: string) => sendJSON<unknown>("DELETE", "/api/monitoring/reports/" + encodeURIComponent(id));
 
 export const fetchUsage = (uid: string, range: Range) =>
@@ -582,14 +584,16 @@ export type TelegramChat = { id: number; title: string; type: "private" | "group
 /** Where to send. A part that is left out stays as it is saved, and null removes it. */
 export type ChannelTarget = { address?: string; token?: string | null; chat?: TelegramChat; server?: string; topic?: string; header?: { name: string; value?: string } | null;
   to?: string[]; zone?: string; account?: { address: string } & (MailServer & { user?: string; password?: string | null } | MicrosoftApp & { clientSecret?: string }) };
-type ChannelSettings = { kind: Messenger; name: string; tags: string[] | null; lang: Lang };
+/** Outages, the reports of the weeks and those of the months. Only a mail can have more than outages. */
+export type Gets = "alerts" | "week" | "month";
+type ChannelSettings = { kind: Messenger; name: string; tags: string[] | null; lang: Lang; gets?: Gets[] };
 export type ChannelInput = ChannelSettings & ChannelTarget;
 /** Its kind may be one that only a newer version knows. */
 export type ChannelView = Omit<ChannelSettings, "kind"> & { id: string; kind: string; lastSentAt: string | null; chat?: TelegramChat | null;
   ntfy?: { server: string; topic: string; signedIn: boolean } | null; webhook?: { host: string; header: string | null } | null;
   mail?: { to: string[]; zone: string } | null;
   failing: { error: string; since: string; stopped: boolean } | null };
-export type Notifications = { channels: ChannelView[]; baseUrl: string | null; mail: MailAccount | null; available: boolean };
+export type Notifications = { channels: ChannelView[]; baseUrl: string | null; mail: MailAccount | null; reports: { on: boolean; hour: number }; available: boolean };
 export const notificationsKey = ["notifications"] as const;
 export const fetchNotifications = () => getJSON<Notifications>("/api/notifications");
 export const saveChannel = (input: ChannelInput, id?: string) =>

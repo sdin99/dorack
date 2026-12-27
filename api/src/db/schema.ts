@@ -33,7 +33,7 @@ import {
 import type { UpdateState } from "../agents/release.js";
 import type { Lang } from "../lib/languages.js";
 import type { Closed, Opened } from "../notify/message.js";
-import type { Kind } from "../notify/send.js";
+import type { Gets, Kind } from "../notify/send.js";
 import type { Cause } from "../usage/causes.js";
 import type { EventFacts, EventKind, EventLabel, Kept } from "../usage/events.js";
 import type { Report, ReportKind } from "../usage/report-rules.js";
@@ -172,6 +172,8 @@ export const channels = monitoring.table("channels", {
   secret: text("secret").notNull(),
   // Null means every node.
   tags: jsonb("tags").$type<string[]>(),
+  // Null means outages alone. Only a mail can have more (notify/send.ts).
+  gets: jsonb("gets").$type<Gets[]>(),
   lang: text("lang").$type<Lang>().notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   lastSentAt: timestamp("last_sent_at", { withTimezone: true }),
@@ -356,6 +358,14 @@ export const reports = monitoring.table("reports", {
   content: jsonb("content").$type<Report>(),
   madeAt: timestamp("made_at", { withTimezone: true }).notNull().defaultNow(),
 }, table => [uniqueIndex("reports_kind_day_key").on(table.kind, table.day)]);
+
+// Which reports still have to go out by mail, and which have.
+export const reportDeliveries = monitoring.table("report_deliveries", {
+  reportId: uuid("report_id").notNull().references(() => reports.id, { onDelete: "cascade" }),
+  channelId: uuid("channel_id").notNull().references(() => channels.id, { onDelete: "cascade" }),
+  madeAt: timestamp("made_at", { withTimezone: true }).notNull().defaultNow(),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+}, table => [primaryKey({ columns: [table.reportId, table.channelId] })]);
 
 // Hosts that were chosen together share a batch (agents/updates.ts).
 export const agentUpdates = monitoring.table("agent_updates", {

@@ -65,7 +65,7 @@ export function MonitoringSettings() {
       <div className="settings-field">
         <div className="settings-field-text">
           <div className="settings-field-label">{t("monitoring.settings.report")}</div>
-          <div className="settings-field-hint">{t("monitoring.settings.reportHint")}</div>
+          <div className="settings-field-hint">{t("monitoring.settings.reportHint")} {t("monitoring.settings.reportMail")}</div>
         </div>
         <button type="button" className="sw-switch" role="switch" aria-checked={data.reports.on} aria-label={t("monitoring.settings.report")} disabled={report.isPending} data-testid="report-on"
           onClick={() => report.mutate({ on: !data.reports.on, ...(data.reports.zone === null && { zone: mine }) })}><span /></button>

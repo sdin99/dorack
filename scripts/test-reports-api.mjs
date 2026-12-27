@@ -2,21 +2,49 @@
 // From hours, disks and events to the reports of weeks and months, and what happens to them later.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { createServer } from "node:net";
 assert.equal(process.env.POSTGRES_DB, "node_retry_test");
 assert.equal(process.env.DORACK_HEALTH_ENABLED, "false");
 const { db } = await import("./dist/db/index.js");
-const { diskUsage, disks, events, marks, monitoringSettings, nodes, processes, reports, usage } = await import("./dist/db/schema.js");
+const { channels, diskUsage, disks, events, marks, monitoringSettings, nodes, notifySettings, processes, reportDeliveries, reports, usage } = await import("./dist/db/schema.js");
 const { addDays, before, dayAt, dueAt, periodOf } = await import("./dist/usage/report-rules.js"), { makeReports, readReport, reportOf } = await import("./dist/usage/reports.js");
-const { monitoringRoutes } = await import("./dist/routes/monitoring.js");
+const { monitoringRoutes } = await import("./dist/routes/monitoring.js"), { notificationsRoutes } = await import("./dist/routes/notifications.js"), { sendReports } = await import("./dist/notify/runtime.js");
 const { eq, inArray } = await import("drizzle-orm");
 const HOUR = 3_600_000, DAY = 24 * HOUR, zone = "Asia/Seoul", key = randomUUID().slice(0, 8), started = performance.now();
-const call = async (path, status = 200, method = "GET", data) => {
-  const answer = await monitoringRoutes.request(path, { method, ...(data !== undefined && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) }) });
+const call = async (path, status = 200, method = "GET", data, routes = monitoringRoutes) => {
+  const answer = await routes.request(path, { method, ...(data !== undefined && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) }) });
   assert.equal(answer.status, status, `${method} ${path}: ${answer.status}`);
   return answer.json();
 };
 // A Monday, two hours after the report of the week is due.
 const now = dueAt(before(periodOf("week", dayAt(Date.now(), zone), zone), 1, zone)[0], 8, zone) + 2 * HOUR, week = before(periodOf("week", dayAt(now, zone), zone), 1, zone)[0], { from, to } = week;
+// A mail server that takes everything, unless it is busy.
+const smtp = await new Promise(ready => {
+  const mails = [], open = new Set(), text = (body, type) => Buffer.from(body.match(new RegExp(`Content-Type: text/${type}[^]*?\n\n([^]*?)\n--`))[1], "base64").toString();
+  const server = createServer(socket => {
+    const say = line => socket.write(line + "\r\n");
+    let rest = "", body = null, to = "";
+    open.add(socket);
+    socket.on("error", () => {}).on("data", chunk => {
+      rest += chunk;
+      for (let at; (at = rest.indexOf("\r\n")) >= 0;) {
+        const line = rest.slice(0, at), verb = line.toUpperCase().split(/[\s:]/)[0];
+        rest = rest.slice(at + 2);
+        if (body !== null && line !== ".") { body += line + "\n"; continue; }
+        if (body !== null) {
+          const raw = body;
+          mails.push({ to, id: raw.match(/^Message-ID:\s+(\S+)$/mi)[1], text: /base64/.test(raw) ? text(raw, "plain") : raw });
+          body = null; say("250 taken"); continue;
+        }
+        if (verb === "RCPT") to = line.match(/<(.*)>/)[1];
+        if (verb === "DATA") body = "";
+        say(verb === "MAIL" && made.busy ? "451 later" : { DATA: "354 go on", QUIT: "221 bye" }[verb] ?? "250 ok");
+      }
+    });
+    say("220 mail.example.com ESMTP");
+  }), made = { mails, busy: false, close: () => { for (const one of open) one.destroy(); server.close(); } };
+  server.listen(0, "127.0.0.1", () => ready(Object.assign(made, { port: server.address().port })));
+});
 const mine = [], add = async (name, more = {}) => {
   const [row] = await db.insert(nodes).values({ id: name + "-" + key, name, type: "vm", status: "ok", meta: { probe: { type: "system", transport: "agent" } }, ...more }).returning();
   mine.push(row.uid);
@@ -105,9 +133,73 @@ try {
   await makeReports(now);
   assert.deepEqual((await call("/reports")).reports.filter(one => one.kind === "week").map(one => one.day), [addDays(week.day, -7), addDays(week.day, -14)]);
   assert.equal(await reportOf(periodOf("week", "2001-01-01", zone), zone), null);
+
+  // ── By mail ──
+  const post = (path, data, status = 200, method = "POST") => call(path, status, method, data, notificationsRoutes);
+  const account = { address: "alerts@example.com", host: "127.0.0.1", port: smtp.port, security: "none" }, readers = ["ada@example.com"];
+  const plainOne = await post("/", { kind: "mail", name: "alerts alone", lang: "ko", tags: null, account, to: readers, zone }, 201);
+  assert.deepEqual([plainOne.gets, (await db.select().from(channels))[0].gets], [["alerts"], null], "as before, unless somebody says so");
+  for (const gets of [[], ["day"], "week", null]) assert.equal((await post("/" + plainOne.id, { kind: "mail", name: "x", lang: "ko", tags: null, gets }, 400, "PATCH")).error, "gets");
+  assert.equal((await post("/", { kind: "ntfy", name: "x", lang: "ko", tags: null, gets: ["week"], address: "http://127.0.0.1:9", topic: "x" }, 400)).error, "gets");
+  await db.delete(monitoringSettings);
+  const all = await post("/", { kind: "mail", name: "reports", lang: "ko", tags: null, gets: ["month", "week"], to: readers, zone }, 201);
+  const some = await post("/", { kind: "mail", name: "tagged", lang: "en", tags: ["home"], gets: ["alerts", "week"], to: ["lin@example.com"], zone: "Europe/Paris" }, 201), none = await post("/", { kind: "mail", name: "nothing", lang: "en", tags: ["nobody"], gets: ["week"], to: readers, zone }, 201);
+  assert.deepEqual([all.gets, (await call("/reports")).zone], [["week", "month"], zone], "the first mail says which time zone it is, a later one does not change it");
+  assert.deepEqual((await call("/", 200, "GET", undefined, notificationsRoutes)).reports, { on: true, hour: 8 });
+  await db.update(nodes).set({ tags: ["home"] }).where(eq(nodes.uid, host.uid));
+
+  const deliveries = async () => (await db.select().from(reportDeliveries)).map(row => [names[row.channelId], !!row.sentAt]).sort(), names = { [plainOne.id]: "alone", [all.id]: "all", [some.id]: "some", [none.id]: "none" };
+  await db.delete(reports);
+  await makeReports(now);
+  const latest = (await call("/reports")).reports.find(one => one.kind === "week");
+  assert.deepEqual(await deliveries(), [["all", false], ["none", false], ["some", false]], "the report of this week alone, for those who want it");
+  // The first try fails. It goes on later, and then nothing goes out twice.
+  smtp.busy = true;
+  await sendReports();
+  assert.deepEqual([smtp.mails.length, await deliveries()], [0, [["all", false], ["some", false]]], "nothing in it for these tags");
+  smtp.busy = false;
+  await sendReports();
+  assert.equal(smtp.mails.length, 0, "not before its time");
+  await db.update(channels).set({ nextTryAt: null });
+  await sendReports();
+  await sendReports();
+  assert.deepEqual([smtp.mails.length, await deliveries()], [2, [["all", true], ["some", true]]]);
+  const mailTo = who => smtp.mails.filter(mail => mail.to === who), [whole] = mailTo("ada@example.com"), [part] = mailTo("lin@example.com");
+  assert.ok(/달라진 것/.test(whole.text) && whole.text.includes("- nas:") && whole.text.includes("- pve:"), whole.text);
+  assert.ok(part.text.includes("- pve:") && !/\b(db|nas|switch)\b/.test(part.text), part.text);
+  assert.ok((await db.select().from(channels)).every(row => row.failures === 0));
+
+  // Because somebody asks for it: at once, once more, and as a mail of its own.
+  const ask = (id, channel, status = 200) => call("/reports/" + id + "/mail", status, "POST", { channel });
+  assert.deepEqual(await ask(latest.id, plainOne.id), { ok: true });
+  await ask(latest.id, all.id);
+  const ids = mailTo("ada@example.com").map(mail => mail.id);
+  assert.deepEqual([ids.length, new Set(ids).size], [3, 3]);
+  assert.equal((await ask(latest.id, none.id, 409)).error, "nothing");
+  assert.equal((await ask(latest.id, randomUUID(), 404)).error, "missing");
+  assert.equal((await ask(randomUUID(), all.id, 404)).error, "missing");
+  await ask(latest.id, "x", 400);
+  smtp.busy = true;
+  assert.equal((await ask(latest.id, all.id, 502)).error, "server");
+  smtp.busy = false;
+
+  // Late by more than a day, nobody waits for it any more. What was deleted does not go out either.
+  await db.delete(reports);
+  assert.deepEqual(await deliveries(), []);
+  await makeReports(now + DAY);
+  assert.deepEqual([(await call("/reports")).reports.length > 0, await deliveries()], [true, []]);
+  await db.delete(reports);
+  await call("/settings", 200, "PATCH", { reports: { hour: 8 } });
+  await makeReports(now);
+  await call("/reports/" + (await call("/reports")).reports.find(one => one.day === latest.day).id, 200, "DELETE");
+  await sendReports();
+  assert.deepEqual([smtp.mails.length, await deliveries()], [4, []]);
   console.log(`Reports are made, kept and removed as they should be (${Math.round(performance.now() - started)} ms).`);
 } finally {
+  smtp.close();
   await db.delete(reports);
+  await db.delete(channels);
+  await db.delete(notifySettings);
   await db.delete(monitoringSettings);
   await db.delete(marks).where(eq(marks.kind, "run"));
   await db.delete(nodes).where(inArray(nodes.uid, mine));

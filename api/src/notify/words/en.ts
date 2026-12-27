@@ -20,6 +20,7 @@ export const en = {
   report: {
     names: { week: "Weekly report", month: "Monthly report" },
     servers: (n: number) => `${n} ${n === 1 ? "server" : "servers"}`, made: (when: string) => "Made on " + when,
+    changed: (n: number) => `${n} ${n === 1 ? "change" : "changes"}`, happened: (n: number) => `${n} ${n === 1 ? "event" : "events"}`,
     changes: "What changed", nothing: "No server changed much.", more: (n: number) => `${n} more ${n === 1 ? "change is" : "changes are"} in Dorack.`,
     usage: "Usage by server", events: "Events", open: "Open the report in Dorack", moreServers: (n: number) => `${n} more ${n === 1 ? "server is" : "servers are"} in Dorack.`,
     server: "Server", cpu: "CPU", mem: "Memory", disk: "Disk", average: (what: string) => what + " avg", away: "Offline", never: "none",
@@ -59,7 +60,7 @@ export const en = {
     },
     began: (when: string, time: string) => `It began on ${when} and was over after ${time}.`, restarted: "The server restarted meanwhile.",
     inAll: (time: string, when: string) => `${time} in all, the last time on ${when}.`, last: (when: string) => `The last time was on ${when}.`,
-    also: "Also failed", andOthers: (n: number) => `${n} ${n === 1 ? "node" : "nodes"} you cannot see here`, cause: "Possible cause", sure: "Confirmed", likely: "Likely",
+    also: "Also failed", andOthers: (n: number) => `${n} other ${n === 1 ? "node" : "nodes"}`, cause: "Possible cause", sure: "Confirmed", likely: "Likely",
     what: { lost: "Disconnected", stopped: "Shut down", quit: "Agent stopped", failed: "Check failed", boot: "Restarted", maintenance: "Maintenance" }, failedApp: (program: string) => program + " check failed",
     causes: { above: "Another node", stopped: "Shut down properly", agent: "Only the agent stopped", oom: "Ended for lack of memory", killed: "Killed", asked: "Asked to stop", crashed: "The program ended with an error",
       memory: "Out of memory", disk: "Disk full", cpu: "CPU overloaded", shared: "Network or power", reboot: "Unexpected restart" },

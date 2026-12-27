@@ -23,6 +23,19 @@
 .rep-page :is(h4, p, li) > i { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: var(--radius); background: var(--surface-3); font-size: 12px; font-weight: 600; line-height: 1.5; color: var(--fg-2); vertical-align: 1px; }
 .rep-page i[data-label=outage] { background: color-mix(in oklab, var(--err) 14%, transparent); color: var(--err); }
 .rep-page .rep-none { margin-top: 8px; color: var(--fg-2); }
+/* These are in a window of their own, outside the page. */
+.rep-mails { min-width: 0; margin: 0; padding: 0; border: 0; }
+.rep-mails legend { padding: 0 0 10px; color: var(--fg-2); }
+.rep-mails label { display: flex; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); cursor: pointer; }
+.rep-mails label + label { border-top: 0; }
+.rep-mails label:first-of-type { border-radius: 10px 10px 0 0; }
+.rep-mails label:last-of-type { border-radius: 0 0 10px 10px; }
+.rep-mails label:only-of-type { border-radius: 10px; }
+.rep-mails input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--accent); }
+.rep-mails span { min-width: 0; overflow-wrap: anywhere; }
+.rep-mails b { display: block; font-weight: 600; }
+.rw .rep-mails small { display: block; margin-top: 2px; padding: 0; background: none; font-weight: 400; color: var(--fg-3); font-size: 13px; line-height: 1.55; }
+.rw .rep-mails-hint { margin: 12px 0 0; color: var(--fg-3); font-size: 13px; line-height: 1.6; }
 .rep-page .hist-saved { margin-bottom: 20px; padding: 4px 12px; border-radius: var(--radius-lg); background: var(--accent-soft); font-size: 13px; }
 .rep-acts, .rep-wide { display: flex; flex-wrap: wrap; gap: 8px; }
 

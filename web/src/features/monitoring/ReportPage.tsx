@@ -13,6 +13,7 @@ import { textsOf } from "../../../../api/src/notify/words";
 import { dayAt, dueAt, periodOf, REPORTS, SHOWN, type Change, type Level, type ReportKind, type ReportServer } from "../../../../api/src/usage/report-rules";
 import { enough, eventName, eventNote, gapsText, moment, percent, periodName, signed, told, type About } from "../../../../api/src/usage/report-text";
 import { Head, markScrolled, useAddress, useHeights, useTabs } from "./frame";
+import { MailDialog, type Sent } from "./MailDialog";
 import { Drop, Note, Sign } from "./parts";
 import { DAY, written } from "./range";
 import { RecordDialog } from "./RecordDialog";
@@ -23,7 +24,7 @@ import "./report.css";
 const SHELF: Record<ReportKind, number> = { week: 4, month: 3 }, SERVERS = 20, EVENTS = 10, HIGH = 85, BIG = 10;
 const key = ["monitoring", "reports"], myZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-export function ReportPage({ onClose, onSettings, onRunbook }: { onClose: () => void; onSettings: () => void; onRunbook: (id: string) => void }) {
+export function ReportPage({ onClose, onSettings, onNotifications, onRunbook }: { onClose: () => void; onSettings: () => void; onNotifications: () => void; onRunbook: (id: string) => void }) {
   const { t, i18n } = useTranslation(), lang = langOf(i18n.language), address = useAddress(), refs = useHeights(), client = useQueryClient(), { state } = useLocation();
   const list = useQuery({ queryKey: key, queryFn: fetchReports, refetchInterval: ({ state: { data } }) => data?.making ? 2_000 : 5 * 60_000, retry: 1 });
   // Where the days begin is not known before somebody opens the page or asks for mails.
@@ -51,7 +52,7 @@ export function ReportPage({ onClose, onSettings, onRunbook }: { onClose: () => 
         <div className="rep-pick"><Dropdown ariaLabel={t("monitoring.report.list")} testId="report-pick" value={chosen?.id ?? ""} placeholder={t("monitoring.report.list")} onChange={id => address.set({ report: id })}
           options={reports.map(one => ({ value: one.id, label: name(one), description: [t("monitoring.report." + one.kind), count(one.count)].filter(Boolean).join(" · ") }))} /></div>
         {!chosen || report.data === null ? <main className="rep-page"><Note>{t("monitoring.report.gone")}</Note></main>
-          : report.data ? <ReportView key={report.data.id} report={report.data} onRunbook={onRunbook} onGone={() => { address.set({ report: undefined }); void client.invalidateQueries({ queryKey: key }); }} />
+          : report.data ? <ReportView key={report.data.id} report={report.data} onRunbook={onRunbook} onNotifications={onNotifications} onGone={() => { address.set({ report: undefined }); void client.invalidateQueries({ queryKey: key }); }} />
           : <main className="rep-page" aria-busy={report.isPending}>{report.isError ? <Note alert>{t("monitoring.report.failed")} <button type="button" className="mon-link" onClick={() => void report.refetch()}>{t("usage.retry")}</button></Note> : <p className="mon-quiet" role="status">{t("monitoring.report.loading")}</p>}</main>}
       </div>}
   </div>;
@@ -66,9 +67,9 @@ function Why({ list: { on, enabled, hour, zone }, lang, onSettings }: { list: Re
   return <p>{t("monitoring.report.first", { date: moment(days.find(at => at > now) ?? days[1], { lang, zone: place }) })}</p>;
 }
 
-function ReportView({ report: { id, kind, day, zone, madeAt, content }, onRunbook, onGone }: { report: SavedReport; onRunbook: (id: string) => void; onGone: () => void }) {
+function ReportView({ report: { id, kind, day, zone, madeAt, content }, onRunbook, onNotifications, onGone }: { report: SavedReport; onRunbook: (id: string) => void; onNotifications: () => void; onGone: () => void }) {
   const { t, i18n } = useTranslation(), { NODES } = useDorack(), tabs = useTabs(), lang = langOf(i18n.language), words = textsOf(lang).report, about: About = { kind, day, zone, lang }, { servers, changes, events, eventCount } = content;
-  const [allChanges, setAllChanges] = useState(false), [allServers, setAllServers] = useState(false), [allEvents, setAllEvents] = useState(false), [writing, setWriting] = useState(false), [saved, setSaved] = useState(""), [asking, setAsking] = useState(false);
+  const [allChanges, setAllChanges] = useState(false), [allServers, setAllServers] = useState(false), [allEvents, setAllEvents] = useState(false), [writing, setWriting] = useState(false), [saved, setSaved] = useState(""), [asking, setAsking] = useState(false), [mailing, setMailing] = useState(false), [sent, setSent] = useState<Sent | null>(null);
   const name = periodName(about), { from, to } = periodOf(kind, day, zone), title = `${words.names[kind]} ${name}`, gaps = gapsText(content, lang);
   const idOf = (uid: string) => Object.values(NODES).find(node => node.uid === uid)?.id as string | undefined;
   const remove = useMutation({ mutationFn: () => deleteReport(id), onSuccess: onGone });
@@ -81,6 +82,7 @@ function ReportView({ report: { id, kind, day, zone, madeAt, content }, onRunboo
     return server && <button type="button" className="mon-link" onClick={() => tabs("history", { server, ...(of !== "cpu" && { metric: of }), from: written(since), to: written(to) })}>{t("monitoring.report.toUsage." + of)}</button>;
   }
   const acts = <>
+    <button type="button" className="mon-btn" onClick={() => { setSent(null); setMailing(true); }} data-testid="report-mail"><Sign name="mail" />{t("monitoring.report.mail.open")}</button>
     <button type="button" className="mon-btn" onClick={() => setWriting(true)} data-testid="report-runbook"><Sign name="book" />{t("monitoring.record.save")}</button>
     <button type="button" className="mon-btn" onClick={() => window.print()} data-testid="report-print"><Sign name="print" />{t("monitoring.report.print")}</button>
   </>;
@@ -89,6 +91,7 @@ function ReportView({ report: { id, kind, day, zone, madeAt, content }, onRunboo
       {/* Beside each other where there is room, in a menu where there is not. */}
       <div className="rep-acts"><div className="rep-wide">{acts}</div><Drop name="more" label={t("monitoring.report.more")} testId="report-more">{close => <><div className="rep-narrow" onClick={close}>{acts}</div><button type="button" className="mon-btn" data-danger data-testid="report-delete" onClick={() => { close(); setAsking(true); }}><Sign name="trash" />{t("monitoring.report.delete")}</button></>}</Drop></div></header>
     {saved && <p className="hist-saved" role="status">{t("monitoring.record.saved")} <button type="button" className="mon-link" onClick={() => onRunbook(saved)}>{t("monitoring.record.read")}</button></p>}
+    {sent && <p className="hist-saved" role="status">{t("monitoring.report.mail.sent", { name: sent.name })}{sent.refused && <> {t("notify.mail.refused", { list: sent.refused.join(", ") })}</>}</p>}
 
     <section data-testid="report-changes"><h3>{words.changes}{changes.length > 0 && <span>{t("monitoring.report.count", { count: changes.length })}</span>}</h3>
       {!changes.length && <p className="rep-none">{words.nothing}</p>}
@@ -110,11 +113,12 @@ function ReportView({ report: { id, kind, day, zone, madeAt, content }, onRunboo
       {eventCount > events.length && <p className="rep-foot">{t("monitoring.report.beyond", { count: eventCount - events.length })} <button type="button" className="mon-link" onClick={() => tabs("history", { from: written(from), to: written(to) })}>{t("monitoring.report.inHistory")}</button></p>}</section>}
     {gaps.length > 0 && <p className="rep-foot">{gaps.join(" ")}</p>}
 
+    {mailing && <MailDialog report={id} onSettings={onNotifications} onClose={() => setMailing(false)} onSent={sent => { setMailing(false); setSent(sent); }} />}
     {writing && <RecordDialog heading={t("monitoring.record.save")} category="task" meta={{ report: id }} onClose={() => setWriting(false)} onSaved={book => { setWriting(false); setSaved(book); }}
       start={() => reportRecord(content, about, { idOf, away: ms => duration(ms, lang), next: t("monitoring.record.next") })} />}
     {asking && <div className="rw"><DismissOnBack dismiss={() => { if (!remove.isPending) setAsking(false); }} /><Modal title={t("monitoring.report.ask", { name })} onCancel={() => { if (!remove.isPending) setAsking(false); }}>
       <p>{t("monitoring.report.askHint")}</p>{remove.isError && <p className="rw-error" role="alert">{t("monitoring.report.deleteFailed")}</p>}
-      <footer><button type="button" className="rw-btn" data-first disabled={remove.isPending} onClick={() => setAsking(false)}>{t("action.cancel")}</button>
+      <footer><button type="button" className="rw-btn" data-first disabled={remove.isPending} onClick={() => setAsking(false)}>{t("runbook.ui.cancel")}</button>
         <button type="button" className="rw-btn rw-danger" data-testid="report-delete-yes" disabled={remove.isPending} onClick={() => remove.mutate()}>{t("monitoring.report.delete")}</button></footer></Modal></div>}
   </main>;
 }

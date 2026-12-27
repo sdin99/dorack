@@ -1,7 +1,9 @@
-// The reports of the monitoring page: which there are, one of them, and away with it.
+// The reports of the monitoring page: which there are, one of them, off with it by mail, and away with it.
 
 import { Hono } from "hono";
 import { env } from "../lib/env.js";
+import { rateLimit } from "../lib/ratelimit.js";
+import { mailReport } from "../notify/runtime.js";
 import { deleteReport, makingReports, readReport, reportList, reportSettings } from "../usage/reports.js";
 
 export const reportRoutes = new Hono();
@@ -15,5 +17,13 @@ reportRoutes.get("/reports", async c => {
 reportRoutes.get(`/reports/:id{${UUID}}`, async c => {
   const report = await readReport(c.req.param("id"));
   return report ? c.json(report) : c.json({ error: "not found" }, 404);
+});
+// Only to a connection that is there already, never to an address that comes along.
+reportRoutes.post(`/reports/:id{${UUID}}/mail`, async c => {
+  const { channel } = (await c.req.json().catch(() => null) ?? {}) as { channel?: unknown };
+  if (typeof channel !== "string" || !new RegExp(`^${UUID}$`).test(channel)) return c.json({ error: "missing" }, 400);
+  if (!rateLimit("report-mail", { windowMs: 60_000, max: 10 })) return c.json({ error: "limited" }, 429);
+  const sent = await mailReport(channel, c.req.param("id"));
+  return sent.ok ? c.json({ ok: true, refused: sent.refused }) : c.json({ error: sent.error }, sent.error === "missing" ? 404 : sent.error === "nothing" ? 409 : 502);
 });
 reportRoutes.delete(`/reports/:id{${UUID}}`, async c => await deleteReport(c.req.param("id")) ? c.json({ ok: true }) : c.json({ error: "not found" }, 404));

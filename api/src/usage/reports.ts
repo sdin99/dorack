@@ -4,8 +4,10 @@
 import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
 import { hasUsage } from "../agents/policy.js";
 import { db } from "../db/index.js";
-import { events, monitoringSettings, nodes, reports } from "../db/schema.js";
+import { channels, events, monitoringSettings, nodes, reportDeliveries, reports } from "../db/schema.js";
+import type { Tx } from "../lib/software-links.js";
 import { programName } from "../notify/programs.js";
+import { getsOf } from "../notify/send.js";
 import { counts } from "./disks.js";
 import { stamp } from "./keep-minutes.js";
 import { before, dayAt, daysOf, diskChange, dueAt, eventChanges, periodOf, ranked, REPORTS, NEED, sinceWhen, usageChange,
@@ -25,6 +27,11 @@ const short = (value: number) => Math.round(value * 10) / 10;
 export async function reportSettings() {
   const [row] = await db.select({ on: monitoringSettings.reports, hour: monitoringSettings.reportHour, zone: monitoringSettings.reportZone }).from(monitoringSettings);
   return row ?? { on: true, hour: 8, zone: null };
+}
+
+/** The days of a report begin where somebody who wants it by mail is, unless that is known already. */
+export async function adoptZone(tx: Tx, zone: string) {
+  await tx.insert(monitoringSettings).values({ id: 1, reportZone: zone }).onConflictDoUpdate({ target: monitoringSettings.id, set: { reportZone: sql`coalesce(${monitoringSettings.reportZone}, excluded.report_zone)` } });
 }
 
 let nextLook = 0, busy = false;
@@ -50,8 +57,14 @@ export async function makeReports(now = Date.now()) {
       const key = period.kind + period.day;
       if (made.has(key) || empty.has(key)) continue;
       const content = await reportOf(period, zone);
-      if (content) await db.insert(reports).values({ kind: period.kind, day: period.day, zone, content }).onConflictDoNothing();
-      else empty.add(key);
+      if (!content) { empty.add(key); continue; }
+      await db.transaction(async tx => {
+        const [report] = await tx.insert(reports).values({ kind: period.kind, day: period.day, zone, content }).onConflictDoNothing().returning({ id: reports.id });
+        // Nobody waits for the mail of a report that is late by more than a day.
+        if (!report || now - dueAt(period, hour, zone) > DAY) return;
+        const readers = (await tx.select().from(channels)).filter(channel => getsOf(channel).includes(period.kind));
+        if (readers.length) await tx.insert(reportDeliveries).values(readers.map(channel => ({ reportId: report.id, channelId: channel.id })));
+      });
     }
     const due = REPORTS.map(kind => dueAt(periodOf(kind, today, zone), hour, zone)).concat(REPORTS.flatMap(kind => before(periodOf(kind, today, zone), 1, zone)).map(period => dueAt(period, hour, zone)));
     nextLook = Math.min(now + HOUR, ...due.filter(at => at > now));

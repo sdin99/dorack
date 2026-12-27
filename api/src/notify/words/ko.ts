@@ -16,6 +16,7 @@ export const ko: Words = {
   report: {
     names: { week: "주간 리포트", month: "월간 리포트" },
     servers: (n: number) => `서버 ${n}대`, made: (when: string) => when + " 작성",
+    changed: (n: number) => `달라진 것 ${n}건`, happened: (n: number) => `이벤트 ${n}건`,
     changes: "달라진 것", nothing: "크게 달라진 서버가 없습니다.", more: (n: number) => `나머지 ${n}건은 도락에서 볼 수 있습니다.`,
     usage: "서버별 사용량", events: "이벤트", open: "도락에서 리포트 보기", moreServers: (n: number) => `나머지 서버 ${n}대는 도락에서 볼 수 있습니다.`,
     server: "서버", cpu: "CPU", mem: "메모리", disk: "디스크", average: (what: string) => what + " 평균", away: "오프라인", never: "없음",
@@ -54,7 +55,7 @@ export const ko: Words = {
     },
     began: (when: string, time: string) => `${when}에 시작해 ${time} 뒤에 정상으로 돌아왔습니다.`, restarted: "그 사이에 서버를 다시 시작했습니다.",
     inAll: (time: string, when: string) => `모두 합쳐 ${time}이고 마지막은 ${when}입니다.`, last: (when: string) => `마지막은 ${when}입니다.`,
-    also: "함께 실패", andOthers: (n: number) => `이름을 볼 수 없는 노드 ${n}개`, cause: "원인 후보", sure: "확인됨", likely: "가능성",
+    also: "함께 실패", andOthers: (n: number) => `그 밖의 노드 ${n}개`, cause: "원인 후보", sure: "확인됨", likely: "가능성",
     what: { lost: "연결 끊김", stopped: "정상 종료", quit: "에이전트 중지", failed: "검사 실패", boot: "재부팅", maintenance: "점검" }, failedApp: (program: string) => program + " 검사 실패",
     causes: { above: "다른 노드의 영향", stopped: "정상 종료", agent: "에이전트만 멈춤", oom: "메모리 부족으로 종료됨", killed: "강제 종료됨", asked: "종료 요청으로 멈춤", crashed: "프로그램이 오류로 종료됨",
       memory: "메모리 부족", disk: "디스크 가득 참", cpu: "CPU 과부하", shared: "네트워크나 전원 문제", reboot: "예고 없는 재부팅" },

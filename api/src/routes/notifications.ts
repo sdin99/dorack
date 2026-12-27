@@ -14,10 +14,12 @@ import { testNotice } from "../notify/message.js";
 import { mailAccount, mailPlace, readPlace, type MailAccount } from "../notify/mail.js";
 import { deliver, healthy, isFailing, isFinal, openAccount, openAddress, readBaseUrl, saveAccount, sealAddress } from "../notify/runtime.js";
 import { accessToken, readNtfy, topicName } from "../notify/ntfy.js";
-import { isKind, webAddress, type Kind } from "../notify/send.js";
+import { GETS, getsOf, isKind, webAddress, type Gets, type Kind } from "../notify/send.js";
 import { teamsWebhook } from "../notify/teams.js";
 import { botToken, chatId, chatOf, findChat, readBot, readChat, readTarget } from "../notify/telegram.js";
 import { headerName, headerValue, readWebhook, webhookUrl } from "../notify/webhook.js";
+import type { Tx } from "../lib/software-links.js";
+import { adoptZone, reportSettings, reportsSoon } from "../usage/reports.js";
 
 export const notificationsRoutes = new Hono();
 notificationsRoutes.use("*", async (c, next) => {
@@ -37,7 +39,7 @@ function placeOf(row: Row) {
     const saved = readNtfy(openAddress(row) ?? "");
     return { ntfy: saved && { server: saved.server, topic: saved.topic, signedIn: !!saved.token } };
   }
-  if (row.kind === "mail") return { mail: readPlace(openAddress(row) ?? "") };
+  if (row.kind === "mail") return { mail: readPlace(openAddress(row) ?? ""), gets: getsOf(row) };
   if (row.kind === "webhook") {
     const saved = readWebhook(openAddress(row) ?? "");
     return { webhook: saved && { host: new URL(saved.url).host, header: saved.header?.name ?? null } };
@@ -65,16 +67,25 @@ function accountView(account: MailAccount | null) {
   return { address, host, port, security, user: login?.user ?? null };
 }
 
-type Input = Partial<Record<"kind" | "name" | "address" | "token" | "chat" | "server" | "topic" | "header" | "to" | "zone" | "account" | "tags" | "lang" | "id", unknown>>;
+type Input = Partial<Record<"kind" | "name" | "address" | "token" | "chat" | "server" | "topic" | "header" | "to" | "zone" | "account" | "tags" | "lang" | "gets" | "id", unknown>>;
 const parts = { discord: ["address"], telegram: ["token", "chat"], teams: ["address"], ntfy: ["server", "topic", "token"], mail: ["to", "zone", "account"], webhook: ["address", "header"] } satisfies Record<Kind, (keyof Input)[]>;
 
-function settingsOf({ kind, name, tags, lang }: Input) {
+function settingsOf({ kind, name, tags, lang, gets }: Input) {
   if (!isKind(kind)) return "kind";
   if (typeof name !== "string" || !name.trim() || name.trim().length > 60 || /[\u0000-\u001f\u007f]/.test(name)) return "name";
   if (!isLang(lang)) return "lang";
   if (tags !== null && !(Array.isArray(tags) && tags.length > 0 && tags.length <= 50
     && tags.every(tag => typeof tag === "string" && tag.length > 0 && tag.length <= 128))) return "tags";
-  return { kind, name: name.trim(), lang, tags: tags && [...new Set(tags as string[])] };
+  if (gets !== undefined && !(kind === "mail" && Array.isArray(gets) && gets.length > 0 && gets.every(one => GETS.includes(one)))) return "gets";
+  const wanted = gets === undefined ? undefined : GETS.filter(one => (gets as Gets[]).includes(one));
+  return { kind, name: name.trim(), lang, tags: tags && [...new Set(tags as string[])], ...(wanted && { gets: wanted.join() === "alerts" ? null : wanted }) };
+}
+/** Somebody waits for a report now, so the time zone it needs is the one of the mail. */
+async function expectReports(tx: Tx, row: Row) {
+  const zone = getsOf(row).some(one => one !== "alerts") && readPlace(openAddress(row) ?? "")?.zone;
+  if (!zone) return;
+  await adoptZone(tx, zone);
+  reportsSoon();
 }
 
 const gives = (input: Input) => isKind(input.kind) && parts[input.kind].some(part => input[part] !== undefined);
@@ -148,7 +159,8 @@ async function savedAs(id: unknown): Promise<Row | undefined> {
 
 notificationsRoutes.get("/", async c => {
   const rows = await db.select().from(channels).orderBy(asc(channels.createdAt), asc(channels.id));
-  return c.json({ channels: rows.map(view), baseUrl: await readBaseUrl(), mail: accountView(await openAccount()), available: env.AUTH_SECRET_SET });
+  const { on, hour } = await reportSettings();
+  return c.json({ channels: rows.map(view), baseUrl: await readBaseUrl(), mail: accountView(await openAccount()), reports: { on, hour }, available: env.AUTH_SECRET_SET });
 });
 
 notificationsRoutes.post("/", async c => {
@@ -164,7 +176,9 @@ notificationsRoutes.post("/", async c => {
   const made = randomUUID();
   const row = await db.transaction(async tx => {
     if (sender.account) await saveAccount(tx, sender.account);
-    return (await tx.insert(channels).values({ id: made, ...settings, secret: sealAddress(made, place.secret) }).returning())[0];
+    const [row] = await tx.insert(channels).values({ id: made, ...settings, secret: sealAddress(made, place.secret) }).returning();
+    await expectReports(tx, row);
+    return row;
   });
   return c.json(view(row), 201);
 });
@@ -183,8 +197,10 @@ notificationsRoutes.patch(`/:id${id}`, async c => {
   if (place && !env.AUTH_SECRET_SET) return c.json({ error: "secret" }, 409);
   const row = await db.transaction(async tx => {
     if (sender.account) await saveAccount(tx, sender.account);
-    return (await tx.update(channels).set({ ...settings, ...(place ? { secret: sealAddress(saved.id, place.secret), ...healthy } : {}) })
-      .where(eq(channels.id, saved.id)).returning())[0];
+    const [row] = await tx.update(channels).set({ ...settings, ...(place ? { secret: sealAddress(saved.id, place.secret), ...healthy } : {}) })
+      .where(eq(channels.id, saved.id)).returning();
+    if (row) await expectReports(tx, row);
+    return row as Row | undefined;
   });
   return row ? c.json(view(row)) : c.json({ error: "missing" }, 404);
 });
