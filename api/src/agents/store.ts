@@ -29,7 +29,7 @@ export interface Live {
   /** Readings that agents/monitor.ts has not passed on to the history yet. */
   unread: { at: number; metrics: HostMetrics; oom?: number; processes?: ProcessFacts }[];
   /** The version it is being asked to install, see agents/updates.ts. */
-  asked?: { version: string; tried: boolean; result?: UpdateResult };
+  asked?: { version: string; until: number; tried: boolean; result?: UpdateResult };
   instances: Map<string, number>;
   duplicateUntil: number;
   port?: { at: number; target: string; open: boolean };
@@ -137,7 +137,7 @@ export async function acceptReport(id: string, number: string, signature: string
   agent.number = newNumber();
   delete agent.port;
   // A number and nothing else. What comes of it is up to that host.
-  const update = asked && !asked.tried && !report.stopping ? asked.version : undefined;
+  const update = asked && Date.now() < asked.until && !asked.tried && !report.stopping ? asked.version : undefined;
   return { status: 200, body: { next: agent.number, ...(full && { full: true }), ...(update && { update }) } };
 }
 
