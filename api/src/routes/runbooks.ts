@@ -149,17 +149,6 @@ function slugify(s: string): string {
     .slice(0, 80) || "untitled";
 }
 
-async function uniqueId(base: string): Promise<string> {
-  let id = base;
-  let n = 1;
-  while (true) {
-    const rows = await db.select({ id: runbooks.id }).from(runbooks).where(eq(runbooks.id, id)).limit(1);
-    if (rows.length === 0) return id;
-    n += 1;
-    id = `${base}-${n}`;
-  }
-}
-
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,79}$/;
 
 // Merge any patch-supplied meta keys over the current row's meta, preserving
@@ -174,9 +163,8 @@ runbooksRoutes.post("/", async (c) => {
   if (!body.title || typeof body.title !== "string") {
     return c.json({ error: "title required" }, 400);
   }
-  const id = await uniqueId(slugify(body.title));
-  const row: RunbookRow = {
-    id,
+  const base = slugify(body.title);
+  const fields: Omit<RunbookRow, "id"> = {
     title: body.title.trim(),
     category: (body.category ?? "task") as RunbookRow["category"],
     status: (body.status ?? "planned") as RunbookRow["status"],
@@ -185,11 +173,28 @@ runbooksRoutes.post("/", async (c) => {
     nodeRefs: Array.isArray(body.nodeRefs) ? body.nodeRefs.filter((v) => typeof v === "string") : [],
     meta: mergeMeta(defaultMeta(), body.meta as Partial<RunbookMeta> | undefined),
   };
-  return withLock(`runbook:${id}`, () => withLock(TREE(), async () => {
-    await writeRow(env.RUNBOOKS_DIR, row);
-    const [saved] = await db.insert(runbooks).values(row).onConflictDoNothing().returning();
-    return c.json(saved ?? row, 201);
-  }));
+  // As with a save, choose the name and publish the file under the tree
+  // lock. A file that the watcher has not imported yet also owns its name.
+  return withLock(TREE(), async () => {
+    const known = new Set((await db.select({ id: runbooks.id }).from(runbooks)).map(one => one.id));
+    for (let n = 1; ; n++) {
+      const suffix = n === 1 ? "" : "-" + n;
+      const id = base.slice(0, 80 - suffix.length) + suffix;
+      if (known.has(id)) continue;
+      const row = { id, ...fields };
+      try {
+        const saved = await db.transaction(async tx => {
+          const [created] = await tx.insert(runbooks).values(row).onConflictDoNothing().returning();
+          if (created) await writeRow(env.RUNBOOKS_DIR, row, "create");
+          return created;
+        });
+        if (saved) return c.json(saved, 201);
+      } catch (error) {
+        // The exclusive create failed. Its database insert rolled back.
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      }
+    }
+  });
 });
 
 runbooksRoutes.patch("/:id", async (c) => {
@@ -204,6 +209,7 @@ runbooksRoutes.patch("/:id", async (c) => {
   const patch = await c.req.json().catch(() => ({})) as Partial<RunbookRow>;
   return withLock(`runbook:${id}`, () => withLock(TREE(), async () => {
     const cur = await currentRow(id);
+    if (cur === null) return c.json({ error: "source_unavailable" }, 409);
     if (!cur) return c.json({ error: "not found" }, 404);
     const seen = c.req.header("If-Match");
     if (seen && seen !== `"${cur.revision}"`) return c.json({ error: "runbook changed" }, 412);

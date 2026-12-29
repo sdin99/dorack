@@ -43,7 +43,7 @@ export function useRunbookDraft(row: ApiRunbook, uploading: boolean) {
   const [saved, setSaved] = useState(() => fields(row));
   const [draft, setDraft] = useState(saved);
   const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<"failedHint" | "sourceUnavailable" | null>(null);
   const [hasSaved, setHasSaved] = useState(false);
   const pending = useRef(false);
   const [leaving, setLeaving] = useState(false);
@@ -63,7 +63,7 @@ export function useRunbookDraft(row: ApiRunbook, uploading: boolean) {
   function reload(next = incoming) {
     setDraft(next);
     setSaved(incoming);
-    setFailed(false);
+    setFailed(null);
   }
   useEffect(() => {
     if (changed && !conflict) reload(combined.draft);
@@ -72,7 +72,7 @@ export function useRunbookDraft(row: ApiRunbook, uploading: boolean) {
   function change(patch: Partial<Draft>) {
     window.clearTimeout(timer.current);
     setDraft(prev => ({ ...prev, ...patch }));
-    setFailed(false);
+    setFailed(null);
   }
 
   async function save(overwrite = false) {
@@ -83,7 +83,7 @@ export function useRunbookDraft(row: ApiRunbook, uploading: boolean) {
     if (overwrite) reload(next);
     pending.current = true;
     setSaving(true);
-    setFailed(false);
+    setFailed(null);
     try {
       // Without a conflict the row still reads as the saved snapshot, so its
       // revision is the one this draft is based on.
@@ -97,7 +97,9 @@ export function useRunbookDraft(row: ApiRunbook, uploading: boolean) {
     } catch (error) {
       // Refused, not failed: the newer version is here by now. Either it
       // shows as a conflict, or the autosave tries again on top of it.
-      setFailed(!(error instanceof WriteError && error.status === 412));
+      if (!(error instanceof WriteError && error.status === 412)) {
+        setFailed(error instanceof WriteError && error.code === "source_unavailable" ? "sourceUnavailable" : "failedHint");
+      }
       return false;
     } finally {
       pending.current = false;
@@ -141,7 +143,7 @@ export function useRunbookDraft(row: ApiRunbook, uploading: boolean) {
   }, [leaving, saving, blocker, failed, dirty, busy]);
 
   const copyDraft = <CopyButton label={ui("draft")} value={() => draft.markdown} />;
-  const error = <div className="rw-error" role="alert">{ui("failed")} · {ui("failedHint")}</div>;
+  const error = <div className="rw-error" role="alert">{ui("failed")} · {ui(failed ?? "failedHint")}</div>;
   return {
     state, draft, mine: combined.draft, incoming, change, conflict, reload, save, valid, saving,
     notice: failed && <div className="rw-notice">{error}{copyDraft}

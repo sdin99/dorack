@@ -1576,6 +1576,7 @@
       "saving": "Saving…",
       "failed": "Save failed",
       "failedHint": "Your changes are still in this editor.",
+      "sourceUnavailable": "Could not read the original. Your draft is still here. Check the file and its YAML, then try again.",
       "draft": "Copy draft",
       "leave": "Unsaved changes",
       "leaveHint": "Save before leaving or keep editing.",
