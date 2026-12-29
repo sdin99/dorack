@@ -44,6 +44,26 @@ jobs:
           # tsc does not emit .sql; the server applies these on boot.
           cp -r api/src/db/migrations api/dist/db/migrations
 
+      # Keep the browser's database clean. These checks hold locks, simulate
+      # an agent restart and exercise the upgrade from old process snapshots.
+      - name: Agent queue and process retention
+        working-directory: api
+        env:
+          POSTGRES_HOST: 127.0.0.1
+          POSTGRES_PORT: "5432"
+          POSTGRES_DB: node_retry_test
+          POSTGRES_USERNAME: dorack
+          POSTGRES_PASSWORD: dorack-ci-not-a-secret
+          DORACK_HEALTH_ENABLED: "false"
+        run: |
+          docker exec "${{ job.services.postgres.id }}" createdb -U dorack "$POSTGRES_DB"
+          export DORACK_AUTH_SECRET="$(openssl rand -hex 32)"
+          node dist/db/migrate.js
+          for suite in agent-queue process-retention history-api disks-api reports-api ai-monitoring; do
+            node --input-type=module < "../scripts/test-$suite.mjs"
+          done
+          node ../scripts/test-ai-view.mjs
+
       - name: Install e2e deps and a browser
         working-directory: e2e
         run: |
@@ -98,7 +118,7 @@ jobs:
       # up — a migration that did not run, a 500 behind a timeout.
       - name: dorack log
         if: failure()
-        run: cat "$RUNNER_TEMP/dorack.log"
+        run: if test -f "$RUNNER_TEMP/dorack.log"; then cat "$RUNNER_TEMP/dorack.log"; fi
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: failure()
