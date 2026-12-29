@@ -15,6 +15,15 @@ const labels = labelsOf([{ uid: "b", name: "web" }, { uid: "a", name: "Web" }, {
 assert.deepEqual([...labels], [["a", "Web"], ["b", "web (2)"], ["c", "Unnamed"], ["d", "web (2) (2)"]]);
 assert.deepEqual(["WEB", "web (2)", "nothing", ""].map(name => uidOf(labels, name)), ["a", "b", undefined, undefined]);
 
+// Even a two-digit suffix must fit, and a name that was never listed cannot select the first match.
+const prefix = "😀".repeat(NAME), longNames = labelsOf(Array.from({ length: 12 }, (_, i) => ({ uid: String(i), name: prefix + i })));
+for (const [uid, label] of longNames) {
+  assert.equal(uidOf(longNames, label), uid);
+  assert.ok([...label].length <= NAME);
+}
+assert.equal(uidOf(longNames, prefix + "unknown"), undefined);
+assert.equal(uidOf(labels, "web\u0000"), undefined);
+
 // Times, also where the clocks change.
 assert.equal(timeIn(Date.parse("2026-12-26T14:41:59Z"), zone), "2026-12-26T23:41+09:00");
 assert.equal(timeIn(Date.parse("2026-07-01T12:00:00Z"), "America/New_York"), "2026-07-01T08:00-04:00");

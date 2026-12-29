@@ -67,8 +67,9 @@ function argsOf(name: Name, input: unknown): Args | string {
   for (const [key, value] of Object.entries(args)) {
     const field = Object.hasOwn(fields, key) ? fields[key] : null;
     if (!field) return `There is no such argument. Allowed: ${Object.keys(fields).join(", ")}.`;
+    const limit = field.maxLength ?? 20;
     if (field.type === "integer" ? !Number.isInteger(value) || (value as number) < field.minimum! || (value as number) > field.maximum!
-      : typeof value !== "string" || value.length > (field.maxLength ?? 20) || !!field.enum && !field.enum.includes(value)) return `"${key}" is not valid.` + (field.enum ? ` Use ${field.enum.join(" or ")}.` : "");
+      : typeof value !== "string" || value.length > 2 * limit || [...value].length > limit || !!field.enum && !field.enum.includes(value)) return `"${key}" is not valid.` + (field.enum ? ` Use ${field.enum.join(" or ")}.` : "");
   }
   return args as Args;
 }

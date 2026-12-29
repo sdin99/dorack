@@ -139,6 +139,27 @@ try {
     ["list_events", { from: "2999-01-01" }, /future/], ["get_usage_history", { server: name, from: "2020-01-01" }, /2 years/], ["get_report", { report: "day" }, /week or month/], ["get_report", { report: "week", day: "soon" }, /2026-01-31/], ["list_events", { offset: -1 }, /not valid/], ["list_events", { offset: "20" }, /not valid/], ["list_events", { node: "a" }, /Allowed: server/], ["list_servers", [], /object/]])
     assert.match((await ask(tool, args)).error, wanted, tool + JSON.stringify(args));
 
+  // Two names with the same visible prefix must select their own measurements and events.
+  const pair = [media, twin].sort((a, b) => a.uid.localeCompare(b.uid)), at = now - 5 * MINUTE;
+  for (const [i, node] of pair.entries()) {
+    await db.update(nodes).set({ name: "replica-".repeat(9) + i }).where(eq(nodes.uid, node.uid));
+    await hours(node, at, at + MINUTE, () => i ? 83 : 12, 1);
+    await event(node, "boot", at, 0);
+  }
+  await allow({ usage: true, events: true, uids: pair.map(node => node.uid) });
+  const listed = (await read("list_servers")).servers, from = new Date(at - MINUTE).toISOString();
+  assert.equal(listed.length, 2);
+  for (const { name: server } of listed) {
+    const result = await read("get_usage_history", { server, from });
+    assert.deepEqual([result.server, result.cpu_percent.average], [server, server.endsWith(" (2)") ? 83 : 12]);
+    assert.deepEqual((await read("list_events", { server, from })).events.map(one => one.server), [server]);
+  }
+  assert.equal((await ask("get_usage_history", { server: "replica-".repeat(9) + "missing" })).error, [...unknown][0]);
+  const wide = "😀".repeat(64);
+  await db.update(nodes).set({ name: wide }).where(eq(nodes.uid, pair[1].uid));
+  assert.ok((await read("list_servers")).servers.some(one => one.name === wide));
+  assert.equal((await read("get_usage_history", { server: wide, from })).cpu_percent.average, 83);
+
   // Thirty a minute, also when they arrive at once. The reads of the runbooks are counted apart.
   await allow({ usage: true });
   const [{ count: earlier }] = await db.execute(sql`SELECT count(*)::int AS count FROM auth.ai_book_calls WHERE connection_id = ${connection.id}`), many = await Promise.all(Array.from({ length: 36 }, () => ask("list_servers")));

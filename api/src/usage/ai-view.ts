@@ -20,10 +20,13 @@ export const POINTS = 60, SERVERS = 50, EVENTS = 20, NAME = 64;
 
 // ── Names and times ──────────────────────────────────────────────────
 const ADDRESS = /(?<![\w.:])(?:(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?|(?:[\da-f]{0,4}:){2,7}[\da-f]{0,4})(?![\w:]|\.\d)/giu;
+function shorten(text: string, limit: number) {
+  const points = [...text];
+  return points.length > limit ? points.slice(0, limit - 1).join("") + "…" : text;
+}
 /** A name as text that is short, on one line and without an address. */
 export function plain(value: unknown) {
-  const text = [...String(value ?? "").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\s]+/gu, " ").trim().replace(ADDRESS, "(address)")];
-  return text.length > NAME ? text.slice(0, NAME - 1).join("") + "…" : text.join("");
+  return shorten(String(value ?? "").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\s]+/gu, " ").trim().replace(ADDRESS, "(address)"), NAME);
 }
 
 export type Labels = ReadonlyMap<string, string>;
@@ -33,13 +36,20 @@ export function labelsOf(nodes: Iterable<{ uid: string; name: string }>): Labels
   for (const { uid, name } of [...nodes].sort((a, b) => a.uid < b.uid ? -1 : 1)) {
     const base = plain(name) || "Unnamed";
     let label = base;
-    for (let n = 2; taken.has(label.toLowerCase()); n++) label = `${base} (${n})`;
+    for (let n = 2; taken.has(label.toLowerCase()); n++) {
+      const suffix = ` (${n})`;
+      label = shorten(base, NAME - suffix.length) + suffix;
+    }
     taken.add(label.toLowerCase());
     labels.set(uid, label);
   }
   return labels;
 }
-export const uidOf = (labels: Labels, name: string) => [...labels].find(([, label]) => label.toLowerCase() === plain(name).toLowerCase())?.[0];
+// Only match names we issued. Shortening the input could turn it into a different server's name.
+export function uidOf(labels: Labels, name: string) {
+  const key = name.toLowerCase();
+  for (const [uid, label] of labels) if (label.toLowerCase() === key) return uid;
+}
 
 /** 2026-12-27T14:05+09:00 */
 export function timeIn(at: number, zone: string) {
