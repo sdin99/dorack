@@ -585,8 +585,8 @@ export type TelegramChat = { id: number; title: string; type: "private" | "group
 /** Where to send. A part that is left out stays as it is saved, and null removes it. */
 export type ChannelTarget = { address?: string; token?: string | null; chat?: TelegramChat; server?: string; topic?: string; header?: { name: string; value?: string } | null;
   to?: string[]; zone?: string; account?: { address: string } & (MailServer & { user?: string; password?: string | null } | MicrosoftApp & { clientSecret?: string }) };
-/** Outages, the reports of the weeks and those of the months. Only a mail can have more than outages. */
-export type Gets = "alerts" | "week" | "month";
+/** Outages, disks that are nearly full, the reports of the weeks and those of the months. Only a mail can have reports. */
+export type Gets = "alerts" | "disk" | "week" | "month";
 type ChannelSettings = { kind: Messenger; name: string; tags: string[] | null; lang: Lang; gets?: Gets[] };
 export type ChannelInput = ChannelSettings & ChannelTarget;
 /** Its kind may be one that only a newer version knows. */
@@ -594,7 +594,11 @@ export type ChannelView = Omit<ChannelSettings, "kind"> & { id: string; kind: st
   ntfy?: { server: string; topic: string; signedIn: boolean } | null; webhook?: { host: string; header: string | null } | null;
   mail?: { to: string[]; zone: string } | null;
   failing: { error: string; since: string; stopped: boolean } | null };
-export type Notifications = { channels: ChannelView[]; baseUrl: string | null; mail: MailAccount | null; reports: { on: boolean; hour: number }; available: boolean };
+export type Notifications = { channels: ChannelView[]; baseUrl: string | null; mail: MailAccount | null; reports: { on: boolean; hour: number }; available: boolean;
+  /** The service outside that notices when Dorack stops. Its address is never shown again. */
+  pulse: { host: string | null; sentAt: string | null; failing: { since: string; error: string } | null } | null;
+  /** `own` is null for an image without a version, and then nothing is newer. */
+  version: { on: boolean; own: string | null; newer: { version: string; publishedAt: string } | null } };
 export const notificationsKey = ["notifications"] as const;
 export const fetchNotifications = () => getJSON<Notifications>("/api/notifications");
 export const saveChannel = (input: ChannelInput, id?: string) =>
@@ -610,6 +614,10 @@ export const findTelegramChat = (ask: BotSource & ({ code: string } | { chat: st
   sendJSON<{ chat: TelegramChat | null }>("POST", "/api/notifications/telegram/chat", ask);
 export const saveBaseUrl = (baseUrl: string | null) =>
   sendJSON<{ baseUrl: string | null }>("PATCH", "/api/notifications/settings", { baseUrl });
+export const saveVersionCheck = (versionCheck: boolean) => sendJSON<object>("PATCH", "/api/notifications/settings", { versionCheck });
+/** Sends one signal first, and saves the address only if that arrived. */
+export const connectPulse = (address: string) => sendJSON<object>("POST", "/api/notifications/pulse", { address });
+export const disconnectPulse = () => sendJSON<object>("DELETE", "/api/notifications/pulse");
 
 // ── Runbook attachments ──────────────────────────────────────────────
 export interface AttachmentUploaded {

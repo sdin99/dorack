@@ -103,6 +103,9 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
   padding: 0 4px; box-shadow: 0 0 0 1px var(--surface-1);
 }
 .alert-badge--warn { background: var(--warn); }
+/* News, not trouble, so there is no number. */
+.alert-dot { position: absolute; top: calc(50% - 13px); right: calc(50% - 13px); width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--surface-1); }
+@media (forced-colors: active) { .alert-dot { background: Highlight; } }
 
 /* Git status badge (topbar). Compact icon + count. Hidden when git
    isn't configured at all. Colour tracks the same semantics as the
@@ -1466,14 +1469,16 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
   width: 100%; display: grid; grid-template-columns: 18px minmax(0,1fr) auto; align-items: start;
   gap: 12px; padding: 12px 20px; text-align: left; white-space: normal; line-height: 22px;
 }
-.alert-row:enabled:hover { background: var(--hover-bg); }
+.alert-row:is(:enabled, a):hover { background: var(--hover-bg); }
+.alerts-list a.alert-row { color: inherit; text-decoration: none; }
 .alerts-list .alert-row:disabled { opacity: 1; cursor: default; }
-.fs-overlay--alerts button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.fs-overlay--alerts :is(button, a):focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
 .alert-content { min-width: 0; overflow-wrap: anywhere; word-break: keep-all; }
 .alert-signal { margin-top: 2px; color: var(--fg-3); }
 .alert-signal--err { color: var(--err); }
 .alert-signal--warn { color: var(--warn); }
 .alert-signal--ok { color: var(--ok); }
+.alert-signal--info { color: var(--accent); }
 .alert-title { display: block; font-size: 14px; color: var(--fg-1); font-weight: 620; }
 .alert-detail { display: block; font-size: 13px; color: var(--fg-3); line-height: 20px; margin-top: 2px; }
 .alert-route { display: block; color: var(--accent); font-size: 13px; font-weight: 550; margin-top: 6px; }

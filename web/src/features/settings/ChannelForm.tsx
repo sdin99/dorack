@@ -9,8 +9,9 @@ import {
   type ChannelInput, type ChannelView, type Gets, type MailAccount, type Notifications, type Messenger, type TelegramChat,
 } from "@/lib/data-source/api";
 import { channelError, messengerName } from "@/lib/channel-error";
+import { ChannelGets, FIRST_GETS } from "./ChannelGets";
 import { Choice, codeOf, DeleteDialog, Logo, Step, type Place } from "./ConnectParts";
-import { mailDraft, MailGets, mailPlace, mailRight, MailSteps, MailZone } from "./MailSteps";
+import { mailDraft, mailPlace, mailRight, MailSteps, MailZone } from "./MailSteps";
 import { ntfyDraft, ntfyPlace, NtfySteps } from "./NtfySteps";
 import { TelegramSteps } from "./TelegramSteps";
 import { webhookDraft, webhookPlace, WebhookSteps } from "./WebhookSteps";
@@ -38,7 +39,7 @@ export function ChannelForm({ kind, channel, account, reports, renew, onCancel, 
   const [firstMail] = useState(() => mailDraft(channel, account, renew)), [mail, setMail] = useState(firstMail);
   const [some, setSome] = useState(!!channel?.tags);
   const [tags, setTags] = useState<string[]>(channel?.tags ?? []);
-  const [firstGets] = useState<Gets[]>(channel?.gets ?? ["alerts"]), [gets, setGets] = useState(firstGets);
+  const [firstGets] = useState<Gets[]>(channel?.gets ?? FIRST_GETS), [gets, setGets] = useState(firstGets);
   const [lang, setLang] = useState(initialLang);
   const [busy, setBusy] = useState<"test" | "save" | "delete" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -66,7 +67,7 @@ export function ChannelForm({ kind, channel, account, reports, renew, onCancel, 
   // Whoever has tested a new place has already set it up on the other side.
   const dirty = replaced || (!channel && !!tested) || name !== initialName || lang !== initialLang || gets.join() !== firstGets.join() || some !== !!channel?.tags
     || (some && [...tags].sort().join("\n") !== [...channel?.tags ?? []].sort().join("\n"));
-  const input: ChannelInput = { kind, name: name.trim(), ...target, tags: some ? tags : null, lang, ...(kind === "mail" && { gets }) };
+  const input: ChannelInput = { kind, name: name.trim(), ...target, tags: some ? tags : null, lang, gets };
   const changed = <T,>(set: (value: T) => void) => (value: T) => { setError(null); set(value); };
   // A result is about the place it was for.
   const moved = <T,>(set: (value: T) => void) => (value: T) => { setTested(null); changed(set)(value); };
@@ -145,7 +146,7 @@ export function ChannelForm({ kind, channel, account, reports, renew, onCancel, 
             <span className="settings-input-label">{t("notify.lang")}</span>
             <Dropdown ariaLabel={t("notify.lang")} testId="channel-lang" value={lang} options={languageOptions} onChange={value => changed(setLang)(langOf(value))} />
           </div>
-          {kind === "mail" && <MailGets value={gets} reports={reports} onPick={changed(setGets)} />}
+          <ChannelGets kind={kind} value={gets} reports={reports} onPick={changed(setGets)} />
           <div className="settings-input-row nc-scope">
             <span className="settings-input-label">{t("notify.scope")}</span>
             <Choice label={t("notify.scope")} value={some} onPick={changed(setSome)} options={[[false, t("notify.all")], [true, t("notify.some")]]} />

@@ -8,6 +8,7 @@ import { channelError, isMessenger, messengerName, messengers } from "@/lib/chan
 import { secretEnds } from "@/lib/mail-services";
 import { ChannelForm } from "./ChannelForm";
 import { codeOf, DeleteDialog, Logo } from "./ConnectParts";
+import { NewVersion, Pulse } from "./DorackItself";
 import { GuardSettings } from "./SettingsGuard";
 import "./Notifications.css";
 
@@ -89,6 +90,10 @@ export function Notifications({ backSlot }: { backSlot: HTMLElement | null }) {
             : <Remove id={channel.id} name={channel.name} onDone={done} />}
         </li>; })}</ul>
         <Address saved={data.baseUrl} />
+      </>}
+      {data && view.page === "list" && <>
+        <Pulse saved={data.pulse} available={data.available} when={when} />
+        <NewVersion version={data.version} />
       </>}
     </>}
   </section>;

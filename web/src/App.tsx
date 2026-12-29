@@ -204,7 +204,7 @@ function GitBadge({ status, onClick }: { status: any; onClick: () => void }) {
 }
 
 // ─── TopBar ────────────────────────────────────────────────────────
-function TopBar({ onMenu, onSearch, search, tags, onClearTags, onAlerts, alertsCount, alertsOpen, breadcrumb, onCrumb, onRunbooks, onGitSettings, mode, collapsed, theme, setTheme }) {
+function TopBar({ onMenu, onSearch, search, tags, onClearTags, onAlerts, alertsCount, news, alertsOpen, breadcrumb, onCrumb, onRunbooks, onGitSettings, mode, collapsed, theme, setTheme }) {
   const { t } = useTranslation();
   const isDesktop = useIsDesktop();
   const { gitStatus } = useDorack();
@@ -291,10 +291,11 @@ function TopBar({ onMenu, onSearch, search, tags, onClearTags, onAlerts, alertsC
         {/* On a desktop this is in the sidebar, which is always in view there. */}
         {!isDesktop && <button className="topbar-icon-btn" data-testid="open-runbooks" onClick={onRunbooks} aria-label={t('runbook.title')}>{Ic.book}</button>}
         <button className="topbar-icon-btn" id="alert-bell" aria-expanded={alertsOpen} aria-haspopup="dialog"
-          onClick={onAlerts} aria-label={t('alerts.title') + (alertsCount.failed ? ' · ' + t('readState.incomplete') : alertsCount.total ? ' · ' + alertsCount.total : '')}>
+          onClick={onAlerts} aria-label={t('alerts.title') + (alertsCount.failed ? ' · ' + t('readState.incomplete') : alertsCount.total ? ' · ' + alertsCount.total : news ? ' · ' + t('alerts.info') : '')}>
           {Ic.bell}
           {alertsCount.failed ? <span className="alert-badge">{alertsCount.total || ""}!</span> :
-            alertsCount.total > 0 && <span className={"alert-badge" + (alertsCount.err ? "" : " alert-badge--warn")}>{alertsCount.total}</span>}
+            alertsCount.total > 0 ? <span className={"alert-badge" + (alertsCount.err ? "" : " alert-badge--warn")}>{alertsCount.total}</span> :
+            news && <span className="alert-dot" data-testid="news" />}
         </button>
         <button className="topbar-icon-btn" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}
           aria-label={t(theme === 'light' ? 'settings.themeDark' : 'settings.themeLight')}>
@@ -1273,6 +1274,13 @@ export function App() {
   const tlsNotice = tlsQuery.isError ? null : tlsQuery.data;
   const channelsQuery = useQuery({ queryKey: notificationsKey, queryFn: fetchNotifications, refetchInterval: 60_000, retry: false });
   const badChannels = channelsQuery.data?.channels.filter(channel => channel.failing) ?? [], mailEnds = secretEnds(channelsQuery.data?.mail);
+  // The dot goes once somebody has looked. What it was about stays in the list.
+  const newVersion = channelsQuery.data?.version?.newer?.version ?? null, [seenVersion, setSeenVersion] = useStateA(() => localStorage.getItem("dorack-seen-version"));
+  useEffectA(() => {
+    if (!alertsOpen || !newVersion || seenVersion === newVersion) return;
+    localStorage.setItem("dorack-seen-version", newVersion);
+    setSeenVersion(newVersion);
+  }, [alertsOpen, newVersion, seenVersion]);
   // Active filter, ephemeral (resets on reload). Generic facet shape so
   // future facets (types / software / runbook category) can join without a
   // schema change: { tags: ['env:prod'], types: ['host'], ... }. v1 = tags
@@ -2008,6 +2016,7 @@ export function App() {
           setAlertsOpen(!alertsOpen);
         }}
         onRunbooks={() => onOpenRunbook()}
+        news={!!newVersion && newVersion !== seenVersion}
         alertsCount={{ ...alertsCount, failed: alertsRead.failed || tlsQuery.isError }}
         breadcrumb={breadcrumb}
         onCrumb={id => leave(() => openView(id))}
@@ -2054,7 +2063,7 @@ export function App() {
         <SearchOverlay onClose={() => setSearchOpen(false)} filters={filters}
           onPickNode={onJumpNode} onPickRunbook={onOpenRunbook} />
       )}
-      {alertsOpen && <AlertsOverlay notice={tlsNotice} channels={badChannels} mailEnds={mailEnds} failed={tlsQuery.isError}
+      {alertsOpen && <AlertsOverlay notice={tlsNotice} channels={badChannels} mailEnds={mailEnds} version={channelsQuery.data?.version} failed={tlsQuery.isError}
         checking={tlsQuery.isFetching || tlsQuery.isPending} retry={() => void tlsQuery.refetch()}
         onClose={() => {
           setAlertsOpen(false);
