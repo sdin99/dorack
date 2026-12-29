@@ -139,7 +139,7 @@ export function reportView(saved: { kind: ReportKind; day: string; content: Repo
         return { what: title, ...(lines.length && { details: lines }), ...(cause && { possible_cause: cause.text, certain: cause.sure }) };
       }),
       events: events.slice(0, EVENTS).map(event => {
-        const note = eventNote(event, "en", now);
+        const note = eventNote(event, "en", Math.min(to, now));
         return { started: timeIn(event.from, zone), server: event.name, what: eventName(event, "en"), ...(note && { note }), ...(event.label && { marked_by_a_person_as: event.label }) };
       }),
       event_count: events.length,

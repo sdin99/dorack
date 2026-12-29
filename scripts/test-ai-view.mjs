@@ -77,6 +77,8 @@ const saved = { kind: "week", day: "2026-12-14", content: { deaf: 2 * HOUR, even
     { id: "e2", uid: "s", name: "secret-1", kind: "lost", from: week.from, to: null, others: [], cause: null, label: null }] } };
 const report = (processes, more = {}) => reportView({ ...saved, ...more }, { labels: mine, zone, processes, now, offset: 0 }), short = report(false);
 assert.doesNotMatch(JSON.stringify(short), SECRET);
+const ongoing = { ...saved.content.events[0], from: week.to - HOUR, to: null };
+assert.equal(report(false, { content: { ...saved.content, events: [ongoing] } }).events[0].note, short.events[0].note, "the report stops counting at the end of the week");
 assert.match(JSON.stringify(report(true)), /secret-process/);
 assert.doesNotMatch(JSON.stringify(report(true)).replaceAll("secret-process", ""), SECRET);
 assert.deepEqual(short.servers, [{ name: "media-01", cpu_percent: { average: 12, highest: 81, change: -3 }, memory_percent: { average: 12, highest: 81, change: -3 }, disk_percent: { disk: "/", at_the_end: 71, change: 2 } },

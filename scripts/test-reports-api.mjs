@@ -196,6 +196,37 @@ try {
   await call("/reports/" + (await call("/reports")).reports.find(one => one.day === latest.day).id, 200, "DELETE");
   await sendReports();
   assert.deepEqual([smtp.mails.length, await deliveries()], [4, []]);
+  // The whole week can go by with neither a new event nor a single usage sample.
+  const bridge = await add("bridge"), span = periodOf("week", "2023-05-01", zone), monthOf = periodOf("month", span.day, zone);
+  const began = span.from - HOUR, recovered = span.to + HOUR;
+  await db.insert(marks).values([
+    { kind: "run", startedAt: new Date(began), endedAt: new Date(monthOf.to) },
+    { nodeUid: bridge.uid, kind: "silent", startedAt: new Date(began), endedAt: new Date(recovered) },
+  ]);
+  const [lost] = await event(bridge, "lost", began, null);
+  const outage = await reportOf(span, zone, span.to);
+  assert.ok(outage, "a continuing outage alone warrants a report");
+  assert.deepEqual(outage.servers.map(one => [one.uid, one.share, one.away]), [[bridge.uid, 0, 7 * DAY]]);
+  assert.deepEqual(outage.events.map(one => [one.id, one.from, one.to]), [[lost.id, began, null]]);
+  assert.deepEqual(outage.changes.map(one => one.why), ["open"]);
+
+  // A late report still describes the state at the close. Only instants in [from, to) count.
+  await db.update(events).set({ endedAt: new Date(recovered) }).where(eq(events.id, lost.id));
+  await event(host, "lost", began, 60);
+  const [boot] = await event(host, "boot", span.from, 0);
+  const [nextBoot] = await event(host, "boot", span.to, 0);
+  await hours(host, span.from, span.from + HOUR);
+  const late = await reportOf(span, zone, monthOf.to);
+  assert.deepEqual(late.events.map(one => [one.id, one.to]), [[boot.id, span.from], [lost.id, null]]);
+  assert.equal(late.eventCount, 2);
+  const monthly = await reportOf(monthOf, zone, monthOf.to);
+  assert.equal(monthly.events.find(one => one.id === lost.id).to, recovered);
+  assert.equal(monthly.servers.find(one => one.uid === bridge.uid).away, 7 * DAY + HOUR);
+  // The silence is still known after the underlying events have been removed.
+  await db.delete(events).where(inArray(events.id, [lost.id, nextBoot.id]));
+  const nextWeek = await reportOf(periodOf("week", "2023-05-08", zone), zone);
+  assert.equal(nextWeek.eventCount, 0);
+  assert.equal(nextWeek.servers.find(one => one.uid === bridge.uid).away, HOUR);
   console.log(`Reports are made, kept and removed as they should be (${Math.round(performance.now() - started)} ms).`);
 } finally {
   smtp.close();

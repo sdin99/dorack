@@ -1,7 +1,7 @@
 // Makes the report of a week or a month once it is over, from the hours in the
 // database, and keeps it. What it says is decided in report-rules.ts.
 
-import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, isNull, lt, or, sql } from "drizzle-orm";
 import { hasUsage } from "../agents/policy.js";
 import { db } from "../db/index.js";
 import { channels, events, monitoringSettings, nodes, reportDeliveries, reports } from "../db/schema.js";
@@ -135,9 +135,10 @@ export async function reportOf(period: Period, zone: string, now = Date.now()): 
     marksOf(from, to),
     db.execute<{ from: string; to: string }>(sql`SELECT started_at::text AS "from", ended_at::text AS "to" FROM monitoring.marks WHERE kind = 'run'
       AND ended_at >= coalesce((SELECT max(ended_at) FROM monitoring.marks WHERE kind = 'run' AND ended_at < ${stamp(from)}), ${stamp(from)}) ORDER BY started_at`),
-    db.select().from(events).where(and(gte(events.startedAt, new Date(from)), lt(events.startedAt, new Date(to)))).orderBy(desc(events.startedAt)),
+    // Include earlier incidents still in progress, and instants such as a boot at the start.
+    db.select().from(events).where(and(lt(events.startedAt, new Date(to)),
+      or(gte(events.startedAt, new Date(from)), isNull(events.endedAt), gt(events.endedAt, new Date(from))))).orderBy(desc(events.startedAt)),
   ]);
-  if (!rows.length && !usage.some(row => row.i === THIS)) return null;
 
   // ── Every server ──
   const byUid = new Map<string, (Usage | undefined)[]>();
@@ -148,6 +149,7 @@ export async function reportOf(period: Period, zone: string, now = Date.now()): 
   const places = all.map((node): Place => ({ uid: node.uid, id: node.id, name: node.name, parentId: node.parentId, archived: !!node.archivedAt, order: typeof node.order === "number" ? node.order : null }));
   // One that said nothing all the time belongs here too.
   const here = inOrder(places, ({ uid }) => !!byUid.get(uid)?.[THIS] || asked.has(uid) && (away.get(uid) ?? 0) > 0);
+  if (!rows.length && !here.length) return null;
   const averageOf = (uid: string, i: number, of: "cpu" | "mem"): Average | null => {
     const row = byUid.get(uid)?.[i], value = row?.[of];
     return row && value !== null && value !== undefined ? { mean: value, share: Math.min(1, row[of === "cpu" ? "cpus" : "mems"] / ((bounds[i] - bounds[i - 1]) / HOUR)), ...(of === "mem" && { total: row.total }) } : null;
@@ -197,10 +199,12 @@ export async function reportOf(period: Period, zone: string, now = Date.now()): 
   }
 
   // ── What happened ──
+  // Preserve the actual start. A recovery after the period had not happened at its close.
+  const endOf = (end: number | null) => end !== null && end <= to ? end : null;
   const found = rows.map((row): ReportEvent & { row: typeof row } => {
     const { facts, checkKey } = row, cause = row.causes?.[0];
-    return { id: row.id, uid: row.nodeUid, name: facts.name, ...(checkKey && checkKey !== "infra" && { program: facts.program ?? programName(checkKey) }), kind: row.kind, from: row.startedAt.getTime(), to: row.endedAt?.getTime() ?? null,
-      ...(facts.reason && { reason: facts.reason }), ...(facts.boot && { boot: facts.boot }), others: (facts.others ?? []).slice(0, OTHERS), cause: cause ? { key: cause.key, sure: cause.sure, ...(cause.node && { node: cause.node }) } : null, label: row.label, row };
+    return { id: row.id, uid: row.nodeUid, name: facts.name, ...(checkKey && checkKey !== "infra" && { program: facts.program ?? programName(checkKey) }), kind: row.kind, from: row.startedAt.getTime(), to: endOf(row.endedAt?.getTime() ?? null),
+      ...(facts.reason && { reason: facts.reason }), ...(facts.boot && facts.boot < to && { boot: facts.boot }), others: (facts.others ?? []).slice(0, OTHERS), cause: cause ? { key: cause.key, sure: cause.sure, ...(cause.node && { node: cause.node }) } : null, label: row.label, row };
   });
   const told = eventChanges(found, kind);
   for (const { why, event, all } of told) changes.push({ what: "event", why, id: event.id, uid: event.uid, name: event.name, ...(why === "often" && { times: all.slice(0, EVENTS).map(({ from, to }) => ({ from, to })) }) });
@@ -209,7 +213,8 @@ export async function reportOf(period: Period, zone: string, now = Date.now()): 
     if (change.what !== "event") continue;
     const event = found.find(one => one.id === change.id)!, others = await othersOf(event.row), kindOf = event.kind === "failed" ? "failed" as const : "lost" as const;
     change.rows = [{ uid: event.uid, name: event.name, ...(event.program && { program: event.program }), kind: kindOf, from: event.from, to: event.to },
-      ...others.filter(one => one.uid !== event.uid)].slice(0, ROWS);
+      ...others.filter(one => one.uid !== event.uid && one.from < to && (one.to === null || one.to > from || one.from >= from))
+        .map(one => ({ ...one, to: endOf(one.to) }))].slice(0, ROWS);
   }
   const shown = [...found.filter(one => kept.has(one.id)), ...found.filter(one => !kept.has(one.id))].slice(0, Math.max(EVENTS, kept.size)).sort((a, b) => b.from - a.from);
   const deaf = gapsBetween(runs.map(run => ({ from: Date.parse(run.from), to: Date.parse(run.to) })), from, Math.min(to, now)).reduce((sum, gap) => sum + gap.to - gap.from, 0);
