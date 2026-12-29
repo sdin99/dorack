@@ -1,11 +1,14 @@
 ---
 title: Notifications
-description: How to receive failures and recoveries in Discord, Telegram, Microsoft Teams, ntfy or by email, or pass them to another program with a webhook.
+description: How to receive messages about nodes and disks in Discord, Telegram, Microsoft Teams, ntfy, by email or with a webhook, and how to find out when Dorack itself stops.
 ---
 
-Dorack can send a message to Discord, Telegram, Microsoft Teams, ntfy or by email when something fails or
-recovers. With a webhook, it can also pass this on to another program such as n8n. Other messengers are not
-supported yet.
+Dorack can send a message to Discord, Telegram, Microsoft Teams, ntfy or by email when a node fails or a disk is
+running out of space. With a webhook, it can also pass this on to another program such as n8n. Other messengers
+are not supported yet.
+
+When Dorack itself stops, it cannot send anything. To hear about that as well, let it
+[send a signal to a service outside](#when-dorack-itself-stops).
 
 The Dorack server needs outgoing access to the place that receives the messages: `discord.com` for Discord,
 `api.telegram.org` for Telegram, and the address you enter for Microsoft Teams, ntfy and webhooks. For email, it
@@ -154,7 +157,7 @@ encrypted and does not show it again. A separate account for alerts limits the d
 
 ### Get reports by email
 
-Under **What to receive** in an email connection, choose alerts, weekly reports and monthly reports separately. A
+Under [What to receive](#choose-what-to-receive) in an email connection, choose weekly and monthly reports. A
 connection can also be for reports only. Dorack makes and sends the [reports](/docs/monitoring/#reports) at the time
 that you set under **Settings → Monitoring**.
 
@@ -233,7 +236,7 @@ saved account too.
 
 ## Connect a webhook
 
-A webhook sends failures and recoveries to another program as JSON. It works with any program that takes HTTP
+A webhook sends the messages to another program as JSON. It works with any program that takes HTTP
 POST requests, such as n8n, Home Assistant or Node-RED.
 
 1. Create a URL that takes POST requests in the other program. In n8n, add a **Webhook** node, set **HTTP
@@ -255,7 +258,7 @@ you change the server in the URL, enter the value again.
 
 ### JSON format
 
-Dorack sends one request for each failure or recovery. Every request has the same fields, including the test.
+Dorack sends one request for each message. Every request has the same fields, including the test.
 
 ```json
 {
@@ -270,29 +273,56 @@ Dorack sends one request for each failure or recovery. Every request has the sam
   "others": [{ "name": "media-vm" }, { "name": "db-vm" }],
   "remaining": [],
   "runbooks": [{ "title": "Host does not respond", "url": "https://dorack.example.com/runbooks/host-down" }],
+  "disks": [],
   "url": "https://dorack.example.com/?node=pve-01"
 }
 ```
 
 | Field | Content |
 | --- | --- |
-| `event` | `outage`, `recovery` or `test` |
-| `id` | The ID of the outage. Its recovery has the same value. |
+| `event` | `outage`, `recovery`, `disk_low` (a disk is running out of space), `disk_recovered` (it has room again) or `test` |
+| `id` | The ID of the message. A recovery has the same value as its outage, and `disk_recovered` the same as its `disk_low`. |
 | `title`, `text` | A title and a text in the language you chose. You can pass them on to a messenger as they are. |
-| `node` | The node that caused the failure. If a program on it failed, `program` has the name. |
-| `reason` | Why it failed. `code` is the same in every language. `null` if the reason is unknown. |
-| `since`, `recoveredAt` | When the failure started and ended, in UTC. `recoveredAt` is `null` until then. |
+| `node` | The node that caused the failure, or the one with the disk. If a program on it failed, `program` has the name. |
+| `reason` | Why it failed. `code` is the same in every language. `null` if the reason is unknown, and for disks. |
+| `since`, `recoveredAt` | When the failure or the lack of space started and ended, in UTC. `recoveredAt` is `null` until then. |
 | `others` | The nodes that failed along with it, or in a recovery the nodes that recovered with it. |
 | `remaining` | The nodes that are still failing when a recovery is sent. |
 | `runbooks` | The runbooks linked to the node that caused it. Empty in a recovery. |
-| `url` | The address of the node in Dorack. `null` if **Dorack address** is empty, and so is `url` of the runbooks. |
+| `disks` | The disks that a message about disks is about. Empty in the others. |
+| `url` | The address of the node in Dorack. For disks, the address of the server on the monitoring page. `null` if **Dorack address** is empty, and so is `url` of the runbooks. |
+
+Each entry of `disks` looks like this:
+
+```json
+{ "path": "/srv/photo", "system": false, "usedPercent": 96.1, "freeGb": 160, "fullAt": "2027-01-10T18:00:00.000Z" }
+```
+
+`fullAt` is an **estimate** of when the disk will be full, or `null` if there is none. `system` is `true` for the system disk.
+`path` is `null` if the agent reports only one disk, and `freeGb` is `null` if the size of the disk is unknown.
 
 The other program has to answer with a 2xx status within 10 seconds. Otherwise Dorack sends the request again,
-so the same request can arrive twice. Requests with the same `event` and `id` are the same request.
+so the same request can arrive twice. Requests with the same `event` and `id` are the same request. The
+exception is `disk_recovered`: disks that were reported together can have room again one after the other, so compare the
+`path` in `disks` as well.
+
+## Choose what to receive
+
+Under **What to receive**, choose what each connection is for. The list of connections shows what each of them
+receives.
+
+| Item | Content |
+| --- | --- |
+| Node status | Failures and recoveries of nodes |
+| Disk space | [Disks that are running out of space](#when-a-message-about-disks-is-sent), and disks that have room again |
+| Weekly report, monthly report | Only for email connections |
+
+A new connection starts with node status and disk space selected. One that you created in version 0.17 or earlier
+keeps receiving what it received before. To hear about disks as well, select **Disk space** under **Edit**.
 
 ## Choose nodes for a connection
 
-Under **Nodes**, select **By tag** to send only failures of nodes that have one of the chosen tags. A
+Under **Nodes**, select **By tag** to send only messages about nodes that have one of the chosen tags. A
 connection with the tag `media`, for example, receives a message only when a node with that tag fails. The
 message always names the cause, even when the cause does not have the tag.
 
@@ -325,6 +355,21 @@ have been switched off on purpose. If it sent a signal while it shut down in the
 A failure that is already under way when you add a connection is not sent to it, unless more nodes fail along
 with it later.
 
+### When a message about disks is sent
+
+The limits are those of [Needs a look](/docs/monitoring/#the-monitoring-page) on the monitoring page: a disk at 95% or
+more, or at 90% or more if less than 100 GB is left or it is estimated to be full within 90 days.
+
+| Situation | What Dorack does |
+| --- | --- |
+| A disk passes the limit | Sends `nas is low on disk space` once it has lasted 10 minutes. Disks of the same server that pass it together are sent as one message. |
+| It has room again | Sends `nas has disk space again` once it has been below 88% for 10 minutes. For a large disk, below 93% is enough if more than 110 GB is left and it is not estimated to be full within 90 days. |
+| It moves up and down around the limit | Sends nothing more until it has room again. |
+| The server is disconnected or in maintenance | Sends nothing. Dorack decides once data arrives again or the maintenance is over. |
+
+The date on which a disk will be full is an **estimate** from its history. It takes more than a week of records. When
+you select disk space for a connection, it also receives one message about disks that are already past the limit.
+
 ## What a message contains
 
 - The name of the node and program that caused the failure, when it started or how long it has lasted, and why
@@ -332,8 +377,10 @@ with it later.
 - The names of the nodes that failed or recovered along with it
 - The titles of up to three runbooks linked to the node that caused it, incident runbooks first
 
-A webhook also gets the ID and the tags of the node that caused it. A mail also contains the name of the
-connection.
+A message about disks has the name of the server and, for each disk, its path, how full it is, how much is left and
+the date on which it is estimated to be full.
+
+A webhook also gets the ID and the tags of the node. A mail also contains the name of the connection.
 
 IP addresses, check targets, original error messages and the contents of runbooks are not sent. If a node
 name contains an address or a domain, that name is sent as it is.
@@ -378,5 +425,46 @@ Messages older than 24 hours are not sent.
 | The saved connection cannot be decrypted. | [`DORACK_AUTH_SECRET`](/docs/configuration/#auth) has changed. Enter the URL, the token, the mail password or the client secret again. |
 | This version of Dorack does not support this connection. | It was created in a newer version, and Dorack has gone back to an older one. After you update again, Dorack sends the messages that are less than 24 hours old. If you no longer need the connection, delete it. |
 
-When Dorack stops, its messages stop too. Use a monitoring tool that runs elsewhere to watch the server
-that Dorack runs on.
+## When Dorack itself stops
+
+When Dorack or the server it runs on stops, it cannot send a message. Instead, Dorack sends a signal to a service
+outside every minute, and that service tells you when the signal stops. It works with
+[Healthchecks](https://healthchecks.io/) and [Uptime Kuma](https://github.com/louislam/uptime-kuma).
+
+The service has to run on a different server than Dorack. On the same server, both would stop together.
+
+### Healthchecks
+
+1. Add a check in Healthchecks and set **Period** to 1 minute and **Grace Time** to 3 minutes.
+2. Set up there how you want to be told, for example by email or in a messenger.
+3. Copy the **Ping URL** of the check. It starts with `https://hc-ping.com/`, or with the address of your own
+   Healthchecks server.
+4. Paste it in Dorack under **Settings → Notifications → When Dorack itself stops** and select **Connect**. Dorack
+   sends one signal to check the address and then saves it.
+
+### Uptime Kuma
+
+1. Select **Add New Monitor** and choose **Push** as the **Monitor Type**.
+2. Change **Heartbeat Interval** to 180 seconds. With the default of 60 seconds, a signal that is only slightly late
+   can already count as down.
+3. Choose where to send the notification, save the monitor and copy the **Push URL**.
+4. Paste it in Dorack under **Settings → Notifications → When Dorack itself stops** and select **Connect**.
+
+### When the signal is sent
+
+Dorack sends the signal only while it can write to its database and its checks and alerts are running. So the signal
+also stops when the program is up but no longer does its work. The signal contains no names or states of nodes.
+
+Anyone who knows the address can send the signal in place of Dorack. Dorack stores it encrypted and does not show it
+again. If the signal cannot be sent, the reason appears under **When Dorack itself stops**. While you update or
+restart Dorack, the signal pauses. If that takes longer than the 3 minutes above, the service may send a message.
+
+## New versions
+
+Turn on **New versions** under **Settings → Notifications** to look for a new version on GitHub once a day. When there
+is one, a dot appears on the bell, and you can open what changed under **News** in the notifications. It is not sent to
+messengers or by email.
+
+It is off at first. When it is on, Dorack requests the public list of releases from `api.github.com`. It does not send
+your version or anything about your installation. Dorack never updates itself: follow the steps under
+[Update](/docs/backup/#update). An image that you built yourself has no version number, so this is not available there.

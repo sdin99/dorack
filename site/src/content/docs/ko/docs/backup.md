@@ -55,6 +55,8 @@ docker compose up -d --wait
 
 ## 업데이트
 
+새 버전이 나온 것을 종 버튼에서 확인하려면 [새 버전 알림](/ko/docs/notifications/#새-버전-알림)을 켭니다.
+
 1. 먼저 [백업](#백업)합니다.
 2. [릴리스 페이지](https://github.com/sdin99/dorack/releases)에서 바뀐 내용을 확인합니다.
 3. 새 `compose.yaml`을 내려받아 적용합니다.
