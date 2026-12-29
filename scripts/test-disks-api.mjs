@@ -7,6 +7,7 @@ assert.equal(process.env.POSTGRES_DB, "node_retry_test");
 assert.equal(process.env.DORACK_HEALTH_ENABLED, "false");
 const { db } = await import("./dist/db/index.js");
 const { diskUsage, disks, events, marks, nodes, usage } = await import("./dist/db/schema.js");
+const { exported } = await import("./dist/usage/export.js");
 const { diskLanes, disksOfServer, highDisks, saveDisks, tidyDisks } = await import("./dist/usage/disk-history.js"), { DiskTimes } = await import("./dist/usage/disks.js");
 const { recordCauses } = await import("./dist/usage/record-causes.js"), { recordEvents } = await import("./dist/usage/record-events.js"), { keepMinutes } = await import("./dist/usage/keep-minutes.js");
 const { usageRoutes } = await import("./dist/routes/usage.js"), { monitoringRoutes } = await import("./dist/routes/monitoring.js");
@@ -110,6 +111,25 @@ try {
   await tidyDisks(false, 0);
   assert.equal((await db.select().from(disks).where(and(eq(disks.nodeUid, nas), eq(disks.path, "/mnt/older")))).length, 0);
   assert.equal((await db.select().from(disks).where(and(eq(disks.nodeUid, nas), eq(disks.path, "/mnt/usb")))).length, 1);
+  // The system and data disks have different sampling and retention schedules.
+  const csvNode = await add("csv"), recent = Math.floor(now / (10 * MIN)) * 10 * MIN - 10 * MIN;
+  const [extra] = await db.insert(disks).values([
+    { nodeUid: csvNode, path: "/data", system: false, seenAt: at(0) },
+    { nodeUid: csvNode, path: "/", system: true, seenAt: at(0) },
+  ]).returning();
+  await db.insert(usage).values({ nodeUid: csvNode, at: new Date(recent), gpu: 0, step: 1, disk: 23, diskTotal: 100 });
+  await db.insert(diskUsage).values([
+    [10, recent, 91], [60, noon - 15 * DAY, 62], [1440, noon - 15 * DAY, 99], [1440, noon - 120 * DAY, 35],
+  ].map(([step, time, used]) => ({ diskId: extra.id, step, at: new Date(time), used, total: 120 })));
+  const csv = async (from, to = now) => {
+    const body = await new Response(exported("disks", { from, to, conditions: { server: [csvNode] }, zone: "UTC", lang: "en" })).text();
+    return body.trim().split("\r\n").slice(1).map(line => line.split(",").slice(1).join(","));
+  };
+  const latestRows = ["csv,/,23,100", "csv,/data,91,120"];
+  assert.deepEqual(await csv(now - 2 * HOUR), latestRows);
+  assert.deepEqual(await csv(now - 7 * DAY), latestRows);
+  assert.deepEqual(await csv(now - 121 * DAY), [latestRows[0], "csv,/data,35,120", "csv,/data,62,120", latestRows[1]]);
+  assert.deepEqual(await csv(now - 2 * HOUR, recent), [], "the end of the export is exclusive");
   console.log("disks in the database: ok");
 } finally {
   if (mine.length) await db.delete(nodes).where(inArray(nodes.uid, mine));
