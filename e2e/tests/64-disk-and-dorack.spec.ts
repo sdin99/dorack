@@ -49,7 +49,7 @@ test("a new connection hears of nodes and disks, and one from before only of nod
   expect((await read(page)).channels.find(one => one.name === "e2e-전부터")!.gets).toEqual(["alerts", "disk"]);
 });
 
-test("the signal is tried first, its address is not shown again, and it can be taken away", async ({ page }) => {
+test("the signal is tried first, its address is not shown again, and it can be taken away", async ({ page, baseURL }) => {
   await page.goto("/settings/notifications");
   const form = page.getByTestId("pulse"), address = page.getByTestId("pulse-address"), connect = page.getByTestId("pulse-connect");
   // It needs no connection to a messenger.
@@ -67,13 +67,13 @@ test("the signal is tried first, its address is not shown again, and it can be t
   await expect(address).toHaveValue("http://127.0.0.1:9/e2e-secret");
   expect((await read(page)).pulse).toBeNull();
   // Dorack itself answers here, but does not know the address.
-  await address.fill("http://127.0.0.1:3001/api/e2e-secret");
+  await address.fill(`${baseURL}/api/e2e-secret`);
   await connect.click();
   await expect(form.getByRole("alert")).toBeVisible();
   expect((await read(page)).pulse).toBeNull();
-  await address.fill("http://127.0.0.1:3001/api/health?token=e2e-secret");
+  await address.fill(`${baseURL}/api/health?token=e2e-secret`);
   await connect.click();
-  await expect(form).toContainText("127.0.0.1:3001");
+  await expect(form).toContainText(new URL(baseURL!).host);
   await expect(form).toContainText("1분마다 신호를 보내고 있습니다 · 마지막 전송");
   await expect(page.getByTestId("pulse-remove")).toBeFocused();
   expect(await (await page.request.get(api)).text()).not.toContain("e2e-secret");
