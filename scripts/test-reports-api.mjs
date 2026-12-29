@@ -65,7 +65,7 @@ try {
   await hours(nas, from - 100 * DAY, now - 2 * HOUR, at => ({ memoryTotal: at >= wednesday ? 8 : 4, memory: at >= wednesday ? 30 : 60, disk: 40 }));
   await hours(fresh, to - 2 * DAY, to);
   await hours(old, from, to);
-  await db.insert(processes).values([{ nodeUid: data.uid, at: new Date(to - DAY), list: [{ name: "postgres", count: 9, cpu: 20, memory: 9e9 }, { name: "node", count: 1, cpu: 60, memory: 1e9 }] }]);
+  await db.insert(processes).values([{ nodeUid: data.uid, at: new Date(to - 1000), list: [{ name: "postgres", count: 9, cpu: 20, memory: 9e9 }, { name: "node", count: 1, cpu: 60, memory: 1e9 }] }]);
   const [backup] = await db.insert(disks).values([{ nodeUid: nas.uid, path: "/", system: true, seenAt: new Date(now) }, { nodeUid: nas.uid, path: "/backup", system: false, seenAt: new Date(now) }]).returning().then(rows => rows.filter(row => !row.system));
   await db.insert(diskUsage).values(Array.from({ length: 40 * 24 }, (_, i) => ({ diskId: backup.id, step: 60, at: new Date(to - (i + 1) * HOUR), used: 90 - (i + 1) / 24 * .3, total: 400 })));
   await db.insert(marks).values([{ nodeUid: off.uid, kind: "silent", startedAt: new Date(from - DAY), endedAt: null }, { nodeUid: nas.uid, kind: "silent", startedAt: new Date(to - 3 * DAY), endedAt: new Date(to - 3 * DAY + 5 * 60_000) }]);
@@ -97,6 +97,8 @@ try {
   assert.deepEqual(report.changes.map(one => [one.name, one.why ?? one.what]), [["nas", "full"], ["nas", "others"], ["db", "usage"], ["switch", "long"], ["nas", "total"]]);
   const [full, others, usageOf, , total] = report.changes;
   assert.ok(full.disk === "/backup" && Math.abs((full.full - to) / DAY - 33.6) < 1 && Math.abs(full.perDay - .3) < .01 && full.line.length === 31 && full.left === 40.1, JSON.stringify(full));
+  assert.ok(!JSON.stringify((await db.select().from(reports).where(eq(reports.id, id)))[0].content).includes('"top":'));
+  assert.ok(!(await readReport(id, () => false)).content.changes.some(change => change.top));
   assert.deepEqual([usageOf.from, usageOf.mean, usageOf.usual, usageOf.since, usageOf.top, usageOf.now.length, usageOf.before.length], [48, 62, { mean: 48, of: 4 }, wednesday, "postgres", 56, 56]);
   assert.deepEqual([total.of, total.from, total.total], ["mem", 4, 8]);
   assert.deepEqual([others.id, others.rows[0].name, others.rows[0].to - others.rows[0].from, count], [night.id, "nas", 5 * 60_000, 5]);

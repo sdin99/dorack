@@ -11,6 +11,7 @@ import { agentEnrollments, agents, agentUpdates } from "../db/schema.js";
 import {
   agentState, agentStatus, DEFAULT_LOST_AFTER_MS, DUPLICATE_FOR_MS, isAgentProbe, SAVE_EVERY_MS, takesTurns, type AgentState,
 } from "./policy.js";
+import { PROCESS_LIFETIME } from "../usage/samples.js";
 import type { UpdateResult } from "./release.js";
 import { readReport, type AgentReport, type HostMetrics, type ProcessFacts } from "./report.js";
 
@@ -26,6 +27,8 @@ export interface Live {
   seenAt?: number;
   lastSeenAt: Date | null;
   report: Partial<AgentReport>;
+  // The latest list has its own timestamp. Ordinary heartbeats cannot renew it.
+  processes?: { at: number; list: NonNullable<ProcessFacts["top"]> };
   /** Readings that agents/monitor.ts has not passed on to the history yet. */
   unread: { at: number; metrics: HostMetrics; oom?: number; processes?: ProcessFacts }[];
   /** The version it is being asked to install, see agents/updates.ts. */
@@ -67,9 +70,11 @@ export function signedBy(key: KeyObject, purpose: string, body: Buffer, signatur
 export function connect(row: Row, seen = false): Live | null {
   const key = readKey(row.publicKey);
   if (!key) return null;
+  const report = { ...row.report } as Partial<AgentReport>;
+  if (report.processes) report.processes = { state: report.processes.state };
   const agent: Live = {
     id: row.id, nodeUid: row.nodeUid, key, number: newNumber(), connectedAt: row.createdAt,
-    seenAt: seen ? clock() : undefined, lastSeenAt: row.lastSeenAt, report: row.report as Partial<AgentReport>, unread: [],
+    seenAt: seen ? clock() : undefined, lastSeenAt: row.lastSeenAt, report, unread: [],
     instances: new Map(), duplicateUntil: 0, savedAt: clock(), changed: false,
   };
   live.set(agent.id, agent);
@@ -119,7 +124,8 @@ export async function acceptReport(id: string, number: string, signature: string
   // One that has just started says in its first report what it is allowed to do.
   const same = report.instance === last.instance;
   agent.report = { ...report, host: report.host ?? last.host, docker: report.docker ?? last.docker,
-    processes: report.processes ?? (same ? last.processes : undefined), disks: report.disks ?? (same ? last.disks : undefined), update: report.update ?? (same ? last.update : undefined) };
+    processes: report.processes ? { state: report.processes.state } : same ? last.processes : undefined,
+    disks: report.disks ?? (same ? last.disks : undefined), update: report.update ?? (same ? last.update : undefined) };
   const { asked } = agent, said = report.update;
   if (asked && said?.version === asked.version) {
     if (said.result === "trying") asked.tried = true;
@@ -130,6 +136,9 @@ export async function acceptReport(id: string, number: string, signature: string
   const full = !agent.report.host || (agent.seenAt === undefined && !report.host);
   agent.seenAt = now;
   agent.lastSeenAt = new Date();
+  if (report.processes || !same) {
+    agent.processes = report.processes?.top ? { at: agent.lastSeenAt.getTime(), list: report.processes.top } : undefined;
+  }
   // The count starts over with the host.
   const kills = report.metrics.oomKills, before = last.metrics?.oomKills;
   const oom = kills === undefined || before === undefined ? undefined : kills >= before ? kills - before : kills;
@@ -141,9 +150,16 @@ export async function acceptReport(id: string, number: string, signature: string
   return { status: 200, body: { next: agent.number, ...(full && { full: true }), ...(update && { update }) } };
 }
 
+export function currentProcesses(agent: Live | undefined, now: number) {
+  const sample = agent?.processes;
+  return sample && sample.at > now - PROCESS_LIFETIME ? sample.list : null;
+}
+
 export async function saveAgents() {
-  const now = clock();
+  const now = clock(), cutoff = Date.now() - PROCESS_LIFETIME;
   for (const agent of [...live.values()]) {
+    if (agent.processes && agent.processes.at <= cutoff) delete agent.processes;
+    while (agent.unread.length && agent.unread[0].at <= cutoff) agent.unread.shift();
     if (agent.seenAt === undefined || agent.seenAt <= agent.savedAt) continue;
     if (!agent.changed && now - agent.savedAt < SAVE_EVERY_MS) continue;
     const [row] = await db.update(agents).set({ report: { ...agent.report }, lastSeenAt: agent.lastSeenAt })

@@ -20,8 +20,8 @@ async function host() {
     publicKey: publicKey.export({ format: "der", type: "spki" }).subarray(-32).toString("base64") }).returning();
   const live = store.connect(row, true);
   agents.push(live);
-  const report = async (version = "0.4.0") => {
-    const body = Buffer.from(JSON.stringify({ instance: "test-instance-1", version, metrics: { cpuPercent: 10 }, update: { state: "on" } }));
+  const report = async (version = "0.4.0", extra = {}) => {
+    const body = Buffer.from(JSON.stringify({ instance: "test-instance-1", version, metrics: { cpuPercent: 10 }, update: { state: "on" }, ...extra }));
     const purpose = ["dorack-agent-report", live.id, live.number, ""].join("\n");
     const signature = sign(null, Buffer.concat([Buffer.from(purpose), body]), privateKey).toString("base64");
     const answer = await store.acceptReport(live.id, live.number, signature, body);
@@ -39,6 +39,16 @@ const start = async () => {
 };
 try {
   const first = await host(), second = await host();
+
+  // A heartbeat keeps the live list, but cannot renew it or put it in the snapshot.
+  await first("0.4.0", { processes: { state: "on", top: [{ name: "demo-task", count: 1, cpu: 12, memory: 10 }] } });
+  const [live] = agents, at = live.processes.at;
+  await first();
+  assert.equal(store.currentProcesses(live, at)[0].name, "demo-task");
+  assert.equal(store.currentProcesses(live, at + 7 * 86400_000), null);
+  await store.saveAgents();
+  const [saved] = await db.select().from(schema.agents).where(eq(schema.agents.id, live.id));
+  assert.deepEqual(saved.report.processes, { state: "on" });
 
   // Stop while the scheduler is reading the node. It has already taken
   // the old head of the queue, but cannot yet decide to send it.

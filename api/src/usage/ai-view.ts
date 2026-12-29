@@ -10,6 +10,7 @@ import { textsOf } from "../notify/words/index.js";
 import type { Cause, Why } from "./causes.js";
 import type { EventKind, EventLabel, Other } from "./events.js";
 import { momentOf, onlyFor, periodOf, wallOf, type Level, type Report, type ReportKind } from "./report-rules.js";
+import { PROCESS_LIFETIME } from "./samples.js";
 import { eventName, eventNote, told, type About } from "./report-text.js";
 
 const MINUTE = 60_000, DAY = 86_400_000;
@@ -94,7 +95,7 @@ export function eventView(event: EventIn, { labels, zone, processes, now }: { la
     return named.length ? { ...time, what: known.every(other => other.program) ? words.what.failed : words.what.lost, affected: named, began_at: "a node that is not shared", ...(hidden.size > 0 && { others_not_shared: hidden.size }) } : null;
   }
   const reason = kind === "failed" ? reasonText(facts.reason ?? null, "en") : null;
-  const top = processes ? event.processes?.find(one => one.uid === uid) : undefined, names = top ? processNames(top.list) : [];
+  const top = processes ? event.processes?.find(one => one.uid === uid && one.at > now - PROCESS_LIFETIME) : undefined, names = top ? processNames(top.list) : [];
   return {
     ...time, server: own, what: words.what[kind], ...(kind === "failed" && facts.program && { check: plain(facts.program) }), ...(reason && { reason }),
     ...(facts.boot && kind !== "boot" && { restarted: timeIn(facts.boot, zone) }),

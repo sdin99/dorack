@@ -90,6 +90,7 @@ try {
   assert.deepEqual(detail.steps.map(step => [(step.at - now) / MIN, step.key]), [[-91, "last"], [-90, "lost"], [-88, "alsoFailed"], [-85, "booted"], [-84, "back"], [-82, "alsoBack"]]);
   assert.deepEqual([detail.own, detail.kept.servers.map(one => one.name)], [nas.uid, [nas.name, web.name]]);
   assert.equal(detail.kept.processes[0].list[0].name, "photos");
+  assert.ok(!JSON.stringify((await db.select().from(events).where(eq(events.id, id)))[0].kept).includes("photos"));
   assert.deepEqual(detail.kept.spans.map(span => (span.from - now) / MIN), [-150]);
   assert.deepEqual([...new Set(detail.marks.filter(mark => mark.uid === nas.uid).map(mark => mark.kind))].sort(), ["boot", "failed", "silent"]);
   assert.deepEqual([detail.before.count, detail.after.count], [0, 0]);

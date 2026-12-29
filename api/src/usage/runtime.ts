@@ -15,7 +15,7 @@ import { DiskTimes } from "./disks.js";
 import { keepMinutes } from "./keep-minutes.js";
 import { recordCauses } from "./record-causes.js";
 import { keepDays, recordEvents } from "./record-events.js";
-import { bootAfter, KEEP, KEEP_PROCESSES_DAYS, MINUTE, Minutes, RUN_GAP, type MarkCause, type MarkKind, type Row, type Sample } from "./samples.js";
+import { bootAfter, KEEP, MINUTE, Minutes, PROCESS_LIFETIME, RUN_GAP, type MarkCause, type MarkKind, type Row, type Sample } from "./samples.js";
 
 const EVERY_MS = 5_000;
 const FOLLOW_MS = 15_000;
@@ -158,7 +158,8 @@ async function saveDiskRows(now?: number) {
 }
 
 async function saveProcesses() {
-  const rows = lists.splice(0);
+  const cutoff = Date.now() - PROCESS_LIFETIME;
+  const rows = lists.splice(0).filter(row => Date.parse(row.at) > cutoff);
   if (!rows.length) return;
   try {
     await db.execute(sql`INSERT INTO monitoring.processes
@@ -267,6 +268,5 @@ async function tidy(first: boolean) {
   }
   if (days) await db.execute(sql`DELETE FROM monitoring.usage WHERE step = 60 AND at < now() - make_interval(days => ${days + 1}::int)`);
   await tidyDisks(first, days);
-  await db.execute(sql`DELETE FROM monitoring.processes WHERE at < now() - make_interval(days => ${KEEP_PROCESSES_DAYS}::int)`);
   if (days) for (const table of [sql`events`, sql`marks`]) await db.execute(sql`DELETE FROM monitoring.${table} WHERE ended_at < now() - make_interval(days => ${days + 1}::int)`);
 }

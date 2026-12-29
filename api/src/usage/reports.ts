@@ -9,6 +9,7 @@ import type { Tx } from "../lib/software-links.js";
 import { programName } from "../notify/programs.js";
 import { getsOf } from "../notify/send.js";
 import { counts } from "./disks.js";
+import { busiest } from "./processes.js";
 import { stamp } from "./keep-minutes.js";
 import { before, dayAt, daysOf, diskChange, dueAt, eventChanges, periodOf, ranked, REPORTS, NEED, sinceWhen, usageChange,
   type Average, type Change, type Level, type Period, type Report, type ReportEvent, type ReportKind, type ReportServer } from "./report-rules.js";
@@ -104,13 +105,6 @@ const mean = (values: (number | null)[]) => { const known = values.filter(value 
 /** The average between every two of these times. */
 const between = (hours: Hour[], of: "cpu" | "mem", bounds: number[]) => bounds.slice(0, -1).map((from, i) => mean(hours.filter(one => one.at >= from && one.at < bounds[i + 1]).map(one => one[of])));
 
-/** The processes that used the most, as far as that is still there. Only for a server that may say so. */
-export async function busiest(uid: string, of: "cpu" | "mem", from: number, to: number, limit = 1) {
-  const rows = await db.execute<{ name: string }>(sql`SELECT left(p->>'name', 64) AS name FROM monitoring.processes, jsonb_array_elements(list) p
-    WHERE node_uid = ${uid} AND at >= ${stamp(from)} AND at < ${stamp(to)} GROUP BY 1 ORDER BY sum((p->>${sql.raw(of === "cpu" ? "'cpu'" : "'memory'")})::float8) DESC NULLS LAST LIMIT ${limit}`);
-  return rows.map(row => row.name).filter(Boolean);
-}
-
 // Below each other, as in the inventory. Those that are archived by now come last.
 type Place = { uid: string; id: string; name: string; parentId: string | null; order: number | null; archived: boolean };
 function inOrder(all: Place[], wanted: (one: Place) => boolean) {
@@ -198,7 +192,7 @@ export async function reportOf(period: Period, zone: string, now = Date.now()): 
     const bins = ({ from, to }: Span, days: number[]) => step ? Array.from({ length: Math.ceil((to - from) / step) + 1 }, (_, i) => Math.min(to, from + i * step)) : days;
     const day = sinceWhen(between(own, of, [from - DAY, ...midnights]), change.from, change.mean), since = day === null ? null : midnights[day];
     const round = (values: (number | null)[]) => values.map(value => value === null ? null : Math.round(value));
-    changes.push({ uid, name: nameOf.get(uid) ?? "", of, ...change, since, ...(change.mean > change.from && { top: (await busiest(uid, of, since ?? from, to))[0] }),
+    changes.push({ uid, name: nameOf.get(uid) ?? "", of, ...change, since,
       now: round(between(own, of, bins(period, midnights))), before: round(between(own, of, bins(last, daysOf(last, zone)))) });
   }
 
@@ -227,10 +221,18 @@ export async function reportList() {
   const rows = await db.execute<{ id: string; kind: ReportKind; day: string; count: number }>(sql`SELECT id, kind, day::text AS day, jsonb_array_length(content->'changes')::int AS count FROM monitoring.reports WHERE content IS NOT NULL ORDER BY day DESC`);
   return [...rows];
 }
-/** With the labels that the events have by now. */
-export async function readReport(id: string) {
+/** Labels and process names are resolved at read time. */
+export async function readReport(id: string, showProcesses: (uid: string) => boolean = () => true) {
   const [row] = await db.select().from(reports).where(eq(reports.id, id));
   if (!row?.content) return null;
+  const { from, to } = periodOf(row.kind, row.day, row.zone);
+  const increases = row.content.changes.flatMap(change => {
+    if (change.what !== "usage") return [];
+    delete change.top;
+    return change.mean > change.from && showProcesses(change.uid) ? [change] : [];
+  });
+  const names = await busiest(increases.map(({ uid, of, since }) => ({ uid, of, from: since ?? from })), to);
+  increases.forEach((change, i) => { if (names[i].length) change.top = names[i][0]; });
   const ids = row.content.events.map(event => event.id);
   const labels = new Map(ids.length ? (await db.execute<{ id: string; label: ReportEvent["label"] }>(sql`SELECT id, label FROM monitoring.events WHERE label IS NOT NULL AND id = ANY(${list(ids)})`)).map(one => [one.id, one.label]) : []);
   return { id: row.id, kind: row.kind, day: row.day, zone: row.zone, madeAt: row.madeAt.getTime(), content: { ...row.content, events: row.content.events.map(event => ({ ...event, label: labels.get(event.id) ?? null })) } };

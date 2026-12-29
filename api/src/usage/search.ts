@@ -9,6 +9,7 @@ import { diskLanes } from "./disk-history.js";
 import { spansOf, type EventKind } from "./events.js";
 import { choicesOf, sourceOf, stepsOf, type Conditions, type Hit } from "./history.js";
 import { copyMinutes, mapNow, stamp } from "./keep-minutes.js";
+import { beforeEvents } from "./processes.js";
 import { liveValues } from "./runtime.js";
 import { gapsBetween, MINUTE, outside } from "./samples.js";
 import type { EventIn, Step } from "./ai-view.js";
@@ -138,10 +139,15 @@ export async function findEvents(from: number, to: number, conditions: Condition
 }
 
 /** For somebody who may only know of these nodes. What it says of others has to be taken out (ai-view.ts). */
-export async function eventsAbout(uids: string[], from: number, to: number, limit: number, offset: number): Promise<EventIn[]> {
+export async function eventsAbout(uids: string[], from: number, to: number, limit: number, offset: number, processes = false): Promise<EventIn[]> {
   const ids = (await db.execute<{ id: string }>(sql`SELECT e.id FROM monitoring.events e WHERE ${about(uids)} AND ${within(from, to)} ORDER BY e.started_at DESC, e.id LIMIT ${limit} OFFSET ${offset}`)).map(row => row.id);
-  const rows = ids.length ? await db.select({ ...FIELDS, processes: sql<EventIn["processes"]>`${events.kept}->'processes'` }).from(events).where(sql`${events.id} = ANY(${list(ids, "uuid")})`).orderBy(desc(events.startedAt), events.id) : [];
-  return rows.map(({ from, to, ...row }) => ({ ...row, from: from.getTime(), to: to?.getTime() ?? null }));
+  const rows = ids.length ? await db.select(FIELDS).from(events).where(sql`${events.id} = ANY(${list(ids, "uuid")})`).orderBy(desc(events.startedAt), events.id) : [];
+  const found: EventIn[] = rows.map(({ from, to, ...row }) => ({ ...row, from: from.getTime(), to: to?.getTime() ?? null }));
+  if (processes) {
+    const visible = found.filter(row => uids.includes(row.uid));
+    for (const [i, sample] of await beforeEvents(visible)) visible[i].processes = [sample];
+  }
+  return found;
 }
 
 /** All of them, the latest first. */
@@ -183,6 +189,11 @@ export async function eventDetail(id: string) {
   // What was copied is the truth, once it is complete. Until then the minutes themselves are.
   const complete = to !== null && event.keptUntil && event.keptUntil.getTime() >= whole.at(-1)!.to, there = from > now - 24 * HOUR || to === null && !!event.kept;
   const kept = complete || !there ? event.kept : await copyMinutes(event, parts, map);
+  if (kept) {
+    delete kept.processes;
+    const samples = await beforeEvents(kept.servers.map(({ uid }) => ({ uid, from })));
+    if (samples.size) kept.processes = [...samples.values()];
+  }
   const others = await othersOf(event), node = map.byUid.get(event.nodeUid)!, { machine, reason, boot } = event.facts;
   const near = kept?.servers.map(one => one.uid) ?? [], spans = kept?.spans.map(span => ({ from: span.from, to: span.from + Math.max(1, ...span.lines.map(line => line.v.length)) * MINUTE })) ?? [];
   const alike = (when: SQL) => db.select({ id: events.id, from: events.startedAt, to: events.endedAt }).from(events)

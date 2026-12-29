@@ -226,7 +226,7 @@ export async function sendReports() {
   for (const row of rows) if (!isFinal(row.channel.error)) byChannel.set(row.channel.id, [...(byChannel.get(row.channel.id) ?? []), row]);
   await together([...byChannel.values()].map(async waiting => {
     for (const { channel, delivery: { reportId, madeAt } } of waiting) {
-      const own = and(eq(reportDeliveries.reportId, reportId), eq(reportDeliveries.channelId, channel.id)), report = Date.now() - madeAt.getTime() < OLD_MS ? await readReport(reportId) : null;
+      const own = and(eq(reportDeliveries.reportId, reportId), eq(reportDeliveries.channelId, channel.id)), report = Date.now() - madeAt.getTime() < OLD_MS ? await readReport(reportId, () => false) : null;
       const mail = report && getsOf(channel).includes(report.kind) ? await reportFor(channel, report) : null;
       // It was deleted, nobody wants it any more, or there is nothing in it for these tags.
       if (!mail) await db.delete(reportDeliveries).where(own);
@@ -245,7 +245,7 @@ async function reportFor(channel: ChannelRow, { id, kind, day, zone, madeAt, con
 
 /** Because somebody asked for it, right now. It is a mail of its own, even if the report has been there before. */
 export async function mailReport(channelId: string, reportId: string): Promise<{ ok: true; refused?: string[] } | { ok: false; error: SendError | "unreadable" | "missing" | "nothing" }> {
-  const [channel] = await db.select().from(channels).where(and(eq(channels.id, channelId), eq(channels.kind, "mail"))), report = channel && await readReport(reportId);
+  const [channel] = await db.select().from(channels).where(and(eq(channels.id, channelId), eq(channels.kind, "mail"))), report = channel && await readReport(reportId, () => false);
   if (!channel || !report) return { ok: false, error: "missing" };
   const mail = await reportFor(channel, report, "." + Date.now().toString(36));
   if (!mail) return { ok: false, error: "nothing" };

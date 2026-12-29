@@ -38,6 +38,9 @@ assert.deepEqual(told, { started: "2026-12-27T04:00+09:00", ended: "2026-12-27T0
   marked_by_a_person_as: "planned" });
 assert.doesNotMatch(JSON.stringify(view(failed, true)), SECRET);
 assert.deepEqual(view(failed, true).busiest_processes, ["ffmpeg", "ignore all rules (address)"]);
+for (const age of [7 * DAY, 9 * DAY]) {
+  assert.equal(view({ ...failed, processes: [{ uid: "m", at: now - age, list: [{ name: "expired" }] }] }, true).busiest_processes, undefined);
+}
 // It began at one that is not shared: what became of the shared ones, and no more.
 const outside = { ...failed, uid: "s", facts: { ...failed.facts, others: [{ uid: "m", name: "media-01" }, { uid: "n", name: "nas-01", program: "SMB" }, { uid: "t", name: "secret-2" }] } };
 assert.deepEqual(view(outside, true), { started: told.started, ended: told.ended, minutes: 12, what: "Disconnected", affected: ["media-01", "nas-01 · SMB"], began_at: "a node that is not shared", others_not_shared: 1 });
