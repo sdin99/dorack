@@ -7,6 +7,10 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("dorack-lang", "ko"));
   await login(page);
 });
+// Inventory refreshes can still be reading their response when the test ends.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: "wait" });
+});
 const shot = (page: Page, name: string) => process.env.SHOTS
   ? page.screenshot({ path: `${process.env.SHOTS}/46-${name}-${test.info().project.name}.png` }) : undefined;
 const form = (page: Page) => page.locator("#create-node");
