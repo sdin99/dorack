@@ -5,15 +5,18 @@ import { and, eq, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-o
 import { agentOf, stateOf } from "../agents/store.js";
 import { dockerDown } from "../agents/policy.js";
 import { db } from "../db/index.js";
-import { alerts, channels, deliveries, edges, nodes, notifySettings, outages, reportDeliveries, runbooks } from "../db/schema.js";
+import { alerts, channels, deliveries, diskAlerts, diskDeliveries, edges, nodes, notifySettings, outages, reportDeliveries, runbooks } from "../db/schema.js";
 import { currentHealth } from "../health/current.js";
 import type { LabNode } from "../health/causes.js";
 import { customOf } from "../lib/custom-software.js";
 import { langOf, type Lang } from "../lib/languages.js";
+import { loopDone, loopStarted, loopStopped } from "../lib/loops.js";
 import { collectorPolicy } from "../lib/node-write.js";
 import { seal, unseal } from "../lib/seal.js";
 import type { Tx } from "../lib/software-links.js";
 import { discordMessage, sendDiscord } from "./discord.js";
+import { diskNotice } from "./disk-notice.js";
+import { notAtWork, ofAlerts, watchDisks } from "./disks.js";
 import { concerns, linkTo, noticeOf, QUIET_DAYS, quietNotice, reasonFor, type Closed, type Named, type Notice, type Opened } from "./message.js";
 import { plan, type Alert, type Cause } from "./plan.js";
 import { mailMessage, readAccount, readPlace, sendMail, type MailAccount, type Message } from "./mail.js";
@@ -25,7 +28,7 @@ import { sendTeams, teamsMessage } from "./teams.js";
 import { readTarget, sendTelegram, telegramMessage } from "./telegram.js";
 import { readWebhook, sendWebhook, webhookBody } from "./webhook.js";
 import { onlyFor } from "../usage/report-rules.js";
-import { readReport, type SavedReport } from "../usage/reports.js";
+import { readReport, reportSettings, type SavedReport } from "../usage/reports.js";
 
 const EVERY_MS = 5_000;
 // Nobody needs yesterday's message.
@@ -42,10 +45,13 @@ let timer: NodeJS.Timeout | null = null;
 let running = false;
 
 export function startNotifier() {
-  timer ??= setInterval(() => void tick(), EVERY_MS);
+  if (timer) return;
+  loopStarted("alerts", EVERY_MS);
+  timer = setInterval(() => void tick(), EVERY_MS);
 }
 
 export function stopNotifier() {
+  loopStopped("alerts");
   if (timer) clearInterval(timer);
   timer = null;
 }
@@ -58,6 +64,9 @@ async function tick() {
     await sendAll();
     await sendReports();
     await wakeQuiet();
+    await watchDisks();
+    await sendDisks();
+    loopDone("alerts");
   } catch (e) {
     console.error("[notify] tick failed:", e);
   } finally {
@@ -253,6 +262,42 @@ export async function mailReport(channelId: string, reportId: string): Promise<{
   if (!sent.ok) return { ok: false, error: sent.error };
   await db.update(channels).set({ ...healthy, lastSentAt: new Date() }).where(and(eq(channels.id, channel.id), eq(channels.secret, channel.secret)));
   return { ok: true, refused: sent.refused };
+}
+
+// ── Disks. Who hears of which one is decided in disks.ts ──
+type DiskWaiting = { channel: ChannelRow; delivery: typeof diskDeliveries.$inferSelect; alert: typeof diskAlerts.$inferSelect; node: { id: string; uid: string; name: string; tags: string[] } };
+export async function sendDisks(now = Date.now()) {
+  const rows: DiskWaiting[] = await db.select({ channel: channels, delivery: diskDeliveries, alert: diskAlerts, node: { id: nodes.id, uid: nodes.uid, name: nodes.name, tags: nodes.tags } }).from(diskDeliveries)
+    .innerJoin(channels, eq(channels.id, diskDeliveries.channelId)).innerJoin(diskAlerts, eq(diskAlerts.id, diskDeliveries.alertId)).innerJoin(nodes, eq(nodes.uid, diskAlerts.nodeUid))
+    .where(and(mayTry, isNull(nodes.archivedAt), notAtWork, or(isNull(diskDeliveries.openedSentAt), and(isNull(diskDeliveries.closedSentAt), isNotNull(diskAlerts.closedAt)))))
+    .orderBy(diskAlerts.openedAt, diskAlerts.disk);
+  // One message for all disks of a server that filled up together, and one for those of them that have room again together.
+  const byChannel = new Map<string, Map<string, DiskWaiting[]>>(), stamp = new Date(now);
+  for (const row of rows) {
+    const { channel, delivery, alert } = row, own = ofAlerts(channel.id, [alert.id]);
+    if (!getsOf(channel).includes("disk")) await db.delete(diskDeliveries).where(own);
+    // Nobody was told while it lasted, or it was so long ago that nobody needs to know.
+    else if (alert.closedAt && !delivery.openedSentAt || now - (alert.closedAt ?? alert.openedAt!).getTime() > OLD_MS)
+      await db.update(diskDeliveries).set({ openedSentAt: delivery.openedSentAt ?? stamp, ...(alert.closedAt && { closedSentAt: stamp }) }).where(own);
+    else if (isKind(channel.kind) && !isFinal(channel.error)) {
+      if (!byChannel.has(channel.id)) byChannel.set(channel.id, new Map());
+      const groups = byChannel.get(channel.id)!, key = alert.closedAt ? "room " + (delivery.message ?? alert.id) : "low " + alert.nodeUid;
+      groups.set(key, [...(groups.get(key) ?? []), row]);
+    }
+  }
+  if (!byChannel.size) return;
+  const baseUrl = await readBaseUrl(), usual = (await reportSettings()).zone ?? "UTC";
+  await together([...byChannel.values()].map(async found => {
+    const groups = [...found.values()], { channel } = groups[0][0], address = openAddress(channel);
+    const zone = channel.kind === "mail" ? readPlace(address ?? "")?.zone ?? usual : usual;
+    const idOf = ([{ alert, delivery }]: DiskWaiting[]) => alert.closedAt && delivery.message || alert.id;
+    const notices = groups.map(group => diskNotice({ lang: channel.lang, baseUrl }, { id: idOf(group), own: group[0].alert.id, node: group[0].node, disks: group.map(({ alert }) => alert.said),
+      since: Math.min(...group.map(({ alert }) => alert.since.getTime())), easedAt: group[0].alert.closedAt && Math.max(...group.map(({ alert }) => (alert.easedAt ?? alert.closedAt)!.getTime())) }, zone, now));
+    await say(channel, deliver(channel, address, notices), async count => {
+      for (const group of groups.slice(0, count)) await db.update(diskDeliveries).set(group[0].alert.closedAt ? { closedSentAt: stamp } : { openedSentAt: stamp, message: idOf(group) })
+        .where(ofAlerts(channel.id, group.map(({ alert }) => alert.id)));
+    });
+  }));
 }
 
 // One message per channel and round. What does not fit goes with the next one.

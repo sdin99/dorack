@@ -30,8 +30,9 @@ import {
   real,
   smallint,
 } from "drizzle-orm/pg-core";
-import type { UpdateState } from "../agents/release.js";
+import type { AppRelease, UpdateState } from "../agents/release.js";
 import type { Lang } from "../lib/languages.js";
+import type { DiskSaid } from "../notify/disk-plan.js";
 import type { Closed, Opened } from "../notify/message.js";
 import type { Gets, Kind } from "../notify/send.js";
 import type { Cause } from "../usage/causes.js";
@@ -172,7 +173,7 @@ export const channels = monitoring.table("channels", {
   secret: text("secret").notNull(),
   // Null means every node.
   tags: jsonb("tags").$type<string[]>(),
-  // Null means outages alone. Only a mail can have more (notify/send.ts).
+  // Null means outages alone. What else there is depends on the kind (notify/send.ts).
   gets: jsonb("gets").$type<Gets[]>(),
   lang: text("lang").$type<Lang>().notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -196,7 +197,39 @@ export const notifySettings = monitoring.table("notify_settings", {
   id: integer("id").primaryKey().default(1),
   baseUrl: text("base_url"),
   mail: text("mail"),
+  // The service that notices when Dorack stops (notify/pulse.ts). A secret too.
+  pulse: text("pulse"),
+  pulseTriedAt: timestamp("pulse_tried_at", { withTimezone: true }),
+  pulseSentAt: timestamp("pulse_sent_at", { withTimezone: true }),
+  pulseFailingSince: timestamp("pulse_failing_since", { withTimezone: true }),
+  pulseError: text("pulse_error"),
+  versionCheck: boolean("version_check").notNull().default(false),
+  versionCheckedAt: timestamp("version_checked_at", { withTimezone: true }),
+  versionFound: jsonb("version_found").$type<AppRelease>(),
 });
+
+// ── monitoring.disk_alerts ───────────────────────────────────────────
+// Disks that are nearly full, and who has been told (notify/disks.ts).
+
+export const diskAlerts = monitoring.table("disk_alerts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  nodeUid: uuid("node_uid").notNull().references(() => nodes.uid, { onDelete: "cascade" }),
+  disk: text("disk").notNull(),
+  said: jsonb("said").$type<DiskSaid>().notNull(),
+  since: timestamp("since", { withTimezone: true }).notNull(),
+  seenAt: timestamp("seen_at", { withTimezone: true }).notNull(),
+  openedAt: timestamp("opened_at", { withTimezone: true }),
+  easedAt: timestamp("eased_at", { withTimezone: true }),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
+}, table => [uniqueIndex("disk_alerts_one_open").on(table.nodeUid, table.disk).where(sql`${table.closedAt} IS NULL`)]);
+
+export const diskDeliveries = monitoring.table("disk_deliveries", {
+  alertId: uuid("alert_id").notNull().references(() => diskAlerts.id, { onDelete: "cascade" }),
+  channelId: uuid("channel_id").notNull().references(() => channels.id, { onDelete: "cascade" }),
+  message: uuid("message"),
+  openedSentAt: timestamp("opened_sent_at", { withTimezone: true }),
+  closedSentAt: timestamp("closed_sent_at", { withTimezone: true }),
+}, table => [primaryKey({ columns: [table.alertId, table.channelId] })]);
 
 // ── monitoring.alerts ────────────────────────────────────────────────
 

@@ -232,7 +232,7 @@ media-vm
 
 <b>Not recovered yet: 1 node</b>
 db-vm`);
-assert.equal(telegramMessage([testNotice("ko")], "ko").html, "<b>테스트 알림</b>\n장애와 복구 알림을 이곳으로 보냅니다.");
+assert.equal(telegramMessage([testNotice("ko")], "ko").html, "<b>테스트 알림</b>\n알림을 이곳으로 보냅니다.");
 const odd = telegramMessage([noticeOf(ko, "o1", { ...opened, cause: { ...opened.cause, name: '</b><a href="https://example.com">x</a> & {{time}}' } })], "ko").html;
 assert.ok(odd.startsWith("🔴 <b>&lt;/b&gt;&lt;a href=&quot;https://example.com&quot;&gt;x&lt;/a&gt; &amp; {{time}} 연결 끊김</b>\n<tg-time"), odd.slice(0, 200));
 assert.ok(wordsOf(odd).startsWith('🔴 </b><a href="https://example.com">x</a> & {{time}} 연결 끊김\n2025년'));
@@ -392,7 +392,7 @@ for (const wrong of ["", "null", "{}", JSON.stringify({ ...flow, header: { name:
 const sent = webhookBody(noticeOf(ko, "o1", opened, undefined, later), "ko");
 assert.deepEqual(sent, { event: "outage", id: "o1", title: "pve-01 연결 끊김", text: "2분 전부터 · 에이전트 연결 끊김\n함께 실패한 노드 2개: media-vm, db-vm",
   node: { id: "pve 01", name: "pve-01", tags: ["core"], program: null }, reason: { code: "agentLost", text: "에이전트 연결 끊김" }, since: "2025-12-25T05:22:00.000Z", recoveredAt: null,
-  others: [{ name: "media-vm" }, { name: "db-vm" }], remaining: [], runbooks: [{ title: "서버가 응답하지 않을 때", url: "https://dorack.example.com/runbooks/host-down" }], url: "https://dorack.example.com/?node=pve%2001" });
+  others: [{ name: "media-vm" }, { name: "db-vm" }], remaining: [], runbooks: [{ title: "서버가 응답하지 않을 때", url: "https://dorack.example.com/runbooks/host-down" }], disks: [], url: "https://dorack.example.com/?node=pve%2001" });
 const back = webhookBody(noticeOf(english, "o1", opened, done), "en"), trial = webhookBody(testNotice("ko"), "ko");
 assert.deepEqual([back.event, back.id, back.recoveredAt, back.others, back.remaining, back.runbooks, back.url], ["recovery", "o1", "2025-12-25T06:27:00.000Z", [{ name: "media-vm" }], [{ name: "db-vm" }], [], null]);
 assert.equal(trial.event, "test");
@@ -454,7 +454,7 @@ Not recovered yet: 1 node: db-vm
 
 --\x20
 Sent by the connection "My email" in Dorack. Change it in Settings → Notifications.`);
-assert.ok(mailMessage(testNotice("ko"), "ko", "UTC").text.startsWith("테스트 알림\n\n장애와 복구 알림을 이곳으로 보냅니다.\n\n-- \n"));
+assert.ok(mailMessage(testNotice("ko"), "ko", "UTC").text.startsWith("테스트 알림\n\n알림을 이곳으로 보냅니다.\n\n-- \n"));
 const sly = '</h1><script>x</script>\r\nBcc: x@example.com', tricky = mailMessage(noticeOf(ko, "o1", { ...opened, cause: { ...opened.cause, name: sly }, others: [node('"><img src=x>')] }), "ko", "UTC", "<b>");
 assert.ok(!/<script|<img|<b>/.test(tricky.html) && tricky.html.includes("&#60;script&#62;") && !/[\r\n]/.test(tricky.subject));
 

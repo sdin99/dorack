@@ -15,6 +15,9 @@ export interface UpdateFacts {
   result?: UpdateResult;
 }
 
+/** A newer Dorack that was found (notify/version.ts). */
+export interface AppRelease { version: string; publishedAt: string }
+
 const numbers = (version: unknown) => typeof version === "string" && /^\d{1,5}(\.\d{1,5}){2}$/.test(version) ? version.split(".").map(Number) : null;
 
 /** Only between plain versions. A build without one is neither older nor newer. */

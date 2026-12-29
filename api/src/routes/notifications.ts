@@ -12,11 +12,14 @@ import { discordWebhook } from "../notify/discord.js";
 import { isLang, langOf } from "../lib/languages.js";
 import { testNotice } from "../notify/message.js";
 import { mailAccount, mailPlace, readPlace, type MailAccount } from "../notify/mail.js";
+import { pulseAddress, pulseView, savePulse } from "../notify/pulse.js";
+import { sendPulse } from "../notify/signal.js";
 import { deliver, healthy, isFailing, isFinal, openAccount, openAddress, readBaseUrl, saveAccount, sealAddress } from "../notify/runtime.js";
 import { accessToken, readNtfy, topicName } from "../notify/ntfy.js";
-import { GETS, getsOf, isKind, webAddress, type Gets, type Kind } from "../notify/send.js";
+import { canGet, GETS, getsOf, isKind, isReport, webAddress, type Gets, type Kind } from "../notify/send.js";
 import { teamsWebhook } from "../notify/teams.js";
 import { botToken, chatId, chatOf, findChat, readBot, readChat, readTarget } from "../notify/telegram.js";
+import { checkVersion, ownVersion, switchVersionCheck, versionView } from "../notify/version.js";
 import { headerName, headerValue, readWebhook, webhookUrl } from "../notify/webhook.js";
 import type { Tx } from "../lib/software-links.js";
 import { adoptZone, reportSettings, reportsSoon } from "../usage/reports.js";
@@ -39,7 +42,7 @@ function placeOf(row: Row) {
     const saved = readNtfy(openAddress(row) ?? "");
     return { ntfy: saved && { server: saved.server, topic: saved.topic, signedIn: !!saved.token } };
   }
-  if (row.kind === "mail") return { mail: readPlace(openAddress(row) ?? ""), gets: getsOf(row) };
+  if (row.kind === "mail") return { mail: readPlace(openAddress(row) ?? "") };
   if (row.kind === "webhook") {
     const saved = readWebhook(openAddress(row) ?? "");
     return { webhook: saved && { host: new URL(saved.url).host, header: saved.header?.name ?? null } };
@@ -52,7 +55,7 @@ function failingOf(row: Row) {
   return isFailing(row) ? { error: row.error, since: row.failingSince, stopped: isFinal(row.error) } : null;
 }
 const view = (row: Row) => ({
-  id: row.id, kind: row.kind, name: row.name, tags: row.tags, lang: langOf(row.lang), lastSentAt: row.lastSentAt,
+  id: row.id, kind: row.kind, name: row.name, tags: row.tags, lang: langOf(row.lang), lastSentAt: row.lastSentAt, gets: getsOf(row),
   ...placeOf(row),
   failing: failingOf(row),
 });
@@ -76,13 +79,13 @@ function settingsOf({ kind, name, tags, lang, gets }: Input) {
   if (!isLang(lang)) return "lang";
   if (tags !== null && !(Array.isArray(tags) && tags.length > 0 && tags.length <= 50
     && tags.every(tag => typeof tag === "string" && tag.length > 0 && tag.length <= 128))) return "tags";
-  if (gets !== undefined && !(kind === "mail" && Array.isArray(gets) && gets.length > 0 && gets.every(one => GETS.includes(one)))) return "gets";
+  if (gets !== undefined && !(Array.isArray(gets) && gets.length > 0 && gets.every(one => GETS.includes(one) && canGet(kind, one)))) return "gets";
   const wanted = gets === undefined ? undefined : GETS.filter(one => (gets as Gets[]).includes(one));
   return { kind, name: name.trim(), lang, tags: tags && [...new Set(tags as string[])], ...(wanted && { gets: wanted.join() === "alerts" ? null : wanted }) };
 }
 /** Somebody waits for a report now, so the time zone it needs is the one of the mail. */
 async function expectReports(tx: Tx, row: Row) {
-  const zone = getsOf(row).some(one => one !== "alerts") && readPlace(openAddress(row) ?? "")?.zone;
+  const zone = getsOf(row).some(isReport) && readPlace(openAddress(row) ?? "")?.zone;
   if (!zone) return;
   await adoptZone(tx, zone);
   reportsSoon();
@@ -152,6 +155,7 @@ async function accountOf({ kind, account }: Input): Promise<{ account?: MailAcco
   return box && !("tenant" in next) && ((["host", "port", "security"] as const).some(part => next[part] !== box[part]) || next.login!.user !== box.login!.user) ? "again" : { account: next };
 }
 
+const readSettings = async () => (await db.select().from(notifySettings))[0];
 async function savedAs(id: unknown): Promise<Row | undefined> {
   return typeof id === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id)
     ? (await db.select().from(channels).where(eq(channels.id, id)))[0] : undefined;
@@ -159,8 +163,9 @@ async function savedAs(id: unknown): Promise<Row | undefined> {
 
 notificationsRoutes.get("/", async c => {
   const rows = await db.select().from(channels).orderBy(asc(channels.createdAt), asc(channels.id));
-  const { on, hour } = await reportSettings();
-  return c.json({ channels: rows.map(view), baseUrl: await readBaseUrl(), mail: accountView(await openAccount()), reports: { on, hour }, available: env.AUTH_SECRET_SET });
+  const { on, hour } = await reportSettings(), settings = await readSettings();
+  return c.json({ channels: rows.map(view), baseUrl: await readBaseUrl(), mail: accountView(await openAccount()), reports: { on, hour }, available: env.AUTH_SECRET_SET,
+    pulse: pulseView(settings), version: versionView(settings) });
 });
 
 notificationsRoutes.post("/", async c => {
@@ -265,9 +270,32 @@ notificationsRoutes.post("/telegram/chat", async c => {
 });
 
 notificationsRoutes.patch("/settings", async c => {
-  const { baseUrl } = await c.req.json<{ baseUrl?: unknown }>().catch(() => ({ baseUrl: undefined }));
+  const { baseUrl, versionCheck } = await c.req.json<{ baseUrl?: unknown; versionCheck?: unknown }>().catch(() => ({ baseUrl: undefined, versionCheck: undefined }));
+  if (typeof versionCheck === "boolean" && baseUrl === undefined) {
+    if (versionCheck && !ownVersion) return c.json({ error: "version" }, 409);
+    await switchVersionCheck(versionCheck);
+    if (versionCheck) void checkVersion();
+    return c.json({ version: versionView(await readSettings()) });
+  }
   const address = baseUrl === null ? null : webAddress(baseUrl);
   if (baseUrl !== null && !address) return c.json({ error: "baseUrl" }, 400);
   await db.insert(notifySettings).values({ id: 1, baseUrl: address }).onConflictDoUpdate({ target: notifySettings.id, set: { baseUrl: address } });
   return c.json({ baseUrl: address });
+});
+
+// ── The service that notices when Dorack itself stops ──
+notificationsRoutes.post("/pulse", async c => {
+  if (!env.AUTH_SECRET_SET) return c.json({ error: "secret" }, 409);
+  const address = pulseAddress((await c.req.json<{ address?: unknown }>().catch(() => ({ address: undefined }))).address);
+  if (!address) return c.json({ error: "url" }, 400);
+  if (!rateLimit("notify-test", { windowMs: 60_000, max: 10 })) return c.json({ error: "limited" }, 429);
+  const got = await sendPulse(address);
+  if (!got.ok) return c.json({ error: got.error }, 502);
+  await savePulse(address);
+  return c.json({ pulse: pulseView(await readSettings()) });
+});
+
+notificationsRoutes.delete("/pulse", async c => {
+  await savePulse(null);
+  return c.json({ ok: true });
 });

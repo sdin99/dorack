@@ -218,6 +218,13 @@
       "when": 1798490000000,
       "tag": "0030_process_retention",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798500000000,
+      "tag": "0031_disk_alerts",
+      "breakpoints": true
     }
   ]
 }

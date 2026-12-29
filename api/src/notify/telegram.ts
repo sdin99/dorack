@@ -1,7 +1,7 @@
 // Telegram: a bot that writes to one chat. https://core.telegram.org/bots/api
 
 import type { Lang } from "../lib/languages.js";
-import { fit, type Notice } from "./message.js";
+import { fit, rowsOf, type Notice } from "./message.js";
 import { textsOf } from "./words/index.js";
 import { limited, post, short, type Failure, type Sent } from "./send.js";
 
@@ -92,14 +92,15 @@ const link = (title: string, url?: string) => url ? `<a href="${plain(url)}">${p
 /** What people read of it. Telegram counts only that. */
 export const wordsOf = (html: string) => html.replace(/<[^>]*>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
 // There is no colour to tell them apart by.
-const marks = { err: "🔴 ", ok: "🟢 ", info: "" };
+const marks = { err: "🔴 ", warn: "🟠 ", ok: "🟢 ", info: "" };
 
 function layout(notice: Notice, lang: Lang) {
   const at = new Date(notice.at ?? 0);
   // Telegram writes the time the way each reader's own device does. Older apps show the text inside.
   const time = `<tg-time unix="${Math.floor(at.getTime() / 1000)}" format="Dt">${at.toLocaleString(lang, { timeZone: "UTC", year: "numeric", month: "long",
     day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZoneName: "short" })}</tg-time>`;
-  const lines = [`${marks[notice.tone]}<b>${plain(short(notice.title, 256))}</b>`, plain(notice.line).replace("{{time}}", () => time)];
+  const { said, expected } = rowsOf(notice, lang);
+  const lines = [`${marks[notice.tone]}<b>${plain(short(notice.title, 256))}</b>`, ...(said.length ? [...said.map(plain), ...(expected.length ? ["", ...expected.map(plain)] : [])] : [plain(notice.line).replace("{{time}}", () => time)])];
   for (const { title, names } of notice.lists) {
     const { names: some, more } = fit(names, lang, 600);
     lines.push("", `<b>${plain(title)}</b>`, [...some.map(plain), more].filter(Boolean).join(", "));

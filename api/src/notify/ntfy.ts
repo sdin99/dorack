@@ -29,7 +29,7 @@ export function readNtfy(secret: string): NtfyTarget | null {
 
 // ntfy turns a longer message into a file.
 const MAX_BYTES = 4096;
-const looks = { err: { tags: ["red_circle"], priority: 4 }, ok: { tags: ["green_circle"], priority: 3 }, info: { priority: 3 } };
+const looks = { err: { tags: ["red_circle"], priority: 4 }, warn: { tags: ["orange_circle"], priority: 3 }, ok: { tags: ["green_circle"], priority: 3 }, info: { priority: 3 } };
 
 /** One outage each, because a notification opens one page. */
 export function ntfyMessage({ topic }: Pick<NtfyTarget, "topic">, notice: Notice, lang: Lang) {

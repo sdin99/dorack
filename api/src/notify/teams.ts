@@ -2,7 +2,7 @@
 // https://learn.microsoft.com/en-us/microsoftteams/platform/webhooks-and-connectors/how-to/add-incoming-webhook
 
 import type { Lang } from "../lib/languages.js";
-import { fit, type Notice } from "./message.js";
+import { fit, rowsOf, type Notice } from "./message.js";
 import { textsOf } from "./words/index.js";
 import { limited, post, refusal, short, type Failure } from "./send.js";
 
@@ -19,13 +19,14 @@ export function teamsWebhook(value: unknown): { url: string } | "workflow" | "re
   return url.protocol === "https:" && !url.username && !url.password && known ? { url: url.href } : "workflow";
 }
 
-const looks = { err: "attention", ok: "good", info: "accent" };
+const looks = { err: "attention", warn: "warning", ok: "good", info: "accent" };
 // Names are shown as they are: a rich text block knows no Markdown.
 const plain = (text: string, more = {}) => ({ type: "RichTextBlock", inlines: [{ type: "TextRun", text, ...more }] });
 
 /** One outage each. A workflow takes 28 KB at a time. */
 export function teamsMessage(notice: Notice, lang: Lang) {
   const { tone, title, at, line, lists, runbooks, url } = notice;
+  const { said, expected } = rowsOf(notice, lang), first = (one: object, i: number) => i ? { ...one, spacing: "None" } : one;
   // Teams writes the time the way each reader's own device does, but only in a text block.
   const moment = new Date(at ?? 0).toISOString().replace(/\.\d+/, "");
   const linked = runbooks.filter(({ url }) => url), named = runbooks.filter(({ url }) => !url).map(({ title }) => short(title, 100));
@@ -36,7 +37,8 @@ export function teamsMessage(notice: Notice, lang: Lang) {
     $schema: "http://adaptivecards.io/schemas/adaptive-card.json", type: "AdaptiveCard", version: "1.2", msteams: { width: "Full" },
     body: [
       { type: "Container", style: looks[tone], bleed: true, items: [plain(short(title, 200), { weight: "Bolder", size: "Medium" })] },
-      { type: "TextBlock", wrap: true, text: line.replace("{{time}}", `{{DATE(${moment}, SHORT)}} {{TIME(${moment})}}`) },
+      ...(said.length ? [...said.map(text => plain(text)).map(first), ...expected.map(text => plain(text, { isSubtle: true })).map(first)]
+        : [{ type: "TextBlock", wrap: true, text: line.replace("{{time}}", `{{DATE(${moment}, SHORT)}} {{TIME(${moment})}}`) }]),
       ...lists.flatMap(({ title, names }) => {
         const { names: some, more } = fit(names, lang, 600);
         return block(title, [...some, more].filter(Boolean).join(", "));
