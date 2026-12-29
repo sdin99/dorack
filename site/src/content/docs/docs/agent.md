@@ -163,10 +163,12 @@ name count as one.
 - **Not collected:** command lines and arguments, environment variables, users,
   and file paths. A command line may contain a password. For a service such as
   `postgresql@customer`, only the part before the `@` is sent.
-- **Kept for:** 7 days. [AI connections](/docs/ai/) cannot read them.
+- **Retention:** Process names expire 7 days after collection, including in events and reports.
+- **AI access:** An [AI connection](/docs/ai/) can read these names only for selected servers
+  when you grant it the **Process names** permission.
 
-This version only records them. A page that shows them comes with the next one.
-After the installation, turn it on or off on the server:
+Copies you save in a runbook or send to Git remain there. After installation, you can turn
+collection on or off on the server.
 
 ```bash
 sudo dorack-agent processes on   # or: processes off

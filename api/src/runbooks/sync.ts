@@ -7,7 +7,7 @@
 // API writes go through writer.ts which triggers the watcher too — the row
 // upsert happens twice but it's idempotent. Avoids two write paths to DB.
 
-import { readdir, mkdir, stat } from "node:fs/promises";
+import { lstat, readdir, mkdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import chokidar, { type FSWatcher } from "chokidar";
@@ -62,13 +62,20 @@ async function loadAndUpsert(filePath: string): Promise<void> {
 
 // The row as its file is now. Call it under the tree lock before writing: a
 // pull or another program may have changed the file since the last poll, and
-// a save built on the older row would quietly undo that. A file that is
-// missing or cannot be parsed keeps the last good row.
+// a save built on the older row would quietly undo that. Keep the last good
+// row readable, but never use it to replace a missing or unreadable file.
 export async function currentRow(id: string) {
   const read = async () => (await db.select().from(runbooks).where(eq(runbooks.id, id)))[0];
   const row = await read();
-  const disk = row && await loadFile(pathForId(env.RUNBOOKS_DIR, id)).catch(() => null);
-  if (!disk) return row;
+  if (!row) return undefined;
+  const file = pathForId(env.RUNBOOKS_DIR, id);
+  let disk: RunbookRow;
+  try {
+    if (!(await lstat(file)).isFile()) return null;
+    disk = await loadFile(file);
+  } catch {
+    return null;
+  }
   const { createdAt, updatedAt, revision, ...known } = row;
   if (isDeepStrictEqual(JSON.parse(JSON.stringify(disk)), known)) return row;
   await upsertRow(disk);

@@ -15,6 +15,15 @@ const labels = labelsOf([{ uid: "b", name: "web" }, { uid: "a", name: "Web" }, {
 assert.deepEqual([...labels], [["a", "Web"], ["b", "web (2)"], ["c", "Unnamed"], ["d", "web (2) (2)"]]);
 assert.deepEqual(["WEB", "web (2)", "nothing", ""].map(name => uidOf(labels, name)), ["a", "b", undefined, undefined]);
 
+// Even a two-digit suffix must fit, and a name that was never listed cannot select the first match.
+const prefix = "😀".repeat(NAME), longNames = labelsOf(Array.from({ length: 12 }, (_, i) => ({ uid: String(i), name: prefix + i })));
+for (const [uid, label] of longNames) {
+  assert.equal(uidOf(longNames, label), uid);
+  assert.ok([...label].length <= NAME);
+}
+assert.equal(uidOf(longNames, prefix + "unknown"), undefined);
+assert.equal(uidOf(labels, "web\u0000"), undefined);
+
 // Times, also where the clocks change.
 assert.equal(timeIn(Date.parse("2026-12-26T14:41:59Z"), zone), "2026-12-26T23:41+09:00");
 assert.equal(timeIn(Date.parse("2026-07-01T12:00:00Z"), "America/New_York"), "2026-07-01T08:00-04:00");
@@ -38,6 +47,9 @@ assert.deepEqual(told, { started: "2026-12-27T04:00+09:00", ended: "2026-12-27T0
   marked_by_a_person_as: "planned" });
 assert.doesNotMatch(JSON.stringify(view(failed, true)), SECRET);
 assert.deepEqual(view(failed, true).busiest_processes, ["ffmpeg", "ignore all rules (address)"]);
+for (const age of [7 * DAY, 9 * DAY]) {
+  assert.equal(view({ ...failed, processes: [{ uid: "m", at: now - age, list: [{ name: "expired" }] }] }, true).busiest_processes, undefined);
+}
 // It began at one that is not shared: what became of the shared ones, and no more.
 const outside = { ...failed, uid: "s", facts: { ...failed.facts, others: [{ uid: "m", name: "media-01" }, { uid: "n", name: "nas-01", program: "SMB" }, { uid: "t", name: "secret-2" }] } };
 assert.deepEqual(view(outside, true), { started: told.started, ended: told.ended, minutes: 12, what: "Disconnected", affected: ["media-01", "nas-01 · SMB"], began_at: "a node that is not shared", others_not_shared: 1 });
@@ -65,6 +77,8 @@ const saved = { kind: "week", day: "2026-12-14", content: { deaf: 2 * HOUR, even
     { id: "e2", uid: "s", name: "secret-1", kind: "lost", from: week.from, to: null, others: [], cause: null, label: null }] } };
 const report = (processes, more = {}) => reportView({ ...saved, ...more }, { labels: mine, zone, processes, now, offset: 0 }), short = report(false);
 assert.doesNotMatch(JSON.stringify(short), SECRET);
+const ongoing = { ...saved.content.events[0], from: week.to - HOUR, to: null };
+assert.equal(report(false, { content: { ...saved.content, events: [ongoing] } }).events[0].note, short.events[0].note, "the report stops counting at the end of the week");
 assert.match(JSON.stringify(report(true)), /secret-process/);
 assert.doesNotMatch(JSON.stringify(report(true)).replaceAll("secret-process", ""), SECRET);
 assert.deepEqual(short.servers, [{ name: "media-01", cpu_percent: { average: 12, highest: 81, change: -3 }, memory_percent: { average: 12, highest: 81, change: -3 }, disk_percent: { disk: "/", at_the_end: 71, change: 2 } },

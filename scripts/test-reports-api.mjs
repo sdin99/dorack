@@ -65,7 +65,7 @@ try {
   await hours(nas, from - 100 * DAY, now - 2 * HOUR, at => ({ memoryTotal: at >= wednesday ? 8 : 4, memory: at >= wednesday ? 30 : 60, disk: 40 }));
   await hours(fresh, to - 2 * DAY, to);
   await hours(old, from, to);
-  await db.insert(processes).values([{ nodeUid: data.uid, at: new Date(to - DAY), list: [{ name: "postgres", count: 9, cpu: 20, memory: 9e9 }, { name: "node", count: 1, cpu: 60, memory: 1e9 }] }]);
+  await db.insert(processes).values([{ nodeUid: data.uid, at: new Date(to - 1000), list: [{ name: "postgres", count: 9, cpu: 20, memory: 9e9 }, { name: "node", count: 1, cpu: 60, memory: 1e9 }] }]);
   const [backup] = await db.insert(disks).values([{ nodeUid: nas.uid, path: "/", system: true, seenAt: new Date(now) }, { nodeUid: nas.uid, path: "/backup", system: false, seenAt: new Date(now) }]).returning().then(rows => rows.filter(row => !row.system));
   await db.insert(diskUsage).values(Array.from({ length: 40 * 24 }, (_, i) => ({ diskId: backup.id, step: 60, at: new Date(to - (i + 1) * HOUR), used: 90 - (i + 1) / 24 * .3, total: 400 })));
   await db.insert(marks).values([{ nodeUid: off.uid, kind: "silent", startedAt: new Date(from - DAY), endedAt: null }, { nodeUid: nas.uid, kind: "silent", startedAt: new Date(to - 3 * DAY), endedAt: new Date(to - 3 * DAY + 5 * 60_000) }]);
@@ -97,6 +97,8 @@ try {
   assert.deepEqual(report.changes.map(one => [one.name, one.why ?? one.what]), [["nas", "full"], ["nas", "others"], ["db", "usage"], ["switch", "long"], ["nas", "total"]]);
   const [full, others, usageOf, , total] = report.changes;
   assert.ok(full.disk === "/backup" && Math.abs((full.full - to) / DAY - 33.6) < 1 && Math.abs(full.perDay - .3) < .01 && full.line.length === 31 && full.left === 40.1, JSON.stringify(full));
+  assert.ok(!JSON.stringify((await db.select().from(reports).where(eq(reports.id, id)))[0].content).includes('"top":'));
+  assert.ok(!(await readReport(id, () => false)).content.changes.some(change => change.top));
   assert.deepEqual([usageOf.from, usageOf.mean, usageOf.usual, usageOf.since, usageOf.top, usageOf.now.length, usageOf.before.length], [48, 62, { mean: 48, of: 4 }, wednesday, "postgres", 56, 56]);
   assert.deepEqual([total.of, total.from, total.total], ["mem", 4, 8]);
   assert.deepEqual([others.id, others.rows[0].name, others.rows[0].to - others.rows[0].from, count], [night.id, "nas", 5 * 60_000, 5]);
@@ -194,6 +196,37 @@ try {
   await call("/reports/" + (await call("/reports")).reports.find(one => one.day === latest.day).id, 200, "DELETE");
   await sendReports();
   assert.deepEqual([smtp.mails.length, await deliveries()], [4, []]);
+  // The whole week can go by with neither a new event nor a single usage sample.
+  const bridge = await add("bridge"), span = periodOf("week", "2023-05-01", zone), monthOf = periodOf("month", span.day, zone);
+  const began = span.from - HOUR, recovered = span.to + HOUR;
+  await db.insert(marks).values([
+    { kind: "run", startedAt: new Date(began), endedAt: new Date(monthOf.to) },
+    { nodeUid: bridge.uid, kind: "silent", startedAt: new Date(began), endedAt: new Date(recovered) },
+  ]);
+  const [lost] = await event(bridge, "lost", began, null);
+  const outage = await reportOf(span, zone, span.to);
+  assert.ok(outage, "a continuing outage alone warrants a report");
+  assert.deepEqual(outage.servers.map(one => [one.uid, one.share, one.away]), [[bridge.uid, 0, 7 * DAY]]);
+  assert.deepEqual(outage.events.map(one => [one.id, one.from, one.to]), [[lost.id, began, null]]);
+  assert.deepEqual(outage.changes.map(one => one.why), ["open"]);
+
+  // A late report still describes the state at the close. Only instants in [from, to) count.
+  await db.update(events).set({ endedAt: new Date(recovered) }).where(eq(events.id, lost.id));
+  await event(host, "lost", began, 60);
+  const [boot] = await event(host, "boot", span.from, 0);
+  const [nextBoot] = await event(host, "boot", span.to, 0);
+  await hours(host, span.from, span.from + HOUR);
+  const late = await reportOf(span, zone, monthOf.to);
+  assert.deepEqual(late.events.map(one => [one.id, one.to]), [[boot.id, span.from], [lost.id, null]]);
+  assert.equal(late.eventCount, 2);
+  const monthly = await reportOf(monthOf, zone, monthOf.to);
+  assert.equal(monthly.events.find(one => one.id === lost.id).to, recovered);
+  assert.equal(monthly.servers.find(one => one.uid === bridge.uid).away, 7 * DAY + HOUR);
+  // The silence is still known after the underlying events have been removed.
+  await db.delete(events).where(inArray(events.id, [lost.id, nextBoot.id]));
+  const nextWeek = await reportOf(periodOf("week", "2023-05-08", zone), zone);
+  assert.equal(nextWeek.eventCount, 0);
+  assert.equal(nextWeek.servers.find(one => one.uid === bridge.uid).away, HOUR);
   console.log(`Reports are made, kept and removed as they should be (${Math.round(performance.now() - started)} ms).`);
 } finally {
   smtp.close();

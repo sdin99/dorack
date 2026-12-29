@@ -11,6 +11,7 @@ import { startAgentMonitor, stopAgentMonitor } from "./agents/monitor.js";
 import { startNotifier, stopNotifier } from "./notify/runtime.js";
 import { pruneAgents } from "./agents/store.js";
 import { makeReports } from "./usage/reports.js";
+import { pruneProcesses } from "./usage/processes.js";
 import { startUsage, stopUsage } from "./usage/runtime.js";
 import { initialScan, startWatcher, stopWatcher } from "./runbooks/sync.js";
 import { requireAuth } from "./middleware/auth.js";
@@ -131,6 +132,10 @@ const port = env.PORT;
 // exist" and the api crash-loops until the operator runs `pnpm db:migrate`
 // by hand. Drizzle is idempotent: applied migrations are skipped.
 await runMigrations();
+// Process data expires even on an installation that stopped collecting it.
+const expireProcesses = () => pruneProcesses().catch(() => console.warn("[usage] process cleanup failed"));
+await expireProcesses();
+setInterval(expireProcesses, 60_000).unref();
 // Keep expiring audit data even after the external endpoint is switched off.
 const prune = () => Promise.all([pruneSummaryReads(), pruneMcpHistory()])
   .catch(() => console.warn("[summary] audit cleanup failed"));

@@ -5,14 +5,14 @@ test.use({ trace: "off", screenshot: "off", video: "off" });
 
 test("preview a fixed selection, issue once and revoke a status summary API key", async ({ page }) => {
   await login(page);
-  const name = "summary-e2e-" + Date.now();
+  const name = "summary-e2e-" + Date.now(), keyName = name.padEnd(128, "x");
   const node = await page.request.post("/api/nodes", { data: { id: name, name, type: "host" } });
   expect(node.status()).toBe(201);
   try {
     await page.goto("/settings/api-keys");
     const control = (id: string) => page.getByTestId("summary-" + id);
     await control("new").click();
-    await control("name").fill(name);
+    await control("name").fill(keyName);
     await expect(control("review")).toBeDisabled();
     await control("duration").click();
     await page.getByRole("option").last().click();
@@ -34,7 +34,15 @@ test("preview a fixed selection, issue once and revoke a status summary API key"
     await expect(control("secret")).toBeVisible();
     await control("done").click();
     await expect(control("secret")).toHaveCount(0);
-    await control("row").filter({ hasText: name }).click();
+    // A full-length name must be readable before selecting the key, even without spaces.
+    const row = control("row").filter({ hasText: keyName }), title = row.locator("strong");
+    await expect(title).toHaveText(keyName);
+    await expect.poll(() => title.evaluate(element => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getClientRects().length > 1 && element.scrollWidth <= element.clientWidth + 1 && element.scrollHeight <= element.clientHeight + 1;
+    }), "the entire name wraps inside its column").toBe(true);
+    await row.click();
     await expect(control("activity").locator(".sk-entry")).toHaveCount(1);
     if (process.env.SUMMARY_TEST === "disposable") {
       await control("allow").click();
@@ -70,12 +78,12 @@ test("preview a fixed selection, issue once and revoke a status summary API key"
       await expect(control("resume")).toBeVisible();
       await page.reload();
       await control("resume").click();
-      await expect(control("resume-list")).toContainText(name);
+      await expect(control("resume-list")).toContainText(keyName);
       await expect(control("control-confirm")).toBeDisabled();
       await control("resume-consent").check();
       await control("control-confirm").click();
       await expect(control("pause")).toBeVisible();
-      await control("row").filter({ hasText: name }).click();
+      await row.click();
       await expect(control("access-state")).toHaveClass(/sk-permitted/);
     }
     await control("existing-preview").click();
@@ -85,7 +93,7 @@ test("preview a fixed selection, issue once and revoke a status summary API key"
     await expect(control("revoke")).toBeFocused();
     await control("revoke").click();
     await control("confirm-revoke").click();
-    await control("row").filter({ hasText: name }).click();
+    await row.click();
     await expect(control("existing-preview")).toHaveCount(0);
     await expect(control("allow")).toHaveCount(0);
     await expect(control("revoke")).toHaveCount(0);

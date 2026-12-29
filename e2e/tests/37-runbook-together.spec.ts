@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { test, expect, login } from "./fixtures.js";
@@ -61,6 +61,74 @@ test("a save sees a file that changed a moment ago", async ({ page }) => {
   expect(r.status()).toBe(412);
   expect(readFileSync(file, "utf8")).toContain("changed on disk");
   expect((await read(page, id)).markdown).toContain("changed on disk");
+});
+
+test("an unreadable source blocks even a status change and keeps the editor draft", async ({ page }) => {
+  test.skip(!DIR, "needs DORACK_E2E_RUNBOOKS_DIR");
+  const { id, revision } = await create(page, "Together invalid");
+  const path = "/api/runbooks/" + id, file = join(DIR!, id + ".md"), original = readFileSync(file, "utf8");
+  const broken = "---\ntitle: [unfinished\n---\noutside edits\n";
+  try {
+    await edit(page, id);
+    writeFileSync(file, broken);
+    for (const headers of [{ "If-Match": '"' + revision + '"' }, {}] as Record<string, string>[]) {
+      const response = await page.request.patch(path, { data: { status: "completed" }, headers });
+      expect(response.status()).toBe(409);
+      expect(await response.json()).toEqual({ error: "source_unavailable" });
+      expect(readFileSync(file, "utf8")).toBe(broken);
+      expect((await read(page, id)).revision).toBe(revision);
+    }
+    await write(page, "still in the editor");
+    const retry = page.getByTestId("runbook-retry");
+    await expect(retry).toBeVisible();
+    await expect(page.locator(".cm-content")).toContainText("still in the editor");
+    expect(readFileSync(file, "utf8")).toBe(broken);
+    writeFileSync(file, original);
+    await retry.click();
+    await expect.poll(async () => (await read(page, id)).markdown).toContain("still in the editor");
+  } finally {
+    await page.request.delete(path);
+  }
+});
+
+test("creating a book leaves an unimportable file and a sibling draft alone", async ({ page }) => {
+  test.skip(!DIR, "needs DORACK_E2E_RUNBOOKS_DIR");
+  const base = "occupied-" + Date.now(), file = join(DIR!, base + ".md"), tmp = file + ".tmp";
+  const original = "---\ntitle: [missing\n---\nunsaved outside edits\n";
+  writeFileSync(file, original, { flag: "wx" });
+  writeFileSync(tmp, "outside draft", { flag: "wx" });
+  let created: string | undefined;
+  try {
+    const book = await create(page, base);
+    created = book.id;
+    expect(book.id).toBe(base + "-2");
+    expect(readFileSync(file, "utf8")).toBe(original);
+    expect(readFileSync(tmp, "utf8")).toBe("outside draft");
+    expect((await read(page, book.id)).markdown).toBe(TEXT);
+  } finally {
+    if (created && created !== base) await page.request.delete("/api/runbooks/" + created);
+    rmSync(tmp, { force: true });
+    rmSync(file, { force: true });
+  }
+});
+
+test("two creates with the same slug each keep their own editable file", async ({ page }) => {
+  const titles = ["서버 재시작", "백업 복구", "a".repeat(80), "a".repeat(80)];
+  const books = await Promise.all(titles.map(title => create(page, title)));
+  try {
+    expect(new Set(books.map(book => book.id)).size).toBe(titles.length);
+    for (const [i, { id, revision }] of books.entries()) {
+      expect(revision).toBeTruthy();
+      expect(id.length).toBeLessThanOrEqual(80);
+      const path = "/api/runbooks/" + id, markdown = "only for " + i;
+      const response = await page.request.patch(path, { headers: { "If-Match": '"' + revision + '"' }, data: { markdown } });
+      expect(response.status()).toBe(200);
+      expect(await read(page, id)).toMatchObject({ title: titles[i], markdown });
+      if (DIR) expect(readFileSync(join(DIR, id + ".md"), "utf8")).toContain(markdown);
+    }
+  } finally {
+    for (const { id } of books) await page.request.delete("/api/runbooks/" + id);
+  }
 });
 
 test("of two saves at the same moment the later one is asked", async ({ page, browser }) => {

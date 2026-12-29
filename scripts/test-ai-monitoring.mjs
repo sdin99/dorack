@@ -31,9 +31,10 @@ try {
   await db.insert(diskUsage).values(Array.from({ length: 288 }, (_, i) => ({ diskId: data.id, step: 10, at: new Date(now - (i + 1) * 10 * MINUTE), used: 88, total: 400 })));
   await db.insert(processes).values([media, host, other].map(node => ({ nodeUid: node.uid, at: new Date(now - 3 * HOUR), list: [{ name: node === media ? "proc-ffmpeg" : "hidden-process", count: 1, cpu: 80, memory: 1e9 }, { name: "proc-postgres\n192.0.2.5", count: 1, cpu: 5, memory: 8e9 }] })));
   await db.insert(marks).values({ nodeUid: quiet.uid, kind: "silent", startedAt: new Date(now - 5 * HOUR), endedAt: null });
+  await db.insert(processes).values({ nodeUid: media.uid, at: new Date(now - 4 * HOUR), list: [{ name: "proc-ffmpeg", count: 1, cpu: 10, memory: 1e9 }] });
   const inWeek = week.from + 2 * DAY, all = [host, other].map(({ uid, name }) => ({ uid, name }));
   await event(media, "failed", now - 4 * HOUR, 30, { program: "Immich", reason: { name: "http", value: "502" }, others: [...all, { uid: nas.uid, name: "nas" }] },
-    { checkKey: "infra", label: "planned", causes: [{ key: "above", sure: true, why: [{ key: "holds" }], node: { uid: host.uid, name: "hidden-host", kind: "lost" } }], kept: { servers: [], spans: [], processes: [{ uid: host.uid, at: now, list: [{ name: "hidden-process" }] }, { uid: media.uid, at: now, list: [{ name: "proc-ffmpeg" }] }] } });
+    { checkKey: "infra", label: "planned", causes: [{ key: "above", sure: true, why: [{ key: "holds" }], node: { uid: host.uid, name: "hidden-host", kind: "lost" } }], kept: { servers: [], spans: [], processes: [{ uid: media.uid, at: now - 9 * DAY, list: [{ name: "hidden-process" }] }] } });
   await event(host, "lost", now - 8 * HOUR, 60, { others: [{ uid: media.uid, name: "media" }, ...all] });
   await event(other, "lost", now - 9 * HOUR, 60, { others: all });
   await event(media, "lost", inWeek, 90, { others: all });
@@ -124,10 +125,40 @@ try {
   assert.deepEqual([busy.busiest_processes_by_cpu, busy.busiest_processes_by_memory], [["proc-ffmpeg", "proc-postgres (address)"], ["proc-postgres (address)", "proc-ffmpeg"]]);
   assert.deepEqual((await read("list_events")).events[0].busiest_processes, ["proc-ffmpeg"]);
 
+  // Even with permission, neither a stale event copy nor a sample awaiting cleanup can be read.
+  const past = now - 9 * DAY, stale = [{ name: "expired-task", cpu: 99, memory: 8e10, count: 1 }];
+  await db.insert(processes).values({ nodeUid: media.uid, at: new Date(past), list: stale });
+  await event(media, "boot", past, 0, {}, { kept: { servers: [], spans: [], processes: [{ uid: media.uid, at: past, list: stale }] } });
+  const old = await read("list_events", { server: name, from: dayAt(past, zone), to: dayAt(past, zone) });
+  assert.ok(old.events.length > 0);
+  assert.doesNotMatch(JSON.stringify(old), /expired-task/);
+  assert.doesNotMatch(JSON.stringify(await read("get_usage_history", { server: name, from: dayAt(past, zone) })), /expired-task/);
+
   // What is wrong with a question is said in words that an assistant can use.
   for (const [tool, args, wanted] of [["get_usage_history", {}, /"server" is missing/], ["get_usage_history", { server: 7 }, /"server" is not valid/], ["get_usage_history", { server: "x".repeat(81) }, /not valid/], ["list_events", { from: "yesterday" }, /2026-01-31/], ["list_events", { from: "2026-02-02", to: "2026-02-01" }, /before/],
     ["list_events", { from: "2999-01-01" }, /future/], ["get_usage_history", { server: name, from: "2020-01-01" }, /2 years/], ["get_report", { report: "day" }, /week or month/], ["get_report", { report: "week", day: "soon" }, /2026-01-31/], ["list_events", { offset: -1 }, /not valid/], ["list_events", { offset: "20" }, /not valid/], ["list_events", { node: "a" }, /Allowed: server/], ["list_servers", [], /object/]])
     assert.match((await ask(tool, args)).error, wanted, tool + JSON.stringify(args));
+
+  // Two names with the same visible prefix must select their own measurements and events.
+  const pair = [media, twin].sort((a, b) => a.uid.localeCompare(b.uid)), at = now - 5 * MINUTE;
+  for (const [i, node] of pair.entries()) {
+    await db.update(nodes).set({ name: "replica-".repeat(9) + i }).where(eq(nodes.uid, node.uid));
+    await hours(node, at, at + MINUTE, () => i ? 83 : 12, 1);
+    await event(node, "boot", at, 0);
+  }
+  await allow({ usage: true, events: true, uids: pair.map(node => node.uid) });
+  const listed = (await read("list_servers")).servers, from = new Date(at - MINUTE).toISOString();
+  assert.equal(listed.length, 2);
+  for (const { name: server } of listed) {
+    const result = await read("get_usage_history", { server, from });
+    assert.deepEqual([result.server, result.cpu_percent.average], [server, server.endsWith(" (2)") ? 83 : 12]);
+    assert.deepEqual((await read("list_events", { server, from })).events.map(one => one.server), [server]);
+  }
+  assert.equal((await ask("get_usage_history", { server: "replica-".repeat(9) + "missing" })).error, [...unknown][0]);
+  const wide = "😀".repeat(64);
+  await db.update(nodes).set({ name: wide }).where(eq(nodes.uid, pair[1].uid));
+  assert.ok((await read("list_servers")).servers.some(one => one.name === wide));
+  assert.equal((await read("get_usage_history", { server: wide, from })).cpu_percent.average, 83);
 
   // Thirty a minute, also when they arrive at once. The reads of the runbooks are counted apart.
   await allow({ usage: true });

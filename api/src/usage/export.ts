@@ -9,6 +9,7 @@ import type { Lang } from "../lib/languages.js";
 import { reasonText } from "../notify/message.js";
 import { programName } from "../notify/programs.js";
 import { textsOf } from "../notify/words/index.js";
+import { diskRowsFor } from "./disk-history.js";
 import { grainOf, sourceOf, type Conditions } from "./history.js";
 import { stamp } from "./keep-minutes.js";
 import { eventName } from "./report-text.js";
@@ -36,7 +37,7 @@ const parts = (span: Pick<Asked, "from" | "to">) => {
   const now = Date.now(), grain = grainOf(span.from, span.to, now, Infinity), source = sourceOf(grain);
   // The latest hour or two are not thinned out yet, so they come minute by minute.
   const thinned = stamp((Math.floor(now / (source * MINUTE)) - Math.ceil(20 / source)) * source * MINUTE);
-  return { seconds: sql.raw(String(grain * 60)), rows: source === 1 ? sql`step = 1` : sql`(step = ${source} AND at < ${thinned} OR step = 1 AND at >= ${thinned})`, during: sql`at >= ${stamp(span.from)} AND at < ${stamp(span.to)}` };
+  return { now, source, seconds: sql.raw(String(grain * 60)), rows: source === 1 ? sql`step = 1` : sql`(step = ${source} AND at < ${thinned} OR step = 1 AND at >= ${thinned})`, during: sql`at >= ${stamp(span.from)} AND at < ${stamp(span.to)}` };
 };
 const average = (column: string) => { const name = sql.raw(column); return sql`sum(${name} * step) / nullif(sum(step) FILTER (WHERE ${name} IS NOT NULL), 0)`; };
 
@@ -66,12 +67,13 @@ async function* usageLines(asked: Asked) {
 }
 
 async function* diskLines(asked: Asked) {
-  const t = textsOf(asked.lang).csv, at = clock(asked.zone), { seconds, rows, during } = parts(asked);
+  const t = textsOf(asked.lang).csv, at = clock(asked.zone), { now, source, seconds, rows, during } = parts(asked);
+  const extra = diskRowsFor(source, now);
   yield line([t.time(asked.zone), t.server, t.disk, t.used + " (%)", t.size(t.disk) + " (GB)"]);
   for (const { uid, name } of await chosen(asked)) {
     const own = await db.execute<{ path: string | null; at: number; used: number; total: number | null }>(sql`SELECT path, (slot * ${seconds})::float8 AS at, used, total FROM (
       SELECT NULL::text AS path, true AS system, floor(extract(epoch FROM at) / ${seconds})::bigint AS slot, ${average("disk")} AS used, max(disk_total) AS total FROM monitoring.usage WHERE node_uid = ${uid} AND gpu = 0 AND disk IS NOT NULL AND ${during} AND ${rows} GROUP BY slot
-      UNION ALL SELECT d.path, false, floor(extract(epoch FROM at) / ${seconds})::bigint AS slot, ${average("used")}, max(total) FROM monitoring.disks d JOIN monitoring.disk_usage ON disk_id = d.id WHERE d.node_uid = ${uid} AND NOT d.system AND ${during} AND ${rows} GROUP BY d.path, slot) one ORDER BY system DESC, path, slot`);
+      UNION ALL SELECT d.path, false, floor(extract(epoch FROM at) / ${seconds})::bigint AS slot, ${average("used")}, max(total) FROM monitoring.disks d JOIN monitoring.disk_usage u ON u.disk_id = d.id WHERE d.node_uid = ${uid} AND NOT d.system AND ${during} AND ${extra} GROUP BY d.path, slot) one ORDER BY system DESC, path, slot`);
     const [first] = await db.execute<{ path: string }>(sql`SELECT path FROM monitoring.disks WHERE node_uid = ${uid} AND system`);
     let text = "";
     for (const row of own) text += line([at(row.at * 1000), name, row.path ?? first?.path ?? t.system, row.used, row.total]);

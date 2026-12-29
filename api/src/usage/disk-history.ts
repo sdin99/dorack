@@ -110,7 +110,7 @@ export async function disksOfServer(uid: string, sample: Sample, now: number): P
 
 // Which rows tell a stretch of time: those of ten minutes, or of an hour with
 // the latest ones finer, and those of a day where the hours are gone or too fine.
-function rowsFor(source: number, now = Date.now(), grain = 0) {
+export function diskRowsFor(source: number, now = Date.now(), grain = 0) {
   if (source < 60) return sql`u.step = ${DISK_STEP}`;
   const fine = stamp((Math.floor(now / HOUR) - 1) * HOUR), old = stamp(Math.floor(now / DAY) * DAY - (grain >= DISK_DAY ? 1 : 89) * DAY);
   return sql`(u.step = 60 AND u.at >= ${old} AND u.at < ${fine} OR u.step = ${DISK_STEP} AND u.at >= ${fine} OR u.step = ${DISK_DAY} AND u.at < ${old})`;
@@ -128,7 +128,7 @@ export async function diskSeries(uid: string, { from, now, step, every, bin, at,
   const rows = await db.execute<{ path: string; at: string; used: number; total: number | null }>(sql`
     SELECT d.path, x.at::text AS at, x.used, x.total FROM monitoring.disks d, LATERAL (
       SELECT ${every < DISK_STEP ? sql`u.at` : bin} AS at, (sum(u.used * u.step) / sum(u.step))::real AS used, max(u.total) AS total
-      FROM monitoring.disk_usage u WHERE u.disk_id = d.id AND u.at >= ${stamp(binOf(from))} AND ${rowsFor(step, now)} GROUP BY 1) x
+      FROM monitoring.disk_usage u WHERE u.disk_id = d.id AND u.at >= ${stamp(binOf(from))} AND ${diskRowsFor(step, now)} GROUP BY 1) x
     WHERE d.node_uid = ${uid}`);
   const values = new Map(rows.map(row => [row.path + Date.parse(row.at), row]));
   return known.flatMap(({ path, label, system, seen }): DiskSeries[] => {
@@ -148,7 +148,7 @@ export async function diskLanes(from: number, to: number, grain: number, source:
   const minutes = sql`extract(epoch FROM (CASE u.step WHEN ${DISK_DAY} THEN u.at - interval '12 hours' ELSE u.at END) - ${stamp(from)}) / 60`;
   const edge = source < 60 ? HOUR : DAY, found = await db.execute<{ uid: string; first: number; size: number; v: number }>(sql`SELECT uid, first, size, max(v)::real AS v FROM (
       SELECT d.node_uid AS uid, floor(${minutes} / ${grain}::int)::int AS first, greatest(1, u.step / ${grain}::int)::int AS size, sum(u.used * u.step) / sum(u.step) AS v, max(u.total) AS total
-      FROM monitoring.disks d JOIN monitoring.disk_usage u ON u.disk_id = d.id AND u.at >= ${stamp(from - edge)} AND u.at < ${stamp(to + edge)} AND ${rowsFor(source, Date.now(), grain)}
+      FROM monitoring.disks d JOIN monitoring.disk_usage u ON u.disk_id = d.id AND u.at >= ${stamp(from - edge)} AND u.at < ${stamp(to + edge)} AND ${diskRowsFor(source, Date.now(), grain)}
       WHERE NOT d.system ${only ? sql`AND d.node_uid = ${only}` : sql``} GROUP BY d.id, 2, 3) one
     WHERE total >= ${DISK_SMALL} OR v >= ${DISK_HIGH} GROUP BY 1, 2, 3`);
   // A row may stand for longer than one step of the line.

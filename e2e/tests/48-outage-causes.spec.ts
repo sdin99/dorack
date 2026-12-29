@@ -8,11 +8,14 @@ const places: [string, string, string | null, string[]?][] = [
 // Later tests start from an empty map, and a node in use cannot be deleted.
 const made: string[] = [];
 test.afterEach(async ({ page }) => {
+  // Finish pending inventory reads before removing the nodes they describe.
+  await page.unrouteAll({ behavior: "wait" });
   for (const path of made.splice(0).reverse()) expect((await page.request.delete("/api" + path)).ok(), "could not delete " + path).toBe(true);
 });
 
 test("one row for the cause, and what a node takes down with it", async ({ page }, info) => {
-  const own = (name: string) => `cause-${info.project.name}-${name}`, phone = info.project.name !== "desktop";
+  // Deleting archives a node and reserves its ID for that run.
+  const own = (name: string) => `cause-${info.project.name}-${info.repeatEachIndex}-${name}`, phone = info.project.name !== "desktop";
   await page.addInitScript(() => localStorage.setItem("dorack-lang", "ko"));
   await login(page);
   const uids: Record<string, string> = {};

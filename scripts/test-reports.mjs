@@ -167,4 +167,7 @@ const record = reportRecord(whole, about("ko"), { idOf: uid => uid === "nas" ? "
 assert.deepEqual([record.title, record.nodeRefs], ["주간 리포트 2026년 12월 14일 ~ 20일", ["nas-1"]]);
 for (const text of ["- **nas의 연결이 5분 동안 끊겨", "\n  - 원인 후보: 메모리 부족 (가능성)\n", "| nas\\_1 | 48% (+12) | – | 93% /srv/photo | 6분 |", "- 12월 18일 (금) 03:24 nas 연결 끊김 · 5분", "## 다음에 할 일\n- [ ] "]) assert.ok(record.markdown.includes(text), text + "\n" + record.markdown);
 assert.ok(!/undefined|NaN|null/.test(record.markdown));
+const unfinished = { ...event, from: week.to - 5 * 60_000, to: null, boot: undefined };
+const copied = reportRecord({ ...whole, changes: [], events: [unfinished] }, about("ko"), { idOf: () => undefined, away: String, next: "" });
+assert.match(copied.markdown, /23:55 nas 연결 끊김 · 5분/);
 console.log("Report checks passed.");

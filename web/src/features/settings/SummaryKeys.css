@@ -185,8 +185,7 @@
 .sk-row[aria-current] { color: var(--accent); background: var(--accent-soft); }
 .sk-list-back { justify-self: start; }
 .sk-browse .sk-row { grid-template-columns: minmax(0, 1.65fr) .7fr minmax(0, 1.5fr) .85fr 16px; font-size: var(--text-sm); }
-.sk-browse .sk-row strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sk-browse .sk-row[aria-current] strong { white-space: normal; }
+.sk-browse .sk-row strong { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .sk-browse .sk-table { max-height: 56dvh; overflow: auto; }
 .sk-browse .sk-head { position: sticky; top: 0; background: var(--bg); }
 .sk-browse .sk-top { flex-wrap: wrap; }

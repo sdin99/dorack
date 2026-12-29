@@ -32,6 +32,7 @@ export const MINUTE = 60_000;
 // of an hour stay is a setting (record-events.ts).
 export const KEEP = [[1, 25], [10, 8 * 24]] as const;
 export const KEEP_PROCESSES_DAYS = 7;
+export const PROCESS_LIFETIME = KEEP_PROCESSES_DAYS * 1440 * MINUTE;
 
 export const RANGES = {
   "1h": { hours: 1, step: 1, every: 1 },

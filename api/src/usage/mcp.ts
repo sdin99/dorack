@@ -13,9 +13,10 @@ import { disksIn } from "./disk-history.js";
 import { fullestOf } from "./disks.js";
 import { grainOf, sourceOf } from "./history.js";
 import { periodOf } from "./report-rules.js";
-import { busiest, readReport, reportList, reportSettings } from "./reports.js";
+import { busiest } from "./processes.js";
+import { readReport, reportList, reportSettings } from "./reports.js";
 import { liveValues } from "./runtime.js";
-import { KEEP_PROCESSES_DAYS, MINUTE } from "./samples.js";
+import { MINUTE, PROCESS_LIFETIME } from "./samples.js";
 import { eventsAbout, stepsOfServer } from "./search.js";
 
 const DAY = 1440 * MINUTE, A_MINUTE = 30, YEARS = 2;
@@ -66,8 +67,9 @@ function argsOf(name: Name, input: unknown): Args | string {
   for (const [key, value] of Object.entries(args)) {
     const field = Object.hasOwn(fields, key) ? fields[key] : null;
     if (!field) return `There is no such argument. Allowed: ${Object.keys(fields).join(", ")}.`;
+    const limit = field.maxLength ?? 20;
     if (field.type === "integer" ? !Number.isInteger(value) || (value as number) < field.minimum! || (value as number) > field.maximum!
-      : typeof value !== "string" || value.length > (field.maxLength ?? 20) || !!field.enum && !field.enum.includes(value)) return `"${key}" is not valid.` + (field.enum ? ` Use ${field.enum.join(" or ")}.` : "");
+      : typeof value !== "string" || value.length > 2 * limit || [...value].length > limit || !!field.enum && !field.enum.includes(value)) return `"${key}" is not valid.` + (field.enum ? ` Use ${field.enum.join(" or ")}.` : "");
   }
   return args as Args;
 }
@@ -106,8 +108,9 @@ const run: Record<Name, (given: Given) => Promise<Read>> = {
     if ("error" in range) return range;
     if (range.to - range.from > YEARS * 366 * DAY) return { error: `Ask for ${YEARS} years at most.` };
     const grain = grainOf(range.from, range.to, now, POINTS), unit = sourceOf(grain) * MINUTE, from = Math.floor(range.from / unit) * unit, size = Math.min(POINTS, Math.ceil((range.to - from) / MINUTE / grain));
-    const recent = policy.processes && range.to > now - KEEP_PROCESSES_DAYS * DAY;
-    const [steps, cpu, memory] = await Promise.all([stepsOfServer(uid, from, range.to, grain), ...(["cpu", "mem"] as const).map(of => recent ? busiest(uid, of, from, range.to, 3) : [])] as const);
+    const recent = policy.processes && range.to > now - PROCESS_LIFETIME;
+    const [steps, [cpu, memory]] = await Promise.all([stepsOfServer(uid, from, range.to, grain),
+      recent ? busiest([{ uid, of: "cpu", from }, { uid, of: "mem", from }], range.to, 3) : [[], []]]);
     return { data: { server: labels.get(uid), time_zone: zone, from: timeIn(from, zone), to: timeIn(range.to, zone), minutes_per_point: grain,
       ...(steps.length ? usageView(steps, size) : { note: "There are no values of this server from that time." }),
       ...(cpu.length > 0 && { busiest_processes_by_cpu: processNames(cpu.map(name => ({ name }))) }), ...(memory.length > 0 && { busiest_processes_by_memory: processNames(memory.map(name => ({ name }))) }) } };
@@ -117,7 +120,7 @@ const run: Record<Name, (given: Given) => Promise<Read>> = {
     const { policy, args, labels, zone, now } = given, range = rangeOf(given, 7), from = Number(args.offset ?? 0), uid = args.server === undefined ? null : uidOf(labels, String(args.server));
     if (uid === undefined) return NO_SERVER;
     if ("error" in range) return range;
-    const found = await eventsAbout(uid ? [uid] : [...labels.keys()], range.from, range.to, EVENTS + 1, from);
+    const found = await eventsAbout(uid ? [uid] : [...labels.keys()], range.from, range.to, EVENTS + 1, from, policy.processes);
     return { data: { time_zone: zone, from: timeIn(range.from, zone), to: timeIn(range.to, zone),
       events: found.slice(0, EVENTS).flatMap(event => eventView(event, { labels, zone, processes: policy.processes, now }) ?? []), next_offset: found.length > EVENTS ? from + EVENTS : null } };
   },
@@ -125,7 +128,7 @@ const run: Record<Name, (given: Given) => Promise<Read>> = {
   async get_report({ policy, args, labels, zone, now }) {
     const kind = args.report as "week" | "month", day = args.day === undefined ? null : String(args.day), all = (await reportList()).filter(one => one.kind === kind);
     if (day !== null && timeOf(day, zone) === null) return { error: '"day" has to look like 2026-01-31.' };
-    const one = day === null ? all[0] : all.find(one => day >= one.day && day <= periodOf(kind, one.day, "UTC").last), saved = one && await readReport(one.id), others = all.slice(0, 12).map(one => one.day);
+    const one = day === null ? all[0] : all.find(one => day >= one.day && day <= periodOf(kind, one.day, "UTC").last), saved = one && await readReport(one.id, uid => policy.processes && labels.has(uid)), others = all.slice(0, 12).map(one => one.day);
     if (!saved) return { error: all.length ? `There is no such report. The latest ones begin on ${others.join(", ")}.` : `There is no ${kind}ly report yet.` };
     return { data: { time_zone: saved.zone, ...reportView(saved, { labels, zone: saved.zone, processes: policy.processes, now, offset: Number(args.offset ?? 0) }), other_reports_begin_on: others.filter(day => day !== saved.day) } };
   },

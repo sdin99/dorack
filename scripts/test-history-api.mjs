@@ -5,7 +5,8 @@ import { randomUUID } from "node:crypto";
 assert.equal(process.env.POSTGRES_DB, "node_retry_test");
 assert.equal(process.env.DORACK_HEALTH_ENABLED, "false");
 const { db } = await import("./dist/db/index.js");
-const { alerts, diskUsage, disks, edges, events, marks, nodes, outages, processes, usage } = await import("./dist/db/schema.js");
+const { saveDisks } = await import("./dist/usage/disk-history.js");
+const { alerts, edges, events, marks, nodes, outages, processes, usage } = await import("./dist/db/schema.js");
 const { recordEvents } = await import("./dist/usage/record-events.js"), { recordCauses } = await import("./dist/usage/record-causes.js"), { keepMinutes } = await import("./dist/usage/keep-minutes.js");
 const { monitoringRoutes } = await import("./dist/routes/monitoring.js");
 const { eq, inArray } = await import("drizzle-orm");
@@ -90,6 +91,7 @@ try {
   assert.deepEqual(detail.steps.map(step => [(step.at - now) / MIN, step.key]), [[-91, "last"], [-90, "lost"], [-88, "alsoFailed"], [-85, "booted"], [-84, "back"], [-82, "alsoBack"]]);
   assert.deepEqual([detail.own, detail.kept.servers.map(one => one.name)], [nas.uid, [nas.name, web.name]]);
   assert.equal(detail.kept.processes[0].list[0].name, "photos");
+  assert.ok(!JSON.stringify((await db.select().from(events).where(eq(events.id, id)))[0].kept).includes("photos"));
   assert.deepEqual(detail.kept.spans.map(span => (span.from - now) / MIN), [-150]);
   assert.deepEqual([...new Set(detail.marks.filter(mark => mark.uid === nas.uid).map(mark => mark.kind))].sort(), ["boot", "failed", "silent"]);
   assert.deepEqual([detail.before.count, detail.after.count], [0, 0]);
@@ -123,8 +125,10 @@ try {
   const odd = (await db.select().from(nodes).where(eq(nodes.id, risky)))[0];
   mine.push(odd.uid);
   await minutes(odd, -20, 0, i => ({ busy: i % 2 ? 10 : 30, busyMax: 40, memory: 50, netIn: 1234.6 }));
-  const [other] = await db.insert(disks).values([{ nodeUid: odd.uid, path: "/data", system: false, seenAt: at(0) }, { nodeUid: odd.uid, path: "C:", system: true, seenAt: at(0) }]).returning();
-  await db.insert(diskUsage).values({ diskId: other.id, step: 1, at: at(-5), used: 71.26, total: 200 });
+  // Write a finished ten-minute interval through the collector, including the system path.
+  const diskAt = new Date(Math.floor(now / (10 * MIN)) * 10 * MIN - 10 * MIN);
+  const sample = { node_uid: odd.uid, at: diskAt.toISOString(), seen: at(0).toISOString() };
+  await saveDisks([{ ...sample, path: "/data", system: false, used: 71.26, total: 200 }, { ...sample, path: "C:", system: true, used: 50, total: 100 }]);
   const file = async (kind, query, status = 200) => {
     const answer = await monitoringRoutes.request(`/export/${kind}.csv?${query}`);
     assert.equal(answer.status, status, kind + query);
@@ -140,7 +144,7 @@ try {
   // Of days that lie further back there is an average of ten minutes or of an hour.
   const averaged = (await file("usage", `from=${now - 2 * DAY}&to=${now}&server=${odd.uid}&lang=ko`)).rows;
   assert.ok(averaged.length <= 4 && averaged[0].startsWith("시각 (UTC),서버,CPU 평균 (%)") && averaged.slice(1).every(row => /T?\d\d:\d0,/.test(row)), averaged.join("\n"));
-  assert.deepEqual((await file("disks", last + "&server=" + odd.uid)).rows.filter(row => !row.includes(",C:,50,100")), ["Time (Asia/Seoul),Server,Disk,Used (%),Disk size (GB)", `${hour(at(-5))},"'=SUM(1,""2"")${key}",/data,71.3,200`]);
+  assert.deepEqual((await file("disks", last + "&server=" + odd.uid)).rows.filter(row => !row.includes(",C:,50,100")), ["Time (Asia/Seoul),Server,Disk,Used (%),Disk size (GB)", `${hour(diskAt)},"'=SUM(1,""2"")${key}",/data,71.3,200`]);
   // Asked for by an event, the servers are those where it was.
   const names = rows => [...new Set(rows.slice(1).map(row => row.split(",")[1]))];
   assert.deepEqual(names((await file("usage", `from=${now - DAY}&to=${now}&kind=maintenance&tag=prod${key}`)).rows), [web.name]);

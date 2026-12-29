@@ -3,7 +3,7 @@
 
 import { sql } from "drizzle-orm";
 import { Hono } from "hono";
-import { agentOf } from "../agents/store.js";
+import { agentOf, currentProcesses } from "../agents/store.js";
 import { newer } from "../agents/release.js";
 import { db } from "../db/index.js";
 import { monitoringSettings } from "../db/schema.js";
@@ -88,10 +88,10 @@ async function highValues() {
 /** The first agent that reports more than the disk of the system. */
 const ALL_DISKS = "0.5.0";
 monitoringRoutes.get("/servers/:uid{[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}}", async c => {
-  const uid = c.req.param("uid"), from = lastHour(), now = Date.now(), { processes, update } = agentOf(uid)?.report ?? {}, live = liveValues(now), said = live.silences.has(uid) ? undefined : live.latest.get(uid)?.sample;
+  const uid = c.req.param("uid"), from = lastHour(), now = Date.now(), agent = agentOf(uid), { processes, update } = agent?.report ?? {}, live = liveValues(now), said = live.silences.has(uid) ? undefined : live.latest.get(uid)?.sample;
   const [rows, disks] = await Promise.all([minutes(from, uid), said ? disksOfServer(uid, said, now) : []]);
   // Only an agent from 0.4.0 on knows what runs, and only where somebody allowed it.
-  return c.json({ from, every: MINUTE, lines: hourOf(rows, from)[uid] ?? {}, disks, olderAgent: !!agentOf(uid) && newer(ALL_DISKS, agentOf(uid)!.report.version), processes: processes?.top ?? null, allowed: processes?.state ?? (update ? "off" : null) });
+  return c.json({ from, every: MINUTE, lines: hourOf(rows, from)[uid] ?? {}, disks, olderAgent: !!agent && newer(ALL_DISKS, agent.report.version), processes: currentProcesses(agent, now), allowed: processes?.state ?? (update ? "off" : null) });
 });
 
 monitoringRoutes.get("/events", async c => {

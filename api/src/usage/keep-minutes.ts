@@ -42,7 +42,7 @@ function nearOf({ all, links, byId, byUid, pathOf }: LabMap, event: Event, node:
 export async function copyMinutes(event: Event, parts: Span[], map: LabMap): Promise<Kept | null> {
   const node = map.byUid.get(event.nodeUid), old = event.kept;
   if (!node) return null;
-  const near = nearOf(map, event, node), from = event.startedAt.getTime();
+  const near = nearOf(map, event, node);
   const rows = await db.select().from(usage).where(and(eq(usage.step, 1), inArray(usage.nodeUid, near.map(one => one.uid)),
     gte(usage.at, new Date(parts[0].from)), lt(usage.at, new Date(parts.at(-1)!.to)))).orderBy(asc(usage.at), asc(usage.gpu));
   const heard = new Set(rows.map(row => row.nodeUid)), before = new Set(old?.servers.map(one => one.uid));
@@ -62,13 +62,7 @@ export async function copyMinutes(event: Event, parts: Span[], map: LabMap): Pro
     if (v.some(value => value !== null)) span.lines.splice(span.lines.findLastIndex(line => line.uid === own) + 1, 0, { uid: own, key: "disk", name: machine.disk, v });
   }
 
-  let processes = old?.processes;
-  if (!processes && chosen.length) {
-    const lists = await db.execute<{ uid: string; at: string; list: unknown[] }>(sql`SELECT DISTINCT ON (node_uid) node_uid AS uid, at::text AS at, list FROM monitoring.processes
-      WHERE ${inArray(sql`node_uid`, chosen.map(one => one.uid))} AND at >= ${stamp(from - 5 * MINUTE)} AND at <= ${stamp(from)} ORDER BY node_uid, at DESC`);
-    if (lists.length) processes = lists.map(({ uid, at, list }) => ({ uid, at: Date.parse(at), list }));
-  }
-  return { servers: chosen.map(({ uid, name }) => ({ uid, name })), spans, ...(processes && { processes }) };
+  return { servers: chosen.map(({ uid, name }) => ({ uid, name })), spans };
 }
 
 /** Half an hour after it began, and once more after it ended. */

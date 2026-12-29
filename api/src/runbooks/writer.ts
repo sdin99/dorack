@@ -2,7 +2,8 @@
 // Atomic-ish: write to a temp file then rename so a partial write never
 // leaves a half-broken .md in the dir (the watcher would re-parse and barf).
 
-import { writeFile, rename, mkdir } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { constants, copyFile, link, mkdir, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { writeFrontMatter } from "./front-matter.js";
 import type { RunbookRow } from "./loader.js";
@@ -34,7 +35,7 @@ function buildFrontmatter(row: RunbookRow): Record<string, unknown> {
   return fm;
 }
 
-export async function writeRow(dir: string, row: RunbookRow): Promise<string> {
+export async function writeRow(dir: string, row: RunbookRow, mode: "create" | "replace" = "replace"): Promise<string> {
   await mkdir(dir, { recursive: true });
   const target = pathForId(dir, row.id);
   const fm = buildFrontmatter(row);
@@ -44,8 +45,26 @@ export async function writeRow(dir: string, row: RunbookRow): Promise<string> {
   // lines round-trip 1:1 instead of getting silently eaten by the writer's
   // single-\n cap.
   const body = writeFrontMatter(row.markdown + "\n", fm);
-  const tmp = `${target}.tmp`;
-  await writeFile(tmp, body, "utf8");
-  await rename(tmp, target);
+  const tmp = path.join(dir, `.dorack-${randomUUID()}.tmp`);
+  await writeFile(tmp, body, { encoding: "utf8", flag: "wx" });
+  if (mode === "create") {
+    try {
+      // Publish the complete file without replacing another writer's file.
+      await link(tmp, target);
+    } catch (error) {
+      // Some shared volumes do not support hard links.
+      if (!["EPERM", "ENOSYS", "ENOTSUP", "EOPNOTSUPP"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
+      await copyFile(tmp, target, constants.COPYFILE_EXCL);
+    } finally {
+      await unlink(tmp);
+    }
+  } else {
+    try {
+      await rename(tmp, target);
+    } catch (error) {
+      await unlink(tmp).catch(() => {});
+      throw error;
+    }
+  }
   return target;
 }

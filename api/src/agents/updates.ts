@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { agentUpdates, nodes } from "../db/schema.js";
+import { withLock } from "../lib/locks.js";
 import { AGENT_VERSION, newer, wayToUpdate } from "./release.js";
 import { agentById, stateOf, type Live } from "./store.js";
 
@@ -17,18 +18,25 @@ type Row = typeof agentUpdates.$inferSelect;
 const GIVE_UP_MS = 10 * 60_000;
 // What is still to do, in order. The first may be under way.
 let open: Row[] | null = null;
-let busy = false;
+// Serialize mutations, but let stop win while a node is still being read.
+const QUEUE = "agent-updates";
+const deadline = (row: Row) => row.sentAt ? row.sentAt.getTime() + GIVE_UP_MS : 0;
 
-export async function loadUpdates() {
-  const rows = await db.select().from(agentUpdates).where(inArray(agentUpdates.state, ["queued", "sent"]))
-    .orderBy(asc(agentUpdates.askedAt), asc(agentUpdates.place));
-  for (const row of rows) if (row.state === "sent") ask(row);
-  open = rows;
+export function loadUpdates() {
+  return withLock(QUEUE, async () => {
+    const rows = await db.select().from(agentUpdates).where(inArray(agentUpdates.state, ["queued", "sent"]))
+      .orderBy(asc(agentUpdates.askedAt), asc(agentUpdates.place));
+    for (const row of rows) if (row.state === "sent") ask(row);
+    open = rows;
+  });
 }
 
-function ask({ agentId, version, triedAt }: Row) {
-  const agent = agentById(agentId);
-  if (agent) agent.asked = { version, tried: !!triedAt };
+function ask(row: Row) {
+  const agent = agentById(row.agentId), until = deadline(row);
+  if (!agent) return;
+  // A restart may precede the tick that records the timeout.
+  if (Date.now() >= until) delete agent.asked;
+  else agent.asked = { version: row.version, tried: !!row.triedAt, until };
 }
 
 /** Why this one cannot be asked now. */
@@ -43,11 +51,11 @@ function obstacle(agent: Live | undefined) {
 /** Called every few seconds. */
 export async function advanceUpdates() {
   const row = open?.[0];
-  if (!row || busy) return;
-  busy = true;
-  try {
-    // A node that is archived meanwhile must not keep the others waiting.
-    const [there] = await db.select({ uid: nodes.uid }).from(nodes).where(and(eq(nodes.uid, row.nodeUid), isNull(nodes.archivedAt)));
+  if (!row) return;
+  // A node that is archived meanwhile must not keep the others waiting.
+  const [there] = await db.select({ uid: nodes.uid }).from(nodes).where(and(eq(nodes.uid, row.nodeUid), isNull(nodes.archivedAt)));
+  return withLock(QUEUE, async () => {
+    if (open?.[0] !== row) return;
     const agent = there && agentById(row.agentId), version = agent?.report.version;
     const arrived = version === row.version || newer(version, row.version);
     if (row.state === "queued") {
@@ -55,12 +63,17 @@ export async function advanceUpdates() {
       const why = obstacle(agent);
       if (why) return await finish(row, "failed", why);
       const sentAt = new Date();
-      await db.update(agentUpdates).set({ state: "sent", sentAt }).where(eq(agentUpdates.id, row.id));
+      const [sent] = await db.update(agentUpdates).set({ state: "sent", sentAt })
+        .where(and(eq(agentUpdates.id, row.id), eq(agentUpdates.state, "queued"))).returning({ id: agentUpdates.id });
+      if (!sent) {
+        open.shift();
+        return;
+      }
       Object.assign(row, { state: "sent", sentAt });
       return ask(row);
     }
     if (!agent) return await finish(row, "failed", "disconnected");
-    const late = Date.now() - row.sentAt!.getTime() >= GIVE_UP_MS, result = agent.asked?.result;
+    const late = Date.now() >= deadline(row), result = agent.asked?.result;
     // It keeps the version before until it is sure of the new one.
     if (arrived && (late || agent.report.update?.result !== "trying")) return await finish(row, "done");
     if (result && result !== "updated" && !arrived) return await finish(row, "failed", result);
@@ -70,9 +83,7 @@ export async function advanceUpdates() {
       await db.update(agentUpdates).set({ triedAt }).where(eq(agentUpdates.id, row.id));
       row.triedAt = triedAt;
     }
-  } finally {
-    busy = false;
-  }
+  });
 }
 
 async function finish(row: Row, state: "done" | "failed", reason?: string) {
@@ -97,25 +108,24 @@ export function updatable(agentIds: string[]) {
 }
 
 /** False when somebody else was faster. */
-export async function startUpdates(agents: Live[], askedBy: string) {
-  if (updatesRunning() || busy) return false;
-  busy = true;
-  try {
+export function startUpdates(agents: Live[], askedBy: string) {
+  return withLock(QUEUE, async () => {
+    if (updatesRunning()) return false;
     const batch = randomUUID();
     const rows = await db.insert(agentUpdates).values(agents.map((agent, place) => ({
       batch, place, agentId: agent.id, nodeUid: agent.nodeUid, fromVersion: agent.report.version!, version: AGENT_VERSION, askedBy,
     }))).returning();
     open = rows.sort((a, b) => a.place - b.place);
     return true;
-  } finally {
-    busy = false;
-  }
+  });
 }
 
 /** The one that is under way cannot be called back. */
-export async function stopUpdates() {
-  await dropRest(db);
-  open = (open ?? []).filter(row => row.state === "sent");
+export function stopUpdates() {
+  return withLock(QUEUE, async () => {
+    await dropRest(db);
+    if (open) open = open.filter(row => row.state === "sent");
+  });
 }
 
 /** The latest batch, for the screen that follows it. */
