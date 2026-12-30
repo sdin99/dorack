@@ -55,7 +55,7 @@ export const landing = {
     runbookShot: "A runbook for when the NAS stops responding, with links to the nodes it mentions",
     aiTitle: "AI sees only the nodes you pick",
     aiBody:
-      "Connect Claude or Codex over MCP. You choose which nodes to share and for how long, and whether AI can only read runbooks or also propose changes. Everything is off until you turn it on.",
+      "Connect Claude or Codex over MCP. You choose which nodes to share and for how long, and whether AI can only read or also change runbooks and nodes, with or without your approval. Everything is off until you turn it on.",
     aiShot: "Choosing the nodes to share with AI and how long the access lasts",
     installTitle: "Runs on your own server",
     installBody:
@@ -131,7 +131,7 @@ export const landing = {
     runbookShot: "NAS가 응답하지 않을 때 보는 런북. 본문에 나온 노드로 바로 이동할 수 있습니다",
     aiTitle: "AI에게는 고른 노드만 보여 줍니다",
     aiBody:
-      "Claude나 Codex를 MCP로 연결합니다. 공유할 노드와 기간을 정하고, 런북은 읽기만 허용하거나 수정을 제안받을 수 있습니다. 직접 켜기 전에는 모두 꺼져 있습니다.",
+      "Claude나 Codex를 MCP로 연결합니다. 공유할 노드와 기간을 정하고, 읽기만 허용할지 런북과 노드를 바꾸는 것까지 허용할지 고릅니다. 바꾸기 전에 승인을 받게 할 수도 있습니다. 직접 켜기 전에는 모두 꺼져 있습니다.",
     aiShot: "AI와 공유할 노드와 유효기간을 고르는 화면",
     installTitle: "내 서버에서 실행합니다",
     installBody: "Docker를 설치한 x86-64 또는 ARM64 서버만 있으면 됩니다. 데이터는 내 서버의 PostgreSQL에 저장됩니다.",

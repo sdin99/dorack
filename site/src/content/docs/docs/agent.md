@@ -69,6 +69,9 @@ auto** to return to the collected one.
 
 ## Install the agent
 
+An AI app can also get the install command, if you allow it. See
+[Node permissions](/docs/ai/#node-permissions).
+
 For a new server, keep **Connect an agent after adding** selected when you add
 the node. The install command then opens right away, so continue with step 3.
 

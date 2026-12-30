@@ -15,7 +15,7 @@ Forward only these paths on the MCP hostname:
 | Path | Use |
 | --- | --- |
 | `/mcp` | Status summary |
-| `/mcp/runbooks` | Status summary, monitoring and runbooks |
+| `/mcp/runbooks` | Status summary, monitoring, runbooks and nodes |
 | `/oauth/register`, `/oauth/authorize`, `/oauth/token` | Registration, approval and tokens |
 | `/.well-known/oauth-authorization-server` | Discovery |
 | `/.well-known/oauth-protected-resource`, also with `/mcp` or `/mcp/runbooks` appended | Discovery |
@@ -53,11 +53,17 @@ add `-f compose.mcp.yaml` after `-f compose.test.yaml`.
 | `read_runbook` | A current `ref` from search. Returns the title and visible sections. |
 | `create_runbook` | Plain `title` and `text`, with blank lines between paragraphs. Creates a planned task linked to every selected runbook node. |
 | `update_runbook` | Current `ref`, exact `before` and replacement `after`. Changes one unique, plain, top-level paragraph. Search again after edits or permission changes. |
+| `list_nodes` | Optional `offset`. Returns 50 of the allowed nodes at a time with name, type, place, tags, whether an agent is connected, and the `version` that a change needs. |
+| `add_nodes` | `nodes`, 1 to 20 of `name`, `type` and optional `place`, `ip` and `tags`. A place is a name from `list_nodes` or of another node in the request. |
+| `update_nodes` | `nodes`, each with `node`, its `version` and what changes: `name`, `place`, `ip` or `tags`. |
+| `delete_nodes` | `nodes`, each with `node` and its `version`. Moves them to the archive. |
+| `install_agents` | `nodes`, each with `node` and `os` (`linux` or `windows`). With `direct`, returns one install command for each server. |
+| `check_node_request` | `request_id` of an earlier request. Returns how far each of its nodes is. |
 
-`/mcp` offers `get_status_summary` only. `/mcp/runbooks` adds the monitoring and runbook tools that the owner has allowed. The two
+`/mcp` offers `get_status_summary` only. `/mcp/runbooks` adds the monitoring, runbook and node tools that the owner has allowed. The two
 resources have separate discovery, approval and token audiences, and neither accepts an API key.
 
-Both writes require the advertised `mode` (`propose` or `direct`) and a unique `request_id` of 8–80 letters, digits,
+Both runbook writes require the advertised `mode` (`propose` or `direct`) and a unique `request_id` of 8–80 letters, digits,
 underscores or hyphens. `pending` means the proposal awaits review, and `applied` means the change was saved. Do not retry
 a write automatically. If the outcome is unclear, check **AI change history** and the document first. To repeat the same
 request on purpose, keep the original ID and payload.
@@ -96,6 +102,26 @@ input. Dorack never runs commands from it and has no tool that deletes.
 The change history keeps proposed text and previous paragraphs in PostgreSQL, also after a connection is revoked. Audit
 entries keep the connection, operation and time for 30 days.
 
+## What node clients see and change
+
+- Only the nodes that the owner selected and those that the connection added. Asking for another one gives the same answer
+  as a name that does not exist. A new node that may be in use already waits for a person, and the client is not told why.
+  It can still conclude that a node with that name or address may exist, also outside its selection.
+- IP addresses only if the owner allows them. Checks, maintenance, stored settings and links are neither shown nor changed.
+- Every write takes a `request_id` and the advertised `mode`, as for runbooks. The same request again gives the same answer
+  and changes nothing twice. The states are `added`, `changed`, `archived`, `waiting_for_approval`,
+  `waiting_for_a_person_to_install`, `waiting_for_agent`, `agent_connected`, `rejected`, `undone` and `expired`.
+- If one node in a request is wrong or changed since its `version`, nothing of the request happens. With `direct`, the
+  nodes that need a person get `waiting_for_approval` and the others are done at once.
+- A person always decides about a new address for a Proxmox check, a new name for a Kubernetes check without a namespace,
+  and deleting a node that others share or that holds or is linked to a node outside the selection.
+- Dorack makes the install command from the options of the owner. Its code is for one node, works once and for 15 minutes,
+  and stops working when the permission or the connection does. A code that a person made is never replaced.
+
+Each connection can call these tools 30 times a minute, apart from the other limits. Without approval it can add 100, edit
+100 and delete 20 nodes a day. It can have 5 open proposals, which expire after 7 days. The change history keeps what was
+proposed and the earlier values in PostgreSQL. Decided entries are deleted after a year.
+
 ## Protocol
 
 Dorack supports stateless Streamable HTTP with JSON responses. Clients of MCP `2026-07-28` can call `server/discover`,
@@ -109,14 +135,14 @@ callback identifies a local process only.
 
 | Response from `/mcp` or `/mcp/runbooks` | What to check |
 | --- | --- |
-| 200 · `result.isError: true` | The tool could not complete the request. For the monitoring tools, the text says why. For the runbook tools, check the permissions, refresh the tool list and review the document and AI change history. This response does not tell whether a document exists. |
+| 200 · `result.isError: true` | The tool could not complete the request. For the monitoring and node tools, the text says why. For the runbook tools, check the permissions, refresh the tool list and review the document and AI change history. This response does not tell whether a document exists. |
 | 400 · `-32020` | The version and method headers must match the JSON body. A tool call also needs a matching `Mcp-Name`. Check for duplicate or stripped headers at the proxy. |
 | 400 · `-32022` | Select a revision from the supported versions in the response. |
 | `-32602` · 400 or legacy 200 | Check tool names and arguments against the latest tool list. Check client capabilities in `params._meta` for 2026 requests. |
 | 401 | Sign in, or check whether the grant expired, was paused or was revoked. |
 | 405 | Send a POST. Dorack does not open a standalone GET stream. |
 | 415 | Send JSON with `Content-Type: application/json`. |
-| 429 | The connection reached its limit of six calls a minute. The monitoring tools do not count towards it. |
+| 429 | The connection reached its limit of six calls a minute. The monitoring and node tools do not count towards it. |
 
 Keep tokens, headers and request bodies out of logs and support messages.
 

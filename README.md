@@ -58,7 +58,7 @@ sync runbooks with a Git repository and look back through earlier versions.
 ### Show AI only the nodes you pick
 
 Connect Claude or Codex over MCP. You choose which nodes to share and for how long, and whether AI can only read
-runbooks or also propose changes. Everything is off until you turn it on.
+or also change runbooks and nodes, with or without your approval. Everything is off until you turn it on.
 
 ## What it can check
 

@@ -345,6 +345,15 @@ for (const lang of Object.keys(words)) {
   for (const name of ["db-01", "nas", "web-01"]) await page.getByTestId("monitoring-nodes").getByRole("checkbox", { name, exact: true }).check();
   await page.mouse.move(0, 0);
   await each("ai-monitoring", () => page.screenshot());
+
+  await page.route("**/api/ai/nodes", route => route.fulfill({ json: { revision: "one", policy: null, active: true, nodes: shared.map(({ uid, name }) => ({ uid, name })), added: [], history: [], names: {} } }));
+  await page.goto("/settings/mcp");
+  await page.getByTestId("ai-nodes").click();
+  for (const id of ["create-direct", "edit-propose", "delete-propose"]) await page.getByTestId("nodes-" + id).click();
+  await page.getByTestId("nodes-targets").locator("summary").click();
+  for (const name of ["db-01", "nas", "router", "web-01"]) await page.getByTestId("nodes-targets").getByRole("checkbox", { name, exact: true }).check();
+  await page.mouse.move(0, 0);
+  await each("ai-nodes", () => page.screenshot());
   await page.setViewportSize({ width: 1024, height: 640 });
 
   // The address of a repository that does not exist, with the answer it would give.
