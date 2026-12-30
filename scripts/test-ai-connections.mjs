@@ -4,7 +4,9 @@ import { randomBytes, createHash } from "node:crypto";
 import { request } from "node:http";
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
 import postgres from "postgres";
 
 assert.equal(process.env.SUMMARY_TEST,"disposable");
@@ -99,7 +101,7 @@ try{
   await exchange({...grant,code_verifier:random()},400);
   const auth=await exchange(grant);
   await exchange(grant,400);
-  const release=JSON.parse(readFileSync("./distribution.json","utf8"));
+  const release=JSON.parse(readFileSync("./dist/distribution.json","utf8"));
   const init=async protocolVersion=>(await rpc(auth.access_token,"initialize",{protocolVersion})).result;
   const current=await init("2025-11-25");
   assert.equal(current.serverInfo.websiteUrl,release.publicSource || undefined);
@@ -400,7 +402,7 @@ try{
   console.log("ok: rotated token reuse invalidates the entire connection");
   // The launcher uses a real ephemeral loopback receiver. Only replace the
   // system browser and route the HTTPS origin through our disposable proxy.
-  const { adapter }=await import("./public/dorack-pc.mjs");
+  const { adapter }=await import(pathToFileURL(resolve(process.env.DORACK_STATIC_DIR ?? "public","dorack-pc.mjs")).href);
   let signIn;
   const pc=adapter(resource, url=>{signIn=new URL(url)}, async (target,options)=>{
     const u=new URL(target);
