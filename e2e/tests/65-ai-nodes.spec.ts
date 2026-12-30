@@ -28,13 +28,17 @@ async function requests(page: Page, open: Change[], news: object[] = []) {
 const bell = async (page: Page) => { await page.locator("#alert-bell").click(); return page.getByRole("dialog", { name: "alerts" }); };
 
 test.describe("what an AI asks for", () => {
-  const made: { remove: () => Promise<unknown> }[] = [];
+  const made: Awaited<ReturnType<typeof setup>>[] = [], links: string[] = [];
   const node = async (page: Page, meta = {}) => { const one = await setup(page.request, meta); made.push(one); return one; };
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("dorack-lang", "en"));
     await login(page);
   });
-  test.afterEach(async () => { for (const one of made.splice(0)) await one.remove(); });
+  // A linked node is not archived just like that, and one that stays is in the way of the tests on the other viewport.
+  test.afterEach(async ({ page }) => {
+    for (const id of links.splice(0)) await page.request.delete("/api/edges/" + id);
+    for (const one of made.splice(0)) expect((await one.remove()).ok(), "could not remove " + one.id).toBe(true);
+  });
 
   test("proposed nodes are corrected and chosen, and their agents come next", async ({ page }) => {
     const place = await node(page), there = await node(page, { manual: { ip: "192.0.2.71" } }), server = await node(page);
@@ -95,7 +99,9 @@ test.describe("what an AI asks for", () => {
 
   test("proposed changes show what is lost, and one that is out of date cannot be applied", async ({ page }) => {
     const pve = await node(page, { manual: { ip: "192.0.2.81" }, probe: { type: "proxmox" } }), web = await node(page), old = await node(page, { probe: { type: "tcp" } }), late = await node(page);
-    expect((await page.request.post("/api/edges", { data: { sourceId: web.id, targetId: old.id, type: "depends" } })).ok()).toBe(true);
+    const linked = await page.request.post("/api/edges", { data: { sourceId: web.id, targetId: old.id, type: "depends" } });
+    expect(linked.ok()).toBe(true);
+    links.push((await linked.json()).id);
     const ip = change("edit", pve.id, { uid: pve.uid, change: { ip: "192.0.2.82" }, before: { ip: "192.0.2.81" } }), tags = change("edit", web.id, { uid: web.uid, change: { tags: ["env:prod"], parent: pve.uid }, before: { tags: [], parent: null } }),
       remove = removal(old, { ends: 2 }), stale = change("edit", late.id, { uid: late.uid, change: { name: "newer" }, before: { name: "older" } });
     const state = await requests(page, [ip, tags, remove, stale]);
