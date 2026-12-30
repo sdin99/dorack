@@ -1,7 +1,7 @@
-// The two addresses an agent uses. No session: enrolling needs a one-time
-// code, reporting needs the key that enrolled. Answers never carry anything
-// about the app, its nodes or other agents. The only request in them is to
-// install a newer official release, by its number.
+// What servers send. No session: enrolling an agent needs a one-time code,
+// reporting needs the key that enrolled, and a job has an address of its own.
+// Answers never carry anything about the app, its nodes or other agents. The
+// only request in them is to install a newer official release, by its number.
 
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
@@ -15,6 +15,9 @@ import { db } from "../db/index.js";
 import { agentEnrollments, agents, nodes } from "../db/schema.js";
 import { emitEvent } from "../events.js";
 import { endMonitoring } from "../health/incidents.js";
+import type { Signal } from "../jobs/rules.js";
+import { heard, keyHash } from "../jobs/store.js";
+import { env } from "../lib/env.js";
 import { rateLimit } from "../lib/ratelimit.js";
 import { mergeNodeMeta } from "./nodes.js";
 
@@ -33,6 +36,25 @@ agentRoutes.post("/report", limit(64 * 1024), async c => {
   const answer = await acceptReport(id, c.req.header("x-dorack-number") ?? "",
     c.req.header("x-dorack-signature"), Buffer.from(await c.req.arrayBuffer()));
   return c.json(answer.body, answer.status);
+});
+
+// The end of the address says how it went. These are the ones Healthchecks
+// uses, so programs that can talk to it can talk to Dorack.
+const signalOf = (what: string | undefined): Signal | null | "log" =>
+  what === undefined ? { ok: true, code: null } : what === "start" || what === "log" ? what : what === "fail" ? { ok: false, code: null }
+    : /^-?\d{1,10}$/.test(what) ? { ok: Number(what) === 0, code: Number(what) } : null;
+const PER_MINUTE = { windowMs: 60_000, max: 30 };
+/** What a job sends with it, such as its output, is not read. */
+agentRoutes.all("/job/:key/:what?", async c => {
+  if (c.req.method !== "POST") return c.json({ error: "method_not_allowed" }, 405, { Allow: "POST" });
+  const { key, what } = c.req.param(), hash = keyHash(key), signal = signalOf(what), wait = { "Retry-After": "60" };
+  if (!signal) return c.json({ error: "not_found" }, 404);
+  if (hash) {
+    if (!rateLimit("job:" + hash, PER_MINUTE)) return c.json({ error: "rate_limited" }, 429, wait);
+    if (signal === "log" || await heard(hash, signal, Date.now(), env.HEALTH_ENABLED)) return c.text("OK\n");
+  }
+  // Guessing is hopeless. A real address is never held up by the wrong ones that come from the same place.
+  return rateLimit("job-unknown:" + getConnInfo(c).remote.address, PER_MINUTE) ? c.json({ error: "not_found" }, 404) : c.json({ error: "rate_limited" }, 429, wait);
 });
 
 agentRoutes.post("/enroll", limit(16 * 1024), async c => {

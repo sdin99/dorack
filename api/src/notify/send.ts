@@ -6,7 +6,7 @@ export type Kind = (typeof kinds)[number];
 export const isKind = (value: unknown): value is Kind => kinds.includes(value as Kind);
 
 /** What goes to a channel. Only a mail has the room for a report. */
-export const GETS = ["alerts", "disk", "week", "month"] as const;
+export const GETS = ["alerts", "jobs", "disk", "week", "month"] as const;
 export type Gets = (typeof GETS)[number];
 export const isReport = (one: Gets) => one === "week" || one === "month";
 export const canGet = (kind: string, one: Gets) => kind === "mail" || !isReport(one);

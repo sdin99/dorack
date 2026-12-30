@@ -11,7 +11,7 @@ import { events, nodes } from "../db/schema.js";
 import { causesOf, FULL, type Signs } from "./causes.js";
 import { disksBefore } from "./disk-history.js";
 import { fullestOf } from "./disks.js";
-import type { EventFacts, Values } from "./events.js";
+import { isJob, type EventFacts, type Values } from "./events.js";
 import { mapNow, round, stamp, type LabMap, type Place } from "./keep-minutes.js";
 import { MINUTE } from "./samples.js";
 
@@ -35,7 +35,7 @@ export async function recordCauses(now: number) {
 
 async function signsOf(event: Event, map: LabMap, now: number): Promise<{ signs: Signs; facts: EventFacts }> {
   const { kind, startedAt } = event, from = startedAt.getTime(), node = map.byUid.get(event.nodeUid)!;
-  if (kind === "maintenance") return { signs: { kind }, facts: event.facts };
+  if (kind === "maintenance" || isJob(kind)) return { signs: { kind }, facts: event.facts };
   const [machine, above, together, answers] = await Promise.all([
     // The minutes are there for a day. What was seen then still counts afterwards.
     from > now - 24 * HOUR ? machineOf(event, map.pathOf(node), from) : event.facts.machine,
@@ -91,7 +91,7 @@ async function aboveOf(event: Event, node: Place, { links, byId }: LabMap, from:
   }
   if (!found.length) return;
   const rows = await db.execute<{ id: string; uid: string; kind: Event["kind"]; at: string; name: string }>(sql`SELECT id, node_uid AS uid, kind, started_at::text AS at, facts->>'name' AS name FROM monitoring.events
-    WHERE node_uid IN (${sql.join(found.map(one => sql`${one.node.uid}::uuid`), sql`, `)}) AND id <> ${event.id} AND kind <> 'quit'
+    WHERE node_uid IN (${sql.join(found.map(one => sql`${one.node.uid}::uuid`), sql`, `)}) AND id <> ${event.id} AND kind NOT IN ('quit', 'jobFailed', 'jobMissed')
       AND started_at <= ${stamp(from + 5 * MINUTE)} AND started_at >= ${stamp(from - WORK)} AND (ended_at IS NULL OR ended_at >= ${stamp(from - 5 * MINUTE)}) ORDER BY started_at DESC`);
   const place = new Map(found.map((one, i) => [one.node.uid, { ...one, i }]));
   const [first] = rows.map(row => ({ ...row, ...place.get(row.uid)!, before: Math.max(0, Math.round((from - Date.parse(row.at)) / MINUTE)), after: Date.parse(row.at) - from }))

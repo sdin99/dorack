@@ -5,7 +5,7 @@ import { and, eq, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-o
 import { agentOf, stateOf } from "../agents/store.js";
 import { dockerDown } from "../agents/policy.js";
 import { db } from "../db/index.js";
-import { alerts, channels, deliveries, diskAlerts, diskDeliveries, edges, nodes, notifySettings, outages, reportDeliveries, runbooks } from "../db/schema.js";
+import { alerts, channels, deliveries, diskAlerts, diskDeliveries, edges, jobDeliveries, nodes, notifySettings, outages, reportDeliveries, runbooks } from "../db/schema.js";
 import { currentHealth } from "../health/current.js";
 import type { LabNode } from "../health/causes.js";
 import { customOf } from "../lib/custom-software.js";
@@ -17,6 +17,8 @@ import type { Tx } from "../lib/software-links.js";
 import { discordMessage, sendDiscord } from "./discord.js";
 import { diskNotice } from "./disk-notice.js";
 import { notAtWork, ofAlerts, watchDisks } from "./disks.js";
+import { jobNotice } from "./job-notice.js";
+import { announceJobs, ofRun, waitingJobs, type JobWaiting } from "./jobs.js";
 import { concerns, linkTo, noticeOf, QUIET_DAYS, quietNotice, reasonFor, type Closed, type Named, type Notice, type Opened } from "./message.js";
 import { plan, type Alert, type Cause } from "./plan.js";
 import { mailMessage, readAccount, readPlace, sendMail, type MailAccount, type Message } from "./mail.js";
@@ -66,6 +68,7 @@ async function tick() {
     await wakeQuiet();
     await watchDisks();
     await sendDisks();
+    await sendJobs();
     loopDone("alerts");
   } catch (e) {
     console.error("[notify] tick failed:", e);
@@ -296,6 +299,30 @@ export async function sendDisks(now = Date.now()) {
     await say(channel, deliver(channel, address, notices), async count => {
       for (const group of groups.slice(0, count)) await db.update(diskDeliveries).set(group[0].alert.closedAt ? { closedSentAt: stamp } : { openedSentAt: stamp, message: idOf(group) })
         .where(ofAlerts(channel.id, group.map(({ alert }) => alert.id)));
+    });
+  }));
+}
+
+// ── Jobs. Who hears of which one is decided in jobs.ts ──
+export async function sendJobs(now = Date.now()) {
+  await announceJobs();
+  const stamp = new Date(now), byChannel = new Map<string, JobWaiting[]>();
+  for (const row of await waitingJobs()) {
+    const { channel, delivery, run } = row, own = ofRun(channel.id, run.id);
+    if (!getsOf(channel).includes("jobs")) await db.delete(jobDeliveries).where(own);
+    // Nobody was told while it lasted, or it was so long ago that nobody needs to know.
+    else if (run.closedAt && !delivery.openedSentAt || now - (run.closedAt ?? run.openedAt!).getTime() > OLD_MS)
+      await db.update(jobDeliveries).set({ openedSentAt: delivery.openedSentAt ?? stamp, ...(run.closedAt && { closedSentAt: stamp }) }).where(own);
+    else if (isKind(channel.kind) && !isFinal(channel.error)) byChannel.set(channel.id, [...(byChannel.get(channel.id) ?? []), row]);
+  }
+  if (!byChannel.size) return;
+  const baseUrl = await readBaseUrl();
+  await together([...byChannel.values()].map(async rows => {
+    const { channel } = rows[0];
+    const notices = rows.map(({ run, job, node }) => jobNotice({ lang: channel.lang, baseUrl }, { id: run.id, node, job, problem: run.state === "failed" ? "failed" : "missed", code: run.state === "failed" ? run.code : null,
+      dueAt: run.dueAt?.getTime() ?? null, since: run.since!.getTime(), doneAt: run.closedAt?.getTime() ?? null }, now));
+    await say(channel, deliver(channel, openAddress(channel), notices), async count => {
+      for (const { run } of rows.slice(0, count)) await db.update(jobDeliveries).set(run.closedAt ? { closedSentAt: stamp } : { openedSentAt: stamp }).where(ofRun(channel.id, run.id));
     });
   }));
 }

@@ -28,6 +28,8 @@ export type Notice = {
   brief: string;
   /** The same outage has the same one when it is over. */
   id: string;
+  /** What a mail says in place of the line. A number is a time. */
+  table?: [label: string, value: string | number][];
   /** For disks that were told of together and have room again one after the other. */
   own?: string;
   /** For programs. */
@@ -38,6 +40,7 @@ export type Facts = {
   reason: { code: string; text: string } | null; since: number; recoveredAt: number | null;
   others: string[]; remaining: string[];
   disks?: { path: string | null; system: boolean; usedPercent: number; freeGb: number | null; fullAt: number | null }[];
+  job?: { id: string; name: string; problem: "failed" | "missed"; exitCode: number | null; dueAt: number | null; graceMinutes: number };
 };
 
 const reasonIn = ({ reasons }: Words, name: string): string | undefined => Object.hasOwn(reasons, name) ? reasons[name as keyof typeof reasons] : undefined;

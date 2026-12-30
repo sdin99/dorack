@@ -31,6 +31,7 @@ import {
   smallint,
 } from "drizzle-orm/pg-core";
 import type { AppRelease, UpdateState } from "../agents/release.js";
+import type { RunState, Schedule } from "../jobs/types.js";
 import type { Lang } from "../lib/languages.js";
 import type { DiskSaid } from "../notify/disk-plan.js";
 import type { Closed, Opened } from "../notify/message.js";
@@ -379,7 +380,56 @@ export const monitoringSettings = monitoring.table("settings", {
   reports: boolean("reports").notNull().default(true),
   reportHour: smallint("report_hour").notNull().default(8),
   reportZone: text("report_zone"),
+  // Since when Dorack has been there to hear a signal of a job, and when it last was (jobs/listening.ts).
+  listeningSince: timestamp("listening_since", { withTimezone: true }),
+  listeningSeen: timestamp("listening_seen", { withTimezone: true }),
 });
+
+// ── monitoring.jobs ──────────────────────────────────────────────────
+// What has to end by itself at certain times, and tells Dorack so (jobs/).
+
+export const jobs = monitoring.table("jobs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  nodeUid: uuid("node_uid").notNull().references(() => nodes.uid, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  schedule: jsonb("schedule").$type<Schedule>().notNull(),
+  zone: text("zone").notNull(),
+  // Minutes.
+  grace: integer("grace").notNull(),
+  keyHash: text("key_hash").notNull().unique(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  setAt: timestamp("set_at", { withTimezone: true }).notNull().defaultNow(),
+  pausedAt: timestamp("paused_at", { withTimezone: true }),
+  firstAt: timestamp("first_at", { withTimezone: true }),
+  nextAt: timestamp("next_at", { withTimezone: true }),
+}, table => [index("jobs_node_idx").on(table.nodeUid)]);
+
+export const jobRuns = monitoring.table("job_runs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  position: bigint("position", { mode: "number" }).generatedAlwaysAsIdentity(),
+  jobId: uuid("job_id").notNull().references(() => jobs.id, { onDelete: "cascade" }),
+  dueAt: timestamp("due_at", { withTimezone: true }),
+  deadlineAt: timestamp("deadline_at", { withTimezone: true }),
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+  state: text("state").$type<RunState>().notNull(),
+  code: bigint("code", { mode: "number" }),
+  trouble: text("trouble").$type<"held" | "open" | "closed">(),
+  since: timestamp("since", { withTimezone: true }),
+  openedAt: timestamp("opened_at", { withTimezone: true }),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
+  eventId: uuid("event_id").references(() => events.id, { onDelete: "set null" }),
+}, table => [
+  index("job_runs_job_idx").on(table.jobId, table.position.desc()),
+  uniqueIndex("job_runs_one_trouble").on(table.jobId).where(sql`${table.trouble} IN ('held', 'open')`),
+]);
+
+export const jobDeliveries = monitoring.table("job_deliveries", {
+  runId: uuid("run_id").notNull().references(() => jobRuns.id, { onDelete: "cascade" }),
+  channelId: uuid("channel_id").notNull().references(() => channels.id, { onDelete: "cascade" }),
+  openedSentAt: timestamp("opened_sent_at", { withTimezone: true }),
+  closedSentAt: timestamp("closed_sent_at", { withTimezone: true }),
+}, table => [primaryKey({ columns: [table.runId, table.channelId] })]);
 
 // What a week or a month looked like (usage/reports.ts). They stay when the
 // records they were made from are gone. One that somebody deleted keeps its

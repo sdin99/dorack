@@ -4,7 +4,7 @@
 // said it was shutting down, a host that went away with everything on it. The
 // rest are signs that fit. When nothing fits, there is no cause at all.
 
-import type { EventKind, Values } from "./events.js";
+import { isJob, type EventKind, type Values } from "./events.js";
 import type { Reason } from "../notify/message.js";
 
 export const CAUSES = ["above", "stopped", "agent", "oom", "killed", "asked", "crashed", "memory", "disk", "cpu", "shared", "reboot"] as const;
@@ -42,7 +42,7 @@ const SOON = 10;
 export const FULL = { cpu: [95, 20], mem: [95, 10], disk: [99, 1] } as const;
 
 export function causesOf({ kind, reason, last = {}, usual = {}, disk, grew = 0, killed = 0, boot, answers, above, together = 0 }: Signs): Cause[] {
-  if (kind === "maintenance") return [];
+  if (kind === "maintenance" || isJob(kind)) return [];
   const list: Cause[] = [], add = (key: CauseKey, sure: boolean, ...why: (Why | false | undefined)[]) => list.push({ key, sure, why: why.filter(one => !!one) });
   // A value counts only when it is known not to be what this machine always shows.
   const odd = (of: keyof typeof FULL) => (last[of] ?? 0) >= FULL[of][0] && usual[of] !== undefined && last[of]! - usual[of]! >= FULL[of][1];

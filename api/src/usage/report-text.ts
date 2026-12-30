@@ -38,7 +38,7 @@ export function periodName({ kind, day, lang }: Pick<About, "kind" | "day" | "la
 /** What an event was, such as "Immich check failed". */
 export function eventName({ kind, program }: Pick<ReportEvent, "kind" | "program">, lang: Lang) {
   const t = textsOf(lang).report;
-  return kind === "failed" && program ? t.failedApp(program) : t.what[kind];
+  return program && kind === "failed" ? t.failedApp(program) : program && (kind === "jobFailed" || kind === "jobMissed") ? t.jobs[kind](program) : t.what[kind];
 }
 export function causeName({ cause }: Pick<ReportEvent, "cause">, lang: Lang) {
   const t = textsOf(lang).report;
