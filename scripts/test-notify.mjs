@@ -11,6 +11,7 @@ import { plan } from "../api/dist/notify/plan.js";
 import { programName } from "../api/dist/notify/programs.js";
 import { botToken, chatId, chatOf, findChat, readBot, readChat, readTarget, sendTelegram, telegramMessage, wordsOf } from "../api/dist/notify/telegram.js";
 import { isKind, webAddress } from "../api/dist/notify/send.js";
+import { sendSlack, slackMessage, slackWebhook } from "../api/dist/notify/slack.js";
 import { sendTeams, teamsMessage, teamsWebhook } from "../api/dist/notify/teams.js";
 import { headerName, headerValue, readWebhook, sendWebhook, webhookBody, webhookUrl } from "../api/dist/notify/webhook.js";
 
@@ -379,6 +380,48 @@ assert.equal(calls[0][1].headers.Authorization, "Bearer tk_example");
   assert.deepEqual([calls[0][0], calls[0][1].method, calls[0][1].redirect, calls[0][1].headers.Authorization], [work, "POST", "manual", undefined]);
 }
 
+// ── Slack ──
+{
+  const hook = "https://hooks.slack.com/services/T00000000/B00000000/exampleOnly";
+  for (const same of [` ${hook}/ `, hook + "?x=1#y", hook.replace(".com/", ".com:443/")]) assert.deepEqual(slackWebhook(same), { url: hook });
+  assert.deepEqual(slackWebhook(hook.replace("slack.com", "slack-gov.com")), { url: hook.replace("slack.com", "slack-gov.com") });
+  for (const flow of ["https://hooks.slack.com/triggers/T00000000/1/a", "https://hooks.slack.com/workflows/T00000000/A1/2/b"]) assert.equal(slackWebhook(flow), "workflow", flow);
+  for (const wrong of [null, "", "x", "https://example.com/services/T00000000/B00000000/exampleExample", hook.replace("https", "http"), hook.replace("https://", "https://a:b@"), hook.replace(".com/", ".com:8443/"), hook + "/more",
+    hook.replace("hooks.slack.com", "hooks.slack.com.example.com"), "https://hooks.slack.com/services/T00000000/B00000000", "https://hooks.slack.com/", "https://slack.com/api/chat.postMessage", hook + "a".repeat(500)])
+    assert.equal(slackWebhook(wrong), "address", String(wrong));
+
+  const shape = message => { const { text, unfurl_links, unfurl_media, blocks: [head, ...others], attachments: [{ color, blocks }, ...more] } = message;
+    assert.deepEqual([unfurl_links, unfurl_media, head.type, others, more], [false, false, "header", [], []]); return { text, title: head.text.text, color, lines: blocks.map(block => block.text.text), kinds: blocks.map(block => block.text.type) }; };
+  const down = shape(slackMessage(noticeOf(ko, "o1", opened), "ko")), up = shape(slackMessage(noticeOf(english, "o1", opened, done), "en")), at = Date.parse("2025-12-25T05:22:00Z") / 1000;
+  assert.deepEqual(down, { text: "pve-01 연결 끊김", title: "pve-01 연결 끊김", color: "#d93f3f", lines: [`<!date^${at}^{date_short_pretty} {time}|2025-12-25 05:22 UTC>부터 · 에이전트 연결 끊김`,
+    "*함께 실패한 노드 2개*", "media-vm, db-vm", "*런북*\n<https://dorack.example.com/runbooks/host-down|서버가 응답하지 않을 때>", "<https://dorack.example.com/?node=pve%2001|도락에서 열기>"], kinds: ["mrkdwn", "mrkdwn", "plain_text", "mrkdwn", "mrkdwn"] });
+  assert.deepEqual([up.title, up.color, up.lines.some(line => line.includes("https://"))], ["pve-01 reconnected", "#2e9e5b", false]);
+  assert.equal(shape(slackMessage(noticeOf({ ...ko, baseUrl: null }, "o1", opened), "ko")).lines.at(-1), "*런북*\n서버가 응답하지 않을 때");
+  assert.deepEqual(shape(slackMessage(testNotice("ko"), "ko")).lines, ["알림을 이곳으로 보냅니다."]);
+  // A name calls nobody, opens nothing and is not formatted. Only our own words and links are.
+  const odd = "<!channel> *a* & <https://example.com|x>", bad = noticeOf(ko, "o1", { ...opened, cause: { ...opened.cause, name: odd }, others: [node(odd)], runbooks: [{ id: "a|b>", title: "<!here>|x" }] });
+  const said = slackMessage(bad, "ko"), all = [...said.blocks, ...said.attachments[0].blocks].map(block => block.text);
+  assert.ok(all.filter(text => text.text.includes("*a*")).every(text => text.type === "plain_text" && text.emoji === false) && all.filter(text => text.text.includes("*a*")).length === 2);
+  assert.ok(![said.text, ...all.map(text => text.text)].join("\n").replace(/<!date\^/g, "").includes("<!"), "nobody is called");
+  assert.ok(all.at(-2).text.endsWith("<https://dorack.example.com/runbooks/a%7Cb%3E|&lt;!here&gt;|x>"), all.at(-2).text);
+  assert.ok(all.every(text => text.type === "plain_text" || text.verbatim === true));
+  // Slack refuses the whole message when one text is too long, and it counts "&amp;" as five.
+  const crowded = slackMessage(noticeOf(ko, "o1", { ...opened, cause: { ...opened.cause, name: "&".repeat(400) }, others: crowd.map(one => ({ ...one, name: "&".repeat(120) + one.name })), runbooks: Array.from({ length: 3 }, (_, i) => ({ id: "가".repeat(60) + i, title: "<".repeat(300) })) }), "ko");
+  assert.ok(crowded.blocks[0].text.text.length <= 150 && /&amp;…$/.test(crowded.blocks[0].text.text), crowded.blocks[0].text.text);
+  assert.ok(crowded.attachments[0].blocks.every(({ text }) => text.text.length > 0 && text.text.length <= 3000));
+
+  // Slack answers with a word, not with JSON.
+  const say = (status, body, headers) => { calls.length = 0; globalThis.fetch = async (url, options) => { calls.push([String(url), options]); return new Response(body, { status, headers }); }; };
+  for (const [status, body, wanted, headers] of [[200, "ok", { ok: true }], [404, "no_service", "gone"], [404, "no_team", "gone"], [403, "invalid_token", "gone"], [403, "no_active_hooks", "gone"], [404, "channel_not_found", "gone"], [410, "channel_is_archived", "archived"], [404, "channel_is_archived", "archived"],
+    [403, "action_prohibited", "denied"], [403, "posting_to_general_channel_denied", "denied"], [403, "", "denied"], [404, "", "gone"], [400, "invalid_payload", "rejected"], [400, "constructor", "rejected"], [500, "rollup_error", "server"], [302, "", "moved", { Location: "https://example.com" }],
+    [429, "rate_limited", { ok: false, error: "limited", retryAfterMs: 30_000 }, { "Retry-After": "30" }]]) {
+    say(status, body, headers);
+    assert.deepEqual(await sendSlack(hook, slackMessage(bad, "ko")), typeof wanted === "string" ? { ok: false, error: wanted } : wanted, status + " " + body);
+    assert.equal(calls.length, 1, "a redirect is not followed");
+  }
+  assert.deepEqual([calls[0][0], calls[0][1].method, calls[0][1].redirect, calls[0][1].headers.Authorization], [hook, "POST", "manual", undefined]);
+}
+
 // ── Webhook ──
 for (const [value, wanted] of [["https://n8n.example.com/webhook/a?b=c#d", "https://n8n.example.com/webhook/a?b=c"], [" http://192.0.2.7:5678/webhook/x ", "http://192.0.2.7:5678/webhook/x"],
   ["n8n.example.com", null], ["https://a:b@n8n.example.com/x", null], ["file:///etc/passwd", null], ["https://example.com/" + "a".repeat(2000), null], [1, null]]) assert.equal(webhookUrl(value), wanted, String(value));
@@ -613,4 +656,4 @@ for (const [error, wanted] of [[new TypeError("fetch failed"), "microsoft"], [ne
   assert.deepEqual(await sendMail(fresh(), readers, failed), { ok: false, error: wanted });
 }
 globalThis.fetch = real;
-console.log("ok: outages over time, their words, Discord, Telegram, Teams, ntfy, mail, Microsoft 365 and webhooks");
+console.log("ok: outages over time, their words, Discord, Telegram, Slack, Teams, ntfy, mail, Microsoft 365 and webhooks");

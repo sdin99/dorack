@@ -11,6 +11,7 @@ import { ntfyMessage } from "../api/dist/notify/ntfy.js";
 import { lookUp, newestOf } from "../api/dist/notify/releases.js";
 import { canGet, getsOf } from "../api/dist/notify/send.js";
 import { sendPulse } from "../api/dist/notify/signal.js";
+import { slackMessage } from "../api/dist/notify/slack.js";
 import { teamsMessage } from "../api/dist/notify/teams.js";
 import { telegramMessage } from "../api/dist/notify/telegram.js";
 import { webhookBody } from "../api/dist/notify/webhook.js";
@@ -131,6 +132,11 @@ assert.deepEqual([phone.tags, phone.priority, phone.click], [["orange_circle"], 
 assert.equal(plain(phone.message).split("\n").length, 3);
 assert.equal(teamsMessage(low, "ko").attachments[0].content.body[0].style, "warning");
 assert.ok(!JSON.stringify(teamsMessage(low, "ko")).includes("{{time}}"));
+const chat = slackMessage(low, "ko").attachments[0], said = chat.blocks.map(({ text }) => [text.type, text.text.replace(/\u00a0/g, " ")]);
+assert.deepEqual([chat.color, said], ["#e8a33d", [["plain_text", "/srv/photo · 96% 사용 · 160 GB 남음\n/srv/backup · 92% 사용 · 80 GB 남음"], ["plain_text", "/srv/photo · 2027년 1월 11일쯤 가득 찰 것으로 예상합니다."],
+  ["mrkdwn", "<https://dorack.example.com/monitoring?server=nas|도락에서 열기>"]]]);
+assert.ok(slackMessage(many, "en").attachments[0].blocks.every(({ text }) => text.text.length <= 3000));
+assert.equal(slackMessage(odd, "ko").attachments[0].blocks[0].text.type, "plain_text");
 const mail = mailMessage(low, "ko", "Asia/Seoul", "관리자"), over = mailMessage(back, "ko", "Asia/Seoul", "관리자");
 assert.equal(mail.subject, "[도락] nas 디스크 용량 부족");
 assert.ok(plain(mail.text).includes("/srv/photo: 96% 사용 · 160 GB 남음\n/srv/photo: 2027년 1월 11일쯤 가득 찰 것으로 예상합니다.\n/srv/backup: 92% 사용 · 80 GB 남음"));
