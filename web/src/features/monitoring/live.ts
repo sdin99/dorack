@@ -1,7 +1,7 @@
 // What the live page is made of: which nodes are servers, in which order, which
 // of them match, and what is worth a look. Pure, so it can be tested without a
 // browser: node scripts/test-monitoring-page.mjs
-import type { HighValue, LiveNow, LiveValues } from "@/lib/data-source/api";
+import type { HighValue, Job, LiveNow, LiveValues } from "@/lib/data-source/api";
 import { hasUsage } from "../../../../api/src/agents/policy.ts";
 import { siblingSort } from "../../lib/sort.ts";
 
@@ -125,12 +125,13 @@ export function groupsOf(shown: Server[], all: Server[], nodes: Nodes, by: "host
 
 export interface Attention {
   key: string; nodeId: string; name: string; tone: "err" | "warn"; since: number | null;
-  what: "lost" | "stopped" | "quit" | "failed" | Extract<HighValue["what"], string>;
+  what: "lost" | "stopped" | "quit" | "failed" | "jobFailed" | "jobMissed" | Extract<HighValue["what"], string>;
   /** The program whose check failed. */
   checkKey?: string; value?: number; message?: string;
   /** All that are worth a look on this server, the fullest first. */
   disks?: Pick<HighValue, "name" | "value" | "left" | "fullAt">[];
   others: { nodeId: string; checkKey: string }[];
+  job?: Job;
 }
 type Outage = { cause: { nodeId: string; checkKey: string; since: number; row?: unknown }; others: { nodeId: string; checkKey: string }[] };
 /** What is worth a look, one line for each cause and one for all disks of a server. A busy processor is not: it may just be at work. */
@@ -155,8 +156,15 @@ export function attentionOf(servers: Server[], outages: Outage[], high: HighValu
     if (more) more.disks!.push(disk);
     else if (server?.state === "ok") found.push({ key, nodeId: server.id, name: server.name, tone: "warn", what, value, since, others: [], ...(what === "disk" && { disks: [disk] }) });
   }
-  return found.sort((a, b) => Number(b.tone === "err") - Number(a.tone === "err") || (b.since ?? 0) - (a.since ?? 0));
+  return found.sort(byUrgency);
 }
+const byUrgency = (a: Attention, b: Attention) => Number(b.tone === "err") - Number(a.tone === "err") || (b.since ?? 0) - (a.since ?? 0);
+
+/** Not while somebody works on the server, or paused it. */
+export const inTrouble = ({ state, troubleSince }: Job) => troubleSince !== null && (state === "failed" || state === "missed");
+/** Together with the jobs that went wrong. Those say nothing about the server, so only the list has them. */
+export const withJobs = (found: Attention[], jobs: Job[]): Attention[] => [...found, ...jobs.filter(inTrouble).map((job): Attention =>
+  ({ key: "job/" + job.id, nodeId: job.nodeId, name: job.nodeName, tone: job.state === "failed" ? "err" : "warn", since: job.troubleSince, what: job.state === "failed" ? "jobFailed" : "jobMissed", others: [], job }))].sort(byUrgency);
 
 export interface Check { key: string; nodeId: string; checkKey: string; status: string }
 const RANK = ["err", "warn", "unknown", "maintenance", "ok"];

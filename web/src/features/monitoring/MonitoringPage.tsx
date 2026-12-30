@@ -5,10 +5,12 @@ import { Dropdown } from "@/components/Dropdown";
 import { GuideLink } from "@/components/GuideLink";
 import { ReadNotice } from "@/components/ReadNotice";
 import { canonicalType } from "@/features/lab/node-detail-schema";
-import { fetchHour, fetchNow } from "@/lib/data-source/api";
+import { useJobs } from "@/features/jobs/data";
+import { JobList } from "@/features/jobs/Jobs";
+import { fetchHour, fetchNow, type Job } from "@/lib/data-source/api";
 import { useDorack } from "@/lib/data-source/DorackData";
 import { Head, markScrolled, useAddress, useHeights, useTabs } from "./frame";
-import { attentionOf, FEW, groupsOf, keepShape, keepViews, matches, METRICS, savedShape, savedViews, serversOf, termsOf, type LabNode, type Metric, type Nodes, type Shape } from "./live";
+import { attentionOf, FEW, groupsOf, keepShape, keepViews, matches, METRICS, savedShape, savedViews, serversOf, termsOf, withJobs, type LabNode, type Metric, type Nodes, type Shape } from "./live";
 import { AttentionList, CheckList, EventList, MachineList, Missing } from "./lists";
 import { Note, Sign, useMedia, useWhen } from "./parts";
 import { ServerPanel, Sheet } from "./ServerPanel";
@@ -18,8 +20,8 @@ import { Tiles } from "./Tiles";
 const POLL = 5000;
 const isMachine = (node: LabNode) => ["host", "vm"].includes(canonicalType(node.type) ?? "");
 
-export function MonitoringPage({ onClose, onSettings, onTopology, onRunbook, onConnect }: {
-  onClose: () => void; onSettings: () => void; onTopology: (id: string) => void; onRunbook: (id: string) => void; onConnect: (node: LabNode) => void;
+export function MonitoringPage({ onClose, onSettings, onTopology, onRunbook, onConnect, onJob }: {
+  onClose: () => void; onSettings: () => void; onTopology: (id: string) => void; onRunbook: (id: string) => void; onConnect: (node: LabNode) => void; onJob: (job: Job) => void;
 }) {
   const { t } = useTranslation(), { NODES, OUTAGES, inventoryRead } = useDorack(), { seconds } = useWhen(), address = useAddress(), refs = useHeights();
   const [paused, setPaused] = useState(false), go = useTabs(), beside = useMedia("(min-width: 1100px)");
@@ -31,6 +33,7 @@ export function MonitoringPage({ onClose, onSettings, onTopology, onRunbook, onC
   const shape = (["tiles", "table"] as const).find(one => one === address.get("view")) ?? first.current, table = shape === "table";
   const hour = useQuery({ queryKey: ["monitoring", "hour", table], queryFn: () => fetchHour(table), placeholderData: before => before, enabled: servers.length > 0, refetchInterval: paused ? false : 60_000, refetchOnWindowFocus: !paused });
   const attention = useMemo(() => attentionOf(servers, OUTAGES, hour.data?.high ?? [], NODES as Nodes), [servers, OUTAGES, hour.data, NODES]);
+  const jobs = useJobs().data?.jobs, listed = useMemo(() => withJobs(attention, jobs ?? []), [attention, jobs]);
 
   const chosen = servers.find(server => server.id === address.get("server"));
   const select = (id?: string) => address.open("server", id === chosen?.id ? undefined : id);
@@ -62,7 +65,7 @@ export function MonitoringPage({ onClose, onSettings, onTopology, onRunbook, onC
   const stale = now.isError && now.data, loading = inventoryRead.pending || (now.isPending && !now.isError);
   const status = paused ? t("monitoring.paused", { time: seconds(now.data?.at ?? Date.now()) }) : stale ? t("monitoring.stale", { time: seconds(now.data!.at) }) : t("monitoring.live");
   const panel = chosen && <ServerPanel key={chosen.uid} server={chosen} paused={paused} onClose={close} onTopology={onTopology} onRunbook={onRunbook} onHistory={() => go("history", { server: chosen.id })} />;
-  const urgent = <AttentionList items={asked ? attention.filter(item => shown.some(server => server.id === item.nodeId)) : attention} servers={servers} onPick={pick} />;
+  const urgent = <AttentionList items={asked ? listed.filter(item => shown.some(server => server.id === item.nodeId)) : listed} servers={servers} onPick={pick} onJob={onJob} />;
   const events = <EventList paused={paused} onEvent={event => go("history", { event })} onAll={() => go("history")} />, by = address.get("by") === "tag" ? "tag" : "host";
   const shapeTo = (next: Shape) => { keepShape(next); address.set({ view: next }); }, sort = (value: string) => address.set({ sort: value === "map" ? undefined : value });
   // They stay in sight where there is room for that.
@@ -103,10 +106,11 @@ export function MonitoringPage({ onClose, onSettings, onTopology, onRunbook, onC
       : inventoryRead.failed && !Object.keys(NODES).length ? <div className="mon-loading"><ReadNotice state={inventoryRead} source="inventory" /></div>
       : now.isError && !now.data ? <div className="mon-loading"><Note alert>{t("monitoring.failed")} <button type="button" className="mon-link" onClick={() => void now.refetch()}>{t("usage.retry")}</button></Note></div>
       : !servers.length ? <main className="mon-empty">
+        {listed.length > 0 && urgent}
         <h2>{t("monitoring.none")}</h2><p>{t(without.length ? "monitoring.noneHint" : "monitoring.noneAtAll")} <GuideLink page="monitoring/" /></p>
         {without.length > 0 ? <section><h3>{t("monitoring.known", { count: without.length })}</h3><MachineList nodes={without} onConnect={onConnect} /></section>
           : <button type="button" className="mon-btn" onClick={onClose}><Sign name="back" />{t("monitoring.back")}</button>}
-        <CheckList onPick={onTopology} />
+        <CheckList onPick={onTopology} /><JobList onPick={onJob} />
       </main> : <main className="mon-body" data-panel={beside || undefined}>
         <div className="mon-main">
           {now.data?.enabled === false && <Note alert>{t("monitoring.off")}</Note>}
@@ -127,7 +131,7 @@ export function MonitoringPage({ onClose, onSettings, onTopology, onRunbook, onC
               : table ? <ServerTable servers={shown} order={order} onOrder={sort} lines={hour.data?.servers ?? {}} nested={!asked} selected={chosen?.id} onSelect={select} />
               : <Tiles groups={groupsOf(shown, servers, NODES as Nodes, by)} by={by} metric={metric} attention={attention} selected={chosen?.id} onSelect={select} />}
           </section>
-          {!asked && <><Missing nodes={without} onConnect={onConnect} /><CheckList onPick={onTopology} />{!beside && events}</>}
+          {!asked && <><Missing nodes={without} onConnect={onConnect} /><CheckList onPick={onTopology} /><JobList onPick={onJob} />{!beside && events}</>}
         </div>
         {beside && <aside className="mon-side" aria-label={chosen?.name ?? t("monitoring.attention")}><div className="mon-panel">{panel || <>{urgent}{events}</>}</div></aside>}
       </main>}

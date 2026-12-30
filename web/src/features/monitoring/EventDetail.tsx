@@ -11,6 +11,7 @@ import { EventRunbook } from "./EventRunbook";
 import { placed } from "./lane-rows";
 import { spotOf } from "./Lanes";
 import { memoryOf, Note, percent, rate, Sign, Spark, useWhen } from "./parts";
+import { explained } from "./record";
 import { mbps } from "./live";
 import { dayOf, MINUTE } from "./range";
 import { useSpell } from "./RangePicker";
@@ -50,8 +51,8 @@ export function EventDetail({ event, onTopology, onRunbook, onEvent }: { event: 
     </header>
     {label.isError && <Note alert>{t("monitoring.settings.saveFailed")}</Note>}
     {saved && <p className="hist-saved" role="status" ref={done}>{t("monitoring.record.saved")} <button type="button" className="mon-link" onClick={() => onRunbook(saved)}>{t("monitoring.record.read")}</button></p>}
-    {!causes && event.kind !== "maintenance" && Date.now() - from < 10 * MINUTE && <p className="mon-quiet">{t("monitoring.cause.soon")}</p>}
-    {causes && event.kind !== "maintenance" && <section className="hist-cause" data-testid="causes"><h3>{t("monitoring.cause.title")}</h3>
+    {!causes && explained(event.kind) && Date.now() - from < 10 * MINUTE && <p className="mon-quiet">{t("monitoring.cause.soon")}</p>}
+    {causes && explained(event.kind) && <section className="hist-cause" data-testid="causes"><h3>{t("monitoring.cause.title")}</h3>
       {first ? <div><p><i data-sure={first.sure}>{t(first.sure ? "monitoring.cause.sure" : "monitoring.cause.likely")}</i><b>{text.cause(first)}</b></p><ul>{first.why.map((why, i) => <li key={i}>{text.why(why, first)}</li>)}</ul></div>
         : <div><p><i>{t("monitoring.cause.unknown")}</i><b>{t("monitoring.cause.nothing")}</b></p><ul>{text.looked(event).map(line => <li key={line}>{line}</li>)}</ul></div>}
       {others.map(one => <div key={one.key}><p><i data-sure={one.sure}>{t(one.sure ? "monitoring.cause.sure" : "monitoring.cause.likely")}</i><b>{text.cause(one)}</b></p><ul>{one.why.map((why, i) => <li key={i}>{text.why(why, one)}</li>)}</ul></div>)}

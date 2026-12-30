@@ -4,9 +4,10 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import type { EventDetail, MonitoringEvent } from "@/lib/data-source/api";
 import { useDorack } from "@/lib/data-source/DorackData";
+import { useJobText } from "@/features/jobs/text";
 import { program } from "@/features/lab/node-detail-schema";
 import { CAUSES, type Cause, type Why } from "../../../../api/src/usage/causes";
-import { LABELS } from "../../../../api/src/usage/events";
+import { isJob, LABELS } from "../../../../api/src/usage/events";
 import { KINDS, type Conditions, type Step } from "../../../../api/src/usage/history";
 import { useWhen } from "./parts";
 
@@ -24,7 +25,7 @@ export const withMeans = (t: TFunction, conditions: Conditions): Conditions => {
 };
 
 export function useEventText() {
-  const { t, i18n } = useTranslation(), { NODES } = useDorack(), { lasted } = useWhen();
+  const { t, i18n } = useTranslation(), { NODES } = useDorack(), { lasted, clock, date } = useWhen(), { trouble } = useJobText();
   const places = new Map(Object.values(NODES).map(node => [node.uid as string, node.id as string]));
   const idOf = (uid: string) => places.get(uid);
   /** As it is called now, or as it was called then. */
@@ -37,9 +38,14 @@ export function useEventText() {
   const few = (names: string[], most = NAMED) => names.slice(0, most).join(", ") + (names.length > most ? " +" + (names.length - most) : "");
   function what({ uid, checkKey, kind, facts }: Pick<MonitoringEvent, "uid" | "checkKey" | "kind" | "facts">) {
     const place = places.get(uid), app = checkKey && checkKey !== "infra" && ((place && program(NODES[place], checkKey)?.name) ?? facts.program);
+    if (isJob(kind) && facts.program) return t(`monitoring.what.${kind}Of`, { job: facts.program });
     return kind === "failed" && app ? t("monitoring.what.failedApp", { program: app }) : t("monitoring.what." + kind);
   }
-  function note({ kind, facts: { boot, others = [], reason: why, name } }: Pick<MonitoringEvent, "kind" | "facts">) {
+  const job = ({ kind, facts: { reason, due, grace } }: Pick<MonitoringEvent, "kind" | "facts">, say?: (at: number) => string) =>
+    trouble({ state: kind === "jobFailed" ? "failed" : "missed", code: reason ? Number(reason.value) : null, dueAt: due ?? null, grace: grace ?? 0 }, say);
+  function note(event: Pick<MonitoringEvent, "kind" | "facts">) {
+    const { kind, facts: { boot, others = [], reason: why, name } } = event;
+    if (isJob(kind)) return job(event);
     const names = [...new Set(others.map(other => [(other.name !== name || !other.program) && other.name, other.program].filter(Boolean).join(" ")))];
     return [kind === "failed" && reason(why), boot && kind !== "boot" && t("monitoring.what.boot"), names.length > 0 && t("monitoring.also", { names: few(names) })].filter(Boolean).join(" · ");
   }
@@ -68,9 +74,9 @@ export function useEventText() {
       case "alsoBack": return t("monitoring.steps.recovered", { names: who(one) });
       case "booted": return t("monitoring.what.boot");
       case "back": return t("monitoring.steps.back");
-      case "over": return t(event.kind === "maintenance" ? "monitoring.steps.over" : "monitoring.steps.fine");
+      case "over": return t(event.kind === "maintenance" ? "monitoring.steps.over" : isJob(event.kind) ? "jobs.state.ok" : "monitoring.steps.fine");
       case "maintenance": return t("monitoring.steps.maintenance");
-      default: return [what(event), one.key === "failed" && reason(one.reason ?? undefined)].filter(Boolean).join(": ");
+      default: return [what(event), isJob(event.kind) ? job(event, at => (new Date(at).toDateString() === new Date(one.at).toDateString() ? "" : date(at) + " ") + clock(at)) : one.key === "failed" && reason(one.reason ?? undefined)].filter(Boolean).join(": ");
     }
   }
   return { idOf, nameOf, what, note, length, cause, why, looked, step, reason, named };

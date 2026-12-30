@@ -122,5 +122,5 @@ assert.equal(title, "Dec 26 nas lost");
 assert.deepEqual(nodeRefs, ["nas", "web/01"]);
 for (const part of ["- what: [[node:nas]] lost", "- when: noon · 6m (GMT+9)", "- title: outage", "- 12:00 lost", "- **memory** (likely): mem", "- processes: `big` 9, `c` 3, `b` 2", "- [[node:web/01]] Im\\*mich\n- old", "- [ ] nextHint"]) assert.ok(markdown.includes(part), part + "\n" + markdown);
 assert.ok(recordOf(t, { ...event, causes: [] }, words, how).markdown.includes("- nothing: looked"));
-assert.ok(!recordOf(t, { ...event, kind: "maintenance", facts: { name: "nas" } }, words, how).markdown.includes("processes"));
+for (const kind of ["maintenance", "jobFailed", "jobMissed"]) assert.ok(!recordOf(t, { ...event, kind, facts: { name: "nas" } }, words, how).markdown.includes("processes"), kind);
 console.log("history: ok");

@@ -1,9 +1,9 @@
 import { useTranslation } from "react-i18next";
 import type { Gets, Messenger, Notifications } from "@/lib/data-source/api";
 
-const GETS: Gets[] = ["alerts", "disk", "week", "month"];
+const GETS: Gets[] = ["alerts", "jobs", "disk", "week", "month"];
 /** What a new connection starts with. One that is there already keeps what it has. */
-export const FIRST_GETS: Gets[] = ["alerts", "disk"];
+export const FIRST_GETS: Gets[] = ["alerts", "jobs", "disk"];
 const isReport = (one: Gets) => one === "week" || one === "month";
 
 /** What a connection sends. Only a mail has the room for a report. */

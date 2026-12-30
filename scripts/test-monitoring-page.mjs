@@ -1,7 +1,7 @@
 // What the live monitoring page is made of, without a browser.
 // Usage: node scripts/test-monitoring-page.mjs
 import assert from "node:assert/strict";
-import { attentionOf, byValue, checksOf, groupsOf, heldOrder, keepShape, keepViews, matches, mbps, savedShape, savedViews, serversOf, sumOf, termsOf } from "../web/src/features/monitoring/live.ts";
+import { attentionOf, byValue, checksOf, groupsOf, heldOrder, inTrouble, keepShape, keepViews, matches, mbps, savedShape, savedViews, serversOf, sumOf, termsOf, withJobs } from "../web/src/features/monitoring/live.ts";
 
 const agent = { type: "system", transport: "agent" };
 const node = (id, more = {}) => ({ id, uid: "u-" + id, name: id, type: "vm", tags: [], ...more, meta: { ...("probe" in more ? {} : { probe: agent }), ...more.meta, ...(more.probe && { probe: more.probe }) } });
@@ -56,6 +56,11 @@ const seen = attentionOf(servers, [
 assert.deepEqual(seen.map(one => [one.nodeId, one.what, one.tone, one.since]), [["web", "failed", "err", 900], ["nas", "lost", "err", 500], ["db", "disk", "warn", 100]], "since the last signal, and nothing twice");
 assert.equal(seen[0].message, "HTTP 502");
 assert.deepEqual(seen[1].others, [{ nodeId: "web", checkKey: "photos" }]);
+const job = (id, state, troubleSince, more) => ({ id, name: id, nodeId: "db", nodeName: "DB server", state, troubleSince, ...more });
+const jobs = [job("dump", "failed", 700), job("cert", "missed", 800), job("sync", "ok", null), job("held", "failed", null), job("still", "paused", 100), job("again", "running", 100)];
+assert.deepEqual(jobs.filter(inTrouble).map(one => one.id), ["dump", "cert"], "not one that is paused, or that nobody was told of");
+assert.deepEqual(withJobs(seen, jobs).map(one => [one.job?.id ?? one.nodeId, one.what, one.tone, one.name]), [["web", "failed", "err", nodes.web.name], ["dump", "jobFailed", "err", "DB server"], ["nas", "lost", "err", nodes.nas.name], ["cert", "jobMissed", "warn", "DB server"], ["db", "disk", "warn", nodes.db.name]], "among the others");
+assert.equal(withJobs(seen, []).length, seen.length);
 const full = [{ uid: "u-db", what: "disk", name: "/backup", value: 96, since: 200, fullAt: null, left: 40 }, { uid: "u-db", what: "mem", value: 97, since: 300 }, { uid: "u-db", what: "disk", value: 91, since: 100, fullAt: 999, left: 8 }];
 assert.deepEqual(attentionOf(servers, [], full, nodes).filter(one => one.nodeId === "db").map(one => [one.what, one.value, one.disks?.map(disk => [disk.name, disk.value, disk.left, disk.fullAt])]),
   [["mem", 97, undefined], ["disk", 96, [["/backup", 96, 40, null], [undefined, 91, 8, 999]]]], "all disks of a server are one line");

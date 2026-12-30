@@ -6,6 +6,7 @@ import { Dropdown } from "@/components/Dropdown";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { useDorack } from "@/lib/data-source/DorackData";
 import type { CurrentState } from "@/lib/data-source/api";
+import { Jobs } from "@/features/jobs/Jobs";
 import { CardIcon } from "./CardGallery";
 import { canonicalType, checkName, program, softwareIds } from "./node-detail-schema";
 import type { SoftwareNode } from "./software-settings";
@@ -91,7 +92,7 @@ export function CheckRow({ node, target, onOpen, children }: Props & { target: T
   </div>;
 }
 
-export function Monitoring({ node, onOpen }: Props) {
+export function Monitoring({ node, onOpen, onJob }: Props & { onJob: (id?: string) => void }) {
   const { t } = useTranslation();
   const { collector, updateNode } = useDorack();
   const [confirm, setConfirm] = useState(false);
@@ -160,5 +161,6 @@ export function Monitoring({ node, onOpen }: Props) {
           ? t(infraLabel(node)) : item.name }))}
         onChange={statusPrimary => { if (statusPrimary !== primary) void apply({ statusPrimary }); }} />
     </div>}
+    <Jobs node={node} onOpen={onJob} />
   </div>;
 }

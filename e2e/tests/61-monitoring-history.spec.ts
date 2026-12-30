@@ -6,7 +6,7 @@ import { test, expect, login } from "./fixtures.js";
 // The answers of the server itself are in scripts/test-history-api.mjs.
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR, KEY = "h" + randomUUID().slice(0, 5);
 type Host = { id: string; uid: string };
-type Event = { id: string; uid: string; checkKey: null; kind: string; from: number; to: number | null; facts: { name: string; others?: { uid: string; name: string; program?: string }[] }; label: string | null; cause: { key: string; sure: boolean } | null };
+type Event = { id: string; uid: string; checkKey: null; kind: string; from: number; to: number | null; facts: { name: string; program?: string; reason?: { name: string; value: string }; due?: number; grace?: number; others?: { uid: string; name: string; program?: string }[] }; label: string | null; cause: { key: string; sure: boolean } | null };
 type World = { hosts: Host[]; events: Event[]; asked: URL[]; down?: boolean };
 const made: string[] = [], books: string[] = [];
 
@@ -47,7 +47,7 @@ async function serve(page: Page, world: World) {
     if (route.request().method() === "PATCH") { one.label = route.request().postDataJSON().label; return route.fulfill({ json: { id: one.id, label: one.label } }); }
     const line = (value: number) => Array.from({ length: 90 }, (_, i) => i > 60 && i < 66 ? null : value + i % 3);
     return route.fulfill({ json: { ...one, machine: null, causes: one.cause ? [{ ...one.cause, why: [{ key: "mem", value: 96, usual: 50 }, { key: "boot" }] }] : [],
-      steps: [{ at: one.from - MIN, key: "last", values: { cpu: 20, mem: 96 } }, { at: one.from, key: "lost" }, ...(one.to ? [{ at: one.to, key: "back" }] : [])], own: one.uid, marks: [], before: { count: 0, events: [] }, after: { count: 0, events: [] },
+      steps: [{ at: one.from - MIN, key: "last", values: { cpu: 20, mem: 96 } }, { at: one.from, key: one.kind }, ...(one.to ? [{ at: one.to, key: one.kind === "lost" ? "back" : "over" }] : [])], own: one.uid, marks: [], before: { count: 0, events: [] }, after: { count: 0, events: [] },
       kept: { servers: [{ uid: one.uid, name: one.facts.name }], spans: [{ from: one.from - HOUR, lines: [{ uid: one.uid, key: "cpu", v: line(20) }, { uid: one.uid, key: "mem", v: line(90) }] }],
         processes: [{ uid: one.uid, at: one.from - MIN, list: [{ name: "photo_index", count: 2, cpu: 31.2, memory: 11 * 2 ** 30 }] }] } } });
   });
@@ -80,6 +80,24 @@ test("an event that says why in its name does not say it again below", async ({ 
   await expect(item(page, off)).not.toContainText("properly");
   await item(page, off).click();
   await expect(page.getByTestId("causes")).toContainText("Shut down properly");
+});
+
+test("a job says itself what went wrong, and no other cause is looked for", async ({ page }) => {
+  const web = await host(page, "web"), late = event(web, "jobMissed", 2 * HOUR, 5 * MIN, { facts: { name: web.id, program: "Database dump", due: new Date().setHours(4, 30, 0, 0), grace: 60 } }), job = event(web, "jobFailed", HOUR, 5 * MIN, { facts: { name: web.id, program: "Image clean-up", reason: { name: "exit", value: "4" } } });
+  await serve(page, { hosts: [web], events: [job, late], asked: [] });
+  await page.goto("/monitoring/history");
+  await expect(item(page, job)).toContainText("“Image clean-up” failed");
+  await expect(item(page, job)).toContainText("Exit code 4");
+  await item(page, job).click();
+  const seen = page.getByTestId("event");
+  await expect(seen.getByRole("heading", { level: 2 })).toHaveText(web.id + " “Image clean-up” failed");
+  await expect(seen.locator(".hist-order")).toContainText("“Image clean-up” failed: Exit code 4");
+  await expect(seen.locator(".hist-order")).toContainText("Completed");
+  await expect(seen).not.toContainText(/cause/i);
+  // The list says when it is read. What a runbook keeps has to be right later too.
+  await page.goto("/monitoring/history?event=" + late.id);
+  await expect(seen.locator(".hist-order")).toContainText(/“Database dump” .*: Due .*04:30 · no completion within 1 hour/);
+  await expect(seen.locator(".hist-order")).not.toContainText("today");
 });
 
 test("one search narrows the lines and the events, and stays in the address", async ({ page }) => {

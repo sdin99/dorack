@@ -20,6 +20,9 @@ import { SearchBox } from "@/features/search/SearchBox";
 import { RunbookScreen } from "@/features/lab/RunbookScreen";
 import { HistoryPage } from "@/features/monitoring/HistoryPage";
 import { ReportPage } from "@/features/monitoring/ReportPage";
+import { useJobs } from "@/features/jobs/data";
+import { jobPath, jobState } from "@/features/jobs/Jobs";
+import { inTrouble } from "@/features/monitoring/live";
 import { MonitoringPage } from "@/features/monitoring/MonitoringPage";
 import { DorackLogo } from "@/components/DorackLogo";
 import { assigned, connectionPlan, relationTypes as EDGE_TYPE_CHOICES, type EditSession } from "@/lib/connection";
@@ -942,6 +945,11 @@ function BottomSheet({ rename, onRenameStart, guard, leave, created, activeTags,
     setSnap(branch || created ? 'expand' : 'peek');
     setTab(branch?.root === nodeId ? 'children' : 'summary');
   }, [nodeId, branch?.root, created]);
+  // Behind the window of a job is where all of them are.
+  const inJob = new URLSearchParams(useLocation().search).has("job");
+  useEffectA(() => {
+    if (inJob) setTab("monitor");
+  }, [nodeId, inJob]);
   useEffectA(() => {
     if (editor) { setTab("links"); setSnap("expand"); }
   }, [editor]);
@@ -1276,6 +1284,7 @@ export function App() {
   const tlsNotice = tlsQuery.isError ? null : tlsQuery.data;
   const channelsQuery = useQuery({ queryKey: notificationsKey, queryFn: fetchNotifications, refetchInterval: 60_000, retry: false });
   const badChannels = channelsQuery.data?.channels.filter(channel => channel.failing) ?? [], mailEnds = secretEnds(channelsQuery.data?.mail);
+  const badJobs = useJobs().data?.jobs.filter(inTrouble) ?? [];
   // The dot goes once somebody has looked. What it was about stays in the list.
   const newVersion = channelsQuery.data?.version?.newer?.version ?? null, [seenVersion, setSeenVersion] = useStateA(() => localStorage.getItem("dorack-seen-version"));
   useEffectA(() => {
@@ -1358,6 +1367,7 @@ export function App() {
     }
     const sp = new URLSearchParams(searchParams);
     if (id) sp.set('node', id); else sp.delete('node');
+    sp.delete('job');
     setSearchParams(sp, { replace: true, state: fromMap ? { fromMap: true } : null });
   };
 
@@ -1506,6 +1516,14 @@ export function App() {
     setDrawerOpen(false);
     navigate(id ? `/?node=${encodeURIComponent(id)}` : '/');
   });
+  const onOpenJob = job => leave(() => {
+    setSearchOpen(false);
+    setAlertsOpen(false);
+    setSelectedIds(new Set([job.nodeId]));
+    setWide(false);
+    setDrawerOpen(false);
+    navigate(jobPath(job), { state: jobState });
+  });
   const onOpenRunbook = (id?: string, createFor?: string) => leave(() => {
     setSearchOpen(false);
     setAlertsOpen(false);
@@ -1533,8 +1551,8 @@ export function App() {
   });
 
   const alertsCount = {
-    err: ALERTS.some(a => a.active && a.severity === 'err') || noticeSeverity(tlsNotice) === "err",
-    total: OUTAGES.length + ALERTS.filter(a => a.active && !a.eventKind).length + (tlsNotice && tlsNotice.kind !== "recovered" ? 1 : 0) + badChannels.length + (mailEnds ? 1 : 0) + aiRequests(ai?.open).length,
+    err: ALERTS.some(a => a.active && a.severity === 'err') || noticeSeverity(tlsNotice) === "err" || badJobs.some(job => job.state === "failed"),
+    total: OUTAGES.length + ALERTS.filter(a => a.active && !a.eventKind).length + (tlsNotice && tlsNotice.kind !== "recovered" ? 1 : 0) + badJobs.length + badChannels.length + (mailEnds ? 1 : 0) + aiRequests(ai?.open).length,
   };
 
   // ── Phase 3B handlers ──────────────────────────────────────────────
@@ -2073,7 +2091,7 @@ export function App() {
         <SearchOverlay onClose={() => setSearchOpen(false)} filters={filters}
           onPickNode={onJumpNode} onPickRunbook={onOpenRunbook} />
       )}
-      {alertsOpen && <AlertsOverlay notice={tlsNotice} channels={badChannels} mailEnds={mailEnds} version={channelsQuery.data?.version} ai={ai} failed={tlsQuery.isError}
+      {alertsOpen && <AlertsOverlay jobs={badJobs} onJob={onOpenJob} notice={tlsNotice} channels={badChannels} mailEnds={mailEnds} version={channelsQuery.data?.version} ai={ai} failed={tlsQuery.isError}
         onRequest={key => { setAlertsOpen(false); setAiRequest(key); }} onChanges={connection => { setAlertsOpen(false); openSettings("mcp", { nodesOf: connection }); }}
         checking={tlsQuery.isFetching || tlsQuery.isPending} retry={() => void tlsQuery.refetch()}
         onClose={() => {
@@ -2181,9 +2199,9 @@ export function App() {
         <Route path="/runbooks/:id?" element={<RunbookRoute onJumpNode={onJumpNode} onClose={onCloseRunbook} />} />
       </Routes>}
       {isMonitoring && <Routes location={location}>
-        <Route path="/monitoring" element={<MonitoringRoute onTopology={onJumpNode} onClose={onCloseRunbook} onOpenRunbook={onOpenRunbook} />} />
-        <Route path="/monitoring/history" element={<MonitoringRoute tab="history" onTopology={onJumpNode} onClose={onCloseRunbook} onOpenRunbook={onOpenRunbook} />} />
-        <Route path="/monitoring/reports" element={<MonitoringRoute tab="report" onTopology={onJumpNode} onClose={onCloseRunbook} onOpenRunbook={onOpenRunbook} />} />
+        <Route path="/monitoring" element={<MonitoringRoute onJob={onOpenJob} onTopology={onJumpNode} onClose={onCloseRunbook} onOpenRunbook={onOpenRunbook} />} />
+        <Route path="/monitoring/history" element={<MonitoringRoute tab="history" onJob={onOpenJob} onTopology={onJumpNode} onClose={onCloseRunbook} onOpenRunbook={onOpenRunbook} />} />
+        <Route path="/monitoring/reports" element={<MonitoringRoute tab="report" onJob={onOpenJob} onTopology={onJumpNode} onClose={onCloseRunbook} onOpenRunbook={onOpenRunbook} />} />
       </Routes>}
       {isSettings && <SettingsView theme={theme} setTheme={setTheme}
         category={category || lastSettings.current} initialList={!category}

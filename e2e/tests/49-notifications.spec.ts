@@ -67,7 +67,7 @@ test("Discord is chosen, tested, connected without showing its address again, ch
     await save.click();
     await expect(form).toHaveCount(0);
     const row = page.locator('[data-channel="e2e-홈랩 채널"]');
-    await expect(row).toContainText("Discord · 노드 상태, 디스크 용량 · #e2e-core · 전송 기록 없음");
+    await expect(row).toContainText("Discord · 노드 상태, 정기 작업, 디스크 용량 · #e2e-core · 전송 기록 없음");
     await expect(add).toBeFocused();
     await add.click();
     await expect(discord).toBeVisible();
