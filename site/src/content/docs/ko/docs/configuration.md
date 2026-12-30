@@ -31,12 +31,13 @@ Dorack의 서버 설정은 환경 변수로 정합니다. Docker Compose에서�
 
 ## 접속 주소
 
-`DORACK_BIND_ADDRESS`와 `DORACK_BIND_PORT`는 Docker Compose에서만 사용합니다.
+`DORACK_BIND_ADDRESS`, `DORACK_BIND_PORT`, `DORACK_ENV_FILE`은 Docker Compose에서만 사용합니다.
 
 | 변수 | 기본값 | 설명 |
 | --- | --- | --- |
 | `DORACK_BIND_ADDRESS` | `127.0.0.1` | Dorack을 열 서버의 IP 주소. [다른 컴퓨터에서 접속](/ko/docs/compose/#다른-컴퓨터에서-접속)할 때 바꿉니다. |
 | `DORACK_BIND_PORT` | `18301` | Dorack을 열 서버의 포트 |
+| `DORACK_ENV_FILE` | `.env` | 설정을 읽을 파일의 이름. [Portainer](/ko/docs/compose/#portainer에-설치)에서 사용합니다. |
 | `PORT` | `3001` | 컨테이너 안에서 사용하는 포트. Docker Compose에서는 바꿀 수 없습니다. |
 
 ## 헬스 수집기

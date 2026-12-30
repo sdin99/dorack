@@ -24,7 +24,8 @@ services:
       # This computer only, unless .env sets DORACK_BIND_ADDRESS.
       - "${DORACK_BIND_ADDRESS:-127.0.0.1}:${DORACK_BIND_PORT:-18301}:3001"
     # Every setting in .env reaches Dorack. The ones below are fixed.
-    env_file: .env
+    # In Portainer, set DORACK_ENV_FILE to stack.env.
+    env_file: ${DORACK_ENV_FILE:-.env}
     environment:
       PORT: "3001"
       POSTGRES_HOST: postgres

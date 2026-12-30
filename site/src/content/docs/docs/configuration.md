@@ -31,12 +31,13 @@ it for you. If you run several copies of Dorack, use the same value for all of t
 
 ## Address and port
 
-`DORACK_BIND_ADDRESS` and `DORACK_BIND_PORT` are for Docker Compose only.
+`DORACK_BIND_ADDRESS`, `DORACK_BIND_PORT`, and `DORACK_ENV_FILE` are for Docker Compose only.
 
 | Variable | Default | Description |
 | --- | --- | --- |
 | `DORACK_BIND_ADDRESS` | `127.0.0.1` | IP address of the server where Dorack opens. Change it to [open Dorack from other computers](/docs/compose/#open-from-other-computers). |
 | `DORACK_BIND_PORT` | `18301` | Port of the server where Dorack opens |
+| `DORACK_ENV_FILE` | `.env` | Name of the file with the settings, for [Portainer](/docs/compose/#install-with-portainer) |
 | `PORT` | `3001` | Port inside the container. It cannot be changed with Docker Compose. |
 
 ## Health collector
