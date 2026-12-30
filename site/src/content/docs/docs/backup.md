@@ -58,6 +58,8 @@ time of the backup. If the address of Dorack changed,
 
 ## Update
 
+To see at the bell when there is a new version, turn on [New versions](/docs/notifications/#new-versions).
+
 1. [Back up](#back-up) first.
 2. Read what changed on the
    [releases page](https://github.com/sdin99/dorack/releases).

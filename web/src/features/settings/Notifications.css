@@ -56,6 +56,11 @@
 .nc-chat > div { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
 .nc-chat b { display: block; font-size: var(--text-body); font-weight: 650; }
 .nc-chat small { font-size: var(--text-sm); color: var(--fg-3); }
+.nc-chat--row { flex-wrap: nowrap; }
+.nc-chat--row > div { flex: 1 1 0; word-break: keep-all; }
+.nc-chat--row > button { flex: none; }
+.nc-chat small.nc-bad { color: var(--err); }
+.nc .nc-version { margin-top: 24px; border-top: 1px solid var(--border); border-bottom: 0; }
 .nc-ends { margin-top: 20px; box-sizing: border-box; }
 .nc-ends b { color: var(--warn); }
 .nc-ends small { word-break: keep-all; }
@@ -116,10 +121,13 @@ a.nc-link { text-decoration: none; }
 .nc-address { padding: 24px 0 0; display: grid; gap: 8px; max-width: 560px; }
 .nc-address .nc-line { flex-wrap: nowrap; }
 .nc-address .settings-input { flex-basis: 0; }
+/* Large enough to hit, without pushing the lines of the text apart. */
+.nc-address .settings-field-hint .nc-link { margin-block: -8px; }
 @media (max-width: 759px) {
   .nc-back { display: none; }
   .nc .settings-btn, .nc-tags button, .nc-link { min-height: 44px; }
   .nc-steps > li > div > .settings-seg { width: 100%; }
-  .nc-chat > div { flex-basis: 100%; }
+  .nc-chat:not(.nc-chat--row) > div { flex-basis: 100%; }
   .nc-tags button { border-radius: 22px; }
+  .nc-address .settings-field-hint .nc-link { margin-block: -12px; }
 }

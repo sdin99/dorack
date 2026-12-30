@@ -67,7 +67,7 @@ test("Discord is chosen, tested, connected without showing its address again, ch
     await save.click();
     await expect(form).toHaveCount(0);
     const row = page.locator('[data-channel="e2e-홈랩 채널"]');
-    await expect(row).toContainText("Discord · #e2e-core · 전송 기록 없음");
+    await expect(row).toContainText("Discord · 노드 상태, 디스크 용량 · #e2e-core · 전송 기록 없음");
     await expect(add).toBeFocused();
     await add.click();
     await expect(discord).toBeVisible();
@@ -114,7 +114,7 @@ test("the address of Dorack is checked and a channel that fails shows in the bel
   const saved = await page.request.post(api, { data: { kind: "discord", name: "e2e-주소", address: hook, tags: null, lang: "ko" } });
   expect(saved.ok()).toBe(true);
   await page.goto("/settings/notifications");
-  const base = page.getByTestId("base-url"), line = page.locator(".nc-address");
+  const base = page.getByTestId("base-url"), line = page.locator(".nc-address").filter({ has: base });
   await base.fill("https://dorack.example.com/settings");
   await line.getByRole("button").click();
   await expect(line.getByRole("alert")).toContainText("경로 없이");
@@ -123,7 +123,7 @@ test("the address of Dorack is checked and a channel that fails shows in the bel
   await expect(line.getByRole("status")).toBeVisible();
   await expect(base).toHaveValue("https://dorack.example.com");
 
-  await page.route("**" + api, route => route.fulfill({ json: { available: true, baseUrl: null, channels: [
+  await page.route("**" + api, route => route.fulfill({ json: { available: true, baseUrl: null, pulse: null, version: { on: false, own: null, newer: null }, channels: [
     { id: "00000000-0000-4000-8000-000000000001", kind: "discord", name: "e2e-홈랩 채널", tags: null, lang: "ko", lastSentAt: null,
       failing: { error: "gone", since: new Date().toISOString(), stopped: true } }] } }));
   await page.goto("/");
@@ -139,7 +139,7 @@ test("the address of Dorack is checked and a channel that fails shows in the bel
 // After going back to an older version, a connection of the newer one is still saved.
 test("a connection that only a newer version knows is explained and can be deleted", async ({ page }) => {
   const id = "00000000-0000-4000-8000-000000000002", deleted: string[] = [], shown = { tags: null, lang: "ko", lastSentAt: null };
-  await page.route("**" + api, route => route.fulfill({ json: { available: true, baseUrl: null, channels: [
+  await page.route("**" + api, route => route.fulfill({ json: { available: true, baseUrl: null, pulse: null, version: { on: false, own: null, newer: null }, channels: [
     { ...shown, id: "00000000-0000-4000-8000-000000000001", kind: "discord", name: "e2e-디스코드", failing: null },
     ...(deleted.length ? [] : [{ ...shown, id, kind: "pigeon", name: "e2e-비둘기", failing: { error: "unsupported", since: new Date().toISOString(), stopped: true } }])] } }));
   await page.route("**" + api + "/" + id, route => {

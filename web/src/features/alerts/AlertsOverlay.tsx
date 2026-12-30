@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { ApiAlert, ChannelView } from "@/lib/data-source/api";
+import type { ApiAlert, ChannelView, Notifications } from "@/lib/data-source/api";
 import { ReadNotice } from "@/components/ReadNotice";
 import { useDorack } from "@/lib/data-source/DorackData";
 import type { BellNotice } from "@/lib/data-source/summary-keys";
@@ -12,9 +12,9 @@ import { program } from "@/features/lab/node-detail-schema";
 import { dockerDown } from "../../../../api/src/agents/policy";
 import { customId } from "../../../../api/src/lib/custom-software";
 
-type Tone = "err" | "warn" | "ok" | "muted";
+type Tone = "err" | "warn" | "ok" | "info" | "muted";
 type Incident = ApiAlert & { active: boolean; paused: boolean; target: string | null };
-type Item = { id: string; at: number; tone: Tone; title: string; detail?: string; route?: string; testId?: string; pick?: () => void;
+type Item = { id: string; at: number; tone: Tone; title: string; detail?: string; route?: string; testId?: string; pick?: () => void; href?: string;
   others?: { id: string; name: string; pick: () => void }[] };
 
 export function noticeSeverity(notice?: BellNotice | null): Tone {
@@ -32,15 +32,15 @@ function Signal({ tone }: { tone: Tone }) {
     className={"alert-signal alert-signal--" + tone}>
     {tone === "warn" ? <path d="M8.5 3.6a1.74 1.74 0 0 1 3 0l6.5 11.2a1.7 1.7 0 0 1-1.5 2.5h-13A1.7 1.7 0 0 1 2 14.8ZM10 7.7v3.6M10 14.2v.1" /> : <>
       <circle cx="10" cy="10" r="7.7" />
-      <path d={tone === "ok" ? "m6.7 10 2.2 2.2 4.6-4.8" : tone === "err" ? "M10 6v4.7M10 14v.1" : "M10 5.7V10l3 2"} />
+      <path d={tone === "ok" ? "m6.7 10 2.2 2.2 4.6-4.8" : tone === "err" ? "M10 6v4.7M10 14v.1" : tone === "info" ? "M10 9.4V14M10 6.1v.1" : "M10 5.7V10l3 2"} />
     </>}
   </svg>;
 }
 
-export function AlertsOverlay({ notice, channels, mailEnds, failed, checking, retry, onPick, onSettings, onChannels, onClose }: {
+export function AlertsOverlay({ notice, channels, mailEnds, version, failed, checking, retry, onPick, onSettings, onChannels, onClose }: {
   checking: boolean; retry: () => void;
   notice?: BellNotice | null; failed: boolean; onPick: (id: string) => void;
-  channels: ChannelView[]; mailEnds: ReturnType<typeof secretEnds>; onSettings: () => void; onChannels: () => void; onClose: () => void;
+  channels: ChannelView[]; mailEnds: ReturnType<typeof secretEnds>; version?: Notifications["version"]; onSettings: () => void; onChannels: () => void; onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const { ALERTS, OUTAGES, NODES, alertsRead } = useDorack();
@@ -68,7 +68,7 @@ export function AlertsOverlay({ notice, channels, mailEnds, failed, checking, re
     return [node?.name || t("alerts.deleted"), app].filter(Boolean).join(" · ");
   }
 
-  const groups: Record<"open" | "paused" | "history", Item[]> = { open: [], paused: [], history: [] };
+  const groups: Record<"open" | "paused" | "info" | "history", Item[]> = { open: [], paused: [], info: [], history: [] };
   for (const { cause, others } of OUTAGES) {
     const { nodeId, checkKey, row } = cause, observed = NODES[nodeId].meta?.observed;
     const reading = checkKey === "infra" ? observed?.health : observed?.software?.[checkKey]?.health;
@@ -104,6 +104,8 @@ export function AlertsOverlay({ notice, channels, mailEnds, failed, checking, re
   if (mailEnds) groups.open.push({ id: "mail-secret", testId: "mail-notice", route: t("notify.settings"), tone: "warn", at: mailEnds.since, pick: onChannels,
     title: t(mailEnds.over ? "notify.m365.over" : "notify.m365.soon"),
     detail: t(mailEnds.over ? "notify.m365.overHint" : "notify.m365.soonHint", { date: mailEnds.date.toLocaleDateString(i18n.language, { dateStyle: "medium" }) }) });
+  if (version?.newer) groups.info.push({ id: "version", testId: "version-notice", tone: "info", at: Date.parse(version.newer.publishedAt), route: t("alerts.changes"),
+    href: "https://github.com/sdin99/dorack/releases/tag/v" + version.newer.version, title: t("alerts.newVersion", { version: version.newer.version }), detail: t("alerts.ownVersion", { version: version.own }) });
   // Keep failures above warnings even when the last certificate check is newer.
   groups.open.sort((a, b) => Number(b.tone === "err") - Number(a.tone === "err") || b.at - a.at);
   groups.history.sort((a, b) => b.at - a.at);
@@ -116,7 +118,7 @@ export function AlertsOverlay({ notice, channels, mailEnds, failed, checking, re
     onKeyDown={e => {
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); }
       if (e.key !== "Tab") return;
-      const buttons = e.currentTarget.querySelectorAll<HTMLButtonElement>("button:enabled");
+      const buttons = e.currentTarget.querySelectorAll<HTMLElement>("button:enabled, a[href]");
       const first = buttons[0], last = buttons[buttons.length - 1];
       if (e.target === (e.shiftKey ? first : last)) {
         e.preventDefault();
@@ -134,27 +136,29 @@ export function AlertsOverlay({ notice, channels, mailEnds, failed, checking, re
       {failed && <div className="read-notice" role="alert">{t("tls.unknown")}
         <button disabled={checking} onClick={() => refresh(retry)}>{t("readState.retry")}</button>
       </div>}
-      {!alertsRead.failed && !alertsRead.pending && !ALERTS.length && !notice && !channels.length && !mailEnds && !failed && !checking && <p className="alert-empty">{t("alerts.empty")}</p>}
-      {(["open", "paused", "history"] as const).map(group => groups[group].length > 0 &&
+      {!alertsRead.failed && !alertsRead.pending && !ALERTS.length && !notice && !channels.length && !mailEnds && !version?.newer && !failed && !checking && <p className="alert-empty">{t("alerts.empty")}</p>}
+      {(["open", "paused", "info", "history"] as const).map(group => groups[group].length > 0 &&
         <section key={group} data-alert-group={group}>
-          <h3>{t("alerts." + group)}{group !== "history" && <span>{groups[group].length}</span>}</h3>
+          <h3>{t("alerts." + group)}{group !== "history" && group !== "info" && <span>{groups[group].length}</span>}</h3>
           {groups[group].map(row => {
             const when = new Date(row.at);
             const time = when.toLocaleTimeString(i18n.language, { hourCycle: "h23", hour: "2-digit", minute: "2-digit" });
             const open = unfolded.includes(row.id);
-            return <div key={row.id} className="alert-item"><button className="alert-row" disabled={!row.pick} onClick={row.pick}
-              data-testid={row.testId}>
+            const content = <>
               <Signal tone={row.tone} />
               <span className="alert-content"><span className="alert-title">{row.title}</span>
                 {row.detail && <span className="alert-detail">{row.detail}</span>}
-                {row.route && <span className="alert-route">{row.route} <span aria-hidden="true">›</span></span>}
+                {row.route && <span className="alert-route">{row.route} <span aria-hidden="true">{row.href ? "↗" : "›"}</span></span>}
               </span>
               <time className="alert-age" dateTime={when.toISOString()} title={when.toLocaleString(i18n.language)}>
                 {when.toDateString() !== today && <span>{when.toDateString() === yesterday ? yesterdayLabel :
                   when.toLocaleDateString(i18n.language, { month: "numeric", day: "numeric" })}</span>}
                 {time}
               </time>
-            </button>
+            </>;
+            return <div key={row.id} className="alert-item">
+              {row.href ? <a className="alert-row" href={row.href} target="_blank" rel="noopener noreferrer" data-testid={row.testId}>{content}</a>
+                : <button className="alert-row" disabled={!row.pick} onClick={row.pick} data-testid={row.testId}>{content}</button>}
               {!!row.others?.length && <div className="alert-others">
                 <button aria-expanded={open} onClick={() => setUnfolded(open ? unfolded.filter(id => id !== row.id) : [...unfolded, row.id])}>
                   {t("alerts.together", { count: row.others.length })}

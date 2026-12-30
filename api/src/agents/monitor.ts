@@ -12,6 +12,7 @@ import { primaryCheck } from "../health/current.js";
 import { recordChecks } from "../health/incidents.js";
 import type { HealthRecord, HealthStatus } from "../health/types.js";
 import { env } from "../lib/env.js";
+import { loopDone, loopStarted, loopStopped } from "../lib/loops.js";
 import { containerFacts } from "./containers.js";
 import {
   agentStatus, CONTAINER_DOWN_AFTER_MS, containerState, isAgentProbe, isContainerProbe, isSilent, SAVE_EVERY_MS,
@@ -40,10 +41,12 @@ export function startAgentMonitor() {
   restartWait();
   beat = clock();
   void loadAgents().then(loadUpdates).catch(e => console.error("[agents] load failed:", e));
+  loopStarted("agents", EVERY_MS);
   timer = setInterval(() => void tick(), EVERY_MS);
 }
 
 export function stopAgentMonitor() {
+  loopStopped("agents");
   if (timer) clearInterval(timer);
   timer = null;
 }
@@ -58,12 +61,13 @@ async function tick() {
   try {
     await saveAgents();
     await advanceUpdates();
-    if (!env.HEALTH_ENABLED) return;
+    if (!env.HEALTH_ENABLED) return loopDone("agents");
     const rows = await db.select().from(nodes).where(and(isNull(nodes.archivedAt),
       sql`${nodes.meta}->'probe'->>'transport' in ('agent', 'container')`));
     await Promise.all(rows.map(judge));
     const judged = new Set(rows.map(node => node.uid));
     for (const uid of downSince.keys()) if (!judged.has(uid)) downSince.delete(uid);
+    loopDone("agents");
   } catch (e) {
     console.error("[agents] tick failed:", e);
   } finally {

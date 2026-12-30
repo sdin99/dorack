@@ -69,7 +69,7 @@ export function readPlace(secret: string): MailPlace | null {
   } catch { return null; }
 }
 
-const colors = { err: "#d13438", ok: "#1f8a5b", info: "#175ec4" };
+const colors = { err: "#d13438", warn: "#b7791f", ok: "#1f8a5b", info: "#175ec4" };
 
 function moment(at: number, lang: Lang, timeZone: string) {
   const offset = new Intl.DateTimeFormat("en", { timeZone, timeZoneName: "shortOffset" }).formatToParts(at).find(part => part.type === "timeZoneName")!.value;
@@ -84,9 +84,9 @@ export const link = (text: string, url: string | undefined, style: string) => ur
 export type Message = { brand: string; subject: string; text: string; html: string; about: { id: string; of?: string } | null };
 type Entry = { title: string; url?: string };
 export function mailMessage(notice: Notice, lang: Lang, zone: string, name?: string): Message {
-  const { tone, line, facts, lists, runbooks, url } = notice, texts = textsOf(lang), { mail: t, open, runbooks: help } = texts;
+  const { tone, line, facts, lists, runbooks, url } = notice, disks = notice.rows, texts = textsOf(lang), { mail: t, open, runbooks: help } = texts;
   const title = notice.title.replace(/[\s\u0000-\u001f\u007f]+/g, " ").trim(), foot = t.foot(name);
-  const rows: [string, Entry[]][] = tone === "info" ? [] : facts.recoveredAt === null
+  const rows: [string, Entry[]][] = disks ? disks.map(({ name, text, more }) => [name, [{ title: text }, ...(more ? [{ title: more }] : [])]]) : tone === "info" ? [] : facts.recoveredAt === null
     ? [[t.start, [{ title: moment(facts.since, lang, zone) }]], ...(facts.reason ? [[t.cause, [{ title: facts.reason.text }]] as [string, Entry[]]] : [])]
     : [[t.back, [{ title: moment(facts.recoveredAt, lang, zone) }]], [wordsFor(texts, facts.reason?.code).downLabel, [{ title: duration(facts.recoveredAt - facts.since, lang) }]]];
   for (const { title, names } of lists) {
@@ -110,7 +110,7 @@ ${rows.length ? `<table role="presentation" width="100%" style="border-collapse:
 ${url ? `<p style="margin:20px 0 4px;">${link(open, url, "display:inline-block;padding:10px 18px;border-radius:8px;background:#175ec4;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;")}</p>` : ""}
 <p style="margin:20px 0 0;padding-top:12px;border-top:1px solid #edf1f4;font-size:13px;line-height:1.6;color:#66727d;">${escape(foot)}</p></div></body></html>`;
   const failure = notice.id + ".failure";
-  return { brand: t.brand, subject: `[${t.brand}] ${short(title, 200)}`, text, html, about: tone === "info" ? null : tone === "ok" ? { id: notice.id + ".recovery", of: failure } : { id: failure } };
+  return { brand: t.brand, subject: `[${t.brand}] ${short(title, 200)}`, text, html, about: tone === "info" ? null : tone === "ok" ? { id: (notice.own ?? notice.id) + ".recovery", of: failure } : { id: failure } };
 }
 
 /** What the server said, or what kept us from talking to it. The words are not passed on, because they can quote an address. */

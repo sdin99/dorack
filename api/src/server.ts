@@ -8,7 +8,9 @@ import { ensureAdminUser } from "./lib/bootstrap.js";
 import { runMigrations } from "./db/migrate.js";
 import { startCollector, stopCollector } from "./health/collector.js";
 import { startAgentMonitor, stopAgentMonitor } from "./agents/monitor.js";
+import { startPulse, stopPulse } from "./notify/pulse.js";
 import { startNotifier, stopNotifier } from "./notify/runtime.js";
+import { startVersionCheck, stopVersionCheck } from "./notify/version.js";
 import { pruneAgents } from "./agents/store.js";
 import { makeReports } from "./usage/reports.js";
 import { pruneProcesses } from "./usage/processes.js";
@@ -172,6 +174,8 @@ serve({ fetch: app.fetch, port }, (info) => {
   startCollector(); // begin health polling; no-op if DORACK_HEALTH_ENABLED=false
   startAgentMonitor(); // hosts that report by themselves
   startNotifier(); // groups failures by cause and sends them to the channels
+  startPulse(); // tells a service outside that all of this runs, if one is set up
+  startVersionCheck(); // asks GitHub once a day, only if switched on
   startWatcher(); // chokidar — external edits to RUNBOOKS_DIR flow into DB
   startGitBackground(); // 5-min `git fetch` + SSE emit on snapshot change
 });
@@ -183,6 +187,8 @@ for (const sig of ["SIGINT", "SIGTERM"] as const) {
     stopSummaryTls();
     stopCollector();
     stopAgentMonitor();
+    stopPulse();
+    stopVersionCheck();
     stopNotifier();
     stopGitBackground();
     // A database that is gone must not hold up the exit.

@@ -201,10 +201,11 @@ Subscribe to server-sent events at `GET /api/events`. The server sends
 on either event and on `connected` after reconnecting. Refresh inventory
 periodically to catch expired results.
 
-Manage the channels that receive failures and recoveries under
-`/api/notifications`. `POST` creates a channel and `PATCH /:id` changes one.
+Manage the channels that messages go to under `/api/notifications`. `POST` creates a channel and `PATCH /:id` changes one.
 Both take `kind` (`discord`, `telegram`, `teams`, `ntfy`, `mail` or `webhook`), `name`, `tags` (a list, or
-null for every node) and `lang` (`ko` or `en`). Discord and Microsoft Teams also need `address` (the
+null for every node) and `lang` (`ko` or `en`). `gets` lists what the channel receives: `alerts` (failures and
+recoveries), `disk` (disks that are low on space or have room again) and, for mail only, `week` and `month` (reports). A
+channel created without it receives `alerts`. Discord and Microsoft Teams also need `address` (the
 webhook URL, for Teams the one of a workflow). Telegram needs `token` (the bot token) and `chat` (an object with
 the numeric `id` of the chat). ntfy needs `server` (its address
 without a path) and `topic`, and takes an access token as `token`. A webhook
@@ -219,6 +220,12 @@ a newer version created the channel. This version can only delete it.
 saved channel by its `id`. `PATCH /settings` with `baseUrl` sets the address
 that messages link to. The JSON that a webhook receives is described in the
 [guide](https://dorack.dev/docs/notifications/#json-format).
+
+`POST /pulse` with an `address` makes Dorack send a signal there every minute, for a service that notices when
+Dorack stops. It sends one signal first and saves the address only if that arrives. `DELETE /pulse` stops it. `GET`
+returns only the `host`, when the last signal arrived (`sentAt`) and since when and why it does not (`failing`).
+`PATCH /settings` with `versionCheck` switches the daily look for a newer version on or off. `GET` returns the
+result as `version`: `own`, null for an image without a version, and `newer`, null if there is none.
 
 Mail needs `to` (a list of up to 10 addresses) and `zone` (the time zone of the
 times in it, such as `Asia/Seoul`). Every mail channel sends from one `account`:

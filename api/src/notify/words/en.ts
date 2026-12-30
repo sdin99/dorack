@@ -10,7 +10,13 @@ export const en = {
   alsoBack: (n: number) => `Also recovered: ${n} ${n === 1 ? "node" : "nodes"}`,
   remaining: (n: number) => `Not recovered yet: ${n} ${n === 1 ? "node" : "nodes"}`, more: (n: number) => `and ${n} more`,
   runbook: "Runbook", runbooks: "Runbooks", open: "Open in Dorack", units: [" d", " h", " min"], moment: "less than a minute",
-  test: ["Test alert", "Failures and recoveries will be sent here.", "Example node"],
+  disks: {
+    low: (server: string) => server + " is low on disk space", room: (server: string) => server + " has disk space again",
+    system: "System disk", used: (percent: string) => percent + " used", left: (size: string) => size + " left",
+    /** An estimate, and it has to say so. */
+    full: (day: string) => "estimated to be full around " + day,
+  },
+  test: ["Test alert", "Alerts will be sent here.", "Example node"],
   quiet: (days: number) => ["Connection check", `There were no alerts for ${days} days, so Dorack checked that the connection works. There is nothing to do.`],
   mail: {
     brand: "Dorack", start: "Started", cause: "Cause", back: "Recovered", down: "Downtime",

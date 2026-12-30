@@ -1471,7 +1471,11 @@
     "empty": "No alerts.",
     "deleted": "Deleted node",
     "sevErr": "ERR",
-    "sevWarn": "WARN"
+    "sevWarn": "WARN",
+    "info": "News",
+    "newVersion": "Dorack {{version}} is out",
+    "ownVersion": "This is version {{version}}",
+    "changes": "What changed and how to update"
   },
   "runbook": {
     "versions": {
@@ -1917,8 +1921,8 @@
     "scope": "Nodes",
     "all": "All nodes",
     "some": "By tag",
-    "allHint": "Failures and recoveries of every node.",
-    "someHint": "Only nodes that have at least one of the chosen tags.",
+    "allHint": "Alerts cover every node.",
+    "someHint": "Alerts cover only nodes that have at least one of the chosen tags.",
     "noTags": "There are no tags yet. Add tags to your nodes first.",
     "lang": "Message language",
     "test": "Send test",
@@ -2014,8 +2018,10 @@
     "gets": {
       "choose": "Choose what to receive",
       "title": "What to receive",
-      "alerts": "Alerts",
-      "alertsHint": "Sent as soon as a node stops answering or recovers.",
+      "alerts": "Node status",
+      "alertsHint": "Sent when a node stops answering or recovers.",
+      "disk": "Disk space",
+      "diskHint": "Sent when a disk has been under \"Needs a look\" in Monitoring for more than 10 minutes, or has room again.",
       "week": "Weekly report",
       "weekHint": "Sent every Monday at {{time}}.",
       "month": "Monthly report",
@@ -2023,6 +2029,30 @@
       "off": "Reports are switched off. They are sent once you switch them on in Settings → Monitoring.",
       "allHint": "Alerts and reports cover every node.",
       "someHint": "Alerts and reports cover only nodes that have at least one of the chosen tags."
+    },
+    "pulse": {
+      "title": "When Dorack itself stops",
+      "hint": "Sends a signal every minute to a service outside, such as Healthchecks or Uptime Kuma. When the signal stops, that service tells you.",
+      "howTo": "How to set it up",
+      "sending": "Sending a signal every minute",
+      "disconnect": "Disconnect",
+      "service": "the service",
+      "notSent": "No signal could be sent since {{time}}",
+      "unknown": "Saved address",
+      "error": {
+        "absent": "The answer was that this address does not exist. Copy it again and paste it here.",
+        "timeout": "There is no answer.",
+        "server": "The service has a server error.",
+        "unreachable": "Could not connect. Check the address and the network of the Dorack server.",
+        "rejected": "The service did not take the signal. Check the address.",
+        "stuck": "Dorack has stopped checking or alerting. Restart it and look at its log.",
+        "unreadable": "The saved address cannot be decrypted. Disconnect it and connect it again."
+      }
+    },
+    "version": {
+      "title": "New versions",
+      "hint": "Looks for a new version on GitHub once a day and shows it in the notifications. This is version {{version}}.",
+      "unknown": "An image that you built yourself has no version number, so Dorack cannot tell whether there is a newer one."
     }
   },
   "agent": {

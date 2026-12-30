@@ -1,7 +1,7 @@
 // Discord: a webhook of one channel. https://docs.discord.com/developers/resources/webhook
 
 import type { Lang } from "../lib/languages.js";
-import { fit, type Notice } from "./message.js";
+import { fit, rowsOf, type Notice } from "./message.js";
 import { textsOf } from "./words/index.js";
 import { limited, post, short, type Sent } from "./send.js";
 
@@ -20,11 +20,12 @@ export function discordWebhook(value: unknown): string | null {
 
 const plain = (text: string) => text.replace(/\s+/g, " ").replace(/[\\*_~`|>#[\]()<@:]/g, "\\$&").replace(/^([-+]|\d+\.)/, "\\$1");
 const link = (title: string, url?: string) => url ? `[${plain(title)}](${url.replace(/\(/g, "%28").replace(/\)/g, "%29")})` : plain(title);
-const colors = { err: 0xd93f3f, ok: 0x2e9e5b, info: 0x4f7cff };
+const colors = { err: 0xd93f3f, warn: 0xe8a33d, ok: 0x2e9e5b, info: 0x4f7cff };
 
 function embed(notice: Notice, lang: Lang) {
   // Discord writes the time the way each reader's own device does.
-  const lines = [notice.line.replace("{{time}}", `<t:${Math.floor((notice.at ?? 0) / 1000)}:f>`)];
+  const { said, expected } = rowsOf(notice, lang);
+  const lines = said.length ? [...said.map(plain), ...(expected.length ? ["", ...expected.map(plain)] : [])] : [notice.line.replace("{{time}}", `<t:${Math.floor((notice.at ?? 0) / 1000)}:f>`)];
   for (const { title, names } of notice.lists) {
     const { names: some, more } = fit(names, lang, 600);
     lines.push("", `**${title}**`, [...some.map(plain), more].filter(Boolean).join(", "));

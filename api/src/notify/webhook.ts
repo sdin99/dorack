@@ -33,15 +33,16 @@ export function readWebhook(secret: string): WebhookTarget | null {
   } catch { return null; }
 }
 
-const events = { err: "outage", ok: "recovery", info: "test" };
+const events = { err: "outage", warn: "disk_low", ok: "recovery", info: "test" };
 const iso = (at: number | null) => at === null ? null : new Date(at).toISOString();
 const named = (names: string[]) => names.map(name => ({ name }));
 
 /** Every field is always there, also in a test, so a program can be set up with it. */
 export function webhookBody(notice: Notice, lang: Lang) {
   const { id, tone, title, facts, runbooks, url } = notice;
-  return { event: events[tone], id, title, text: plainText(notice, lang, 4000), node: facts.node, reason: facts.reason, since: iso(facts.since), recoveredAt: iso(facts.recoveredAt),
-    others: named(facts.others), remaining: named(facts.remaining), runbooks: runbooks.map(({ title, url }) => ({ title, url: url ?? null })), url: url ?? null };
+  return { event: facts.disks && tone === "ok" ? "disk_recovered" : events[tone], id, title, text: plainText(notice, lang, 4000), node: facts.node, reason: facts.reason, since: iso(facts.since), recoveredAt: iso(facts.recoveredAt),
+    others: named(facts.others), remaining: named(facts.remaining), runbooks: runbooks.map(({ title, url }) => ({ title, url: url ?? null })),
+    disks: (facts.disks ?? []).map(disk => ({ ...disk, fullAt: iso(disk.fullAt) })), url: url ?? null };
 }
 
 export async function sendWebhook({ url, header }: WebhookTarget, body: object): Promise<{ ok: true; status: number } | Failure> {

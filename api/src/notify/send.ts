@@ -6,9 +6,15 @@ export type Kind = (typeof kinds)[number];
 export const isKind = (value: unknown): value is Kind => kinds.includes(value as Kind);
 
 /** What goes to a channel. Only a mail has the room for a report. */
-export const GETS = ["alerts", "week", "month"] as const;
+export const GETS = ["alerts", "disk", "week", "month"] as const;
 export type Gets = (typeof GETS)[number];
-export const getsOf = ({ kind, gets }: { kind: string; gets: Gets[] | null }): readonly Gets[] => kind === "mail" && gets?.length ? gets : ["alerts"];
+export const isReport = (one: Gets) => one === "week" || one === "month";
+export const canGet = (kind: string, one: Gets) => kind === "mail" || !isReport(one);
+/** Outages alone, for whoever connected before there was a choice. */
+export function getsOf({ kind, gets }: { kind: string; gets: Gets[] | null }): readonly Gets[] {
+  const known = GETS.filter(one => gets?.includes(one) && canGet(kind, one));
+  return known.length ? known : ["alerts"];
+}
 export type SendError =
   /** The address is gone or refuses. Discord blocks senders that keep trying, so wait for a new one. */
   | "gone"

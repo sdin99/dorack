@@ -25,6 +25,7 @@ import { countFailures, due, softwareReading } from "./software-policy.js";
 import { db } from "../db/index.js";
 import { nodes } from "../db/schema.js";
 import { env } from "../lib/env.js";
+import { loopDone, loopStarted, loopStopped } from "../lib/loops.js";
 import { getAdapter } from "./registry.js";
 import type { DiscoveredNode, HealthRecord, HealthStatus, ProbeConfig } from "./types.js";
 import { reconcileDiscovered } from "./discovery.js";
@@ -43,11 +44,13 @@ export function startCollector(): void {
   }
   if (timer) return; // idempotent — never double-start
   console.log(`[health] collector on, interval=${env.HEALTH_INTERVAL_MS}ms`);
+  loopStarted("checks", env.HEALTH_INTERVAL_MS);
   timer = setInterval(() => void tick(), env.HEALTH_INTERVAL_MS);
   void tick(); // run once shortly after boot
 }
 
 export function stopCollector(): void {
+  loopStopped("checks");
   if (timer) clearInterval(timer);
   timer = null;
 }
@@ -55,8 +58,10 @@ export function stopCollector(): void {
 async function tick(): Promise<void> {
   if (running) return; // previous sweep still going → skip this beat
   running = true;
+  let read = false;
   try {
     const rows = await db.select().from(nodes).where(isNull(nodes.archivedAt));
+    read = true;
     // A node is a target if it has EITHER an infra probe or any software
     // probe set. Both are polled in the same sweep.
     const targets = rows.filter((n) => {
@@ -70,6 +75,8 @@ async function tick(): Promise<void> {
     console.error("[health] tick failed:", e);
   } finally {
     running = false;
+    // One node that cannot be saved does not mean that nothing is checked.
+    if (read) loopDone("checks");
   }
 }
 

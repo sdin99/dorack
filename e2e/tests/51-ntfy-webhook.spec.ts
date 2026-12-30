@@ -65,7 +65,7 @@ test("ntfy gets a topic that is hard to guess, and a token stays with its server
   await page.getByTestId("channel-name").fill("e2e-휴대폰");
   await save.click();
   const row = page.locator('[data-channel="e2e-휴대폰"]');
-  await expect(row).toContainText("ntfy · 모든 노드 · 전송 기록 없음");
+  await expect(row).toContainText("ntfy · 노드 상태, 디스크 용량 · 모든 노드 · 전송 기록 없음");
   expect(await saved(page, "e2e-휴대폰")).toMatchObject({ kind: "ntfy", ntfy: { ...place, signedIn: true } });
   expect(await (await page.request.get(api)).text()).not.toContain("e2eExampleOnly");
 
@@ -121,7 +121,7 @@ test("a webhook is tested with its header, and neither is shown again", async ({
   await page.getByTestId("channel-name").fill("e2e-흐름");
   await save.click();
   const row = page.locator('[data-channel="e2e-흐름"]');
-  await expect(row).toContainText("Webhook · 모든 노드 · 전송 기록 없음");
+  await expect(row).toContainText("Webhook · 노드 상태, 디스크 용량 · 모든 노드 · 전송 기록 없음");
   expect(await saved(page, "e2e-흐름")).toMatchObject({ kind: "webhook", webhook: { host: "n8n.example.com", header: "Authorization" } });
   expect(await (await page.request.get(api)).text()).not.toContain("e2eExampleOnly");
 

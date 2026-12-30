@@ -17,14 +17,19 @@ export type Opened = {
 };
 export type Closed = { recovered: Named[]; remaining: Named[] };
 export type Notice = {
-  tone: "err" | "ok" | "info"; title: string;
+  tone: "err" | "warn" | "ok" | "info"; title: string;
   /** Shown in the reader's own time zone where the messenger can do that. */
-  at?: number; line: string; lists: { title: string; names: string[] }[];
+  at?: number; line: string;
+  /** In place of the line: one for each disk. What is only expected of it comes after all of them. */
+  rows?: { name: string; text: string; more?: string }[];
+  lists: { title: string; names: string[] }[];
   runbooks: { title: string; url?: string }[]; url?: string;
   /** The line for places that cannot show a time to each reader: how long it has lasted. */
   brief: string;
   /** The same outage has the same one when it is over. */
   id: string;
+  /** For disks that were told of together and have room again one after the other. */
+  own?: string;
   /** For programs. */
   facts: Facts;
 };
@@ -32,6 +37,7 @@ export type Facts = {
   node: { id: string; name: string; tags: string[]; program: string | null };
   reason: { code: string; text: string } | null; since: number; recoveredAt: number | null;
   others: string[]; remaining: string[];
+  disks?: { path: string | null; system: boolean; usedPercent: number; freeGb: number | null; fullAt: number | null }[];
 };
 
 const reasonIn = ({ reasons }: Words, name: string): string | undefined => Object.hasOwn(reasons, name) ? reasons[name as keyof typeof reasons] : undefined;
@@ -66,7 +72,7 @@ export function duration(ms: number, lang: Lang) {
 
 const calls = ({ name, program }: Named) => program ? name + " · " + program : name;
 export type Scope = { tags: string[] | null };
-const wanted = ({ tags }: Scope, node: Named) => !tags || node.tags.some(tag => tags.includes(tag));
+export const wanted = ({ tags }: Scope, node: Pick<Named, "tags">) => !tags || node.tags.some(tag => tags.includes(tag));
 /** Whether a channel wants to hear of this outage. */
 export const concerns = (scope: Scope, { cause, others }: Opened) => [cause, ...others].some(node => wanted(scope, node));
 
@@ -115,9 +121,18 @@ export function quietNotice(lang: Lang): Notice {
   return { ...testNotice(lang), title, line, brief: line };
 }
 
+const MOST_ROWS = 10;
+/** The disks, line by line, and what is expected of them. The fullest come first. */
+export function rowsOf({ rows = [] }: Pick<Notice, "rows">, lang: Lang) {
+  const shown = rows.slice(0, MOST_ROWS).map(row => ({ ...row, name: row.name.length > 80 ? row.name.slice(0, 79) + "…" : row.name }));
+  return { said: [...shown.map(({ name, text }) => name + " · " + text), ...(rows.length > MOST_ROWS ? [textsOf(lang).more(rows.length - MOST_ROWS)] : [])],
+    expected: shown.flatMap(({ name, more }) => more ? [name + " · " + more] : []) };
+}
+
 /** Without any layout. `max` is how long each list of names may get. */
-export function plainText({ brief, lists }: Notice, lang: Lang, max: number) {
-  return [brief, ...lists.map(({ title, names }) => {
+export function plainText({ brief, rows, lists }: Notice, lang: Lang, max: number) {
+  const { said, expected } = rowsOf({ rows }, lang);
+  return [brief, ...said, ...expected, ...lists.map(({ title, names }) => {
     const { names: some, more } = fit(names, lang, max);
     return `${title}: ${[...some, more].filter(Boolean).join(", ")}`;
   })].filter(Boolean).join("\n");

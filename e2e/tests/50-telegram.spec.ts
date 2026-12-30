@@ -82,7 +82,7 @@ test("a bot is checked, a group is found by its link, and the token is never sho
   expect(asked.chat.length, "nobody is waiting any more").toBe(count);
   await save.click();
   const row = page.locator('[data-channel="e2e-홈랩 알림방"]');
-  await expect(row).toContainText("Telegram · 모든 노드 · 전송 기록 없음");
+  await expect(row).toContainText("Telegram · 노드 상태, 디스크 용량 · 모든 노드 · 전송 기록 없음");
   const seen = await (await page.request.get(api)).text();
   expect(seen).toContain("e2e-홈랩 알림방");
   expect(seen).not.toContain("e2eExampleOnly");

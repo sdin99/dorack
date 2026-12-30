@@ -7,7 +7,12 @@ export const ko: Words = {
   others: (n: number) => `함께 실패한 노드 ${n}개`, alsoBack: (n: number) => `함께 복구된 노드 ${n}개`,
   remaining: (n: number) => `아직 복구되지 않은 노드 ${n}개`, more: (n: number) => `외 ${n}개`,
   runbook: "런북", runbooks: "런북", open: "도락에서 열기", units: ["일", "시간", "분"], moment: "1분 미만",
-  test: ["테스트 알림", "장애와 복구 알림을 이곳으로 보냅니다.", "예시 노드"],
+  disks: {
+    low: (server: string) => server + " 디스크 용량 부족", room: (server: string) => server + " 디스크 여유 확보",
+    system: "시스템 디스크", used: (percent: string) => percent + " 사용", left: (size: string) => size + " 남음",
+    full: (day: string) => day + "쯤 가득 찰 것으로 예상합니다.",
+  },
+  test: ["테스트 알림", "알림을 이곳으로 보냅니다.", "예시 노드"],
   quiet: (days: number) => ["연결 확인", `${days}일 동안 보낸 알림이 없어 연결이 작동하는지 확인했습니다. 필요한 조치는 없습니다.`],
   mail: {
     brand: "도락", start: "시작", cause: "원인", back: "복구", down: "장애 시간",
