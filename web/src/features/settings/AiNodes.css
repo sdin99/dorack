@@ -1,0 +1,23 @@
+.an-grid > section { align-self: start; }
+.ai-settings .ab .an-grid > section > .sk-block { align-content: start; grid-template-rows: none; }
+.ab .an-grid details[open] { max-height: none; overflow-y: visible; }
+.an-grid .ab-list { max-height: 272px; }
+.an-options { border-top: 1px dashed var(--border); padding-top: 10px; }
+.an-options > summary { word-break: keep-all; color: var(--fg-2); font-size: var(--text-sm); font-weight: 500; }
+.an-options > div { display: grid; gap: 12px; margin-top: 12px; font-size: var(--text-sm); }
+.an-options p { margin: 0; color: var(--fg-2); word-break: keep-all; }
+.an-options p[role=alert] { color: var(--err); }
+.an-address { display: grid; gap: 6px; color: var(--fg-2); }
+.an-options .agent-docker { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; cursor: pointer; }
+.an-log .ab-doc { align-items: center; padding: 12px 0; }
+.an-log .ab-doc > span { min-width: 0; overflow-wrap: anywhere; }
+.an-log .ab-doc small { display: block; margin-top: 2px; }
+.an-log .ab-doc > div { display: flex; align-items: center; gap: 12px; flex: none; color: var(--fg-2); font-size: var(--text-sm); }
+.an-log > p { margin: 0; padding: 0 0 16px; color: var(--fg-3); font-size: var(--text-sm); }
+.an-log > .am-more { border-top: 1px solid var(--border); min-height: 44px; }
+@container (max-width: 720px) {
+  .an-log .ab-doc { align-items: flex-start; }
+  .an-log .ab-doc > * { flex: 1 0 100%; }
+  .an-log .ab-doc > div { justify-content: space-between; flex-wrap: wrap; }
+  .an-log .ab-doc button { min-height: 40px; }
+}

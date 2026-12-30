@@ -9,6 +9,8 @@ import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { ReadNotice } from "@/components/ReadNotice";
 import { AlertsOverlay, noticeSeverity } from "@/features/alerts/AlertsOverlay";
+import { AiChanges } from "@/features/ai-changes/AiChanges";
+import { aiRequests, useAiChanges } from "@/features/ai-changes/data";
 import { fetchTlsNotice, tlsNoticeKey } from "@/lib/data-source/summary-keys";
 import { fetchNotifications, notificationsKey } from "@/lib/data-source/api";
 import { secretEnds } from "@/lib/mail-services";
@@ -1228,9 +1230,9 @@ export function App() {
   useEffectA(() => {
     if (isSettings && category) lastSettings.current = category;
   }, [isSettings, category]);
-  const openSettings = (target = lastSettings.current, focusTls = false) => {
+  const openSettings = (target = lastSettings.current, more = {}) => {
     setDrawerOpen(false);
-    navigate("/settings/" + target, { state: { background: location, focusTls } });
+    navigate("/settings/" + target, { state: { background: location, ...more } });
   };
 
   const [theme, setTheme] = useTheme();
@@ -1281,6 +1283,14 @@ export function App() {
     localStorage.setItem("dorack-seen-version", newVersion);
     setSeenVersion(newVersion);
   }, [alertsOpen, newVersion, seenVersion]);
+  const { data: ai } = useAiChanges(), [aiRequest, setAiRequest] = useStateA<string | null>(null);
+  const aiNews = ai?.news[0]?.at ?? null, [seenAi, setSeenAi] = useStateA(() => localStorage.getItem("dorack-seen-ai") ?? "");
+  const newAi = !!aiNews && Date.parse(aiNews) > (Date.parse(seenAi) || 0);
+  useEffectA(() => {
+    if (!alertsOpen || !newAi) return;
+    localStorage.setItem("dorack-seen-ai", aiNews!);
+    setSeenAi(aiNews!);
+  }, [alertsOpen, newAi, aiNews]);
   // Active filter, ephemeral (resets on reload). Generic facet shape so
   // future facets (types / software / runbook category) can join without a
   // schema change: { tags: ['env:prod'], types: ['host'], ... }. v1 = tags
@@ -1524,7 +1534,7 @@ export function App() {
 
   const alertsCount = {
     err: ALERTS.some(a => a.active && a.severity === 'err') || noticeSeverity(tlsNotice) === "err",
-    total: OUTAGES.length + ALERTS.filter(a => a.active && !a.eventKind).length + (tlsNotice && tlsNotice.kind !== "recovered" ? 1 : 0) + badChannels.length + (mailEnds ? 1 : 0),
+    total: OUTAGES.length + ALERTS.filter(a => a.active && !a.eventKind).length + (tlsNotice && tlsNotice.kind !== "recovered" ? 1 : 0) + badChannels.length + (mailEnds ? 1 : 0) + aiRequests(ai?.open).length,
   };
 
   // ── Phase 3B handlers ──────────────────────────────────────────────
@@ -1664,7 +1674,7 @@ export function App() {
   // search overlay's own Cmd+K close) stay where they are — they own the
   // state they cancel. Everything here is global to the app shell.
   const overlayOpen = isSettings || onPage || alertsOpen || (!isDesktop && drawerOpen)
-    || creating || actionsCtx || archiveOpen || softwareDialog || infraGalleryNodeId || pendingEdge;
+    || creating || actionsCtx || archiveOpen || softwareDialog || infraGalleryNodeId || pendingEdge || aiRequest;
   useKeyboardShortcuts(overlayOpen ? [] : [
     // Search overlay toggle
     { key: 'k', cmd: true, handler: () => setSearchOpen((o) => !o) },
@@ -2016,7 +2026,7 @@ export function App() {
           setAlertsOpen(!alertsOpen);
         }}
         onRunbooks={() => onOpenRunbook()}
-        news={!!newVersion && newVersion !== seenVersion}
+        news={newAi || !!newVersion && newVersion !== seenVersion}
         alertsCount={{ ...alertsCount, failed: alertsRead.failed || tlsQuery.isError }}
         breadcrumb={breadcrumb}
         onCrumb={id => leave(() => openView(id))}
@@ -2063,7 +2073,8 @@ export function App() {
         <SearchOverlay onClose={() => setSearchOpen(false)} filters={filters}
           onPickNode={onJumpNode} onPickRunbook={onOpenRunbook} />
       )}
-      {alertsOpen && <AlertsOverlay notice={tlsNotice} channels={badChannels} mailEnds={mailEnds} version={channelsQuery.data?.version} failed={tlsQuery.isError}
+      {alertsOpen && <AlertsOverlay notice={tlsNotice} channels={badChannels} mailEnds={mailEnds} version={channelsQuery.data?.version} ai={ai} failed={tlsQuery.isError}
+        onRequest={key => { setAlertsOpen(false); setAiRequest(key); }} onChanges={connection => { setAlertsOpen(false); openSettings("mcp", { nodesOf: connection }); }}
         checking={tlsQuery.isFetching || tlsQuery.isPending} retry={() => void tlsQuery.refetch()}
         onClose={() => {
           setAlertsOpen(false);
@@ -2075,7 +2086,7 @@ export function App() {
         }}
         onSettings={() => {
           setAlertsOpen(false);
-          openSettings("api-keys", true);
+          openSettings("api-keys", { focusTls: true });
         }}
         onChannels={() => {
           setAlertsOpen(false);
@@ -2091,6 +2102,7 @@ export function App() {
         title={actionsCtx?.kind === 'node' ? NODES[actionsCtx.nodeId]?.name : undefined}
       />
 
+      {aiRequest && <AiChanges open={aiRequest} onClose={() => setAiRequest(null)} />}
       {creating && <CreateNode initial={creating} onCancel={() => setCreating(null)} onCreated={(id, connect) => {
         setCreating(null);
         setConnecting(connect ? id : null);

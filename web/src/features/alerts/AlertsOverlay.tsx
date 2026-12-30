@@ -9,6 +9,7 @@ import { checkMessage } from "@/lib/check-message";
 import { channelError, messengerName } from "@/lib/channel-error";
 import type { secretEnds } from "@/lib/mail-services";
 import { program } from "@/features/lab/node-detail-schema";
+import { aiRequests, type AiChange, type AiNews } from "@/features/ai-changes/data";
 import { dockerDown } from "../../../../api/src/agents/policy";
 import { customId } from "../../../../api/src/lib/custom-software";
 
@@ -37,7 +38,8 @@ function Signal({ tone }: { tone: Tone }) {
   </svg>;
 }
 
-export function AlertsOverlay({ notice, channels, mailEnds, version, failed, checking, retry, onPick, onSettings, onChannels, onClose }: {
+export function AlertsOverlay({ notice, channels, mailEnds, version, ai, failed, checking, retry, onPick, onSettings, onChannels, onRequest, onChanges, onClose }: {
+  ai?: { open: AiChange[]; news: AiNews[] }; onRequest: (key: string) => void; onChanges: (connection: string) => void;
   checking: boolean; retry: () => void;
   notice?: BellNotice | null; failed: boolean; onPick: (id: string) => void;
   channels: ChannelView[]; mailEnds: ReturnType<typeof secretEnds>; version?: Notifications["version"]; onSettings: () => void; onChannels: () => void; onClose: () => void;
@@ -68,7 +70,7 @@ export function AlertsOverlay({ notice, channels, mailEnds, version, failed, che
     return [node?.name || t("alerts.deleted"), app].filter(Boolean).join(" · ");
   }
 
-  const groups: Record<"open" | "paused" | "info" | "history", Item[]> = { open: [], paused: [], info: [], history: [] };
+  const groups: Record<"open" | "ai" | "paused" | "info" | "history", Item[]> = { open: [], ai: [], paused: [], info: [], history: [] };
   for (const { cause, others } of OUTAGES) {
     const { nodeId, checkKey, row } = cause, observed = NODES[nodeId].meta?.observed;
     const reading = checkKey === "infra" ? observed?.health : observed?.software?.[checkKey]?.health;
@@ -106,6 +108,15 @@ export function AlertsOverlay({ notice, channels, mailEnds, version, failed, che
     detail: t(mailEnds.over ? "notify.m365.overHint" : "notify.m365.soonHint", { date: mailEnds.date.toLocaleDateString(i18n.language, { dateStyle: "medium" }) }) });
   if (version?.newer) groups.info.push({ id: "version", testId: "version-notice", tone: "info", at: Date.parse(version.newer.publishedAt), route: t("alerts.changes"),
     href: "https://github.com/sdin99/dorack/releases/tag/v" + version.newer.version, title: t("alerts.newVersion", { version: version.newer.version }), detail: t("alerts.ownVersion", { version: version.own }) });
+  const appName = (app: string) => app === "Claude" ? app : t("ai.local"), some = (names: string[]) => names.slice(0, 3).join(", ") + (names.length > 3 ? " +" + (names.length - 3) : "");
+  for (const { key, type, app, at, items } of aiRequests(ai?.open)) {
+    const deletes = items.every(item => item.kind === "delete"), names = some(items.map(item => item.name));
+    groups.ai.push({ id: key, testId: "ai-request", tone: "muted", at, pick: () => onRequest(key), title: t("aiNodes.bell." + (type === "change" && deletes ? "delete" : type), { count: items.length }),
+      detail: type === "install" ? names : appName(app) + " · " + names, route: t(type === "install" ? "aiNodes.bell.goOn" : "aiNodes.bell.look") });
+  }
+  for (const { id, connection, app, kind, at, names } of ai?.news ?? []) groups.info.push({ id, testId: "ai-news", tone: "info", at: Date.parse(at), pick: () => onChanges(connection),
+    title: t("aiNodes.bell.did_" + kind, { count: names.length }), detail: appName(app) + " · " + some(names), route: t("aiNodes.bell.changes") });
+  groups.info.sort((a, b) => b.at - a.at);
   // Keep failures above warnings even when the last certificate check is newer.
   groups.open.sort((a, b) => Number(b.tone === "err") - Number(a.tone === "err") || b.at - a.at);
   groups.history.sort((a, b) => b.at - a.at);
@@ -136,8 +147,8 @@ export function AlertsOverlay({ notice, channels, mailEnds, version, failed, che
       {failed && <div className="read-notice" role="alert">{t("tls.unknown")}
         <button disabled={checking} onClick={() => refresh(retry)}>{t("readState.retry")}</button>
       </div>}
-      {!alertsRead.failed && !alertsRead.pending && !ALERTS.length && !notice && !channels.length && !mailEnds && !version?.newer && !failed && !checking && <p className="alert-empty">{t("alerts.empty")}</p>}
-      {(["open", "paused", "info", "history"] as const).map(group => groups[group].length > 0 &&
+      {!alertsRead.failed && !alertsRead.pending && !ALERTS.length && !notice && !channels.length && !mailEnds && !version?.newer && !groups.ai.length && !ai?.news.length && !failed && !checking && <p className="alert-empty">{t("alerts.empty")}</p>}
+      {(["open", "ai", "paused", "info", "history"] as const).map(group => groups[group].length > 0 &&
         <section key={group} data-alert-group={group}>
           <h3>{t("alerts." + group)}{group !== "history" && group !== "info" && <span>{groups[group].length}</span>}</h3>
           {groups[group].map(row => {
