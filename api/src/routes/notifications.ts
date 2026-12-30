@@ -17,6 +17,7 @@ import { sendPulse } from "../notify/signal.js";
 import { deliver, healthy, isFailing, isFinal, openAccount, openAddress, readBaseUrl, saveAccount, sealAddress } from "../notify/runtime.js";
 import { accessToken, readNtfy, topicName } from "../notify/ntfy.js";
 import { canGet, GETS, getsOf, isKind, isReport, webAddress, type Gets, type Kind } from "../notify/send.js";
+import { slackWebhook } from "../notify/slack.js";
 import { teamsWebhook } from "../notify/teams.js";
 import { botToken, chatId, chatOf, findChat, readBot, readChat, readTarget } from "../notify/telegram.js";
 import { checkVersion, ownVersion, switchVersionCheck, versionView } from "../notify/version.js";
@@ -71,7 +72,7 @@ function accountView(account: MailAccount | null) {
 }
 
 type Input = Partial<Record<"kind" | "name" | "address" | "token" | "chat" | "server" | "topic" | "header" | "to" | "zone" | "account" | "tags" | "lang" | "gets" | "id", unknown>>;
-const parts = { discord: ["address"], telegram: ["token", "chat"], teams: ["address"], ntfy: ["server", "topic", "token"], mail: ["to", "zone", "account"], webhook: ["address", "header"] } satisfies Record<Kind, (keyof Input)[]>;
+const parts = { discord: ["address"], telegram: ["token", "chat"], slack: ["address"], teams: ["address"], ntfy: ["server", "topic", "token"], mail: ["to", "zone", "account"], webhook: ["address", "header"] } satisfies Record<Kind, (keyof Input)[]>;
 
 function settingsOf({ kind, name, tags, lang, gets }: Input) {
   if (!isKind(kind)) return "kind";
@@ -99,8 +100,8 @@ function secretOf(input: Input, saved?: Row): { secret: string } | "address" | "
     const secret = discordWebhook(input.address);
     return secret ? { secret } : "address";
   }
-  if (input.kind === "teams") {
-    const found = teamsWebhook(input.address);
+  if (input.kind === "slack" || input.kind === "teams") {
+    const found = (input.kind === "slack" ? slackWebhook : teamsWebhook)(input.address);
     return typeof found === "string" ? found : { secret: found.url };
   }
   // A saved token or header belongs to the server it was typed for. It must not

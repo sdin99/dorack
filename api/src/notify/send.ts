@@ -1,6 +1,6 @@
 // What the messengers share: how a message is sent, and what can go wrong.
 
-const kinds = ["discord", "telegram", "teams", "ntfy", "mail", "webhook"] as const;
+const kinds = ["discord", "telegram", "slack", "teams", "ntfy", "mail", "webhook"] as const;
 export type Kind = (typeof kinds)[number];
 /** After going back to an older version, a channel of the newer one may still be saved. */
 export const isKind = (value: unknown): value is Kind => kinds.includes(value as Kind);
@@ -32,6 +32,8 @@ export type SendError =
   | "stranger"
   /** Nobody takes webhooks at this address, at least not now. */
   | "absent"
+  /** The channel is still there, but takes no messages. Its owner can bring it back. */
+  | "archived"
   /** The address sends us on. A secret must not follow it to wherever that is. */
   | "moved"
   | "certificate"
@@ -51,7 +53,7 @@ export type Failure = { ok: false; error: SendError; retryAfterMs?: number };
 export type Sent = { ok: true; secret?: string; status?: number } | Failure;
 
 const MAX_ANSWER = 2_000_000;
-async function read(response: Response) {
+async function read(response: Response, asText: boolean) {
   const reader = response.body?.getReader(), decoder = new TextDecoder();
   let text = "", size = 0;
   try {
@@ -59,12 +61,13 @@ async function read(response: Response) {
       if ((size += part.value.length) > MAX_ANSWER) return void reader.cancel().catch(() => {});
       text += decoder.decode(part.value, { stream: true });
     }
-    return JSON.parse(text + decoder.decode());
+    text += decoder.decode();
+    return asText ? text : JSON.parse(text);
   } catch { return null; }
 }
 
-/** Sends JSON, or a text as it is, and reads the answer, unless nobody needs it. An error is not passed on, because it can quote the address. */
-export async function post<T>(url: string | URL, body: object | string, headers: Record<string, string> = {}, answers = true) {
+/** Sends JSON, or a text as it is, and reads the answer as JSON, as a text, or not at all. An error is not passed on, because it can quote the address. */
+export async function post<T>(url: string | URL, body: object | string, headers: Record<string, string> = {}, answers: boolean | "text" = true) {
   let response: Response;
   try {
     response = await fetch(url, { method: "POST", redirect: "manual", signal: AbortSignal.timeout(10_000), body: typeof body === "string" ? body : JSON.stringify(body),
@@ -74,7 +77,7 @@ export async function post<T>(url: string | URL, body: object | string, headers:
     return name === "TimeoutError" ? "timeout" : /CERT|UNABLE_TO/.test(cause?.code ?? "") ? "certificate" : "unreachable";
   }
   if (!answers) await response.body?.cancel().catch(() => {});
-  return { status: response.status, headers: response.headers, answer: (answers && await read(response) || null) as T | null };
+  return { status: response.status, headers: response.headers, answer: (answers && await read(response, answers === "text") || null) as T | null };
 }
 
 /** What a status means at an address that people type in themselves. */

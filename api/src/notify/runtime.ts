@@ -26,6 +26,7 @@ import { ntfyMessage, readNtfy, sendNtfy } from "./ntfy.js";
 import { programName } from "./programs.js";
 import { reportMail } from "./report-mail.js";
 import { getsOf, isKind, type Failure, type Kind, type SendError, type Sent } from "./send.js";
+import { sendSlack, slackMessage } from "./slack.js";
 import { sendTeams, teamsMessage } from "./teams.js";
 import { readTarget, sendTelegram, telegramMessage } from "./telegram.js";
 import { readWebhook, sendWebhook, webhookBody } from "./webhook.js";
@@ -38,8 +39,8 @@ const OLD_MS = 24 * 60 * 60_000;
 const RETRY_MS = [15_000, 60_000, 5 * 60_000, 15 * 60_000, 30 * 60_000];
 /** Trying again cannot help. Only a change of the channel does. */
 export const isFinal = (error: string | null) => ["gone", "forum", "token", "unreadable"].includes(error ?? "");
-// These go on until somebody puts it right, here, at the mail server or at Microsoft.
-const isRefused = (error: string | null) => ["login", "tenant", "app", "appSecret", "appExpired", "signIn", "permission", "mailbox"].includes(error ?? "");
+// These go on until somebody puts it right, here, in Slack, at the mail server or at Microsoft.
+const isRefused = (error: string | null) => ["archived", "login", "tenant", "app", "appSecret", "appExpired", "signIn", "permission", "mailbox"].includes(error ?? "");
 /** Whether the app should say so. A short break of the network is no news. */
 export const isFailing = (channel: { failures: number; error: string | null }) => channel.failures >= 3 || isRefused(channel.error) || isFinal(channel.error);
 
@@ -369,6 +370,7 @@ export async function deliver(channel: { kind: Kind; lang: Lang; name?: string }
     const target = readTarget(secret), { count, html } = telegramMessage(notices, lang);
     if (target) return { sent: await sendTelegram(target, html), count };
   }
+  if (secret && kind === "slack") return { sent: await sendSlack(secret, slackMessage(notices[0], lang)), count: 1 };
   if (secret && kind === "teams") return { sent: await sendTeams(secret, teamsMessage(notices[0], lang)), count: 1 };
   if (secret && kind === "ntfy") {
     const target = readNtfy(secret);

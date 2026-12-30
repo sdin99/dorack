@@ -18,6 +18,9 @@ import { webhookDraft, webhookPlace, WebhookSteps } from "./WebhookSteps";
 
 // Errors about the place belong next to it. The others are about the rest of the form.
 const ofForm = ["name", "tags", "gets", "secret", "many", "missing", "failed"].map(code => "notify.error." + code);
+// Slack fills in its form for a new app from this. Whether a webhook may be added is still asked there.
+const slackApp = (about: string) => "https://api.slack.com/apps?new_app=1&manifest_json="
+  + encodeURIComponent(JSON.stringify({ display_information: { name: "Dorack", description: about } }));
 
 export function ChannelForm({ kind, channel, account, reports, renew, onCancel, onDone }: {
   kind: Messenger; channel?: ChannelView; account?: MailAccount | null; reports: Notifications["reports"];
@@ -54,6 +57,7 @@ export function ChannelForm({ kind, channel, account, reports, renew, onCancel, 
   const byAddress = () => ({ target: { address: secret }, ready: !!channel || !!secret, dirty: !!typed });
   const places: Record<Messenger, () => Place> = {
     discord: byAddress,
+    slack: byAddress,
     teams: byAddress,
     // Without a saved chat, only its name would be missing here. Its key was changed.
     telegram: () => ({ target: { token: bot?.token, chat: chat ?? undefined }, dirty: !!typed || !!chat,
@@ -96,7 +100,10 @@ export function ChannelForm({ kind, channel, account, reports, renew, onCancel, 
     </>
     : tested?.refused ? <p role="alert" className="settings-err">{t("notify.mail.refused", { list: tested.refused.join(", ") })}</p>
     : tested && <p role="status" className="settings-ok">{t(kind === "webhook" || kind === "mail" || kind === "teams" ? `notify.${kind}.tested` : "notify.tested", { app, status: tested.status })}</p>;
-  const own = kind === "teams" ? "notify.teams." : "notify.step.";
+  // Where a webhook is made, and what is said about it there.
+  const own = kind === "teams" || kind === "slack" ? `notify.${kind}.` : "notify.step.";
+  const makeAt = kind === "teams" ? "https://teams.microsoft.com/" : kind === "slack" ? slackApp(t("notify.slack.about")) : "https://discord.com/channels/@me";
+  const sample = kind === "teams" ? t("notify.teams.sample") : kind === "slack" ? "https://hooks.slack.com/services/…" : "https://discord.com/api/webhooks/…";
   const steps = { channel, field, tested: !!tested, test, result };
 
   return <form onSubmit={submit} data-testid="channel-form" aria-labelledby={id} data-leave={busy ? "busy" : dirty ? "draft" : undefined}>
@@ -121,14 +128,15 @@ export function ChannelForm({ kind, channel, account, reports, renew, onCancel, 
       : kind === "webhook" ? <WebhookSteps {...steps} draft={hook} onDraft={moved(setHook)} /> : <>
         {!channel && <Step no={1} done={!!tested} title={t(own + "make")}>
           <p><Trans t={t} i18nKey={own + "makeHint"} components={{ b: <b /> }} /></p>
-          {kind === "teams" && <p><Trans t={t} i18nKey="notify.teams.chatHint" components={{ b: <b /> }} /></p>}
-          <a className="settings-btn" href={kind === "teams" ? "https://teams.microsoft.com/" : "https://discord.com/channels/@me"} target="_blank" rel="noopener noreferrer">{t(own + "open")} ↗</a>
+          {own !== "notify.step." && <p><Trans t={t} i18nKey={own + "moreHint"} components={{ b: <b /> }} /></p>}
+          <a className="settings-btn" href={makeAt} target="_blank" rel="noopener noreferrer">{t(own + "open")} ↗</a>
+          {kind === "slack" && <p className="settings-field-hint">{t("notify.slack.admin")}</p>}
         </Step>}
         <Step no={channel ? undefined : 2} done={!!tested} title={t(channel ? "notify.address" : "notify.step.paste")}>
           <div className="nc-line">
             <input ref={field} className="settings-input" type="password" autoComplete="off" spellCheck={false} data-testid="channel-address"
               aria-label={t("notify.address")} aria-describedby={id + "-url"} value={typed}
-              placeholder={channel ? t("notify.kept") : kind === "teams" ? t("notify.teams.sample") : "https://discord.com/api/webhooks/…"} onChange={e => moved(setTyped)(e.target.value)} />
+              placeholder={channel ? t("notify.kept") : sample} onChange={e => moved(setTyped)(e.target.value)} />
             {test}
           </div>
           {result}

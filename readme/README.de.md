@@ -35,7 +35,7 @@ unter **Impact** steht alles, was von seinem Ausfall betroffen ist.
 ### Ein Ausfall, eine Nachricht
 
 Wenn ein Server andere mitreißt, nennt Dorack die Ursache und führt die übrigen darunter auf. Du bekommst die Nachricht in
-Discord, Telegram, Microsoft Teams, ntfy oder per E-Mail. Mit einem Webhook geht sie an ein anderes Programm.
+Discord, Telegram, Slack, Microsoft Teams, ntfy oder per E-Mail. Mit einem Webhook geht sie an ein anderes Programm.
 
 ### Die Lösung steht neben dem Knoten
 

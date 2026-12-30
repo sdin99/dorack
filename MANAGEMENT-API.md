@@ -202,10 +202,11 @@ on either event and on `connected` after reconnecting. Refresh inventory
 periodically to catch expired results.
 
 Manage the channels that messages go to under `/api/notifications`. `POST` creates a channel and `PATCH /:id` changes one.
-Both take `kind` (`discord`, `telegram`, `teams`, `ntfy`, `mail` or `webhook`), `name`, `tags` (a list, or
+Both take `kind` (`discord`, `telegram`, `slack`, `teams`, `ntfy`, `mail` or `webhook`), `name`, `tags` (a list, or
 null for every node) and `lang` (`ko` or `en`). `gets` lists what the channel receives: `alerts` (failures and
-recoveries), `disk` (disks that are low on space or have room again) and, for mail only, `week` and `month` (reports). A
-channel created without it receives `alerts`. Discord and Microsoft Teams also need `address` (the
+recoveries), `jobs` (scheduled jobs that fail or are not completed in time), `disk` (disks that are low on
+space or have room again) and, for mail only, `week` and `month` (reports). A
+channel created without it receives `alerts`. Discord, Slack and Microsoft Teams also need `address` (the
 webhook URL, for Teams the one of a workflow). Telegram needs `token` (the bot token) and `chat` (an object with
 the numeric `id` of the chat). ntfy needs `server` (its address
 without a path) and `topic`, and takes an access token as `token`. A webhook

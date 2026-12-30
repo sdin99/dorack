@@ -35,7 +35,7 @@ Dorack은 서버, 가상 머신, 쿠버네티스, 앱의 상태와 연결, 런�
 ### 장애 하나에 메시지 하나를 보냅니다
 
 서버 한 대가 멈춰 다른 노드까지 멈추면, 원인이 된 서버를 알리고 함께 멈춘 노드를 그 아래에 모아 보여 줍니다. Discord,
-Telegram, Microsoft Teams, ntfy, 메일로 받거나 Webhook으로 다른 프로그램에 전달할 수 있습니다.
+Telegram, Slack, Microsoft Teams, ntfy, 메일로 받거나 Webhook으로 다른 프로그램에 전달할 수 있습니다.
 
 ### 고치는 방법을 그 노드 옆에 둡니다
 

@@ -33,7 +33,7 @@ Dorack 集中管理服务器、虚拟机、Kubernetes 和应用的状态、连�
 
 ### 一次故障，一条消息
 
-一台服务器停机并连带其他节点时，Dorack 会指出原因，并把一同停止的节点列在下面。可以通过 Discord、Telegram、Microsoft Teams、ntfy 或邮件接收，也可以用 Webhook 转给其他程序。
+一台服务器停机并连带其他节点时，Dorack 会指出原因，并把一同停止的节点列在下面。可以通过 Discord、Telegram、Slack、Microsoft Teams、ntfy 或邮件接收，也可以用 Webhook 转给其他程序。
 
 ### 解决方法就在节点旁边
 
