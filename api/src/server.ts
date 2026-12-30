@@ -169,7 +169,10 @@ summaryOnly.use("*", summaryApi);
 summaryOnly.onError((_err, c) => c.json({ error: "unavailable" }, 503, { "Cache-Control": "no-store" }));
 await startSummaryTls(getRequestListener(summaryOnly.fetch));
 
-serve({ fetch: app.fetch, port }, (info) => {
+// Node closes a connection after 5 seconds without a request, and a request
+// that is on its way at that moment is lost. Agents and reverse proxies keep
+// theirs for up to 2 minutes, so this has to be longer.
+serve({ fetch: app.fetch, port, serverOptions: { keepAliveTimeout: 125_000 } }, (info) => {
   console.log(`[api] listening on :${info.port}`);
   startCollector(); // begin health polling; no-op if DORACK_HEALTH_ENABLED=false
   startAgentMonitor(); // hosts that report by themselves
