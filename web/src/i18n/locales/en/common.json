@@ -2784,7 +2784,7 @@
       "nextRun": "Next run",
       "zone": "Time zone",
       "zoneName": "Name of the time zone",
-      "zoneHint": "The same as the one set on the server.",
+      "zoneHint": "The same as the one set on the server. A new Linux server is often set to UTC.",
       "other": "Enter a name",
       "grace": "Complete by",
       "graceHint": "You are told if there is no completion by then. Allow more time than it usually takes."
@@ -2831,7 +2831,8 @@
       "try": "Run the changed command once to see it right away.",
       "heard": "Signal received",
       "urlText": "Send a POST request to this address when the job ends. Add /fail when it failed, and /start when it starts."
-    }
+    },
+    "here": "{{times}} (in your time zone)"
   },
   "monitoring": {
     "title": "Monitoring",

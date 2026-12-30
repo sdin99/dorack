@@ -46,9 +46,10 @@ function play(more = {}) {
   const last = () => runs.at(-1) ?? null;
   return { job, runs, last,
     say(signal, now) {
-      const got = receive(job, last(), signal, now);
+      const due = runs.findLast(run => run.dueAt !== null) ?? null, got = receive(job, last(), signal, now, due);
       if (!got) return "heard";
       if (got.left) runs.splice(-1, 1, { ...last(), state: "missed", deadlineAt: null });
+      if (got.freed) runs.splice(runs.indexOf(due), 1, { ...due, dueAt: null });
       if (got.same) runs.pop();
       runs.push(got.run);
       job.firstAt ??= now;
@@ -94,6 +95,26 @@ const ok = { ok: true, code: null }, zero = { ok: true, code: 0 }, one = { ok: f
   assert.equal(j.job.nextAt, at("2026-12-21 02:00"));
   // The schedule was made after the time it names, so this is no late run.
   assert.equal(play({ setAt: at("2026-12-20 02:10") }).say(zero, at("2026-12-20 02:20")), "ok extra");
+}
+{ // Somebody tries it right before its time, with one result and another. The one that comes at its time is the one that was due.
+  const j = play({ schedule: line("*/5 * * * *"), grace: 5, setAt: at("2026-12-21 08:18") }), dues = () => j.runs.map(run => run.dueAt && iso(run.dueAt).slice(-5));
+  assert.equal(j.say(zero, at("2026-12-21 08:19")), "ok");
+  assert.equal(j.say(one, at("2026-12-21 08:19") + 13_000), "failed extra");
+  assert.equal(j.say(one, at("2026-12-21 08:20") + 1_000), "failed", "the same result, and yet another run");
+  assert.deepEqual(dues(), [null, null, "23:20"]);
+  assert.equal(j.say(one, at("2026-12-21 08:20") + 4_000), "heard", "sent twice");
+  assert.equal(j.say(zero, at("2026-12-21 08:22")), "ok extra", "that time is taken");
+  assert.equal(j.job.nextAt, at("2026-12-21 08:25"));
+  // With a start as well.
+  assert.equal(j.say(zero, at("2026-12-21 08:24")), "ok");
+  assert.equal(j.say("start", at("2026-12-21 08:25")), "running");
+  assert.deepEqual([j.last().deadlineAt, j.job.nextAt], [at("2026-12-21 08:30"), at("2026-12-21 08:30")]);
+  assert.equal(j.say(zero, at("2026-12-21 08:26")), "ok same");
+  assert.deepEqual(dues().slice(-2), [null, "23:25"]);
+  // It is not looked for once its time is over, or once the next one is there.
+  assert.equal(j.say(zero, at("2026-12-21 08:29")), "ok");
+  assert.equal(j.say(one, at("2026-12-21 08:33")), "failed");
+  assert.deepEqual(dues().slice(-2), ["23:30", "23:35"]);
 }
 { // With a start it is known how long it took, and that it never ended.
   const j = play({ firstAt: 1, nextAt: at("2026-12-21 02:00") });

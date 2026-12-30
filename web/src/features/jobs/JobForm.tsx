@@ -34,7 +34,7 @@ export function JobForm({ id, draft, fault, edit, onSubmit }: { id: string; draf
       {every === "span" && pick("gap", String(draft.minutes), [...new Set([...SPANS, draft.minutes])].sort((a, b) => a - b).map(minutes => ({ value: String(minutes), label: text.length(minutes * 60_000) })), value => edit({ minutes: Number(value) }))}
       {every === "cron" ? <label>{t("jobs.form.line")}<input className="nf-input nf-input--mono" data-testid="job-line" value={draft.line} maxLength={100} autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="30 4 * * 1-5" aria-invalid={wrong === "schedule"} onChange={e => edit({ line: e.target.value })} /></label>
         : every !== "span" && <label>{t("jobs.form.at")}<input className="nf-input" type="time" data-testid="job-at" value={draft.at} aria-invalid={wrong === "schedule"} onChange={e => edit({ at: e.target.value })} /></label>}
-      <small role="status">{every === "span" ? t("jobs.form.gapHint") : !wrong && found?.next.length ? t("jobs.form.next", { times: found.next.map(text.when).join(", ") }) : every === "cron" && !wrong ? t("jobs.form.lineHint") : null}</small>
+      <small role="status">{every === "span" ? t("jobs.form.gapHint") : !wrong && found?.next.length ? t("jobs.form.next", { times: text.next(found.next, zone) }) : every === "cron" && !wrong ? t("jobs.form.lineHint") : null}</small>
       {error("schedule", "never", "often")}
     </div>
     {every !== "span" && <div>{t("jobs.form.zone")}
