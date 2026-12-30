@@ -267,6 +267,7 @@ function DataInner({ children }: { children: ReactNode }) {
       qc.invalidateQueries({ queryKey: ["runbooks"] });
       qc.invalidateQueries({ queryKey: ["inventory"] });
       qc.invalidateQueries({ queryKey: ["alerts"] });
+      qc.invalidateQueries({ queryKey: ["ai-changes"] });
     });
     // Coalesce a burst of transitions from the same collector sweep.
     let pending: number | undefined;
@@ -279,6 +280,7 @@ function DataInner({ children }: { children: ReactNode }) {
     };
     es.addEventListener("health.changed", refreshHealth);
     es.addEventListener("inventory.changed", refreshHealth);
+    es.addEventListener("ai.changed", () => { for (const key of ["ai-changes", "ai-nodes", "ai-connections"]) qc.invalidateQueries({ queryKey: [key] }); });
     es.addEventListener("runbook.changed", invalidateRb);
     es.addEventListener("runbook.deleted", (e) => {
       dbg("runbook.deleted", (e as MessageEvent).data);

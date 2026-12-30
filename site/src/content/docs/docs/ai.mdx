@@ -1,12 +1,12 @@
 ---
 title: AI connections
-description: How to connect AI apps such as Claude and Codex to Dorack, and choose which nodes, monitoring and runbooks they can use.
+description: How to connect AI apps such as Claude and Codex to Dorack, and choose which nodes, monitoring and runbooks they can use or change.
 ---
 
 import Shot from "../../../components/Shot.astro";
 
 Connect an AI app such as Claude or Codex over remote MCP so that it can check the status and the
-history of your nodes and read or write runbooks. External access is off by default: [set up the server](#set-up-the-server) first, then
+history of your nodes, read or write runbooks, and add or change nodes. External access is off by default: [set up the server](#set-up-the-server) first, then
 [connect an app](#connect-an-app).
 
 | Task | When you connect |
@@ -14,9 +14,10 @@ history of your nodes and read or write runbooks. External access is off by defa
 | Read the status counts of the nodes you choose | Allowed once you approve the connection |
 | Read usage, events and reports | Off. You [allow it separately](#monitoring-permissions) after connecting. |
 | Search, read, create and edit runbooks | Off. You [allow it separately](#runbook-permissions) after connecting. |
+| Add, edit and delete nodes, and install agents | Off. You [allow it separately](#node-permissions) after connecting. |
 
 A status check returns only the number of nodes in each status, such as healthy, warning and error. It does not
-include node names, addresses or connections. AI apps cannot change nodes or run commands.
+include node names, addresses or connections. Dorack itself never runs a command from an AI app.
 
 :::caution
 The AI service can process and keep what it receives. Ending a connection does not take back what was already
@@ -174,7 +175,7 @@ shows **Not ready to connect**, open each item in the list to see the setting it
 ## Connect an app
 
 1. Choose the app in **Settings → AI connections**.
-2. To use the monitoring or runbooks too, select **With monitoring and runbooks**. It has a different address, so
+2. To use the monitoring, runbooks or nodes too, select **With monitoring, runbooks and nodes**. It has a different address, so
    changing this later means connecting again.
 3. Add the address or run the command that Dorack shows, then sign in from the app.
 4. [Approve the connection](#approve-a-connection) in the Dorack page that opens in the browser.
@@ -225,7 +226,7 @@ can make 6 requests a minute.
 
 ## Monitoring permissions
 
-You can allow this only for apps connected with **With monitoring and runbooks**. An app that you connected with **Status
+You can allow this only for apps connected with **With monitoring, runbooks and nodes**. An app that you connected with **Status
 summary + runbooks** before does not have to connect again. Open **Settings → AI connections → My connections** and
 select **Monitoring permissions** on the connection.
 
@@ -251,12 +252,12 @@ select **Monitoring permissions** on the connection.
 
 :::caution[A name can hide an instruction]
 Someone else may have chosen the name of a server or a process, and the AI may follow what it says. For a connection
-that reads the monitoring, it is safer to keep runbook permissions on **Propose**.
+that reads the monitoring, it is safer to keep runbook and node permissions on **Propose**.
 :::
 
 ## Runbook permissions
 
-You can allow runbooks only for apps connected with **With monitoring and runbooks**. Open **Settings → AI
+You can allow runbooks only for apps connected with **With monitoring, runbooks and nodes**. Open **Settings → AI
 connections → My connections** and select **Runbook permissions** on the connection.
 
 | Permission | What the AI can do |
@@ -285,6 +286,99 @@ yourself before you apply the permissions.
 
 After you change permissions, refresh the tool list in the AI app or start a new conversation.
 
+## Node permissions
+
+You can let an AI app add, edit and delete nodes, and install agents. You can allow this only for apps connected with
+**With monitoring, runbooks and nodes**. Open **Settings → AI connections → My connections** and select **Node
+permissions** on the connection.
+
+| Permission | What the AI can do |
+| --- | --- |
+| **Add nodes** | Register name, type, place, IP address and tags. New nodes start without a check. |
+| **Edit nodes** | Change name, place, IP address and tags. |
+| **Delete nodes** | Move nodes to the archive. It cannot delete them for good. |
+| **Install agents** | Ask you to install the [agent](/docs/agent/) on a server, or get the install command itself. Only an AI app that can reach the server, such as over SSH, can run it. |
+
+<Shot name="ai-nodes" alt="Node permissions with adding set to save directly, editing and deleting to propose, and four nodes selected" />
+
+Choose a mode for each of the four:
+
+- **Off**: the AI does not see the tool.
+- **Propose**: nothing changes until you approve it. Proposals appear in the notifications, under **AI requests**.
+- **Save directly**, **Delete directly**, **Install directly**: it happens at once, without your approval.
+
+1. Choose the modes, and the nodes that the AI can edit, delete or install on. You can choose only from the nodes that you
+   shared when you approved the connection. Nodes that the connection added are always included.
+2. Leave **Send IP addresses** off unless the AI needs them. When off, it gets only the name, type, place and tags.
+3. Select **Enter password and apply** and enter your current password.
+4. Refresh the tool list in the AI app or start a new conversation. Then ask, for example, "Add web-02 and web-03 on
+   pve-01 to Dorack and install the agent on them."
+
+The AI can never change checks, maintenance, connection details or its own permissions.
+
+### Approve a proposal
+
+Open the notifications and select the request.
+
+- **Proposed nodes**: correct the name, type, place or IP address with **Edit** if you need to. A node with a name or an
+  IP address that already exists starts unselected. With **Then connect agents**, the install command for each server
+  comes next.
+- **Proposed changes**: compare the values before and after. If a node changed after the proposal, that change cannot be
+  applied.
+- **Install agents**: run each command once on its own server. You can close the window and go on from the notifications
+  later.
+
+What you do not select is rejected. A proposal that nobody decides expires after 7 days.
+
+### What always needs approval
+
+These wait for your approval, even when the AI may act directly:
+
+- A new node whose name or IP address may be in use already, or whose place the AI cannot see. From the waiting, the AI
+  can tell that such a node may exist, even one that you did not choose.
+- A new IP address for a node with a [Proxmox check](/docs/adapters/), because its access token is sent to that address
+- A new name for a node with a Kubernetes check that has no namespace set, because the check uses the name instead
+- Deleting a node that another AI connection or an API key also shares, or the last node that the connection shares
+- Deleting a node that contains, or is connected to, a node that you did not choose for this connection
+
+When a shared node goes to the archive, the other AI connections and API keys that share it are suspended. The window
+shows how many before you approve.
+
+### Undo a change
+
+**AI change history** at the bottom of **Node permissions** shows what was proposed and changed. Select **Undo** twice.
+
+- Added nodes go to the archive.
+- Edited nodes get their old values back.
+- Deleted nodes return to their place with their connections.
+
+If somebody changed the node since, it cannot be undone there. The same goes for an added node that is in use by now, such
+as with a connection, a runbook or another AI connection. A deleted node does not return to permissions that you changed
+in the meantime. An agent is not uninstalled by Dorack:
+[remove it on the server](/docs/agent/#remove).
+
+### Installing agents directly
+
+With **Install directly**, the AI gets the command that you would see in Dorack. Dorack makes the whole command, and
+nothing that the AI sends becomes part of it. Set the server URL and what the agent collects under **Install options**.
+
+The code in a command works once, for 15 minutes, and only for that node. The AI does not get one for a server whose
+agent is connected, or that you are installing yourself.
+
+### Limits
+
+| Item | Limit |
+| --- | --- |
+| Nodes in one request | 20 |
+| Requests | 30 a minute |
+| Without approval, in a day | 100 added, 100 edited and 20 deleted nodes |
+| Open proposals | 5 requests |
+
+:::caution[Allow only what you need]
+An AI can follow instructions hidden in a document or in the name of a server. Allow it to act without approval only for
+the work that needs it, and choose only the nodes that belong to that work.
+:::
+
 ## Stop access
 
 | To | Do this |
@@ -293,6 +387,7 @@ After you change permissions, refresh the tool list in the AI app or start a new
 | Remove one connection for good | Select **Revoke permanently** under **My connections**. |
 | Block the monitoring only | Select **Turn all off** in **Monitoring permissions**. Status checks keep working. |
 | Block runbooks only | Select **Disable runbook access** in **Runbook permissions**. Status checks keep working. |
+| Block node changes only | Select **Turn all off** in **Node permissions**. Open proposals and install commands stop working too. |
 | Block all external access | Select **Stop external reads**. This stops every AI connection and [API key](/docs/api/). |
 
 To accept new connections after an emergency stop, select **Allow new connections** and enter your password.
@@ -313,6 +408,7 @@ domain from the proxy.
 | A connection that worked returns `401` | Its period ended or it was stopped. Sign in from the app again. |
 | `429` | The connection made more than 6 requests in a minute. Try again shortly. |
 | The monitoring tools are missing | You applied the **Monitoring permissions**, and the app is not connected with **Status summary**. Then refresh the tool list. |
+| The node tools are missing | You applied the **Node permissions**. A tool whose mode is **Off** is not in the list. Then refresh the tool list. |
 
 The inputs of each tool and the supported MCP versions are listed in
 [AI-CONNECTIONS.md](https://github.com/sdin99/dorack/blob/main/AI-CONNECTIONS.md) in the repository.

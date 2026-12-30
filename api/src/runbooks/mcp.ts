@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { reserve } from "../lib/mcp-reads.js";
+import { holdNodes } from "../lib/node-lifecycle.js";
 import { record } from "./excerpt.js";
 import { activeLink, catalog, inventory, type Policy, verify } from "./policy.js";
 import { requestChange, withBooks } from "./change.js";
@@ -87,6 +88,7 @@ export async function callBook(token: string, method: unknown, input: unknown, o
     const slot = await reserve({remote:token});
     if (!("g" in slot)) return slot.status === 429 ? "limited" : null;
     return await withBooks(async (tx,stage) => {
+      await holdNodes(tx);
       const link = await activeLink(tx,{token});
       if (!link?.policy || link.id !== slot.g.id || !tools(link.policy).some(t=>t.name===name)) return null;
       const inv = await inventory(tx);

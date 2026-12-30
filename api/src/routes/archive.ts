@@ -1,46 +1,14 @@
 import { endMonitoring } from "../health/incidents.js";
-import { awaitRecheck } from "../health/current.js";
-import { createHash } from "node:crypto";
 import { Hono, type Context } from "hono";
-import { and, arrayOverlaps, eq, gt, inArray, isNull, isNotNull, or, sql } from "drizzle-orm";
+import { eq, isNotNull, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
-import { alerts, edges, nodes, summaryKeys } from "../db/schema.js";
+import { alerts, nodes } from "../db/schema.js";
 import { publicPostgresTargets } from "../health/adapters/postgresql.js";
+import { archiveNodes, impact, restoreNode } from "../lib/node-archive.js";
 import { linkedRunbooks, lockTopology } from "../lib/node-lifecycle.js";
 import { editVersion, matchesNode, nodeWrite } from "../lib/node-write.js";
-import { detach, type Tx } from "../lib/software-links.js";
 
 export const archiveRoutes = new Hono();
-
-async function impact(tx: Tx, ids: string[], session: boolean) {
-  const selected = new Set(ids);
-  const all = await tx.select({ id: nodes.id, uid: nodes.uid, name: nodes.name, parentId: nodes.parentId })
-    .from(nodes).where(isNull(nodes.archivedAt)).orderBy(nodes.id);
-  const byId = new Map(all.map(n => [n.id, n]));
-  const targets = all.filter(n => selected.has(n.id));
-  if (targets.length !== ids.length) return null;
-  const children = all.filter(n => n.parentId && !selected.has(n.id) && selected.has(n.parentId))
-    .map(n => {
-      // Walk through a whole selected chain to the nearest surviving parent.
-      let parent = n.parentId;
-      const seen = new Set([n.id]);
-      while (parent && selected.has(parent) && !seen.has(parent)) {
-        seen.add(parent);
-        parent = byId.get(parent)?.parentId ?? null;
-      }
-      return { ...n, destination: parent && !seen.has(parent) ? byId.get(parent) ?? null : null };
-    });
-  const links = await tx.select({ id: edges.id, sourceId: edges.sourceId, targetId: edges.targetId, type: edges.type })
-    .from(edges).where(or(inArray(edges.sourceId, ids), inArray(edges.targetId, ids))).orderBy(edges.id);
-  const books = (await linkedRunbooks(tx, selected)).map(({ id, title, nodeIds }) => ({ id, title, nodeIds }));
-  const keys = session ? await tx.select({ id: summaryKeys.id }).from(summaryKeys).where(and(
-    arrayOverlaps(summaryKeys.nodeUids, targets.map(n => n.uid)), isNotNull(summaryKeys.issuedAt),
-    isNull(summaryKeys.revokedAt), isNull(summaryKeys.suspendedAt), gt(summaryKeys.expiresAt, new Date()),
-  )).orderBy(summaryKeys.id) : [];
-  const plan = { targets, children, links, books };
-  const token = createHash("sha256").update(JSON.stringify({ ...plan, keys })).digest("hex");
-  return { ...plan, token, ...(session ? { affectedKeys: keys.length } : {}) };
-}
 
 export async function archive(c: Context, mode: "preview" | "apply" | "single") {
   const body = mode === "single" ? { ids: [c.req.param("id")] } : await c.req.json().catch(() => null);
@@ -65,22 +33,8 @@ export async function archive(c: Context, mode: "preview" | "apply" | "single") 
     if ((plan.children.length && !["parent", "root"].includes(body.children)) ||
         (plan.links.length && body.detach !== true)) return c.json({ error: "review required" }, 409);
 
-    for (const child of plan.children) {
-      await tx.update(nodes).set({
-        parentId: body.children === "parent" ? child.destination?.id ?? null : null, updatedAt: new Date(),
-      }).where(eq(nodes.id, child.id));
-    }
-    if (plan.links.length) {
-      const edgeIds = plan.links.map(e => e.id);
-      await tx.delete(edges).where(inArray(edges.id, edgeIds));
-      const profiles = await tx.select({ id: nodes.id, meta: nodes.meta }).from(nodes)
-        .where(sql`${nodes.meta} ? 'softwareSettings'`);
-      await detach(tx, profiles, new Set(edgeIds));
-    }
-    const now = new Date();
-    await tx.update(nodes).set({ archivedAt: now, parentId: null, updatedAt: now })
-      .where(inArray(nodes.id, ids));
-    return c.json({ ok: true, archivedAt: now.toISOString() });
+    const { at } = await archiveNodes(tx, plan, body.children === "parent");
+    return c.json({ ok: true, archivedAt: at });
   });
 }
 
@@ -112,9 +66,7 @@ async function archivedAction(c: Context, purge: boolean) {
       return c.json({ error: "archive changed" }, 409);
     }
     if (!purge) {
-      const [restored] = await tx.update(nodes).set({ archivedAt: null, updatedAt: new Date(), status: "unknown", meta: awaitRecheck(row.meta) })
-        .where(eq(nodes.uid, row.uid)).returning();
-      return c.json({ ok: true, editVersion: editVersion(restored) });
+      return c.json({ ok: true, editVersion: editVersion(await restoreNode(tx, row)) });
     }
     if ((await linkedRunbooks(tx, new Set([row.id]))).length || publicPostgresTargets([row]).length) {
       return c.json({ error: "still referenced" }, 409);

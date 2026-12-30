@@ -1,5 +1,6 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useLocation } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchInventory } from "@/lib/data-source/api";
 import { GuideLink } from "@/components/GuideLink";
@@ -10,14 +11,15 @@ import { McpPreview } from "./McpPreview";
 import { useMcp } from "./McpScope";
 import { AiScope, type ScopeReview } from "./AiScope";
 import { AiMonitoring } from "./AiMonitoring";
+import { AiNodes } from "./AiNodes";
 import { AiRunbooks } from "./AiRunbooks";
 import "./AiConnections.css";
 
-type Link = { books: boolean; booksOn: boolean; monitoringOn: boolean; proposals: number; id: string; app: string; uids: string[]; last: string | null; expires: string;
+type Link = { books: boolean; booksOn: boolean; monitoringOn: boolean; nodesOn: boolean; proposals: number; nodeProposals: number; id: string; app: string; uids: string[]; last: string | null; expires: string;
   pending: boolean; deadline: string; paused: boolean; suspended: boolean; revoked: boolean };
 type State = { endpoint: string | null; missing: string[]; generation: number; locked: boolean; rows: Link[] };
 type RequestInfo = { books: boolean; app: string; callback: string; deadline: string };
-type Page = "choose" | "books" | "monitoring" | "manage" | "claude" | "codex" | "code" | "scope" | "demo" | "stop" | "unlock" | "revoke" | "pc";
+type Page = "choose" | "books" | "monitoring" | "nodes" | "manage" | "claude" | "codex" | "code" | "scope" | "demo" | "stop" | "unlock" | "revoke" | "pc";
 const primary = "settings-btn settings-btn--primary";
 const danger = "settings-btn mc-danger";
 const withStatus: Page[] = ["choose", "claude", "codex", "code", "pc", "manage"];
@@ -115,7 +117,7 @@ function Setup({ app, url: endpoint, ready }: { app: keyof typeof apps; url: str
 }
 
 function LinkRow({ row, action, busy, permissions }: {
-  row: Link; permissions: (of: "books" | "monitoring") => void; action: (kind: "pause" | "revoke") => void; busy: boolean;
+  row: Link; permissions: (of: "books" | "monitoring" | "nodes") => void; action: (kind: "pause" | "revoke") => void; busy: boolean;
 }) {
   const { t, label, time } = useMcp();
   const state = row.revoked ? label("revoked") : row.suspended ? t("ai.suspended")
@@ -132,6 +134,9 @@ function LinkRow({ row, action, busy, permissions }: {
       {row.books && <button className="settings-btn" disabled={busy} onClick={() => permissions("books")} data-testid="ai-link-books">
         {t("books.title")} · {t(row.booksOn ? "books.on" : "books.off")}
         {!!row.proposals && " · " + t("books.pending") + " " + row.proposals}</button>}
+      {row.books && <button className="settings-btn" disabled={busy} onClick={() => permissions("nodes")} data-testid="ai-link-nodes">
+        {t("aiNodes.title")} · {t(row.nodesOn ? "books.on" : "books.off")}
+        {!!row.nodeProposals && " · " + t("books.pending") + " " + row.nodeProposals}</button>}
       {!row.paused && !row.revoked && !row.suspended &&
         <button className="settings-btn" disabled={busy} onClick={() => action("pause")}>{label("pause")}</button>}
       {!row.revoked && <button className={danger} disabled={busy} onClick={() => action("revoke")}>{label("revoke")}</button>}
@@ -144,12 +149,14 @@ export function AiConnections({ backSlot }: { backSlot: HTMLElement | null }) {
   const guard = useContext(GuardSettings);
   const client = useQueryClient();
   const [ticket] = useState(() => new URLSearchParams(location.hash.slice(1)).get("request") ?? "");
-  const [page, setPage] = useState<Page>(ticket ? "scope" : "choose");
+  // From a notification about what a connection did.
+  const [nodesOf] = useState<string>((useLocation().state as { nodesOf?: string } | null)?.nodesOf ?? "");
+  const [page, setPage] = useState<Page>(ticket ? "scope" : nodesOf ? "nodes" : "choose");
   const [review, setReview] = useState<ScopeReview>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [password, setPassword] = useState("");
-  const [selected, setSelected] = useState("");
+  const [selected, setSelected] = useState(nodesOf);
   const root = useRef<HTMLElement>(null);
   const state = useQuery({ queryKey: ["ai-connections"], queryFn: () => api<State>(), retry: false,
     refetchInterval: page === "demo" ? false : 15000, enabled: page !== "demo" });
@@ -210,7 +217,7 @@ export function AiConnections({ backSlot }: { backSlot: HTMLElement | null }) {
   const ready = !!url && !info.locked;
   const status = <Status info={info} unlock={ticket ? undefined : () => open("unlock")} />;
   const app = page === "claude" || page === "codex" || page === "code" ? page : null;
-  const ofLink = (page === "books" || page === "monitoring") && selected;
+  const ofLink = (page === "books" || page === "monitoring" || page === "nodes") && selected;
   const toManage = ofLink || ["unlock", "stop", "revoke"].includes(page);
   const back = () => guard(() => open(toManage ? "manage" : "choose"));
   return <section ref={root} className="sk mc ai-settings" data-testid="ai-connect"
@@ -242,11 +249,11 @@ export function AiConnections({ backSlot }: { backSlot: HTMLElement | null }) {
       </div>
       <div className="ai-buttons ai-choices"><button className={primary} data-testid="ai-scope" onClick={() => open("scope")}>
         {t("ai.scope")}</button>
-        {(["monitoring", "books"] as const).map(of => <button key={of} className="settings-btn" data-testid={"ai-" + of} onClick={() => {
+        {(["monitoring", "books", "nodes"] as const).map(of => <button key={of} className="settings-btn" data-testid={"ai-" + of} onClick={() => {
           const links = info.rows.filter(item => item.books && !item.revoked);
           if (links.length > 1) return open("manage");
           setSelected(links[0]?.id ?? ""); open(of);
-        }}>{t(of === "books" ? "books.title" : "aiMonitoring.title")}</button>)}
+        }}>{t(of === "books" ? "books.title" : of === "nodes" ? "aiNodes.title" : "aiMonitoring.title")}</button>)}
         <button className="settings-btn" data-testid="ai-pc" onClick={() => open("pc")}>{t("ai.pc")}</button>
       </div>
       <div className="ai-emergency"><button className={danger} onClick={() => open("stop")}>{label("stop")}</button></div>
@@ -254,6 +261,8 @@ export function AiConnections({ backSlot }: { backSlot: HTMLElement | null }) {
     {page === "books" && <AiRunbooks id={selected || undefined} api={api}
       link={info.rows.find(item=>item.id===selected)} update={() => void state.refetch()} />}
     {page === "monitoring" && <AiMonitoring id={selected || undefined} api={api}
+      link={info.rows.find(item=>item.id===selected)} update={() => void state.refetch()} />}
+    {page === "nodes" && <AiNodes id={selected || undefined} api={api}
       link={info.rows.find(item=>item.id===selected)} update={() => void state.refetch()} />}
     {app && <Setup key={app} app={app} url={url} ready={ready} />}
     {page === "pc" && <>

@@ -1,0 +1,84 @@
+/* The list scrolls, and what decides stays in view. */
+.rw-dialog[open]:has(> .aic) { display: flex; flex-direction: column; overflow: hidden; }
+.rw-dialog:has(> .aic) > header { flex: none; margin-bottom: 10px; }
+.rw-dialog:has(> .aic) > footer { flex: none; margin-top: 16px; }
+.aic {
+  flex: 0 1 auto; min-height: 0; margin: 0 -6px; padding: 0 6px 4px; overflow-y: auto; overscroll-behavior: contain;
+  color: var(--fg-1); font: 14px/1.6 var(--sans);
+}
+.aic p { margin: 0; color: var(--fg-2); word-break: keep-all; }
+.aic-list { list-style: none; margin: 16px 0 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.aic-list:empty { display: none; }
+.aic-list > li + li { border-top: 1px solid var(--border); }
+.aic-row {
+  display: grid; grid-template-columns: 18px 30px minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, .9fr) minmax(44px, max-content);
+  align-items: center; gap: 4px 12px; padding: 12px 14px;
+}
+.aic-change { grid-template-columns: 18px 30px minmax(0, 1fr) minmax(0, 1.7fr); }
+.aic input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.aic-off > :is(.aic-name, .aic-place, .aic-ip, .aic-diff, svg, img) { opacity: .62; }
+.aic-name, .aic-place, .aic-diff { min-width: 0; overflow-wrap: anywhere; }
+.aic-name b { font-weight: 600; }
+.aic-name small { display: block; margin-top: 1px; color: var(--fg-3); font-size: 13px; }
+.aic-name small:empty { display: none; }
+.aic-ip { color: var(--fg-2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.aic-phone, .aic-name small.aic-phone { display: none; }
+.aic-link { padding: 6px 2px; border: 0; background: none; color: var(--accent); font: 500 13px var(--sans); text-align: right; cursor: pointer; }
+.aic-tags { grid-column: 3 / -1; color: var(--fg-3); font-size: 13px; overflow-wrap: anywhere; }
+.aic .aic-warn { grid-column: 3 / -1; display: flex; gap: 6px; color: var(--warn); font-size: 13px; }
+.aic-warn svg { flex: none; margin-top: 3px; }
+.aic-diff { display: grid; gap: 2px; }
+.aic-diff s { color: var(--fg-3); text-decoration: none; }
+.aic-diff i { margin: 0 7px; color: var(--fg-3); font-style: normal; }
+.aic-edit { grid-column: 3 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 8px; color: var(--fg-2); font-size: 13px; }
+.aic-edit > * { display: grid; gap: 6px; min-width: 0; align-content: start; }
+.aic-edit :is(input, .sd-dropdown, .aic-pick) {
+  width: 100%; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: var(--radius);
+  background: var(--surface-2); color: var(--fg-1); font: 14px var(--sans); text-align: left;
+}
+.aic-edit input[aria-invalid=true] { border-color: var(--err); }
+.aic-edit .aic-pick { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aic-next { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; margin-top: 16px; font-weight: 500; cursor: pointer; }
+.aic-next input { margin-top: 2px; }
+.aic-next small { display: block; margin-top: 2px; color: var(--fg-2); font-size: 13px; font-weight: 400; }
+.aic .aic-error { margin-top: 12px; color: var(--err); font-size: 13px; }
+.aic :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.aic-server > div:first-child { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px 14px; }
+.aic-state { display: flex; align-items: center; gap: 7px; color: var(--fg-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+.aic-ok { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.aic-open { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 0 14px 16px 56px; }
+.aic-open .settings-seg { display: grid; grid-template-columns: 1fr 1fr; width: 220px; }
+.aic-open pre {
+  margin: 0; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); color: var(--fg-1);
+  font: 12px/1.65 var(--mono); font-variant-ligatures: none; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all;
+}
+.aic-open p { font-size: 13px; }
+.aic-open summary { word-break: keep-all; color: var(--fg-2); font-size: 13px; cursor: pointer; }
+.aic-open details[open] > summary { margin-bottom: 12px; }
+.aic-open label { display: grid; gap: 6px; margin-bottom: 12px; font-size: 13px; }
+.aic-open label.agent-docker { grid-template-columns: 18px minmax(0, 1fr); gap: 10px; cursor: pointer; }
+.aic-open .nf-input { height: 40px; }
+.aic-act { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; color: var(--fg-2); font-size: 13px; }
+.aic-foot { flex: 1 1 220px; margin-right: auto; color: var(--fg-2); font-size: 13px; word-break: keep-all; }
+
+@media (max-width: 720px) {
+  .aic-row { grid-template-columns: 20px 30px minmax(0, 1fr) minmax(44px, max-content); }
+  .aic-change { grid-template-columns: 20px 30px minmax(0, 1fr); }
+  .aic-change .aic-diff { grid-column: 3; }
+  .aic-place, .aic-ip { display: none; }
+  .aic-name span.aic-phone { display: inline; }
+  .aic-name small.aic-phone { display: block; }
+  .aic-row > .aic-link { grid-column: 4; grid-row: 1; min-height: 44px; }
+  .aic-edit { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr); }
+  .aic-edit :is(input, .sd-dropdown, .aic-pick) { height: 44px; font-size: 16px; }
+  .aic-server > div:first-child { gap: 4px 10px; }
+  .aic-server .aic-state { grid-column: 2 / -1; }
+  .aic-open { padding-left: 14px; }
+  .aic-open .settings-seg { width: 100%; }
+  .aic-open .aic-act button { min-height: 44px; }
+  .rw-dialog.rw-wide:has(> .aic) > footer { display: flex; }
+  .rw-dialog:has(> .aic) > footer .rw-btn { min-height: 44px; font-size: 14px; }
+  .rw-dialog:has(> .aic) > footer .rw-primary { flex: 1 1 100%; order: -1; }
+  .aic-foot { flex: 1 1 100%; }
+}

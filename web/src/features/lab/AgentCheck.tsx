@@ -9,22 +9,47 @@ import { agentAddress, agentCommand, CODE_LASTS_MS, installCommand, isWindows, t
 import { AllowedOption, CommandText, failureOf, UpdateAction, useUpdates } from "./AgentUpdate";
 import { HealthAge } from "./HealthAge";
 
-function TimeLeft({ until }: { until: number }) {
+export function TimeLeft({ until }: { until: number }) {
   const { t } = useTranslation();
   const seconds = Math.max(0, Math.ceil((until - useNow()) / 1000));
   return <>{t("agent.left", { minutes: Math.floor(seconds / 60), seconds: String(seconds % 60).padStart(2, "0") })}</>;
 }
 
-function Command({ setup, name, os }: { setup: AgentSetup; name: string; os: unknown }) {
-  const { t } = useTranslation();
+/** The command with the code that is out, and what somebody chose for it. */
+export function useInstallCommand(setup: AgentSetup, os: unknown) {
   const [address, setAddress] = useState(location.origin);
   const [windows, setWindows] = useState(isWindows(setup.agent?.host?.os ?? os));
   const [docker, setDocker] = useState(setup.agent?.docker?.state === "on");
   // A Windows computer is often somebody's own, so there it has to be chosen.
   const [processes, setProcesses] = useState<boolean | null>(setup.agent?.processes ? setup.agent.processes !== "off" : null);
   const [updates, setUpdates] = useState(setup.agent?.update?.state !== "off");
+  const target = agentAddress(address);
+  const allowed = { docker, processes: processes ?? !windows, updates: updates && !(target?.plain && !target.local) };
+  const text = target && setup.code && installCommand(windows, target.url, setup.code.code, allowed);
+  return { address, setAddress, windows, setWindows, target, allowed, text, choose: { docker: setDocker, processes: setProcesses, updates: setUpdates } };
+}
+
+/** The address of Dorack, and what the agent may collect and do. */
+export function InstallChoices({ command, changed }: { command: ReturnType<typeof useInstallCommand>; changed: () => void }) {
+  const { t } = useTranslation();
+  const { target, windows, allowed } = command, open = !!target?.plain && !target.local;
+  const choose = (name: keyof typeof command.choose) => (on: boolean) => { command.choose[name](on); changed(); };
+  return <>
+    <label>{t("agent.address")}<input className="nf-input" type="url" autoComplete="off" spellCheck={false}
+      value={command.address} aria-invalid={!target} onChange={e => { command.setAddress(e.target.value); changed(); }} /></label>
+    {!target ? <p role="alert" className="node-monitor-error">{t("agent.addressInvalid")}</p>
+      : (target.local || target.plain) && <p className="agent-warning">{t(target.local ? "agent.addressLocal" : "agent.addressPlain")}</p>}
+    {!windows && <AllowedOption name="docker" checked={allowed.docker} onChange={choose("docker")} />}
+    <AllowedOption name="processes" checked={allowed.processes} onChange={choose("processes")} />
+    <AllowedOption name="updates" checked={allowed.updates} disabled={open} onChange={choose("updates")}
+      why={open ? t("agent.updates.http") : windows ? t("agent.updates.whyWindows") : undefined} />
+  </>;
+}
+
+function Command({ setup, name, os }: { setup: AgentSetup; name: string; os: unknown }) {
+  const { t } = useTranslation();
   const [copied, setCopied] = useState("");
-  const { code, state, busy } = setup;
+  const { code, state, busy } = setup, command = useInstallCommand(setup, os), { windows, text } = command;
   const renew = <button type="button" className="nf-btn" disabled={busy} onClick={() => { setCopied(""); void setup.renew(); }}>
     {t(busy ? "agent.creating" : state === "none" ? "agent.create" : "agent.renew")}
   </button>;
@@ -33,34 +58,23 @@ function Command({ setup, name, os }: { setup: AgentSetup; name: string; os: unk
     {about}{state !== "none" && <p>{t("agent." + state)}</p>}
     <div className="agent-actions">{renew}</div>
   </section>;
-  const target = agentAddress(address);
-  const allowed = { docker, processes: processes ?? !windows, updates: updates && !(target?.plain && !target.local) };
-  const command = target && installCommand(windows, target.url, code.code, allowed);
-  const choose = (set: (on: boolean) => void) => (on: boolean) => { set(on); setCopied(""); };
   return <section className="agent-command" data-code={state}>
     {about}
     <div className="agent-os">{t("agent.os")}
       <div className="settings-seg" role="group" aria-label={t("agent.os")}>
         {[false, true].map(value => <button key={String(value)} type="button" aria-pressed={windows === value}
           className={"settings-seg-btn" + (windows === value ? " settings-seg-btn--on" : "")}
-          onClick={() => { setWindows(value); setCopied(""); }}>{value ? "Windows" : "Linux"}</button>)}
+          onClick={() => { command.setWindows(value); setCopied(""); }}>{value ? "Windows" : "Linux"}</button>)}
       </div>
       {windows && <p>{t("agent.windows")}</p>}
     </div>
-    <label>{t("agent.address")}<input className="nf-input" type="url" autoComplete="off" spellCheck={false}
-      value={address} aria-invalid={!target} onChange={e => { setAddress(e.target.value); setCopied(""); }} /></label>
-    {!target ? <p role="alert" className="node-monitor-error">{t("agent.addressInvalid")}</p>
-      : (target.local || target.plain) && <p className="agent-warning">{t(target.local ? "agent.addressLocal" : "agent.addressPlain")}</p>}
-    {!windows && <AllowedOption name="docker" checked={docker} onChange={choose(setDocker)} />}
-    <AllowedOption name="processes" checked={allowed.processes} onChange={choose(setProcesses)} />
-    <AllowedOption name="updates" checked={allowed.updates} disabled={!!target?.plain && !target.local} onChange={choose(setUpdates)}
-      why={target?.plain && !target.local ? t("agent.updates.http") : windows ? t("agent.updates.whyWindows") : undefined} />
-    {command && <>
+    <InstallChoices command={command} changed={() => setCopied("")} />
+    {text && <>
       <p>{t(windows ? "agent.runWindows" : "agent.run", { name })}</p>
-      <pre tabIndex={0} aria-label={t("agent.command")}><CommandText text={command} /></pre>
+      <pre tabIndex={0} aria-label={t("agent.command")}><CommandText text={text} /></pre>
       <div className="agent-actions">
         <button type="button" className="nf-btn nf-btn--primary" onClick={async event => {
-          try { await copyText(command, event.currentTarget); setCopied("agent.copied"); }
+          try { await copyText(text, event.currentTarget); setCopied("agent.copied"); }
           catch { setCopied("agent.copyFailed"); }
         }}>{t("agent.copy")}</button>
         {renew}

@@ -3,6 +3,7 @@
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { getCookie } from "hono/cookie";
+import { CODE_MINUTES } from "../agents/command.js";
 import { containerFacts } from "../agents/containers.js";
 import { isAgentProbe } from "../agents/policy.js";
 import { AGENT_VERSION } from "../agents/release.js";
@@ -85,7 +86,7 @@ agentsRoutes.post(`/node/:uid${id}/enrollment`, async c => {
   const uid = c.req.param("uid"), code = newCode();
   const [node] = await db.select({ uid: nodes.uid }).from(nodes).where(active(uid));
   if (!node) return c.json({ error: "not found" }, 404);
-  const fresh = { codeHash: codeHash(code)!, expiresAt: sql`now() + interval '15 minutes'`, usedAt: null, agentId: null };
+  const fresh = { codeHash: codeHash(code)!, expiresAt: sql`now() + make_interval(mins => ${CODE_MINUTES})`, usedAt: null, agentId: null, changeId: null };
   const [row] = await db.insert(agentEnrollments).values({ nodeUid: uid, ...fresh })
     .onConflictDoUpdate({ target: agentEnrollments.nodeUid, set: fresh }).returning({ expiresAt: agentEnrollments.expiresAt });
   return c.json({ code, expiresAt: row.expiresAt }, 201);

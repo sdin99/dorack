@@ -9,6 +9,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { isAgentProbe } from "../agents/policy.js";
 import { readReport } from "../agents/report.js";
+import { agentConnected, mayEnroll } from "../ai-nodes/changes.js";
 import { acceptReport, agentOf, codeHash, connect, forget, readKey, signedBy } from "../agents/store.js";
 import { db } from "../db/index.js";
 import { agentEnrollments, agents, nodes } from "../db/schema.js";
@@ -65,7 +66,8 @@ agentRoutes.post("/enroll", limit(16 * 1024), async c => {
     }
     const [node] = await tx.select().from(nodes)
       .where(and(eq(nodes.uid, code.nodeUid), isNull(nodes.archivedAt))).for("update");
-    if (!node) return { error: "code_unknown" as const };
+    // An AI got this code, and by now it may not do that any more.
+    if (!node || code.changeId && !await mayEnroll(tx, code.changeId)) return { error: "code_unknown" as const };
     const [replaced] = await tx.update(agents).set({ revokedAt: sql`now()` })
       .where(and(eq(agents.nodeUid, node.uid), isNull(agents.revokedAt))).returning({ id: agents.id });
     const [agent] = await tx.insert(agents).values({
@@ -81,6 +83,7 @@ agentRoutes.post("/enroll", limit(16 * 1024), async c => {
       await tx.update(nodes).set({ meta, updatedAt: new Date() }).where(eq(nodes.uid, node.uid));
       if (ended.length) await endMonitoring(tx, node, ended);
     }
+    await agentConnected(tx, node.uid);
     return { agent, replaced: replaced?.id };
   }).catch(e => {
     if (e instanceof Error && e.name === "TransactionRollbackError") return { error: "key_in_use" as const };
@@ -91,5 +94,6 @@ agentRoutes.post("/enroll", limit(16 * 1024), async c => {
   const known = agentOf(result.agent.nodeUid);
   const agent = known?.id === result.agent.id ? known : connect(result.agent, true)!;
   emitEvent({ type: "inventory.changed" });
+  emitEvent({ type: "ai.changed" });
   return c.json({ agentId: agent.id, next: agent.number });
 });

@@ -57,8 +57,8 @@ da. Runbooks lassen sich mit einem Git-Repository synchronisieren, und frühere 
 
 ### KI sieht nur die Knoten, die du auswählst
 
-Verbinde Claude oder Codex über MCP. Du legst fest, welche Knoten du wie lange teilst und ob die KI Runbooks nur lesen oder
-auch Änderungen vorschlagen darf. Alles ist ausgeschaltet, bis du es einschaltest.
+Verbinde Claude oder Codex über MCP. Du legst fest, welche Knoten du wie lange teilst und ob die KI nur lesen oder
+auch Runbooks und Knoten ändern darf, mit oder ohne deine Freigabe. Alles ist ausgeschaltet, bis du es einschaltest.
 
 ## Was Dorack prüfen kann
 

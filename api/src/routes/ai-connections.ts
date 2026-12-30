@@ -17,6 +17,7 @@ import { readStatusSummary, SUMMARY_POLICY_VERSION, SUMMARY_SCOPE, uidPattern } 
 import { clientLabel, endpoint, endpointMissing, hash, limitedBody, opaque } from "./remote-mcp.js";
 
 import { manageMonitoring } from "./monitoring-access.js";
+import { changesFor, decideChanges, manageNodes } from "./node-access.js";
 import { manageBooks } from "./runbook-access.js";
 
 export const aiConnections = new Hono();
@@ -46,7 +47,8 @@ aiConnections.get("/", async c => {
   const rows = await db.execute(sql`SELECT g.id, g.node_uids AS uids, g.expires_at AS expires, g.last_used_at AS last,
     g.revoked_at IS NOT NULL AS revoked, g.suspended_at IS NOT NULL AS suspended,
     g.approved_generation IS DISTINCT FROM ${state.stopGeneration} AS paused,
-    l.books, l.book_policy IS NOT NULL AS "booksOn", l.watch_policy IS NOT NULL AS "monitoringOn",
+    l.books, l.book_policy IS NOT NULL AS "booksOn", l.watch_policy IS NOT NULL AS "monitoringOn", l.node_policy IS NOT NULL AS "nodesOn",
+    (SELECT count(*)::integer FROM inventory.ai_changes a WHERE a.connection_id=g.id AND a.state='pending') AS "nodeProposals",
     (SELECT count(*)::integer FROM docs.ai_changes a WHERE a.connection_id=g.id AND a.state='pending') AS proposals,
     l.redirect_uri AS uri, l.code_hash IS NOT NULL AS pending, l.deadline
     FROM auth.mcp_connections g JOIN auth.ai_links l ON g.id=l.connection_id
@@ -54,6 +56,8 @@ aiConnections.get("/", async c => {
   return c.json({ endpoint: endpoint(), missing: endpointMissing(), locked: gate?.generation !== state.stopGeneration,
     generation: state.stopGeneration, rows: rows.map(({uri,...row}) => ({...row, app: clientLabel(String(uri))})) });
 });
+
+aiConnections.get("/changes", async c => c.json(await changesFor(c.get("user").id, clientLabel)));
 
 aiConnections.post("/:action", async c => {
   const action = c.req.param("action");
@@ -70,10 +74,15 @@ aiConnections.post("/:action", async c => {
   }
   const books = ["books","books-off","books-review","books-preview","books-apply"].includes(action);
   const monitoring = ["monitoring","monitoring-off","monitoring-apply"].includes(action);
-  if (!books && !monitoring && !["unlock","preview","approve","deny","request"].includes(action)) return invalid();
+  const inventory = ["nodes","nodes-off","nodes-apply","nodes-undo"].includes(action);
+  if (action === "decide") {
+    const result = await decideChanges(body,user,cookie);
+    return typeof result === "object" ? c.json(result) : result === "invalid" ? invalid() : conflict();
+  }
+  if (!books && !monitoring && !inventory && !["unlock","preview","approve","deny","request"].includes(action)) return invalid();
   const live = endpoint() && c.req.header("origin") === origin;
-  if (!books && !monitoring && !live && !(action === "preview" && !body.ticket)) return conflict();
-  if (action === "approve" || action === "unlock" || action === "books-apply" || action === "monitoring-apply") {
+  if (!books && !monitoring && !inventory && !live && !(action === "preview" && !body.ticket)) return conflict();
+  if (action === "approve" || action === "unlock" || action === "books-apply" || action === "monitoring-apply" || action === "nodes-apply") {
     const key = "ai-reauth:" + user;
     if (!rateLimit(key,{windowMs:900000,max:10})) return c.json({error:"limit"},429);
     const [owner] = await db.select({password:users.passwordHash}).from(users).where(eq(users.id,user));
@@ -87,6 +96,10 @@ aiConnections.post("/:action", async c => {
   }
   if (monitoring) {
     const result = await manageMonitoring(action,body,user,cookie,!!live).catch(()=>null);
+    return result ? c.json(result) : conflict();
+  }
+  if (inventory) {
+    const result = await manageNodes(action,body,user,cookie,!!live).catch(()=>null);
     return result ? c.json(result) : conflict();
   }
   return db.transaction(async tx => {

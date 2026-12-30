@@ -11,6 +11,7 @@ import { hasRemoteAccess, remoteSummary } from "../lib/mcp-reads.js";
 import { decodeMcp, legacy, supportedVersions } from "../lib/mcp-protocol.js";
 import { SUMMARY_POLICY_VERSION, SUMMARY_SCOPE } from "../lib/status-summary.js";
 
+import { callNodes, isNodeTool, nodeTools } from "../ai-nodes/mcp.js";
 import { bookTools, callBook } from "../runbooks/mcp.js";
 import { callMonitoring, isMonitoringTool, monitoringTools } from "../usage/mcp.js";
 
@@ -197,11 +198,11 @@ async function rpc(c: Context) {
         ? serverInfo : { name: serverInfo.name, version: serverInfo.version } });
     }
     case "ping": return result({});
-    case "tools/list": return result({ tools: [tool,...(books ? [...await bookTools(hash(token)), ...await monitoringTools(hash(token))] : [])], ...(modern ? cache : {}) });
+    case "tools/list": return result({ tools: [tool,...(books ? [...await bookTools(hash(token)), ...await monitoringTools(hash(token)), ...await nodeTools(hash(token))] : [])], ...(modern ? cache : {}) });
     case "tools/call": {
       const args = params.arguments;
-      if (books && isMonitoringTool(params.name)) {
-        const read = await callMonitoring(hash(token), params.name, args, () => !!endpoint());
+      if (books && (isMonitoringTool(params.name) || isNodeTool(params.name))) {
+        const read = isNodeTool(params.name) ? await callNodes(hash(token), params.name, args, () => !!endpoint()) : await callMonitoring(hash(token), params.name, args, () => !!endpoint());
         return result("data" in read ? { content: [{ type: "text", text: JSON.stringify(read.data) }], structuredContent: read.data }
           : { isError: true, content: [{ type: "text", text: read.error }] });
       }
