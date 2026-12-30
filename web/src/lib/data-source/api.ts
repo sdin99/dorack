@@ -593,7 +593,7 @@ export const gitCheckoutBranch = (name: string) =>
   sendJSON<{ ok: true } | GitFailure>("POST", "/api/git/checkout", { name });
 
 // ── Outside alerts ───────────────────────────────────────────────────
-export type Messenger = "discord" | "telegram" | "teams" | "ntfy" | "mail" | "webhook";
+export type Messenger = "discord" | "telegram" | "slack" | "teams" | "ntfy" | "mail" | "webhook";
 /** An app that somebody has registered in Microsoft Entra, and the last day of its secret. */
 export type MicrosoftApp = { tenant: string; client: string; expires: string };
 /** The account that sends all mail. Without a user, its server asks for no sign-in. */

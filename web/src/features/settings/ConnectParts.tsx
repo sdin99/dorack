@@ -10,6 +10,7 @@ export const codeOf = (e: unknown) => e instanceof WriteError ? e.code : null;
 
 // Our own drawings, where there is no mark or no permission to show it.
 const drawn = {
+  slack: <><path d="M6 4h12a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-6l-4 3.500V17H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3Z" /><path d="M7.500 8.800h9M7.500 12.300h5.500" /></>,
   teams: <>
     <path d="M5.500 4h8A2.500 2.500 0 0 1 16 6.500v4a2.500 2.500 0 0 1-2.500 2.500H9l-3.500 3v-3A2.500 2.500 0 0 1 3 10.500v-4A2.500 2.500 0 0 1 5.500 4Z" />
     <path d="M19 9.500a2.500 2.500 0 0 1 2 2.450v3.550a2.500 2.500 0 0 1-2.500 2.500v2.500l-3-2.500h-3a2.500 2.500 0 0 1-2-1" />
