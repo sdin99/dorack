@@ -20,6 +20,17 @@ These problems are covered on their own pages:
 - [A request with an API key is refused](/docs/api/#read-the-status)
 - [Dorack cannot merge Git changes](/docs/git-sync/#when-dorack-cannot-merge)
 
+## An installation command fails
+
+- `Command 'docker' not found` or `docker: command not found`: The server has no Docker.
+  [Install Docker](/docs/#requirements).
+- `unknown flag: --rm` or `unknown shorthand flag: 'd' in -d`: Docker Compose v2 is missing. On Ubuntu, install it with
+  `sudo apt install docker-compose-v2`.
+- `permission denied while trying to connect to the Docker daemon socket`: Your account may not use Docker. Run
+  `sudo usermod -aG docker $USER`, then sign out and in again.
+
+Then continue with the command that failed.
+
 ## Dorack does not start
 
 ### Docker Compose

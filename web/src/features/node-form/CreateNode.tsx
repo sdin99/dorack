@@ -42,7 +42,7 @@ export function CreateNode({ initial, onCancel, onCreated }: {
   const [parent, setParent] = useState(() => (initial.parentId && NODES[initial.parentId]) || null);
   const [placing, setPlacing] = useState(false);
   const [all, setAll] = useState(false);
-  const [connect, setConnect] = useState(true);
+  const [wanted, setWanted] = useState<boolean | null>(null);
   const [byHand, setByHand] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -83,6 +83,8 @@ export function CreateNode({ initial, onCancel, onCreated }: {
 
   const server = TYPE_GROUPS.servers.includes(type);
   const byAgent = server && !collected;
+  // An agent goes onto the server. What runs in a container is seen from there.
+  const connect = wanted ?? type !== "container";
   const hasIp = byAgent || type === "router";
   const realName = collected ? choice?.name ?? "" : name.trim();
   const taken = new Set([...nodes, ...archivedNodes].map(n => n.id));
@@ -208,7 +210,7 @@ export function CreateNode({ initial, onCancel, onCreated }: {
           {badAddress && <small role="alert">{t("sw.invalidAddress")}</small>}
         </label>}
         {byAgent ? <label className="create-next">
-          <input type="checkbox" checked={connect} disabled={busy} onChange={e => setConnect(e.target.checked)} />
+          <input type="checkbox" checked={connect} disabled={busy} onChange={e => setWanted(e.target.checked)} />
           <span>{t("createNode.connect")}<small>{t("createNode.connectHint")}</small></span>
         </label> : <p className="create-next">{database ? t("createNode.byCheck") : collected ? t("createNode.byHost", { name: host?.name }) : t(mcp ? "mcpServer.next" : "createNode.later")}</p>}
         {inventoryRead.failed ? <div role="alert">{t("readState.inventoryFailed")}

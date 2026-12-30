@@ -43,7 +43,7 @@ test("choosing the agent gives a command, and the host that runs it takes over t
       return el.getBoundingClientRect().top - label.getBoundingClientRect().bottom;
     })).toBeGreaterThanOrEqual(5);
     await address.fill("http://localhost:3001");
-    await expect(panel).toContainText("로컬 주소입니다");
+    await expect(panel).toContainText("도락과 같은 서버에서만 사용할 수 있습니다");
     await address.fill("http://dorack.example.com");
     await expect(panel).toContainText("HTTPS가 아니므로");
     await address.fill(" https://dorack.example.com/ ");

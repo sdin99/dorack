@@ -20,6 +20,17 @@ kubectl logs -n dorack deploy/dorack --tail 50
 - [API 키 요청이 거부될 때](/ko/docs/api/#상태-조회)
 - [Git 변경을 자동으로 합칠 수 없을 때](/ko/docs/git-sync/#자동으로-합칠-수-없을-때)
 
+## 설치 명령이 실행되지 않는다
+
+- `Command 'docker' not found`, `docker: command not found`: Docker가 없습니다.
+  [Docker를 설치](/ko/docs/#요구-사항)합니다.
+- `unknown flag: --rm`, `unknown shorthand flag: 'd' in -d`: Docker Compose v2가 없습니다. Ubuntu에서는
+  `sudo apt install docker-compose-v2`로 설치합니다.
+- `permission denied while trying to connect to the Docker daemon socket`: 계정에 Docker를 사용할 권한이 없습니다.
+  `sudo usermod -aG docker $USER`를 실행한 뒤 로그아웃하고 다시 로그인합니다.
+
+해결한 뒤에는 실패한 명령부터 다시 실행합니다.
+
 ## Dorack이 시작되지 않는다
 
 ### Docker Compose

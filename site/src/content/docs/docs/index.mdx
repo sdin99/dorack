@@ -15,10 +15,25 @@ status. If you use Kubernetes, install Dorack as described in
   needs a 64-bit operating system.
 - The IP address of another server or device to check.
 
+If the server has no Docker yet, follow the
+[Docker documentation](https://docs.docker.com/engine/install/). On Ubuntu, you
+can also install it with these commands:
+
+```bash
+sudo apt update
+sudo apt install docker.io docker-compose-v2
+sudo usermod -aG docker $USER
+```
+
+The last command lets your account use Docker without `sudo`. Sign out and in
+again to apply it. An account in the `docker` group has the same access as
+root, so add only accounts of administrators.
+
 ## 1. Install
 
 Run these commands on the server. On Windows, use the
-[PowerShell commands](/docs/compose/#install-on-windows).
+[PowerShell commands](/docs/compose/#install-on-windows). If you use Portainer,
+[install Dorack there](/docs/compose/#install-with-portainer).
 
 ```bash
 mkdir -m 700 dorack && cd dorack

@@ -2228,7 +2228,7 @@
     "replaced": "A new command was created elsewhere, so this one no longer works.",
     "address": "Dorack server URL",
     "addressInvalid": "Enter a URL starting with http:// or https://, without a path.",
-    "addressLocal": "This is a local address. Enter a URL the target server can reach.",
+    "addressLocal": "This address only works on the server that runs Dorack. For another server, enter a URL that server can reach.",
     "addressPlain": "Without HTTPS the data is sent unencrypted. Signatures still prevent tampering.",
     "run": "Run this on {{name}}. It works once. Leave out sudo if you are signed in as root.",
     "runWindows": "On {{name}}, open PowerShell as administrator and run this. It works once.",

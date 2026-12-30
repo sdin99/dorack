@@ -30,7 +30,8 @@ When the job ends, it sends a request to an address that begins with `https://do
 job has its own address, which is shown only once when you add it. Change the command and run the job once, and the
 window shows **Signal received**.
 
-The server has to reach the address of Dorack. You are not told anything before the first signal.
+The server has to reach the address of Dorack. If the job runs on the same server as Dorack, you can use
+`http://localhost:18301`. You are not told anything before the first signal.
 
 ### Linux
 
@@ -116,11 +117,11 @@ Scheduled jobs are listed in the **Monitoring** tab of their node and at the bot
 separately whether you can restore it.
 :::
 
-Dorack keeps the last 100 runs of each job. Jobs that failed or sent no signal are also events in
 The clock of a server may be a little ahead, so a signal up to 2 minutes before a job is due counts as that run. If
 another signal comes once the job is due, that one counts, and the earlier one becomes **Not scheduled**. A signal with
 the same result within a minute is recorded once.
 
+Dorack keeps the last 100 runs of each job. Jobs that failed or sent no signal are also events in
 [the history](/docs/monitoring/#search-the-history).
 
 ## Alerts

@@ -69,6 +69,8 @@ export function CheckSettings({ node, target, connect }: { node: SoftwareNode; t
   const binding = collector?.postgresTargets?.find(entry => entry.nodeId === node.id);
   const valid = pg ? !!binding && binding.host === draft.host && binding.port === Number(draft.port) &&
     binding.database === draft.database : validTarget(draft, ip);
+  // Nothing is wrong yet with a field that nobody has filled in.
+  const typed = type === "tcp" ? !!draft.port.trim() : type !== "http" && type !== "mcp" && !programApi(type) || !!draft.url.trim();
   const installed = softwareIds(node);
   const stale = !saving && ((!infra && !installed.includes(id)) ||
     JSON.stringify(makeDraft(node, id, around)) !== JSON.stringify(initial));
@@ -279,7 +281,7 @@ export function CheckSettings({ node, target, connect }: { node: SoftwareNode; t
               {!reported && <FreshnessField value={draft.freshness} interval={infra ? 0 : draft.interval} onChange={freshness => edit({ freshness })} />}
             </div>
             {check && !reported && <p>{t("monitor.savedPolicy", { period: duration(check.periodMs), validity: duration(check.validForMs) })}</p>}
-            {!pg && !byHost && !valid && <p className="node-monitor-error">{t(byAgent ? "agent.portInvalid" : type === "mcp" || programApi(type) ? "sw.invalidAddress" : "sw.invalid")}</p>}
+            {!pg && !byHost && !valid && <p className={typed ? "node-monitor-error" : undefined}>{t(byAgent ? "agent.portInvalid" : type === "mcp" || programApi(type) ? "sw.invalidAddress" : "sw.invalid")}</p>}
             {duplicate && <p role="alert" className="node-monitor-error">{t("monitor.duplicate", {
               name: duplicate === "infra" ? t("sw.baseCheck") : program(node, duplicate)?.name ?? duplicate,
             })}</p>}
