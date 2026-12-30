@@ -66,6 +66,7 @@ agent or by node_exporter, and the values update every 5 seconds. **Pause** keep
 - Select a server to see graphs of the last hour, its busiest processes, the nodes it is connected to, and its runbooks.
   The network and processes are shown only for servers connected by the agent.
 - **Services and network devices** lists every other check with its response time.
+- **Scheduled jobs** lists [jobs that run at set times](/docs/jobs/) and how their last run ended.
 - Servers without usage data are listed below. You can connect an agent to them from there.
 
 **Needs a look** lists only what is worth checking now. Checks that fail together take one line.
@@ -76,6 +77,7 @@ agent or by node_exporter, and the values update every 5 seconds. **Pause** keep
 | Check failed | The check of a program or a network device failed and raised an alert |
 | Memory | It stays at 95% or more for over 10 minutes |
 | Disk | It is at 95% or more. From 90% on, only if less than 100 GB is left, or if it is estimated to be full within 90 days. That date is shown as an estimate, and takes more than a week of records. |
+| A job failed or sent no signal | A [scheduled job](/docs/jobs/) failed or was not completed in time |
 
 The CPU is not on this list, because a busy server may just be working.
 
@@ -110,7 +112,8 @@ In the search box, you can enter:
 
 ### Recent events
 
-Dorack keeps lost connections, failed checks, restarts, and maintenance as events. **Recent events** shows those that
+Dorack keeps lost connections, failed checks, scheduled jobs that failed or sent no signal, restarts, and maintenance as
+events. **Recent events** shows those that
 are over. Select an event or **See all** to open [the history](#search-the-history). When you update to version 0.16.0,
 events are also created from the alerts and the usage history you already have.
 
@@ -289,7 +292,7 @@ An error creates an alert. Open alerts with the bell button at the top.
 
 | Group | Contents |
 | --- | --- |
-| Action required | Failures that are not resolved |
+| Action required | Failures that are not resolved, and [scheduled jobs](/docs/jobs/) that failed or sent no signal |
 | Pending | Failures whose current status is unknown because of maintenance or an overdue check |
 | Recent history | The last 100 failures, recoveries, and ended checks |
 
@@ -317,6 +320,6 @@ Dorack finds the cause by following the relationships in the topology.
 - Dorack does not know about relationships that are not in the topology. Checks that fail at the same time by
   chance may be grouped.
 
-To receive messages about failures and disk space in Discord, Telegram, Microsoft Teams, ntfy or by email as well,
+To receive messages about failures, scheduled jobs and disk space in Discord, Telegram, Microsoft Teams, ntfy or by email as well,
 or to pass them to another program, set up [notifications](/docs/notifications/). To let an AI app read the history and the
 reports, turn on its [monitoring permissions](/docs/ai/#monitoring-permissions).

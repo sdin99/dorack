@@ -68,6 +68,7 @@ or also change runbooks and nodes, with or without your approval. Everything is 
 | **Devices without an agent** | TCP and HTTP checks confirm that they respond. |
 | **Platforms** | [Kubernetes, Proxmox VE, PostgreSQL, CloudNativePG and node_exporter](https://dorack.dev/docs/adapters/) |
 | **AI servers** | [Ollama, vLLM, llama.cpp, ComfyUI and seven more](https://dorack.dev/docs/ai-servers/), from only their address. MCP servers too. |
+| **Scheduled jobs** | A certificate renewal or a database dump [sends a signal when it ends](https://dorack.dev/docs/jobs/), and Dorack tells you if it failed or never came. |
 
 ## Install
 

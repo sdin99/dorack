@@ -68,6 +68,7 @@ Claude나 Codex를 MCP로 연결합니다. 공유할 노드와 기간을 정하�
 | **에이전트를 설치할 수 없는 장비** | TCP와 HTTP로 응답을 확인합니다. |
 | **플랫폼** | [쿠버네티스, Proxmox VE, PostgreSQL, CloudNativePG, node_exporter](https://dorack.dev/ko/docs/adapters/) |
 | **AI 서버** | [Ollama, vLLM, llama.cpp, ComfyUI 등 11종](https://dorack.dev/ko/docs/ai-servers/)을 주소만으로 확인합니다. MCP 서버도 등록할 수 있습니다. |
+| **정기 작업** | 인증서 갱신이나 DB 덤프가 [끝날 때 신호를 보내고](https://dorack.dev/ko/docs/jobs/), 실패하거나 신호가 없으면 Dorack이 알립니다. |
 
 ## 설치
 

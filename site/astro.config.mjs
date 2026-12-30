@@ -57,6 +57,7 @@ export default defineConfig({
           items: [
             'docs/map',
             'docs/monitoring',
+            'docs/jobs',
             'docs/notifications',
             'docs/agent',
             'docs/adapters',

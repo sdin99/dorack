@@ -64,6 +64,7 @@ Dorack 集中管理服务器、虚拟机、Kubernetes 和应用的状态、连�
 | **无法安装代理程序的设备** | 通过 TCP 和 HTTP 确认是否有响应。 |
 | **平台** | [Kubernetes、Proxmox VE、PostgreSQL、CloudNativePG、node_exporter](https://dorack.dev/docs/adapters/) |
 | **AI 服务器** | 只需地址即可检查 [Ollama、vLLM、llama.cpp、ComfyUI 等 11 种程序](https://dorack.dev/docs/ai-servers/)。也可以登记 MCP 服务器。 |
+| **定时任务** | 证书续期或数据库导出[结束时发送信号](https://dorack.dev/docs/jobs/)，失败或没有收到信号时 Dorack 会通知你。 |
 
 ## 安装
 
