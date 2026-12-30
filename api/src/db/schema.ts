@@ -275,6 +275,8 @@ export const agentEnrollments = monitoring.table("agent_enrollments", {
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   agentId: uuid("agent_id").references(() => agents.id, { onDelete: "set null" }),
   usedAt: timestamp("used_at", { withTimezone: true }),
+  // Set when an AI got the code (ai-nodes/changes.ts). It ends with that connection.
+  changeId: uuid("change_id"),
 });
 
 // ── monitoring.usage ─────────────────────────────────────────────────

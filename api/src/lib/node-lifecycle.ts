@@ -9,6 +9,9 @@ export async function lockTopology(tx: Tx) {
   await tx.execute(sql`LOCK TABLE docs.runbooks IN SHARE MODE`);
 }
 
+/** For those who lock a connection and look at nodes after that: waits for lockTopology first, or each would wait for the other. */
+export const holdNodes = (tx: Pick<Tx, "execute">) => tx.execute(sql`LOCK TABLE inventory.nodes IN ROW SHARE MODE`);
+
 export async function linkedRunbooks(tx: Pick<Tx, "select">, ids: Set<string>) {
   if (!ids.size) return [];
   const docs = await tx.select({

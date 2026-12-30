@@ -330,6 +330,38 @@ try{
   await admin("/monitoring-off",{id,revision:used.revision});
   assert.deepEqual([await list(),(await watch()).policy],[[params.name],null]);
   assert.equal((await bookRpc(bt,"tools/call",{name:"list_servers",arguments:{}})).result.isError,true);
+  // Changing the nodes is a permission of its own as well. What is asked for waits for this person, and nobody else is told of it.
+  await sql`UPDATE auth.mcp_connections SET attempt_times='{}' WHERE id=${id}`;
+  const nodesOf=()=>admin("/nodes",{id}), blank=await nodesOf();
+  assert.deepEqual([blank.policy,blank.active,blank.nodes.map(n=>n.name).sort(),blank.history,(await admin("/changes")).open],[null,true,["private-a","private-b"],[],[]]);
+  const allowed={create:"direct",edit:"propose",delete:"off",install:"off",ip:false,uids:[uids[0]],install_options:{url:"",docker:false,processes:true,updates:true}},want={id,revision:blank.revision,policy:allowed,password};
+  await admin("/nodes-apply",{...want,password:"wrong"},403);
+  for(const wrong of [{uids:[rows[2].uid]},{uids:[],create:"off"},{install:"direct"},{create:"always"},{ip:"no"}]) await admin("/nodes-apply",{...want,policy:{...allowed,...wrong}},409);
+  await admin("/nodes-apply",{...want,revision:random()},409);
+  assert.deepEqual(await list(),[params.name]);
+  await admin("/nodes-apply",want);
+  assert.deepEqual(await list(),[params.name,"list_nodes","add_nodes","update_nodes","check_node_request"]);
+  const seen=await book("list_nodes");
+  assert.deepEqual(seen.nodes.map(n=>n.name),["private-a"]);
+  assert.deepEqual((await book("add_nodes",{request_id:"lab-request-1",mode:"direct",nodes:[{name:"made-by-ai",type:"vm",place:"private-a"}]})).nodes,[{name:"made-by-ai",state:"added"}]);
+  assert.deepEqual((await book("update_nodes",{request_id:"lab-request-2",mode:"propose",nodes:[{node:"private-a",version:seen.nodes[0].version,tags:["env:lab"]}]})).nodes,[{name:"private-a",state:"waiting_for_approval"}]);
+  const refused=(await bookRpc(bt,"tools/call",{name:"delete_nodes",arguments:{request_id:"lab-request-3",mode:"direct",nodes:[]}})).result;
+  assert.equal(refused.isError,true);
+  assert.doesNotMatch(refused.content[0].text,/private|runbook/);
+  assert.equal((await rpc(fresh.access_token,"tools/call",{name:"list_nodes",arguments:{}})).error.code,-32602);
+  const bell=await admin("/changes"),row=(await admin("")).rows.find(r=>r.id===id);
+  assert.deepEqual([bell.open.map(c=>[c.name,c.kind,c.change]),bell.news.map(n=>[n.kind,n.names]),row.nodesOn,row.nodeProposals],[[["private-a","edit",{tags:["env:lab"]}]],[["create",["made-by-ai"]]],true,1]);
+  await admin("/decide",{apply:[{id:bell.open[0].id}],reject:[]});
+  await admin("/decide",{apply:[{id:bell.open[0].id}],reject:[]},409);
+  assert.deepEqual((await sql`SELECT tags FROM inventory.nodes WHERE id='ss-a'`)[0].tags,["env:lab"]);
+  const did=await nodesOf();
+  assert.deepEqual(did.history.map(g=>[g.kind,g.state,g.undo,g.direct]),[["edit","applied",true,false],["create","applied",true,true]]);
+  await admin("/nodes-undo",{id,change:did.history[1].id});
+  await admin("/nodes-undo",{id,change:did.history[1].id},409);
+  assert.deepEqual([...await sql`SELECT archived_at IS NOT NULL AS gone FROM inventory.nodes WHERE name='made-by-ai'`],[{gone:true}]);
+  await admin("/nodes-off",{id,revision:did.revision});
+  assert.deepEqual(await list(),[params.name]);
+  console.log("ok: node permissions with the password, tools of their own, approval, history and undoing over the network");
   // It stays on while the token changes, and stops with everything else.
   await admin("/monitoring-apply",{...ask,revision:(await watch()).revision,policy:{...choice,events:true}});
   assert.equal((await list()).length,5);

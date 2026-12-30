@@ -225,6 +225,13 @@
       "when": 1798500000000,
       "tag": "0031_disk_alerts",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798510000000,
+      "tag": "0032_ai_nodes",
+      "breakpoints": true
     }
   ]
 }

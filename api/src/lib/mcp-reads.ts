@@ -168,6 +168,7 @@ async function readBound(c: Credential, isOpen: () => boolean) {
 
 export async function pruneMcpHistory() {
   await db.execute(sql`DELETE FROM auth.ai_book_calls WHERE at < now() - interval '30 days'`);
+  await db.execute(sql`DELETE FROM inventory.ai_changes WHERE decided_at < now() - interval '1 year'`);
   await db.execute(sql`DELETE FROM auth.ai_requests WHERE deadline <= clock_timestamp()`);
   await db.execute(sql`DELETE FROM auth.ai_rotations WHERE expires_at <= clock_timestamp()`);
   await db.execute(sql`DELETE FROM auth.mcp_reads WHERE request_id IN (
