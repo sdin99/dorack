@@ -237,6 +237,8 @@ try {
   const changed = await viewOf(clean.id), named = (await eventsOf(clean.id)).map(one => one.facts.program);
   assert.deepEqual([changed.name, changed.zone, changed.grace, new Set(named)], ["청소", "UTC", 30, new Set(["청소"])]);
   assert(Math.abs(changed.nextAt - Date.now() - HOUR) < MIN);
+  // This one now goes by the real clock, and early in the day the times below are ahead of it.
+  await call("/" + clean.id, 200, "PATCH", { paused: true });
   await call("/" + randomUUID(), 404, "PATCH", { name: "x" });
 
   // Every so often, counted from the end. One problem is told of once, however long it lasts.
