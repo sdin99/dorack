@@ -1,9 +1,9 @@
 ---
 title: Notifications
-description: How to receive messages about nodes, scheduled jobs and disks in Discord, Telegram, Microsoft Teams, ntfy, by email or with a webhook, and how to find out when Dorack itself stops.
+description: How to receive messages about nodes, scheduled jobs and disks in Discord, Telegram, Slack, Microsoft Teams, ntfy, by email or with a webhook, and how to find out when Dorack itself stops.
 ---
 
-Dorack can send a message to Discord, Telegram, Microsoft Teams, ntfy or by email when a node fails, a
+Dorack can send a message to Discord, Telegram, Slack, Microsoft Teams, ntfy or by email when a node fails, a
 [scheduled job](/docs/jobs/) fails or does not run, or a disk is running out of space. With a webhook, it can also pass
 this on to another program such as n8n. Other messengers are not supported yet.
 
@@ -11,7 +11,7 @@ When Dorack itself stops, it cannot send anything. To hear about that as well, l
 [send a signal to a service outside](#when-dorack-itself-stops).
 
 The Dorack server needs outgoing access to the place that receives the messages: `discord.com` for Discord,
-`api.telegram.org` for Telegram, and the address you enter for Microsoft Teams, ntfy and webhooks. For email, it
+`api.telegram.org` for Telegram, `hooks.slack.com` for Slack, and the address you enter for Microsoft Teams, ntfy and webhooks. For email, it
 connects to the SMTP server of the account that sends the mail, on port 587 or 465, or for Microsoft 365 to
 `login.microsoftonline.com` and `graph.microsoft.com` over HTTPS. None of them connects to
 Dorack.
@@ -63,6 +63,43 @@ chat ID** and enter the `@name` of a public channel or the chat ID. This also wo
 
 You can add several connections with the same token. Dorack cannot find the chat of a bot whose messages another
 program receives, so create a bot that only Dorack uses.
+
+## Connect a Slack channel
+
+Slack takes the messages through an app that you create in your workspace. The app needs no server and no
+listing in the Slack Marketplace.
+
+1. In Dorack, open **Settings → Notifications** and select **Slack**. If you already have a connection, select
+   **Add connection** first.
+2. Select **Create a Slack app**. Slack opens the form for a new app with its name and description filled in. Choose
+   your workspace and create the app.
+3. In the settings of the app, open **Incoming Webhooks** and turn on **Activate Incoming Webhooks**.
+4. Select **Add New Webhook to Workspace**, choose the channel and select **Authorize**. For a private channel, you
+   have to be a member of it.
+5. Copy the webhook URL, paste it under **Paste the URL you copied** in Dorack and select **Send test**. Check that the
+   message arrived in Slack. The test does not save anything.
+6. Choose a name, the message language and the nodes, then select **Connect**.
+
+If the form opens empty, choose **From scratch** and enter a name yourself. The
+[Slack documentation](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) describes each step.
+
+In some workspaces, an admin has to approve the app first. The free plan allows
+[10 apps](https://slack.com/help/articles/27204752526611-Feature-limitations-on-the-free-version-of-Slack) in a workspace, including
+the ones you create yourself.
+
+:::caution[Treat the webhook URL like a password]
+Anyone who knows this URL can post to the channel. Dorack stores it encrypted and does not show it again. If it leaks,
+remove the webhook in the settings of the app and add a new one. Slack also revokes URLs that it finds in public places.
+:::
+
+### Send to several channels
+
+Each URL belongs to one channel. For another channel, add a webhook to the same app and add another connection in Dorack.
+
+### Change the name and the picture
+
+The messages appear under the name of the app. Change its name and add a picture under **Basic Information → Display
+Information** in the settings of the app.
 
 ## Connect Microsoft Teams
 
@@ -409,6 +446,9 @@ Messages older than 24 hours are not sent.
 | Telegram refused this token. | The bot was deleted or its token was replaced. Dorack does not try again until you save a new token. |
 | The bot may not write there. | Unblock the bot in Telegram or add it to the group again. In a channel, the bot has to be an administrator. |
 | Another program uses this bot, so Dorack cannot find the chat. | Create a new bot or enter the chat ID. |
+| The webhook was deleted or can no longer be used. | Add a new webhook in the settings of the Slack app. Dorack does not try again until you save the new URL. |
+| The channel is archived. | Unarchive the channel in Slack, and Dorack continues by itself. Or save the URL of another channel. |
+| The workspace restricts posting to this channel. | Ask an admin of the Slack workspace whether apps may post there. Some workspaces restrict `#general`. |
 | The workflow was turned off or deleted. | Turn it on again in the Workflows app of Teams, or save the URL of a new one. Once it is on, Dorack continues by itself. |
 | Teams refused this URL. | Check that you copied the whole URL. If the template was for “specific people” or “people in an org”, use another template. |
 | Dorack may not publish to this topic. | Check the access token on the ntfy server and that its user may write to the topic. |
@@ -429,7 +469,7 @@ Messages older than 24 hours are not sent.
 | There is no mailbox with this address. | Check that the account has a mailbox, and enter the user name that the Microsoft 365 admin center shows as the email address. |
 | Dorack cannot reach Microsoft. | Check DNS and the firewall of the server for outgoing HTTPS to `login.microsoftonline.com` and `graph.microsoft.com`. |
 | The certificate of the server is not trusted. | Check whether it has expired. For a private authority, pass its CA certificate to the Dorack container with `NODE_EXTRA_CA_CERTS`. |
-| Could not reach Discord. Could not reach Telegram. | Check DNS and the firewall of the server for outgoing HTTPS to `discord.com` or `api.telegram.org`. |
+| Could not reach Discord. Could not reach Telegram. Could not reach Slack. | Check DNS and the firewall of the server for outgoing HTTPS to `discord.com`, `api.telegram.org` or `hooks.slack.com`. |
 | Could not reach Microsoft Teams. | Check DNS and the firewall of the server for outgoing HTTPS to the server in the workflow URL. |
 | Could not reach the ntfy server. Could not reach the Webhook server. | Check the address and the port. The Dorack container has to reach it, so `localhost` does not work. |
 | Could not reach the mail server. The mail server did not answer in time. | Check the firewall of the server for outgoing connections on port 587 or 465. Some cloud and internet providers block mail ports. |

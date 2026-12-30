@@ -35,7 +35,7 @@ Add your hosts, virtual machines, containers, shares and apps to the topology an
 ### One failure, one message
 
 When a server takes other things down with it, Dorack names the cause and lists the rest below it. You can receive
-this in Discord, Telegram, Microsoft Teams, ntfy or by email, or pass it to another program with a webhook.
+this in Discord, Telegram, Slack, Microsoft Teams, ntfy or by email, or pass it to another program with a webhook.
 
 ### Keep the fix next to the node
 

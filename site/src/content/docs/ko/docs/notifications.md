@@ -1,17 +1,17 @@
 ---
 title: 외부 알림
-description: 노드의 상태와 정기 작업, 디스크 용량 알림을 Discord, Telegram, Microsoft Teams, ntfy, 메일, Webhook으로 받고, Dorack이 멈췄을 때도 알림을 받는 방법.
+description: 노드의 상태와 정기 작업, 디스크 용량 알림을 Discord, Telegram, Slack, Microsoft Teams, ntfy, 메일, Webhook으로 받고, Dorack이 멈췄을 때도 알림을 받는 방법.
 ---
 
 노드에 장애가 발생하거나, [정기 작업](/ko/docs/jobs/)이 실패하거나 실행되지 않거나, 디스크 용량이 부족해지면 Discord,
-Telegram, Microsoft Teams, ntfy, 메일로 메시지를 보냅니다.
+Telegram, Slack, Microsoft Teams, ntfy, 메일로 메시지를 보냅니다.
 Webhook을 사용하면 n8n 같은 다른 프로그램에도 전달할 수 있습니다. 다른 메신저는 아직 지원하지 않습니다.
 
 Dorack 자체가 멈추면 메시지를 보낼 수 없습니다. 이때도 알림을 받으려면 [외부 서비스에 신호를 보내도록](#도락이-멈췄을-때)
 설정합니다.
 
-Dorack 서버에서 받는 곳으로 나가는 연결이 가능해야 합니다. Discord는 `discord.com`, Telegram은 `api.telegram.org`를
-사용하고, Microsoft Teams와 ntfy, Webhook은 직접 입력한 주소를 사용합니다. 메일은 보내는 계정의 SMTP 서버에 587이나 465
+Dorack 서버에서 받는 곳으로 나가는 연결이 가능해야 합니다. Discord는 `discord.com`, Telegram은 `api.telegram.org`,
+Slack은 `hooks.slack.com`을 사용하고, Microsoft Teams와 ntfy, Webhook은 직접 입력한 주소를 사용합니다. 메일은 보내는 계정의 SMTP 서버에 587이나 465
 포트로 연결합니다. Microsoft 365로 보내면 `login.microsoftonline.com`과 `graph.microsoft.com`에 HTTPS로 연결합니다.
 받는 곳에서 Dorack으로 들어오는 연결은 필요하지 않습니다.
 
@@ -60,6 +60,42 @@ Telegram에서는 봇이 메시지를 보냅니다. 개인 대화와 그룹, 채
 
 같은 토큰으로 연결을 여러 개 추가할 수 있습니다. 다른 프로그램이 메시지를 받고 있는 봇은 받을 곳을 자동으로
 찾을 수 없으므로 Dorack 전용 봇을 만드는 편이 좋습니다.
+
+## Slack 채널 연결
+
+Slack에서는 워크스페이스에 직접 만든 앱이 메시지를 받아 채널에 게시합니다. 앱을 실행할 서버나 Slack Marketplace 등록은
+필요하지 않습니다.
+
+1. Dorack에서 **설정 → 외부 알림**을 열고 **Slack**을 선택합니다. 이미 연결한 곳이 있으면 **연결 추가**를 먼저
+   누릅니다.
+2. **Slack 앱 만들기**를 누릅니다. 이름과 설명이 채워진 앱 만들기 화면이 열리면 워크스페이스를 고르고 앱을 만듭니다.
+3. 앱 설정의 **Incoming Webhooks**에서 **Activate Incoming Webhooks**를 켭니다.
+4. **Add New Webhook to Workspace**를 누르고 채널을 고른 뒤 **Authorize**를 누릅니다. 비공개 채널은 직접
+   참여하고 있어야 고를 수 있습니다.
+5. 웹후크 URL을 복사해 Dorack의 **복사한 URL 붙여넣기**에 넣고 **테스트 전송**을 누릅니다. Slack에 메시지가 왔는지
+   확인합니다. 테스트는 설정을 저장하지 않습니다.
+6. 이름과 메시지 언어, 대상 노드를 정하고 **연결**을 누릅니다.
+
+앱 만들기 화면이 비어 있으면 **From scratch**를 선택하고 이름을 직접 입력합니다. 화면별 설명은
+[Slack 문서](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/)에 있습니다.
+
+워크스페이스에 따라 관리자가 앱을 승인해야 할 수 있습니다. 무료 요금제에서는 직접 만든 앱을 포함해 워크스페이스마다
+[앱을 10개까지](https://slack.com/help/articles/27204752526611-Feature-limitations-on-the-free-version-of-Slack) 추가할 수 있습니다.
+
+:::caution[웹후크 URL은 비밀번호처럼 다룹니다]
+이 URL을 아는 사람은 누구나 그 채널에 메시지를 보낼 수 있습니다. Dorack은 URL을 암호화해 저장하고 다시 보여 주지
+않습니다. URL이 노출되었다면 앱 설정에서 웹후크를 삭제하고 새로 만듭니다. 공개된 곳에서 발견한 URL은 Slack이 직접
+폐기하기도 합니다.
+:::
+
+### 여러 채널로 받기
+
+URL 하나는 채널 하나에만 보냅니다. 다른 채널로도 받으려면 같은 앱에서 웹후크를 하나 더 만들고 Dorack에 연결을 추가합니다.
+
+### 이름과 아이콘 바꾸기
+
+메시지에는 앱의 이름이 표시됩니다. 앱 설정의 **Basic Information → Display Information**에서 이름을 바꾸고 아이콘을 추가할 수
+있습니다.
 
 ## Microsoft Teams 연결
 
@@ -387,6 +423,9 @@ IP 주소, 검사 대상 주소, 오류 원문, 런북 본문은 보내지 않�
 | Telegram이 이 토큰을 거부했습니다. | 봇이 삭제되었거나 토큰이 바뀌었습니다. 새 토큰을 저장할 때까지 다시 시도하지 않습니다. |
 | 봇이 이곳에 메시지를 보낼 수 없습니다. | Telegram에서 봇의 차단을 풀거나 그룹에 다시 추가합니다. 채널에서는 봇이 관리자여야 합니다. |
 | 다른 프로그램이 이 봇을 사용하고 있어 받을 곳을 찾을 수 없습니다. | 새 봇을 만들거나 채팅 ID를 직접 입력합니다. |
+| 웹후크가 삭제되었거나 사용할 수 없습니다. | Slack 앱 설정에서 웹후크를 새로 만듭니다. 새 URL을 저장할 때까지 다시 시도하지 않습니다. |
+| 받을 채널이 보관되었습니다. | Slack에서 채널 보관을 해제하면 자동으로 이어서 보냅니다. 다른 채널로 받으려면 그 채널의 URL을 저장합니다. |
+| 워크스페이스에서 이 채널에 보내는 것을 제한하고 있습니다. | Slack 관리자에게 앱이 이 채널에 메시지를 보낼 수 있는지 확인합니다. `#general`을 제한하는 워크스페이스도 있습니다. |
 | 워크플로가 꺼졌거나 삭제되었습니다. | Teams의 워크플로 앱에서 다시 켜거나 새로 만든 URL을 저장합니다. 다시 켜면 자동으로 이어서 보냅니다. |
 | Teams가 이 URL을 거부했습니다. | URL을 끝까지 복사했는지 확인합니다. 템플릿 이름에 '특정 사용자'나 '조직'이 들어 있으면 다른 템플릿으로 다시 만듭니다. |
 | 이 주제에 보낼 권한이 없습니다. | ntfy 서버에서 액세스 토큰과 그 사용자의 쓰기 권한을 확인합니다. |
@@ -407,7 +446,7 @@ IP 주소, 검사 대상 주소, 오류 원문, 런북 본문은 보내지 않�
 | 이 주소의 메일함을 찾을 수 없습니다. | 메일함이 있는 계정인지 확인하고, Microsoft 365 관리 센터에 표시되는 사용자 이름을 메일 주소로 입력합니다. |
 | Microsoft에 연결할 수 없습니다. | 서버의 DNS와 방화벽에서 `login.microsoftonline.com`과 `graph.microsoft.com`으로 나가는 HTTPS 연결을 확인합니다. |
 | 서버의 인증서를 신뢰할 수 없습니다. | 인증서가 만료되었는지 확인합니다. 사설 인증 기관을 사용하면 `NODE_EXTRA_CA_CERTS`로 Dorack 컨테이너에 CA 인증서를 지정합니다. |
-| Discord에 연결할 수 없습니다. Telegram에 연결할 수 없습니다. | 서버의 DNS와 방화벽에서 `discord.com`이나 `api.telegram.org`로 나가는 HTTPS 연결을 확인합니다. |
+| Discord에 연결할 수 없습니다. Telegram에 연결할 수 없습니다. Slack에 연결할 수 없습니다. | 서버의 DNS와 방화벽에서 `discord.com`, `api.telegram.org`, `hooks.slack.com`으로 나가는 HTTPS 연결을 확인합니다. |
 | Microsoft Teams에 연결할 수 없습니다. | 서버의 DNS와 방화벽에서 워크플로 URL의 서버로 나가는 HTTPS 연결을 확인합니다. |
 | ntfy 서버에 연결할 수 없습니다. Webhook 서버에 연결할 수 없습니다. | 주소와 포트를 확인합니다. Dorack 컨테이너 안에서 접근할 수 있는 주소여야 하므로 `localhost`는 사용할 수 없습니다. |
 | 메일 서버에 연결할 수 없습니다. 메일 서버가 제때 응답하지 않았습니다. | 서버의 방화벽에서 587이나 465 포트로 나가는 연결을 확인합니다. 클라우드 업체나 인터넷 회선에서 메일 포트를 막기도 합니다. |
