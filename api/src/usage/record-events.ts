@@ -1,6 +1,6 @@
 // Writes down what happened (events.ts).
 
-import { and, eq, inArray, notInArray, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { events, monitoringSettings, nodes, outages } from "../db/schema.js";
 import type { Opened } from "../notify/message.js";
@@ -32,7 +32,7 @@ export async function recordEvents(now: number) {
   ]);
   // A host may be back for days while something on it still fails.
   const known = await db.select({ id: events.id, markId: events.markId, outageId: events.outageId, startedAt: events.startedAt, endedAt: events.endedAt,
-    kind: events.kind, facts: events.facts }).from(events).where(and(notInArray(events.kind, [...JOB_KINDS]), or(sql`${events.endedAt} IS NULL OR ${events.endedAt} >= ${since}`,
+    kind: events.kind, facts: events.facts }).from(events).where(and(notInArray(events.kind, [...JOB_KINDS]), or(isNull(events.endedAt), sql`${events.endedAt} >= ${since}`,
     failures.length ? inArray(events.outageId, failures.map(row => row.id)) : undefined)));
   const uids = new Map(all.map(node => [node.id, node.uid]));
   const found = eventsFrom({ now, nodes: new Map(all.map(node => [node.uid, { name: node.name, parentUid: node.parentId ? uids.get(node.parentId) ?? null : null }])),
