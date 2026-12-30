@@ -60,7 +60,7 @@ test("an address and an app password are enough, and the next connection needs o
   await name.fill("e2e-내 메일");
   await save.click();
   const row = page.locator('[data-channel="e2e-내 메일"]');
-  await expect(row).toContainText("메일 · 노드 상태, 디스크 용량 · 모든 노드 · 전송 기록 없음");
+  await expect(row).toContainText("메일 · 노드 상태, 정기 작업, 디스크 용량 · 모든 노드 · 전송 기록 없음");
   expect(await saved(page, "e2e-내 메일")).toMatchObject({ kind: "mail", mail: { to: ["e2e@gmail.com"], zone: "Asia/Seoul" } });
   expect((await read(page)).mail).toEqual({ address: "e2e@gmail.com", ...google, user: "e2e@gmail.com" });
   expect(await (await page.request.get(api)).text()).not.toContain(secret);

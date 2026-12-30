@@ -86,7 +86,7 @@ type Entry = { title: string; url?: string };
 export function mailMessage(notice: Notice, lang: Lang, zone: string, name?: string): Message {
   const { tone, line, facts, lists, runbooks, url } = notice, disks = notice.rows, texts = textsOf(lang), { mail: t, open, runbooks: help } = texts;
   const title = notice.title.replace(/[\s\u0000-\u001f\u007f]+/g, " ").trim(), foot = t.foot(name);
-  const rows: [string, Entry[]][] = disks ? disks.map(({ name, text, more }) => [name, [{ title: text }, ...(more ? [{ title: more }] : [])]]) : tone === "info" ? [] : facts.recoveredAt === null
+  const rows: [string, Entry[]][] = notice.table ? notice.table.map(([label, value]) => [label, [{ title: typeof value === "number" ? moment(value, lang, zone) : value }]]) : disks ? disks.map(({ name, text, more }) => [name, [{ title: text }, ...(more ? [{ title: more }] : [])]]) : tone === "info" ? [] : facts.recoveredAt === null
     ? [[t.start, [{ title: moment(facts.since, lang, zone) }]], ...(facts.reason ? [[t.cause, [{ title: facts.reason.text }]] as [string, Entry[]]] : [])]
     : [[t.back, [{ title: moment(facts.recoveredAt, lang, zone) }]], [wordsFor(texts, facts.reason?.code).downLabel, [{ title: duration(facts.recoveredAt - facts.since, lang) }]]];
   for (const { title, names } of lists) {

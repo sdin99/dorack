@@ -1,11 +1,11 @@
 ---
 title: Notifications
-description: How to receive messages about nodes and disks in Discord, Telegram, Microsoft Teams, ntfy, by email or with a webhook, and how to find out when Dorack itself stops.
+description: How to receive messages about nodes, scheduled jobs and disks in Discord, Telegram, Microsoft Teams, ntfy, by email or with a webhook, and how to find out when Dorack itself stops.
 ---
 
-Dorack can send a message to Discord, Telegram, Microsoft Teams, ntfy or by email when a node fails or a disk is
-running out of space. With a webhook, it can also pass this on to another program such as n8n. Other messengers
-are not supported yet.
+Dorack can send a message to Discord, Telegram, Microsoft Teams, ntfy or by email when a node fails, a
+[scheduled job](/docs/jobs/) fails or does not run, or a disk is running out of space. With a webhook, it can also pass
+this on to another program such as n8n. Other messengers are not supported yet.
 
 When Dorack itself stops, it cannot send anything. To hear about that as well, let it
 [send a signal to a service outside](#when-dorack-itself-stops).
@@ -280,17 +280,18 @@ Dorack sends one request for each message. Every request has the same fields, in
 
 | Field | Content |
 | --- | --- |
-| `event` | `outage`, `recovery`, `disk_low` (a disk is running out of space), `disk_recovered` (it has room again) or `test` |
-| `id` | The ID of the message. A recovery has the same value as its outage, and `disk_recovered` the same as its `disk_low`. |
+| `event` | `outage`, `recovery`, `disk_low` (a disk is running out of space), `disk_recovered` (it has room again), `job_failed`, `job_missed` (a job was not completed in time), `job_recovered` (it was completed again) or `test` |
+| `id` | The ID of the message. A recovery has the same value as its outage, `disk_recovered` the same as its `disk_low`, and `job_recovered` the same as the message about the job before it. |
 | `title`, `text` | A title and a text in the language you chose. You can pass them on to a messenger as they are. |
-| `node` | The node that caused the failure, or the one with the disk. If a program on it failed, `program` has the name. |
-| `reason` | Why it failed. `code` is the same in every language. `null` if the reason is unknown, and for disks. |
-| `since`, `recoveredAt` | When the failure or the lack of space started and ended, in UTC. `recoveredAt` is `null` until then. |
+| `node` | The node that caused the failure, or the one with the disk or the job. If a program on it failed, `program` has the name. |
+| `reason` | Why it failed. `code` is the same in every language. For a job that sent an exit code, `code` is `exit`. `null` if the reason is unknown, for disks and for `job_missed`. |
+| `since`, `recoveredAt` | When the failure, the lack of space or the trouble with a job started and ended, in UTC. `recoveredAt` is `null` until then. |
 | `others` | The nodes that failed along with it, or in a recovery the nodes that recovered with it. |
 | `remaining` | The nodes that are still failing when a recovery is sent. |
 | `runbooks` | The runbooks linked to the node that caused it. Empty in a recovery. |
 | `disks` | The disks that a message about disks is about. Empty in the others. |
-| `url` | The address of the node in Dorack. For disks, the address of the server on the monitoring page. `null` if **Dorack address** is empty, and so is `url` of the runbooks. |
+| `job` | Only in messages about scheduled jobs |
+| `url` | The address of the node in Dorack. For a job, the address of the job. For disks, the address of the server on the monitoring page. `null` if **Dorack address** is empty, and so is `url` of the runbooks. |
 
 Each entry of `disks` looks like this:
 
@@ -300,6 +301,12 @@ Each entry of `disks` looks like this:
 
 `fullAt` is an **estimate** of when the disk will be full, or `null` if there is none. `system` is `true` for the system disk.
 `path` is `null` if the agent reports only one disk, and `freeGb` is `null` if the size of the disk is unknown.
+
+`job` looks like this. `problem` is `failed` or `missed`, and `exitCode` is `null` if the job sent none.
+
+```json
+{ "id": "8d1f…", "name": "Database dump", "problem": "failed", "exitCode": 1, "dueAt": "2026-12-29T17:00:00.000Z", "graceMinutes": 60 }
+```
 
 The other program has to answer with a 2xx status within 10 seconds. Otherwise Dorack sends the request again,
 so the same request can arrive twice. Requests with the same `event` and `id` are the same request. The
@@ -314,11 +321,13 @@ receives.
 | Item | Content |
 | --- | --- |
 | Node status | Failures and recoveries of nodes |
+| Scheduled jobs | [Jobs that fail or are not completed in time](/docs/jobs/#alerts), and jobs that are completed again |
 | Disk space | [Disks that are running out of space](#when-a-message-about-disks-is-sent), and disks that have room again |
 | Weekly report, monthly report | Only for email connections |
 
-A new connection starts with node status and disk space selected. One that you created in version 0.17 or earlier
-keeps receiving what it received before. To hear about disks as well, select **Disk space** under **Edit**.
+A new connection starts with node status, scheduled jobs and disk space selected. When you update to version 0.20,
+scheduled jobs are added to the connections that receive the node status. A connection that you created in version 0.17
+or earlier gets no messages about disks until you select **Disk space** under **Edit**.
 
 ## Choose nodes for a connection
 
@@ -376,6 +385,8 @@ you select disk space for a connection, it also receives one message about disks
   it failed
 - The names of the nodes that failed or recovered along with it
 - The titles of up to three runbooks linked to the node that caused it, incident runbooks first
+
+A message about a scheduled job has the name of its node and of the job, when it was due or failed, and the exit code.
 
 A message about disks has the name of the server and, for each disk, its path, how full it is, how much is left and
 the date on which it is estimated to be full.

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { ApiAlert, ChannelView, Notifications } from "@/lib/data-source/api";
+import type { ApiAlert, ChannelView, Job, Notifications } from "@/lib/data-source/api";
 import { ReadNotice } from "@/components/ReadNotice";
 import { useDorack } from "@/lib/data-source/DorackData";
 import type { BellNotice } from "@/lib/data-source/summary-keys";
@@ -8,6 +8,7 @@ import { timeLeft } from "@/lib/tls-time";
 import { checkMessage } from "@/lib/check-message";
 import { channelError, messengerName } from "@/lib/channel-error";
 import type { secretEnds } from "@/lib/mail-services";
+import { useJobText } from "@/features/jobs/text";
 import { program } from "@/features/lab/node-detail-schema";
 import { aiRequests, type AiChange, type AiNews } from "@/features/ai-changes/data";
 import { dockerDown } from "../../../../api/src/agents/policy";
@@ -38,14 +39,16 @@ function Signal({ tone }: { tone: Tone }) {
   </svg>;
 }
 
-export function AlertsOverlay({ notice, channels, mailEnds, version, ai, failed, checking, retry, onPick, onSettings, onChannels, onRequest, onChanges, onClose }: {
+export function AlertsOverlay({ jobs, onJob, notice, channels, mailEnds, version, ai, failed, checking, retry, onPick, onSettings, onChannels, onRequest, onChanges, onClose }: {
   ai?: { open: AiChange[]; news: AiNews[] }; onRequest: (key: string) => void; onChanges: (connection: string) => void;
-  checking: boolean; retry: () => void;
+  /** Those that went wrong. */
+  jobs: Job[]; onJob: (job: Job) => void; checking: boolean; retry: () => void;
   notice?: BellNotice | null; failed: boolean; onPick: (id: string) => void;
   channels: ChannelView[]; mailEnds: ReturnType<typeof secretEnds>; version?: Notifications["version"]; onSettings: () => void; onChannels: () => void; onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const { ALERTS, OUTAGES, NODES, alertsRead } = useDorack();
+  const { trouble } = useJobText();
   const [unfolded, setUnfolded] = useState<string[]>([]);
   const panel = useRef<HTMLDivElement>(null);
   const focusClose = () => panel.current?.querySelector<HTMLButtonElement>("header button")?.focus();
@@ -90,6 +93,9 @@ export function AlertsOverlay({ notice, channels, mailEnds, version, ai, failed,
       tone: a.closedAt || a.paused || kind === "ended" ? "muted" : a.severity,
       pick: a.target ? () => onPick(a.target!) : undefined });
   }
+
+  for (const job of jobs) groups.open.push({ id: "job/" + job.id, testId: "job-notice", at: job.troubleSince!, tone: job.state === "failed" ? "err" : "warn", pick: () => onJob(job),
+    title: [job.nodeName, t(`monitoring.what.${job.state === "failed" ? "jobFailed" : "jobMissed"}Of`, { job: job.name })].join(" · "), detail: trouble(job) });
 
   if (notice) {
     const { kind, at, remaining, paused } = notice;
@@ -147,7 +153,7 @@ export function AlertsOverlay({ notice, channels, mailEnds, version, ai, failed,
       {failed && <div className="read-notice" role="alert">{t("tls.unknown")}
         <button disabled={checking} onClick={() => refresh(retry)}>{t("readState.retry")}</button>
       </div>}
-      {!alertsRead.failed && !alertsRead.pending && !ALERTS.length && !notice && !channels.length && !mailEnds && !version?.newer && !groups.ai.length && !ai?.news.length && !failed && !checking && <p className="alert-empty">{t("alerts.empty")}</p>}
+      {!alertsRead.failed && !alertsRead.pending && !ALERTS.length && !jobs.length && !notice && !channels.length && !mailEnds && !version?.newer && !groups.ai.length && !ai?.news.length && !failed && !checking && <p className="alert-empty">{t("alerts.empty")}</p>}
       {(["open", "ai", "paused", "info", "history"] as const).map(group => groups[group].length > 0 &&
         <section key={group} data-alert-group={group}>
           <h3>{t("alerts." + group)}{group !== "history" && group !== "info" && <span>{groups[group].length}</span>}</h3>

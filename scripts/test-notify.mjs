@@ -392,7 +392,7 @@ for (const wrong of ["", "null", "{}", JSON.stringify({ ...flow, header: { name:
 const sent = webhookBody(noticeOf(ko, "o1", opened, undefined, later), "ko");
 assert.deepEqual(sent, { event: "outage", id: "o1", title: "pve-01 연결 끊김", text: "2분 전부터 · 에이전트 연결 끊김\n함께 실패한 노드 2개: media-vm, db-vm",
   node: { id: "pve 01", name: "pve-01", tags: ["core"], program: null }, reason: { code: "agentLost", text: "에이전트 연결 끊김" }, since: "2025-12-25T05:22:00.000Z", recoveredAt: null,
-  others: [{ name: "media-vm" }, { name: "db-vm" }], remaining: [], runbooks: [{ title: "서버가 응답하지 않을 때", url: "https://dorack.example.com/runbooks/host-down" }], disks: [], url: "https://dorack.example.com/?node=pve%2001" });
+  others: [{ name: "media-vm" }, { name: "db-vm" }], remaining: [], runbooks: [{ title: "서버가 응답하지 않을 때", url: "https://dorack.example.com/runbooks/host-down" }], disks: [], job: null, url: "https://dorack.example.com/?node=pve%2001" });
 const back = webhookBody(noticeOf(english, "o1", opened, done), "en"), trial = webhookBody(testNotice("ko"), "ko");
 assert.deepEqual([back.event, back.id, back.recoveredAt, back.others, back.remaining, back.runbooks, back.url], ["recovery", "o1", "2025-12-25T06:27:00.000Z", [{ name: "media-vm" }], [{ name: "db-vm" }], [], null]);
 assert.equal(trial.event, "test");

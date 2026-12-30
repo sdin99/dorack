@@ -1,0 +1,54 @@
+/* The rows and the window are those of the checks, in lab/Monitoring.css. */
+.job-dot { flex: none; box-sizing: border-box; width: 8px; height: 8px; border-radius: 50%; background: var(--tone); }
+.node-monitor-row > .job-dot { margin: 0 8px; }
+[data-state=waiting] > .job-dot { background: none; border: 1.5px solid var(--fg-3); }
+.job-link { color: var(--accent); font-size: 13px; }
+.node-monitor .jobs header button { justify-content: flex-end; padding: 0; text-align: right; }
+
+.job-form { display: grid; gap: 18px; font-size: 13px; color: var(--fg-2); }
+.job-form label, .job-form > div:not(.job-when), .job-when > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; align-content: start; }
+.job-when { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+/* The time below a weekday or a date has the row to itself, and so has a line of cron with its choice. */
+.job-when > div:has(+ label > .nf-input--mono), .job-when > label:nth-child(3), .job-when > label:has(.nf-input--mono), .job-when > small { grid-column: 1 / -1; }
+.job-when > small:empty { display: none; }
+.job-form small, .job-signal small { color: var(--fg-3); font-size: 13px; line-height: 20px; word-break: keep-all; overflow-wrap: anywhere; }
+.job-form .job-wrong { color: var(--err); }
+.job-form .nf-input--mono { font-size: 14px; }
+
+.job-signal { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; word-break: keep-all; overflow-wrap: anywhere; }
+.check-settings .job-signal p { color: var(--fg-2); }
+.check-settings .job-signal .agent-warning { color: var(--warn); }
+.job-signal .settings-seg { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; }
+.job-signal > label:not([class]) { display: grid; gap: 6px; font-size: 13px; color: var(--fg-2); }
+.job-signal pre {
+  margin: 0; padding: 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg); color: var(--fg-1);
+  font: 12px/1.65 var(--mono); font-variant-ligatures: none; white-space: pre-wrap; word-break: normal; overflow-wrap: anywhere; user-select: all;
+}
+.job-signal pre i { font-style: normal; color: var(--fg-3); }
+.job-signal .agent-docker { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; }
+.job-signal .agent-actions { align-items: center; gap: 12px; }
+.job-signal [role=status] { font-size: 13px; color: var(--fg-3); }
+.job-signal .job-wait { display: flex; gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); font-size: 14px; color: var(--fg-1); }
+.job-wait .job-dot { margin-top: 7px; }
+.job-wait small { display: block; margin-top: 2px; }
+
+.job-facts { display: grid; gap: 4px; margin: 0; }
+.job-facts div { display: grid; grid-template-columns: minmax(92px, 30%) minmax(0, 1fr); gap: 8px; }
+.job-facts dt { color: var(--fg-3); }
+.job-facts dd { margin: 0; overflow-wrap: anywhere; }
+.job-runs { margin: 8px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--border); }
+.job-runs li { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; gap: 0 12px; align-items: center; min-height: 40px; padding: 6px 0; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+/* Not every run says when it began. */
+.job-runs[data-took] li { grid-template-columns: 8px minmax(0, 1fr) auto 56px; }
+.job-runs em { font-style: normal; font-size: 13px; color: var(--tone); text-align: right; }
+.job-runs li:is([data-state=ok], [data-state=waiting], [data-state=maintenance]) em { color: var(--fg-3); }
+.job-runs small { display: block; font-size: 12px; line-height: 16px; color: var(--fg-3); }
+.job-runs em + span { text-align: right; font-size: 13px; color: var(--fg-3); }
+
+.job-list ul { grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); }
+.job-list small { font-size: 13px; color: var(--fg-3); }
+@media (max-width: 1023px) {
+  .job-form .nf-input--mono { font-size: 16px; }
+  .job-link { min-height: 44px; }
+  .job-acts .nf-btn { padding-inline: 12px; }
+}

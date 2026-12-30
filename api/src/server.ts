@@ -8,6 +8,7 @@ import { ensureAdminUser } from "./lib/bootstrap.js";
 import { runMigrations } from "./db/migrate.js";
 import { startCollector, stopCollector } from "./health/collector.js";
 import { startAgentMonitor, stopAgentMonitor } from "./agents/monitor.js";
+import { startJobs, stopJobs } from "./jobs/runtime.js";
 import { startPulse, stopPulse } from "./notify/pulse.js";
 import { startNotifier, stopNotifier } from "./notify/runtime.js";
 import { startVersionCheck, stopVersionCheck } from "./notify/version.js";
@@ -31,6 +32,7 @@ import { runbooksRoutes } from "./routes/runbooks.js";
 import { alertsRoutes } from "./routes/alerts.js";
 import { monitoringRoutes } from "./routes/monitoring.js";
 import { usageRoutes } from "./routes/usage.js";
+import { jobsRoutes } from "./routes/jobs.js";
 import { notificationsRoutes } from "./routes/notifications.js";
 import { inventoryRoutes } from "./routes/inventory.js";
 import { eventsRoutes } from "./routes/events.js";
@@ -55,8 +57,8 @@ app.use("*", summaryApi);
 app.use("/internal/mcp/*", async c => c.body(null, 404, { "Cache-Control": "no-store" }));
 const requestLog = logger();
 // Hono's default formatter includes the raw query string. Every agent reports
-// every few seconds, which would bury the rest.
-app.use("*", (c, next) => c.req.url.includes("?") || c.req.path === "/api/agent/report" ? next() : requestLog(c, next));
+// every few seconds, which would bury the rest. The address of a job is a secret.
+app.use("*", (c, next) => c.req.url.includes("?") || c.req.path === "/api/agent/report" || c.req.path.startsWith("/api/agent/job/") ? next() : requestLog(c, next));
 
 // Same-origin in practice (Vite proxy / Traefik). credentials:true so the
 // session cookie is allowed. Reflective CORS + credentials is a CSRF
@@ -79,7 +81,7 @@ app.use("/api/*", cors({
 // ── public routes ──
 app.get("/api/health", (c) => c.json({ status: "ok" }));
 app.route("/api/auth", authRoutes); // login/logout public; /me self-guards
-app.route("/api/agent", agentRoutes); // hosts, by one-time code or signature
+app.route("/api/agent", agentRoutes); // hosts and their jobs, by one-time code, signature or an address of their own
 
 // ── auth gate ── ORDER MATTERS: everything mounted below requires a valid
 // session. New data routes MUST be added after this line.
@@ -95,6 +97,7 @@ app.route("/api/topology", topologyRoutes);
 app.route("/api/runbooks", runbooksRoutes);
 app.route("/api/alerts", alertsRoutes);
 app.route("/api/usage", usageRoutes);
+app.route("/api/jobs", jobsRoutes);
 app.route("/api/monitoring", monitoringRoutes);
 app.route("/api/notifications", notificationsRoutes);
 app.route("/api/inventory", inventoryRoutes);
@@ -176,6 +179,7 @@ serve({ fetch: app.fetch, port, serverOptions: { keepAliveTimeout: 125_000 } }, 
   console.log(`[api] listening on :${info.port}`);
   startCollector(); // begin health polling; no-op if DORACK_HEALTH_ENABLED=false
   startAgentMonitor(); // hosts that report by themselves
+  startJobs(); // renewals, dumps and the like that say when they are done
   startNotifier(); // groups failures by cause and sends them to the channels
   startPulse(); // tells a service outside that all of this runs, if one is set up
   startVersionCheck(); // asks GitHub once a day, only if switched on
@@ -195,7 +199,7 @@ for (const sig of ["SIGINT", "SIGTERM"] as const) {
     stopNotifier();
     stopGitBackground();
     // A database that is gone must not hold up the exit.
-    await Promise.race([stopUsage(), new Promise(done => setTimeout(done, 3_000))]);
+    await Promise.race([Promise.all([stopUsage(), stopJobs()]), new Promise(done => setTimeout(done, 3_000))]);
     await stopWatcher();
     process.exit(0);
   });

@@ -104,7 +104,7 @@ monitoringRoutes.route("/", reportRoutes);
 
 async function settings() {
   const [size] = await db.execute<{ bytes: string; oldest: string | null; servers: number }>(sql`SELECT
-    (SELECT sum(pg_total_relation_size(('monitoring.' || name)::regclass)) FROM unnest(ARRAY['usage', 'disks', 'disk_usage', 'processes', 'marks', 'events', 'reports']) name)::text AS bytes,
+    (SELECT sum(pg_total_relation_size(('monitoring.' || name)::regclass)) FROM unnest(ARRAY['usage', 'disks', 'disk_usage', 'processes', 'marks', 'events', 'reports', 'jobs', 'job_runs', 'job_deliveries']) name)::text AS bytes,
     (SELECT least((SELECT min(at) FROM monitoring.usage), (SELECT min(started_at) FROM monitoring.events)))::text AS oldest,
     (SELECT count(DISTINCT node_uid) FROM monitoring.usage WHERE step = 1 AND at >= now() - interval '1 hour')::int AS servers`);
   return { keepDays: await keepDays(), reports: await reportSettings(), choices: KEEP_CHOICES, bytes: Number(size.bytes), oldest: size.oldest ? Date.parse(size.oldest) : null, servers: size.servers };

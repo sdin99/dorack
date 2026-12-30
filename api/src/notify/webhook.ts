@@ -40,9 +40,10 @@ const named = (names: string[]) => names.map(name => ({ name }));
 /** Every field is always there, also in a test, so a program can be set up with it. */
 export function webhookBody(notice: Notice, lang: Lang) {
   const { id, tone, title, facts, runbooks, url } = notice;
-  return { event: facts.disks && tone === "ok" ? "disk_recovered" : events[tone], id, title, text: plainText(notice, lang, 4000), node: facts.node, reason: facts.reason, since: iso(facts.since), recoveredAt: iso(facts.recoveredAt),
+  const { job } = facts, event = job ? tone === "ok" ? "job_recovered" : "job_" + job.problem : facts.disks && tone === "ok" ? "disk_recovered" : events[tone];
+  return { event, id, title, text: plainText(notice, lang, 4000), node: facts.node, reason: facts.reason, since: iso(facts.since), recoveredAt: iso(facts.recoveredAt),
     others: named(facts.others), remaining: named(facts.remaining), runbooks: runbooks.map(({ title, url }) => ({ title, url: url ?? null })),
-    disks: (facts.disks ?? []).map(disk => ({ ...disk, fullAt: iso(disk.fullAt) })), url: url ?? null };
+    disks: (facts.disks ?? []).map(disk => ({ ...disk, fullAt: iso(disk.fullAt) })), job: job ? { ...job, dueAt: iso(job.dueAt) } : null, url: url ?? null };
 }
 
 export async function sendWebhook({ url, header }: WebhookTarget, body: object): Promise<{ ok: true; status: number } | Failure> {

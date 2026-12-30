@@ -3,8 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { checkMessage } from "@/lib/check-message";
-import { fetchEvents } from "@/lib/data-source/api";
+import { fetchEvents, type Job } from "@/lib/data-source/api";
 import { useDorack } from "@/lib/data-source/DorackData";
+import { useJobText } from "@/features/jobs/text";
 import { checkInfo } from "@/features/lab/Monitoring";
 import { checkName, program } from "@/features/lab/node-detail-schema";
 import { checksOf, type Attention, type LabNode, type Nodes, type Server } from "./live";
@@ -20,8 +21,8 @@ function Items({ items, limit }: { items: { key: string; tone?: "err" | "warn"; 
     {shown.length < items.length && <button type="button" className="mon-link" onClick={() => setAll(true)}>{t("monitoring.more", { count: items.length - shown.length })}</button>}</>;
 }
 
-export function AttentionList({ items, servers, onPick }: { items: Attention[]; servers: Server[]; onPick: (nodeId: string) => void }) {
-  const { t } = useTranslation(), { NODES } = useDorack(), { date, lasted, since } = useWhen();
+export function AttentionList({ items, servers, onPick, onJob }: { items: Attention[]; servers: Server[]; onPick: (nodeId: string) => void; onJob: (job: Job) => void }) {
+  const { t } = useTranslation(), { NODES } = useDorack(), { date, lasted, since } = useWhen(), { trouble } = useJobText();
   const machines = new Map(servers.map(server => [server.id, server]));
   const nameOf = ({ nodeId, checkKey }: { nodeId: string; checkKey: string }) =>
     [NODES[nodeId]?.name ?? nodeId, checkKey !== "infra" && (program(NODES[nodeId], checkKey)?.name ?? checkKey)].filter(Boolean).join(" ");
@@ -31,7 +32,8 @@ export function AttentionList({ items, servers, onPick }: { items: Attention[]; 
     return t("monitoring.also", { names: others.length <= NAMED ? others.map(nameOf).join(", ")
       : [hosts > 0 && t("monitoring.servers", { count: hosts }), services > 0 && t("monitoring.services", { count: services })].filter(Boolean).join(", ") });
   }
-  function why({ what, since: from, disks, message }: Attention) {
+  function why({ what, since: from, disks, message, job }: Attention) {
+    if (job) return trouble(job);
     if (what === "lost") return t("monitoring.why.lost", { time: lasted(Date.now() - from!) });
     if (what === "failed") return checkMessage(t, message);
     if (!disks) return t("monitoring.why." + what);
@@ -42,8 +44,8 @@ export function AttentionList({ items, servers, onPick }: { items: Attention[]; 
   return <section className="mon-attention" data-testid="attention">
     <h3>{t("monitoring.attention")}{items.length > 0 && <span>{items.length}</span>}</h3>
     {!items.length ? <p className="mon-quiet">{t("monitoring.nothing")}</p> : <Items limit={ROWS} items={items.map(item => ({ key: item.key, tone: item.tone, name: item.name,
-      what: item.checkKey ? t("monitoring.what.failedApp", { program: program(NODES[item.nodeId], item.checkKey)?.name ?? item.checkKey }) : [t("monitoring.what." + item.what, { value: Math.round(item.value ?? 0) }), item.disks?.[0].name].filter(Boolean).join(" · "),
-      when: item.since === null ? "" : since(item.since), note: [why(item), also(item.others)].filter(Boolean).join(" · "), pick: () => onPick(item.nodeId) }))} />}
+      what: item.job ? t(`monitoring.what.${item.what}Of`, { job: item.job.name }) : item.checkKey ? t("monitoring.what.failedApp", { program: program(NODES[item.nodeId], item.checkKey)?.name ?? item.checkKey }) : [t("monitoring.what." + item.what, { value: Math.round(item.value ?? 0) }), item.disks?.[0].name].filter(Boolean).join(" · "),
+      when: item.since === null ? "" : since(item.since), note: [why(item), also(item.others)].filter(Boolean).join(" · "), pick: () => item.job ? onJob(item.job) : onPick(item.nodeId) }))} />}
   </section>;
 }
 

@@ -12,6 +12,12 @@ export const ko: Words = {
     system: "시스템 디스크", used: (percent: string) => percent + " 사용", left: (size: string) => size + " 남음",
     full: (day: string) => day + "쯤 가득 찰 것으로 예상합니다.",
   },
+  jobs: {
+    failed: (server: string, job: string) => `${server} · '${job}' 실패`, missed: (server: string, job: string) => `${server} · '${job}' 신호 없음`, done: (server: string, job: string) => `${server} · '${job}' 완료`,
+    code: (code: string) => "종료 코드 " + code, asked: "작업이 실패 신호를 보냄", due: "{{time}} 예정", silent: (time: string) => `${time} 안에 완료 신호가 오지 않았습니다.`,
+    after: { failed: (time: string) => `실패한 지 ${time} 만에 완료`, missed: (time: string) => `완료 기한이 지난 지 ${time} 만에 완료` },
+    labels: { failed: "실패", reason: "이유", due: "예정", grace: "완료 기한", done: "완료", took: { failed: "실패부터 완료까지", missed: "기한부터 완료까지" } },
+  },
   test: ["테스트 알림", "알림을 이곳으로 보냅니다.", "예시 노드"],
   quiet: (days: number) => ["연결 확인", `${days}일 동안 보낸 알림이 없어 연결이 작동하는지 확인했습니다. 필요한 조치는 없습니다.`],
   mail: {
@@ -61,7 +67,8 @@ export const ko: Words = {
     began: (when: string, time: string) => `${when}에 시작해 ${time} 뒤에 정상으로 돌아왔습니다.`, restarted: "그 사이에 서버를 다시 시작했습니다.",
     inAll: (time: string, when: string) => `모두 합쳐 ${time}이고 마지막은 ${when}입니다.`, last: (when: string) => `마지막은 ${when}입니다.`,
     also: "함께 실패", andOthers: (n: number) => `그 밖의 노드 ${n}개`, cause: "원인 후보", sure: "확인됨", likely: "가능성",
-    what: { lost: "연결 끊김", stopped: "정상 종료", quit: "에이전트 중지", failed: "검사 실패", boot: "재부팅", maintenance: "점검" }, failedApp: (program: string) => program + " 검사 실패",
+    what: { lost: "연결 끊김", stopped: "정상 종료", quit: "에이전트 중지", failed: "검사 실패", boot: "재부팅", maintenance: "점검", jobFailed: "정기 작업 실패", jobMissed: "정기 작업 신호 없음" }, failedApp: (program: string) => program + " 검사 실패",
+    jobs: { jobFailed: (job: string) => `'${job}' 실패`, jobMissed: (job: string) => `'${job}' 신호 없음` },
     causes: { above: "다른 노드의 영향", stopped: "정상 종료", agent: "에이전트만 멈춤", oom: "메모리 부족으로 종료됨", killed: "강제 종료됨", asked: "종료 요청으로 멈춤", crashed: "프로그램이 오류로 종료됨",
       memory: "메모리 부족", disk: "디스크 가득 참", cpu: "CPU 과부하", shared: "네트워크나 전원 문제", reboot: "예고 없는 재부팅" },
     planned: "계획한 작업", outage: "장애", counted: (what: string, n: number) => `${what} ${n}`,
@@ -108,5 +115,6 @@ export const ko: Words = {
     containerExited: "컨테이너 중지됨 (종료 코드 {{value}})",
     containerGone: "컨테이너를 찾을 수 없음",
     dockerDown: "Docker 데몬 응답 없음",
+    exit: "종료 코드 {{value}}",
   },
 };

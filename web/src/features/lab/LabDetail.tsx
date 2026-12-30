@@ -26,6 +26,7 @@ import { newDuplicate, serviceType } from "../../../../api/src/lib/service-softw
 import { Dropdown } from "@/components/Dropdown";
 import { TagsEditor } from "./TagsEditor";
 import { Glyph, InfraTypeDialog } from "./InfraTypeDialog";
+import { useJobPanel } from "@/features/jobs/Jobs";
 import { CheckRow, Monitoring, infraLabel, useCheckEditor, checkInfo } from "./Monitoring";
 import { useLiveNode } from "./agent";
 import { SmallUsage, UsageDialog, hasHistory, useUsage } from "./Usage";
@@ -1317,7 +1318,7 @@ export function NodeDetail({ guard, activeTags, onToggleFilter, branch, onBranch
   const { t, i18n } = useTranslation();
   const { NODES, RUNBOOKS, runbookLoading, runbookError, retryRunbooks, EDGES, archivedNodes, updateNode, renameNode } = useDorack();
   const node = useLiveNode(NODES[nodeId]);
-  const checkEditor = useCheckEditor(node);
+  const checkEditor = useCheckEditor(node), jobPanel = useJobPanel(node);
 
   // ★ All hooks must run unconditionally before any early return — otherwise
   // a node transition (idAuto ↔ normal, or missing → present) changes the
@@ -1405,8 +1406,8 @@ export function NodeDetail({ guard, activeTags, onToggleFilter, branch, onBranch
       {tab === "children" && canBrowse && <BranchList
         rows={descendantRows(NODES, node.id, platformOnly)} nodes={NODES}
         branch={branch} onChange={onBranchChange} onPick={onBranchPick} />}
-      {checkEditor.dialog}
-      {tab === "monitor" && <Monitoring key={"monitor:" + noteId} node={node} onOpen={checkEditor.open} />}
+      {checkEditor.dialog}{jobPanel.panel}
+      {tab === "monitor" && <Monitoring key={"monitor:" + noteId} node={node} onOpen={checkEditor.open} onJob={jobPanel.open} />}
       {tab === 'summary' && <>
         {(failures.length > 0 || issues.length > 0) && (
           <section className="nd-warn nd-overview-alert">

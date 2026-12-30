@@ -64,6 +64,7 @@ ClaudeやCodexをMCPで接続します。共有するノードと期間を決め
 | **エージェントを入れられない機器** | TCPとHTTPで応答を確認します。 |
 | **プラットフォーム** | [Kubernetes、Proxmox VE、PostgreSQL、CloudNativePG、node_exporter](https://dorack.dev/docs/adapters/) |
 | **AIサーバー** | [Ollama、vLLM、llama.cpp、ComfyUIなど11種類](https://dorack.dev/docs/ai-servers/)をアドレスだけで確認します。MCPサーバーも登録できます。 |
+| **定期ジョブ** | 証明書の更新やデータベースのダンプが[終わるときに信号を送り](https://dorack.dev/docs/jobs/)、失敗したときや信号が届かないときに Dorack が知らせます。 |
 
 ## インストール
 

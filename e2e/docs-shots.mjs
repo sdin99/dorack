@@ -8,7 +8,7 @@ import { chromium } from "@playwright/test";
 const out = process.env.OUT ?? new URL("../site/src/assets/shots/", import.meta.url).pathname;
 const words = {
   ko: { locale: "ko-KR", first: "첫 노드 만들기", host: "물리 호스트", agent: "추가 후 에이전트 연결", method: "검사 방식", enable: "상태 검사 사용", test: "연결 테스트", ok: "정상", save: "모니터링 저장", newRunbook: "새 런북", template: "운영 절차", create: "만들고 편집",
-    edit: "편집", storage: "런북 저장소", usage: "사용량 기록", runbook: { title: "데이터베이스 복원", summary: "백업에서 app 데이터베이스를 복원하는 절차", markdown: `## 사전 조건
+    edit: "편집", storage: "런북 저장소", usage: "사용량 기록", job: "인증서 갱신", runbook: { title: "데이터베이스 복원", summary: "백업에서 app 데이터베이스를 복원하는 절차", markdown: `## 사전 조건
 
 - [x] [[node:nas]]에서 최신 백업 확인
 - [ ] [[node:web-01]]의 앱 중지
@@ -24,7 +24,7 @@ pg_restore --clean -d app app.dump
 \`\`\`
 ` } },
   en: { locale: "en-US", first: "Add your first node", host: "Physical host", agent: "Connect an agent after adding", method: "Check method", enable: "Enable check", test: "Test connection", ok: "Healthy", save: "Save monitoring", newRunbook: "New runbook", template: "Operating procedure", create: "Create and edit",
-    edit: "Edit", storage: "Runbook storage", usage: "Usage history", runbook: { title: "Restore the database", summary: "How to restore the app database from a backup", markdown: `## Before you start
+    edit: "Edit", storage: "Runbook storage", usage: "Usage history", job: "Certificate renewal", runbook: { title: "Restore the database", summary: "How to restore the app database from a backup", markdown: `## Before you start
 
 - [x] Find the latest backup on [[node:nas]]
 - [ ] Stop the app on [[node:web-01]]
@@ -262,6 +262,24 @@ for (const lang of Object.keys(words)) {
   await page.locator('[data-check="jellyfin"]').waitFor();
   await page.waitForTimeout(1000);
   await each("monitor", () => page.screenshot());
+
+  // A job of web-01 that went wrong last night, after a week in which it did not.
+  const web = (await (await context.request.get("/api/nodes/web-01")).json()), due = Math.floor((now + SEOUL) / DAY) * DAY - SEOUL + 4.5 * HOUR - (((now + SEOUL) % DAY) < 5 * HOUR ? DAY : 0), jobId = "33333333-4444-4555-8666-777777777777";
+  const job = { id: jobId, nodeUid: web.uid, nodeId: "web-01", nodeName: "web-01", name: w.job, schedule: { every: "day", at: "04:30" }, zone: "Asia/Seoul", grace: 60, state: "failed", code: 1, took: null,
+    at: due + 2 * MIN, dueAt: due, doneAt: due - DAY + MIN, nextAt: due + DAY, troubleSince: due + 2 * MIN };
+  const runs = Array.from({ length: 5 }, (_, i) => ({ id: "run" + i, dueAt: due - i * DAY, startedAt: due - i * DAY + 1000, endedAt: due - i * DAY + (i ? 48_000 + i * 7000 % 23_000 : 2 * MIN), state: i ? "ok" : "failed", code: i ? 0 : 1 }));
+  await page.route("**/api/jobs", route => route.fulfill({ json: { enabled: true, jobs: [job] } }));
+  await page.route("**/api/jobs/*/runs", route => route.fulfill({ json: { runs } }));
+  await page.setViewportSize({ width: 1024, height: 860 });
+  await page.goto(`/?node=web-01&job=${jobId}`);
+  await page.getByTestId("job-runs").waitFor();
+  await page.evaluate(() => document.activeElement.blur());
+  await page.waitForTimeout(1000);
+  const last = await page.getByTestId("job-runs").evaluate(el => Math.ceil(el.getBoundingClientRect().bottom)), box = await page.locator(".check-settings-panel").boundingBox();
+  await each("job", () => page.screenshot({ clip: { ...box, height: last + 1 } }));
+  await page.unroute("**/api/jobs");
+  await page.unroute("**/api/jobs/*/runs");
+  await page.setViewportSize({ width: 1024, height: 640 });
 
   const created = await context.request.post("/api/runbooks", { data: { ...w.runbook, category: "sop", nodeRefs: ["db-01", "nas"] } });
   const { id } = await created.json();

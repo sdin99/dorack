@@ -1,7 +1,7 @@
 // Makes the report of a week or a month once it is over, from the hours in the
 // database, and keeps it. What it says is decided in report-rules.ts.
 
-import { and, desc, eq, gt, gte, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import { hasUsage } from "../agents/policy.js";
 import { db } from "../db/index.js";
 import { channels, events, monitoringSettings, nodes, reportDeliveries, reports } from "../db/schema.js";
@@ -9,6 +9,7 @@ import type { Tx } from "../lib/software-links.js";
 import { programName } from "../notify/programs.js";
 import { getsOf } from "../notify/send.js";
 import { counts } from "./disks.js";
+import { JOB_KINDS } from "./events.js";
 import { busiest } from "./processes.js";
 import { stamp } from "./keep-minutes.js";
 import { before, dayAt, daysOf, diskChange, dueAt, eventChanges, periodOf, ranked, REPORTS, NEED, sinceWhen, usageChange,
@@ -136,7 +137,7 @@ export async function reportOf(period: Period, zone: string, now = Date.now()): 
     db.execute<{ from: string; to: string }>(sql`SELECT started_at::text AS "from", ended_at::text AS "to" FROM monitoring.marks WHERE kind = 'run'
       AND ended_at >= coalesce((SELECT max(ended_at) FROM monitoring.marks WHERE kind = 'run' AND ended_at < ${stamp(from)}), ${stamp(from)}) ORDER BY started_at`),
     // Include earlier incidents still in progress, and instants such as a boot at the start.
-    db.select().from(events).where(and(lt(events.startedAt, new Date(to)),
+    db.select().from(events).where(and(notInArray(events.kind, [...JOB_KINDS]), lt(events.startedAt, new Date(to)),
       or(gte(events.startedAt, new Date(from)), isNull(events.endedAt), gt(events.endedAt, new Date(from))))).orderBy(desc(events.startedAt)),
   ]);
 

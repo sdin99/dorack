@@ -135,11 +135,11 @@ test("monitor saves only the selected policy, preserves the profile through stop
     await page.getByRole("combobox", { name: "토폴로지 대표 검사" }).click();
     await page.getByRole("option", { name: "PostgreSQL" }).click();
     await expect.poll(async () => (await read()).statusPrimary).toBe("postgresql");
-    await page.locator(".node-monitor header button").click();
+    await page.locator(".node-monitor header button[aria-expanded]").click();
     await page.locator(".node-monitor-confirm .nf-btn--primary").click();
     await expect(row).toContainText("점검 중");
     await expect(page.locator('[data-check="infra"]')).toContainText("점검 중");
-    await page.locator(".node-monitor header button").click();
+    await page.locator(".node-monitor header button[aria-expanded]").click();
     await page.locator(".node-monitor-confirm .nf-btn--primary").click();
     await expect(row).not.toContainText("점검 중");
     expect((await read()).softwareProbes.postgresql).toEqual(edited);

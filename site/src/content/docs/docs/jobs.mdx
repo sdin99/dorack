@@ -1,0 +1,165 @@
+---
+title: Scheduled jobs
+description: How to check that what runs at set times, such as certificate renewals, clean-ups and database dumps, is completed in time, and hear about it when it fails or does not run.
+---
+
+import Shot from "../../../components/Shot.astro";
+
+Nobody notices when a job that cron or Task Scheduler runs stops working. Let each job send a signal to Dorack when it
+ends, and Dorack tells you about jobs that failed or were not completed in time.
+
+It works wherever the job can run a command. You do not need the [agent](/docs/agent/).
+
+<Shot name="job" width={420} alt="The window of a scheduled job. It shows when the certificate renewal failed and with which exit code, when it runs, by when it has to be completed, and its recent runs" />
+
+## Add a job
+
+1. Open the node on which the job runs, and select **Add** under **Scheduled jobs** in the **Monitoring** tab.
+2. Enter a name and choose when it **runs**. It has to be the same as on the server. For a job in the crontab, you can
+   choose **Cron expression** and enter the same expression.
+3. Choose the **Time zone** that is set on the server.
+4. Choose what it has to **complete by**. If there is no completion that long after the job is due, you are told. Allow
+   more time than the job usually takes.
+5. Select **Save and connect**. Dorack shows the command that sends the signal.
+
+For a job without a set time, choose **At intervals**. The interval is counted from when the job last ended.
+
+## Connect the signal
+
+When the job ends, it sends a request to an address that begins with `https://dorack.example.com/api/agent/job/`. Each
+job has its own address, which is shown only once when you add it. Change the command and run the job once, and the
+window shows **Signal received**.
+
+The server has to reach the address of Dorack. You are not told anything before the first signal.
+
+### Linux
+
+Put the command that Dorack shows behind the command of the job in the crontab.
+
+```bash
+30 4 * * * certbot renew --quiet; curl -fsS -m 10 --retry 5 --retry-connrefused -o /dev/null -d '' https://dorack.example.com/api/agent/job/ADDRESS/$?
+```
+
+`$?` is the exit code of the command just before it. 0 counts as completed, anything else as failed. If the job has
+several commands, join them with `&&`, so that a failure in the middle counts too. In a script, put `set -e` below the
+first line, and put the signal behind the script in the crontab.
+
+If curl does not know `--retry-connrefused`, remove that option. This version of curl is older than 7.52. Without curl,
+use wget:
+
+```bash
+; wget -q -T 10 -O /dev/null --post-data '' https://dorack.example.com/api/agent/job/ADDRESS/$?
+```
+
+### systemd timers
+
+Add this line to `[Service]` in the service that the timer starts. A run that was stopped for taking too long counts as
+failed too.
+
+```ini
+ExecStopPost=/bin/sh -c '[ "$SERVICE_RESULT" = success ] && end=0 || end=fail; curl -fsS -m 10 --retry 5 --retry-connrefused -o /dev/null -d "" https://dorack.example.com/api/agent/job/ADDRESS/$end'
+```
+
+### Windows
+
+Put the command that Dorack shows at the very end of the PowerShell script that Task Scheduler runs. It uses `curl.exe`,
+which comes with Windows 10 version 1803 and Windows Server 2019 or later.
+
+```powershell
+curl.exe -fsS -m 10 --retry 5 --retry-connrefused -o NUL -d 0 "https://dorack.example.com/api/agent/job/ADDRESS/$([int]$LASTEXITCODE)"
+```
+
+`$LASTEXITCODE` is the exit code of the last program that the script ran. Errors of PowerShell commands such as
+`Copy-Item` are not part of it. To stop at such an error, put `$ErrorActionPreference = "Stop"` in the first line of the
+script. The script then ends without a signal, and the job shows **No signal** once its time is up.
+
+### NAS and other programs
+
+For a script in the task scheduler of a NAS, use the Linux command. For a program that takes an address but no command,
+select **Address only** and copy the address.
+
+| Address | Meaning |
+| --- | --- |
+| `…/job/ADDRESS` | Completed |
+| `…/job/ADDRESS/0`, `…/job/ADDRESS/3` | The exit code. 0 counts as completed, anything else as failed. |
+| `…/job/ADDRESS/fail` | Failed |
+| `…/job/ADDRESS/start` | Started |
+
+All of them take `POST` requests. Dorack does not read or store what is sent with them.
+
+[Healthchecks](https://healthchecks.io/) uses the same form. In a program that can send signals to Healthchecks, enter
+this address instead, for example as `ping_url` under `healthchecks` in borgmatic, or in a Healthchecks hook of Backrest.
+
+### Record how long it takes
+
+**Record how long it takes** changes the command so that it also sends a signal when the job starts. The recent runs then
+show how long each one took, and you can see that a job is running. The time to complete is still counted from when the
+job is due.
+
+## Statuses
+
+Scheduled jobs are listed in the **Monitoring** tab of their node and at the bottom of the
+[monitoring page](/docs/monitoring/#the-monitoring-page). They do not change the status of the node.
+
+| Status | Meaning |
+| --- | --- |
+| Waiting for first signal | No signal has arrived so far. |
+| Running | It has started, and its time is not up. |
+| Completed | The last run ended without an error. |
+| Failed | It sent an exit code other than 0, or said that it failed. |
+| No signal | It did not say in time that it was completed. It did not run, is still running, or could not send the signal. |
+| Not known | Dorack was off at that time and may have missed the signal. |
+| Maintenance, Paused | Signals are recorded, but nobody is told. |
+
+:::note
+**Completed** means that the command ended without an error. Dorack does not check what the job made. For a backup, test
+separately whether you can restore it.
+:::
+
+Dorack keeps the last 100 runs of each job. Jobs that failed or sent no signal are also events in
+[the history](/docs/monitoring/#search-the-history).
+
+## Alerts
+
+A job that failed or sent no signal is listed under the bell in **Action required** and on the monitoring page in
+**Needs a look** until it is completed again. If you have connected [notifications](/docs/notifications/), you also
+receive a message.
+
+| Situation | What Dorack does |
+| --- | --- |
+| The job fails | Sends a message at once. |
+| There is no completion in time | Sends a message when the time is up. |
+| The next run fails or sends no signal either | Sends nothing more. |
+| It is completed again | Sends a message that it was completed. |
+| The node is disconnected | Sends only the message about the node. Once the node is back, Dorack waits for the time to complete and sends the message about the job if there is still no signal. |
+| Dorack was off | Marks that run as **Not known** and sends nothing. If the next run sends no signal either, it sends a message. |
+| Maintenance or paused | Sends nothing. |
+
+If a job does not run for a while, open it and select **Pause**.
+
+## Keep the address safe
+
+Anyone who knows the address can send signals for that job. It shows nothing about your nodes or other jobs. Dorack
+stores only a hash of the address, so it cannot show the address again. If you lost it or somebody else has seen it, open
+the job, select **New address** and change the command of the job. The old address stops working at once.
+
+If your reverse proxy has a sign-in of its own, [let `/api/agent/` pass](/docs/agent/#use-dorack-behind-a-sign-in-proxy).
+
+## Limits
+
+- There must be 5 minutes or more between two runs.
+- A node can have up to 20 jobs, and there can be up to 200 in all.
+- Each address takes up to 30 signals per minute.
+- [Reports](/docs/monitoring/#reports) do not contain scheduled jobs.
+- Dorack does not find Kubernetes CronJobs by itself. Put the signal into the command of the container, and it works like
+  any other job.
+
+## When no signal arrives
+
+| What you see | What to check |
+| --- | --- |
+| `Could not resolve host`, `Failed to connect` | Check that the server can reach the address of Dorack. If the job runs in a container, check it from inside the container. |
+| `404` | Check that you copied the whole address. After you make a new address or delete the job, the old one no longer works. |
+| `405` | Send a `POST` request. With curl, this needs `-d ''`. |
+| The signal arrives when you run the job by hand, but not at the set time | Look at what cron recorded. Its `PATH` is not the one of your shell, so enter commands with their full path. |
+| It was completed in time but shows **No signal** | Check that the times and the **Time zone** of the job are those of the server. |

@@ -51,7 +51,7 @@ test("Teams is connected with the URL of a workflow, which is never shown again"
   await page.getByTestId("channel-name").fill("e2e-인프라팀");
   await save.click();
   const row = page.locator('[data-channel="e2e-인프라팀"]');
-  await expect(row).toContainText("Microsoft Teams · 노드 상태, 디스크 용량 · 모든 노드 · 전송 기록 없음");
+  await expect(row).toContainText("Microsoft Teams · 노드 상태, 정기 작업, 디스크 용량 · 모든 노드 · 전송 기록 없음");
   const list = await (await page.request.get(api)).text();
   expect(list).toContain('"kind":"teams"');
   expect(list).not.toMatch(/e2eExampleOnly|powerplatform/);

@@ -14,7 +14,7 @@ export function grainOf(from: number, to: number, now: number, most: number): nu
 /** The rows such steps are made of (samples.ts, KEEP). */
 export const sourceOf = (grain: number) => grain >= 60 ? 60 : grain >= 10 ? 10 : 1;
 
-export const KINDS = ["lost", "stopped", "quit", "failed", "boot", "maintenance"] as const satisfies readonly EventKind[];
+export const KINDS = ["lost", "stopped", "quit", "failed", "boot", "maintenance", "jobFailed", "jobMissed"] as const satisfies readonly EventKind[];
 /** Several of one kind are alternatives. Different kinds have to be true together. */
 export const ABOUT = ["server", "tag", "kind", "cause", "label", "text"] as const;
 export type About = typeof ABOUT[number];

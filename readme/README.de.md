@@ -68,6 +68,7 @@ auch Runbooks und Knoten ändern darf, mit oder ohne deine Freigabe. Alles ist a
 | **Geräte ohne Agent** | TCP- und HTTP-Prüfungen zeigen, ob sie antworten. |
 | **Plattformen** | [Kubernetes, Proxmox VE, PostgreSQL, CloudNativePG und node_exporter](https://dorack.dev/docs/adapters/) |
 | **KI-Server** | [Ollama, vLLM, llama.cpp, ComfyUI und sieben weitere](https://dorack.dev/docs/ai-servers/), nur anhand ihrer Adresse. Auch MCP-Server lassen sich eintragen. |
+| **Geplante Aufgaben** | Eine Zertifikatserneuerung oder ein Datenbank-Dump [meldet sich am Ende](https://dorack.dev/docs/jobs/). Dorack gibt Bescheid, wenn sie fehlschlägt oder die Meldung ausbleibt. |
 
 ## Installation
 

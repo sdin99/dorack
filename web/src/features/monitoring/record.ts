@@ -8,6 +8,8 @@ import type { useEventText } from "./event-text";
 export const plain = (text: string) => text.replace(/\s+/g, " ").replace(/([\\`*_[\]<>|~#])/g, "\\$1");
 export const code = (text: string) => "`" + text.replace(/`+/g, "'").replace(/\s+/g, " ") + "`";
 const TOLD = 3;
+/** Dorack looks for causes where a server or a service is concerned. A job says itself what went wrong. */
+export const explained = (kind: EventDetail["kind"]) => !["maintenance", "jobFailed", "jobMissed"].includes(kind);
 
 export function recordOf(t: TFunction, event: EventDetail, text: ReturnType<typeof useEventText>, { span, clock, day, zone, memoryOf }: {
   span: string; clock: (at: number) => string; day: string; zone: string; memoryOf: (bytes: number) => string;
@@ -18,7 +20,7 @@ export function recordOf(t: TFunction, event: EventDetail, text: ReturnType<type
   const lines = [`## ${say("summary")}`, `- ${say("what")}: ${mention(event.uid, name)} ${plain(what)}`, `- ${say("when")}: ${[span, length].filter(Boolean).join(" · ")} (${zone})`];
   if (label) lines.push(`- ${t("monitoring.label.title")}: ${t("monitoring.label." + label)}`);
   lines.push("", `## ${t("monitoring.history.order")}`, ...steps.map(step => `- ${clock(step.at)} ${plain(text.step(step, event))}`));
-  if (event.kind !== "maintenance") {
+  if (explained(event.kind)) {
     lines.push("", `## ${t("monitoring.cause.title")}`);
     if (causes?.length) for (const cause of causes) lines.push(`- **${plain(text.cause(cause))}** (${t(cause.sure ? "monitoring.cause.sure" : "monitoring.cause.likely")}): ${cause.why.map(why => plain(text.why(why, cause))).join(" · ")}`);
     else lines.push(`- ${t("monitoring.cause.nothing")}${causes ? ": " + text.looked(event).map(plain).join(" · ") : ""}`);

@@ -6,7 +6,7 @@ import { db } from "../db/index.js";
 import { events, nodes } from "../db/schema.js";
 import { programName } from "../notify/programs.js";
 import { diskLanes } from "./disk-history.js";
-import { spansOf, type EventKind } from "./events.js";
+import { JOB_KINDS, spansOf, type EventKind } from "./events.js";
 import { choicesOf, sourceOf, stepsOf, type Conditions, type Hit } from "./history.js";
 import { copyMinutes, mapNow, stamp } from "./keep-minutes.js";
 import { beforeEvents } from "./processes.js";
@@ -140,7 +140,7 @@ export async function findEvents(from: number, to: number, conditions: Condition
 
 /** For somebody who may only know of these nodes. What it says of others has to be taken out (ai-view.ts). */
 export async function eventsAbout(uids: string[], from: number, to: number, limit: number, offset: number, processes = false): Promise<EventIn[]> {
-  const ids = (await db.execute<{ id: string }>(sql`SELECT e.id FROM monitoring.events e WHERE ${about(uids)} AND ${within(from, to)} ORDER BY e.started_at DESC, e.id LIMIT ${limit} OFFSET ${offset}`)).map(row => row.id);
+  const ids = (await db.execute<{ id: string }>(sql`SELECT e.id FROM monitoring.events e WHERE ${about(uids)} AND e.kind <> ALL (${list([...JOB_KINDS], "text")}) AND ${within(from, to)} ORDER BY e.started_at DESC, e.id LIMIT ${limit} OFFSET ${offset}`)).map(row => row.id);
   const rows = ids.length ? await db.select(FIELDS).from(events).where(sql`${events.id} = ANY(${list(ids, "uuid")})`).orderBy(desc(events.startedAt), events.id) : [];
   const found: EventIn[] = rows.map(({ from, to, ...row }) => ({ ...row, from: from.getTime(), to: to?.getTime() ?? null }));
   if (processes) {

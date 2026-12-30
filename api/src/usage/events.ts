@@ -8,7 +8,10 @@ import type { Opened, Reason } from "../notify/message.js";
 import { MINUTE, type MarkCause, type MarkKind } from "./samples.js";
 
 /** `lost`, `stopped` and `quit` are silences: without a word, or the host or its agent said that it stops. */
-export type EventKind = "lost" | "stopped" | "quit" | "failed" | "boot" | "maintenance";
+export type EventKind = "lost" | "stopped" | "quit" | "failed" | "boot" | "maintenance" | "jobFailed" | "jobMissed";
+/** What jobs (jobs/) say about themselves. No mark and no outage belongs to it. */
+export const JOB_KINDS = ["jobFailed", "jobMissed"] as const satisfies readonly EventKind[];
+export const isJob = (kind: EventKind) => (JOB_KINDS as readonly EventKind[]).includes(kind);
 export interface Other { uid: string; name: string; program?: string }
 export interface Values { cpu?: number; mem?: number; disk?: number }
 export interface EventFacts {
@@ -23,6 +26,9 @@ export interface EventFacts {
   machine?: { uid: string; at?: number; last: Values; usual?: Values; grew?: number; killed?: number; disk?: string };
   /** The agent was silent while the machine still answered. */
   answers?: boolean;
+  /** When a job was due that nothing was heard of, and how many minutes it had. */
+  due?: number;
+  grace?: number;
 }
 /** What a person says an event was. Dorack never says so by itself. */
 export const LABELS = ["outage", "planned"] as const;

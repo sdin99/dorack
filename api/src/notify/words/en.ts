@@ -16,6 +16,13 @@ export const en = {
     /** An estimate, and it has to say so. */
     full: (day: string) => "estimated to be full around " + day,
   },
+  jobs: {
+    failed: (server: string, job: string) => `${server} · "${job}" failed`, missed: (server: string, job: string) => `${server} · No signal from "${job}"`, done: (server: string, job: string) => `${server} · "${job}" completed`,
+    /** Its exit code, or that it said so without one. */
+    code: (code: string) => "Exit code " + code, asked: "Reported as failed", due: "Due {{time}}", silent: (time: string) => `No completion signal within ${time}`,
+    after: { failed: (time: string) => `Completed ${time} after it failed`, missed: (time: string) => `Completed ${time} after its deadline` },
+    labels: { failed: "Failed", reason: "Reason", due: "Due", grace: "Time to complete", done: "Completed", took: { failed: "Since the failure", missed: "Since the deadline" } },
+  },
   test: ["Test alert", "Alerts will be sent here.", "Example node"],
   quiet: (days: number) => ["Connection check", `There were no alerts for ${days} days, so Dorack checked that the connection works. There is nothing to do.`],
   mail: {
@@ -67,7 +74,8 @@ export const en = {
     began: (when: string, time: string) => `It began on ${when} and was over after ${time}.`, restarted: "The server restarted meanwhile.",
     inAll: (time: string, when: string) => `${time} in all, the last time on ${when}.`, last: (when: string) => `The last time was on ${when}.`,
     also: "Also failed", andOthers: (n: number) => `${n} other ${n === 1 ? "node" : "nodes"}`, cause: "Possible cause", sure: "Confirmed", likely: "Likely",
-    what: { lost: "Disconnected", stopped: "Shut down", quit: "Agent stopped", failed: "Check failed", boot: "Restarted", maintenance: "Maintenance" }, failedApp: (program: string) => program + " check failed",
+    what: { lost: "Disconnected", stopped: "Shut down", quit: "Agent stopped", failed: "Check failed", boot: "Restarted", maintenance: "Maintenance", jobFailed: "Scheduled job failed", jobMissed: "No signal from a scheduled job" }, failedApp: (program: string) => program + " check failed",
+    jobs: { jobFailed: (job: string) => `"${job}" failed`, jobMissed: (job: string) => `No signal from "${job}"` },
     causes: { above: "Another node", stopped: "Shut down properly", agent: "Only the agent stopped", oom: "Ended for lack of memory", killed: "Killed", asked: "Asked to stop", crashed: "The program ended with an error",
       memory: "Out of memory", disk: "Disk full", cpu: "CPU overloaded", shared: "Network or power", reboot: "Unexpected restart" },
     planned: "Planned work", outage: "Outage", counted: (what: string, n: number) => `${what} ${n}`,
@@ -116,5 +124,6 @@ export const en = {
     containerExited: "Container stopped (exit code {{value}})",
     containerGone: "Container not found",
     dockerDown: "Docker daemon not responding",
+    exit: "Exit code {{value}}",
   },
 };

@@ -7,6 +7,7 @@ import type { UpdateFacts, UpdateState } from "../../../../api/src/agents/releas
 import type { Cause } from "../../../../api/src/usage/causes";
 import type { EventFacts, EventKind, EventLabel, Kept } from "../../../../api/src/usage/events";
 import type { Choices, Conditions, Step } from "../../../../api/src/usage/history";
+import type { JobView, RunView, Schedule } from "../../../../api/src/jobs/types";
 import type { Report, ReportKind } from "../../../../api/src/usage/report-rules";
 import type { MarkCause, MarkKind, Range } from "../../../../api/src/usage/samples";
 import type { McpReading } from "../../../../api/src/lib/mcp-servers";
@@ -337,6 +338,22 @@ export interface EventDetail extends MonitoringEvent {
 export const fetchEvent = (id: string) => getJSON<EventDetail>("/api/monitoring/events/" + encodeURIComponent(id)).catch((error: Error) => { if (/ 404$/.test(error.message)) return null; throw error; });
 export const labelEvent = (id: string, label: EventLabel | null) => sendJSON<{ id: string; label: EventLabel | null }>("PATCH", "/api/monitoring/events/" + encodeURIComponent(id), { label });
 
+/** What runs at set times and says how it went. */
+export type { Schedule, JobView as Job, RunView as JobRun };
+export interface JobList { enabled: boolean; limits: { node: number; all: number }; jobs: JobView[] }
+export type JobInput = Pick<JobView, "name" | "schedule" | "zone" | "grace">;
+export const JOB_FAULTS = ["name", "schedule", "zone", "grace", "often", "never", "node", "nodeLimit", "limit", "missing", "failed"] as const;
+export type JobFault = typeof JOB_FAULTS[number];
+const jobUrl = (id: string) => "/api/jobs/" + encodeURIComponent(id);
+export const fetchJobs = () => getJSON<JobList>("/api/jobs");
+export const fetchJobRuns = (id: string) => getJSON<{ runs: RunView[] }>(jobUrl(id) + "/runs");
+/** What is wrong with these together, and the next times. */
+export const checkJob = (input: Omit<JobInput, "name">) => sendJSON<{ error: JobFault | null; next: number[] }>("POST", "/api/jobs/check", input);
+export const addJob = (input: JobInput & { nodeId: string }) => sendJSON<{ id: string; key: string }>("POST", "/api/jobs", input);
+export const changeJob = (id: string, patch: Partial<JobInput> & { paused?: boolean }) => sendJSON<{ ok: true }>("PATCH", jobUrl(id), patch);
+export const renewJobKey = (id: string) => sendJSON<{ key: string }>("POST", jobUrl(id) + "/key");
+export const removeJob = (id: string) => sendJSON<{ ok: true }>("DELETE", jobUrl(id));
+
 export interface MonitoringSettings {
   /** Zero is for good. */
   keepDays: number; choices: number[]; bytes: number; oldest: number | null;
@@ -585,8 +602,8 @@ export type TelegramChat = { id: number; title: string; type: "private" | "group
 /** Where to send. A part that is left out stays as it is saved, and null removes it. */
 export type ChannelTarget = { address?: string; token?: string | null; chat?: TelegramChat; server?: string; topic?: string; header?: { name: string; value?: string } | null;
   to?: string[]; zone?: string; account?: { address: string } & (MailServer & { user?: string; password?: string | null } | MicrosoftApp & { clientSecret?: string }) };
-/** Outages, disks that are nearly full, the reports of the weeks and those of the months. Only a mail can have reports. */
-export type Gets = "alerts" | "disk" | "week" | "month";
+/** Outages, jobs, disks that are nearly full, the reports of the weeks and those of the months. Only a mail can have reports. */
+export type Gets = "alerts" | "jobs" | "disk" | "week" | "month";
 type ChannelSettings = { kind: Messenger; name: string; tags: string[] | null; lang: Lang; gets?: Gets[] };
 export type ChannelInput = ChannelSettings & ChannelTarget;
 /** Its kind may be one that only a newer version knows. */

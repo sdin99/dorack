@@ -59,6 +59,7 @@
 .check-settings-body > * { flex: none; }
 .check-settings-target .node-monitor-name strong { font-size: 18px; }
 .check-settings-reading, .check-settings-warning { border-radius: var(--radius-sm); border: 1px solid var(--border); padding: 12px 14px; }
+.check-settings-reading, .check-settings-warning { word-break: keep-all; overflow-wrap: anywhere; }
 .check-settings-reading > strong { color: var(--tone); }
 .check-settings-reading p, .check-settings-warning p { margin-top: 4px; }
 .check-settings-reading[data-state=err], .check-settings-warning {

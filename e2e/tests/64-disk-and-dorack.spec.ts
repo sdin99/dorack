@@ -17,24 +17,22 @@ test.beforeEach(async ({ page }) => {
 });
 test.afterEach(async ({ page }) => clean(page));
 
-test("a new connection hears of nodes and disks, and one from before only of nodes until somebody says so", async ({ page }) => {
+test("a new connection hears of nodes, jobs and disks, and one from before only of nodes until somebody says so", async ({ page }) => {
   // Without a word about it, as a connection was saved before there was a choice.
   expect((await page.request.post(api, { data: { kind: "discord", name: "e2e-전부터", address: hook, tags: null, lang: "ko" } })).ok()).toBe(true);
   await page.goto("/settings/notifications");
   const old = page.locator('[data-channel="e2e-전부터"]'), form = page.getByTestId("channel-form"), save = page.getByTestId("channel-save");
-  const alerts = page.getByTestId("gets-alerts"), disk = page.getByTestId("gets-disk");
+  const alerts = page.getByTestId("gets-alerts"), jobs = page.getByTestId("gets-jobs"), disk = page.getByTestId("gets-disk");
   await expect(old).toContainText("Discord · 노드 상태 · 모든 노드");
 
   await page.getByTestId("channel-add").click();
   await page.getByTestId("messenger-discord").click();
-  await expect(alerts).toBeChecked();
-  await expect(disk).toBeChecked();
+  for (const one of [alerts, jobs, disk]) await expect(one).toBeChecked();
   await expect(page.getByTestId("gets-week")).toHaveCount(0);
   await expect(form).toContainText("모든 노드를 알림에 담습니다.");
   await form.getByLabel("이름").fill("e2e-새 연결");
   await page.getByTestId("channel-address").fill(hook);
-  await alerts.uncheck();
-  await disk.uncheck();
+  for (const one of [alerts, jobs, disk]) await one.uncheck();
   await expect(save).toBeDisabled();
   await disk.check();
   await save.click();
@@ -42,6 +40,7 @@ test("a new connection hears of nodes and disks, and one from before only of nod
 
   await old.getByRole("button").click();
   await expect(alerts).toBeChecked();
+  await expect(jobs).not.toBeChecked();
   await expect(disk).not.toBeChecked();
   await disk.check();
   await save.click();
