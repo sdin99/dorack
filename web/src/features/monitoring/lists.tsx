@@ -87,22 +87,22 @@ export function CheckList({ onPick }: { onPick: (nodeId: string) => void }) {
 }
 
 /** Machines nobody collects anything from, with the way to change that. */
-export function MachineList({ nodes, onConnect }: { nodes: LabNode[]; onConnect: (node: LabNode) => void }) {
+export function MachineList({ nodes, onConnect }: { nodes: LabNode[]; onConnect?: (node: LabNode) => void }) {
   const { t } = useTranslation();
   return <ul className="mon-machines">{nodes.map(node => {
     const probe = node.meta.probe;
     return <li key={node.uid}><NodeIcon node={node} size={22} /><b>{node.name}</b>
       <span className="mon-quiet">{probe ? t("monitoring.checkedBy", { check: checkName(probe.type) + (probe.type === "tcp" && probe.port ? " " + probe.port : "") }) : t("status.unmonitored")}</span>
-      <button type="button" className="mon-link" onClick={() => onConnect(node)} aria-label={t("monitoring.connectNode", { name: node.name })}>{t("monitoring.connect")}</button></li>;
+      {onConnect && <button type="button" className="mon-link" onClick={() => onConnect(node)} aria-label={t("monitoring.connectNode", { name: node.name })}>{t("monitoring.connect")}</button>}</li>;
   })}</ul>;
 }
-export function Missing({ nodes, onConnect }: { nodes: LabNode[]; onConnect: (node: LabNode) => void }) {
+export function Missing({ nodes, onConnect }: { nodes: LabNode[]; onConnect?: (node: LabNode) => void }) {
   const { t } = useTranslation(), [open, setOpen] = useState(false);
   if (!nodes.length) return null;
   return <section className="mon-missing" data-testid="missing">
     <p><b>{t("monitoring.without", { count: nodes.length })}</b>
       {!open && <span className="mon-quiet">{nodes.slice(0, 6).map(node => node.name).join(", ") + (nodes.length > 6 ? " +" + (nodes.length - 6) : "")}</span>}
-      <button type="button" className="mon-link" aria-expanded={open} onClick={() => setOpen(!open)}>{t(open ? "monitoring.hideList" : "monitoring.connectSome")}</button></p>
+      <button type="button" className="mon-link" aria-expanded={open} onClick={() => setOpen(!open)}>{t(open ? "monitoring.hideList" : onConnect ? "monitoring.connectSome" : "monitoring.showList")}</button></p>
     {open && <MachineList nodes={nodes} onConnect={onConnect} />}
   </section>;
 }

@@ -6,12 +6,13 @@ import * as React from "react";
 import { useState as useStateD, useEffect as useEffectD, useLayoutEffect as useLayoutEffectD, useMemo as useMemoD, useRef as useRefD } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
+import { useAuth } from "@/lib/auth/AuthProvider";
 import { useDorack } from "@/lib/data-source/DorackData";
 import { LineInput } from "@/components/LineInput";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { GearIcon } from "@/components/icons/GearIcon";
 import { ALL_ICON_KINDS, iconForNode, iconForType, kindLabelForType } from "@/lib/icon-map";
-import { SOFTWARE, collectedValue, isWidget, fieldValue, fillsItself, fieldHint, softwareField, humanizeKey, defaultProbeType as infraProbeType, softwareProbeType, infraEntries, softwareIds, softwareForInfra, PROBE_TYPES, allowedProbeTypesFor } from "./node-detail-schema";
+import { SOFTWARE, collectedValue, isWidget, fieldValue, fillsItself, fieldHint, softwareField, humanizeKey, defaultProbeType as infraProbeType, softwareProbeType, infraEntries, softwareIds, softwareForInfra, PROBE_TYPES, allowedProbeTypesFor, checksFor } from "./node-detail-schema";
 import { descendantRows, subtreeState } from "@/lib/topology-collapse";
 import { NamespaceTier } from "./NamespaceTier";
 import { NodeNote } from "./NodeNote";
@@ -73,10 +74,15 @@ function EditableSpecRow({
   onDelete,
 }: any) {
   const { t } = useTranslation();
+  const { canEdit } = useAuth();
   const [editing, setEditing] = useStateD(false);
   const [draft, setDraft] = useStateD(value);
   const [busy, setBusy] = useStateD(false);
   const editRowRef = useRefD<HTMLDivElement | null>(null);
+  // Saved against the node as it was when the edit began, so what somebody else
+  // changed in the meantime is not overwritten.
+  const saveFrom = useRefD(onSave);
+  const begin = () => { saveFrom.current = onSave; setEditing(true); };
 
   useEffectD(() => { if (!editing) setDraft(value); }, [value, editing]);
 
@@ -90,7 +96,7 @@ function EditableSpecRow({
     const next = override !== undefined ? override : draft;
     if (next === value) { setEditing(false); return; }
     setBusy(true);
-    try { await onSave(next); setEditing(false); }
+    try { await saveFrom.current(next); setEditing(false); }
     catch (e) { /* leave editing mode so user can fix */ }
     finally { setBusy(false); }
   };
@@ -153,12 +159,18 @@ function EditableSpecRow({
     );
   }
 
+  if (!canEdit) return <div className="spec spec--curated">
+    <div className="spec-k">{k}</div>
+    <div className="spec-v">{display ?? (value || <span className="spec-none">—</span>)}</div>
+    <div className="spec-tag">{mark}</div>
+  </div>;
+
   // Double-click on the value enters edit mode. No ✎ button — the row
   // is "obviously" editable because the input snaps in on dblclick,
   // and the value cell gets a subtle hover affordance via CSS. An optional
   // ✕ removes the field (used for manual fields).
   return (
-    <div className="spec spec--curated spec--editable" onDoubleClick={() => setEditing(true)} title={t('nd.editHint')}>
+    <div className="spec spec--curated spec--editable" onDoubleClick={begin} title={t('nd.editHint')}>
       <div className="spec-k">{k}</div>
       <div className="spec-v">{display ?? (value || <span className="spec-none">—</span>)}</div>
       <div className="spec-tag">
@@ -185,6 +197,7 @@ function CollectedRow({ k, value, children }: { k: string; value?: unknown; chil
 // User can also "reset to default" to clear any custom override.
 export function HeaderIcon({ node }) {
   const { t } = useTranslation();
+  const { canEdit } = useAuth();
   const { updateNode } = useDorack();
   const [open, setOpen] = useStateD(false);
   const wrapRef = useRefD(null);
@@ -216,6 +229,7 @@ export function HeaderIcon({ node }) {
     ...ALL_ICON_KINDS.filter((k) => k !== typeDefault),
   ];
 
+  if (!canEdit) return <div className="header-icon-wrap"><span className="sheet-head-icon"><NodeIcon node={node} size={28} /></span></div>;
   return (
     <div className="header-icon-wrap" ref={wrapRef}>
       <button className="sheet-head-icon header-icon-btn" onClick={() => setOpen((o) => !o)} title={t('nd.changeIcon')} aria-label={t('nd.changeIcon')}>
@@ -256,6 +270,7 @@ export function EditableHeaderName({ node, onIdChange, rename, onRenameStart }: 
   node: any; onIdChange?: (id: string) => void; rename?: boolean; onRenameStart?: () => void;
 }) {
   const { t } = useTranslation();
+  const { canEdit } = useAuth();
   const { renameNode } = useDorack();
   const [editing, setEditing] = useStateD(false);
   const [draft, setDraft] = useStateD(node.name);
@@ -320,7 +335,7 @@ export function EditableHeaderName({ node, onIdChange, rename, onRenameStart }: 
     );
   }
   return (
-    <div className="sheet-head-name" onDoubleClick={begin} title={node.name}>
+    <div className="sheet-head-name" onDoubleClick={canEdit ? begin : undefined} title={node.name}>
       {node.name}
     </div>
   );
@@ -328,6 +343,8 @@ export function EditableHeaderName({ node, onIdChange, rename, onRenameStart }: 
 
 export function EditableHeaderType({ node, onOpenGallery }) {
   const { t } = useTranslation();
+  const { canEdit } = useAuth();
+  if (!canEdit) return <span className="sheet-head-kind">{node.kind || node.type}</span>;
   return (
     <button
       type="button"
@@ -635,6 +652,7 @@ function readable(def: FieldDef, value: unknown, t: TFunction, lang: string): st
 
 function FieldRows({ node, fieldDefs, setManual, showAll, swId }: { node: any; fieldDefs: any[]; setManual: any; showAll: boolean; swId?: string }) {
   const { t, i18n } = useTranslation();
+  const { canEdit } = useAuth();
   return (
     <>
       {fieldDefs.map((def) => {
@@ -650,9 +668,9 @@ function FieldRows({ node, fieldDefs, setManual, showAll, swId }: { node: any; f
         // A typed value stays until someone chooses the collected one.
         const collected = collectedValue(node, def, swId);
         const display = !overridden || !isFieldSet(collected) || String(collected) === String(val) ? text
-          : <>{text}<small className="sw-reading">{t('sw.mode.collected', { value: readable(def, collected, t, i18n.language) })} <button type="button"
+          : <>{text}<small className="sw-reading">{t('sw.mode.collected', { value: readable(def, collected, t, i18n.language) })} {canEdit && <button type="button"
               className="sw-link" aria-label={t('sw.revertField', { field: name })}
-              onClick={() => setManual(def.key, null)}>{t('sw.revert')}</button></small></>;
+              onClick={() => setManual(def.key, null)}>{t('sw.revert')}</button>}</small></>;
         return (
           <EditableSpecRow
             key={def.key}
@@ -674,6 +692,7 @@ function FieldRows({ node, fieldDefs, setManual, showAll, swId }: { node: any; f
 // (special editors, validation) comes later; this is the generic mechanism.
 function AddFieldRow({ node, onAdd }) {
   const { t } = useTranslation();
+  const { canEdit } = useAuth();
   const [open, setOpen] = useStateD(false);
   const [key, setKey] = useStateD('');
   const [val, setVal] = useStateD('');
@@ -690,6 +709,7 @@ function AddFieldRow({ node, onAdd }) {
     reset();
   };
 
+  if (!canEdit) return null;
   if (!open) {
     return <button className="nd-addfield-sm" onClick={() => setOpen(true)}>+ {t('nd.addCustomField', { defaultValue: 'custom field' })}</button>;
   }
@@ -903,14 +923,15 @@ function SoftwareSections({ node, updateNode, showAll, onConfigureSoftware }) {
   const watched = ids.filter(id => state(id) !== "unmonitored").length;
   const setManual = setManualFor(node, updateNode);
   const { t, i18n } = useTranslation();
+  const { canEdit } = useAuth();
   return (
     <>
-      {(!!ids.length || softwareForInfra(node.type).length > 0) && <div className="sw-summary-head">
+      {(!!ids.length || canEdit && softwareForInfra(node.type).length > 0) && <div className="sw-summary-head">
         <div className="sw-count">
           <strong>{t("health.summary", { count: ids.length })}</strong>
           {!!ids.length && <span>{t("monitor.coverage", { n: watched, total: ids.length })}</span>}
         </div>
-        {softwareForInfra(node.type).length > 0 && <button type="button" className="sw-open nf-btn"
+        {canEdit && softwareForInfra(node.type).length > 0 && <button type="button" className="sw-open nf-btn"
           aria-label={t("sw.title")} onClick={() => onConfigureSoftware?.()}>
           <GearIcon size={16} />{t("settings.title")}
         </button>}
@@ -926,11 +947,11 @@ function SoftwareSections({ node, updateNode, showAll, onConfigureSoftware }) {
           .filter(row => row.mode !== 'unset' && isFieldSet(row.value));
         return (
           <section key={id} className="sw-summary-item" data-state={state(id)}>
-            <CheckRow node={node} target={checkInfo(node, id)} onOpen={() => onConfigureSoftware?.(id)}>
-              <SoftwareKebab
+            <CheckRow node={node} target={checkInfo(node, id)} onOpen={canEdit ? () => onConfigureSoftware?.(id) : undefined}>
+              {canEdit && <SoftwareKebab
                 onConfigure={() => onConfigureSoftware?.(id)}
                 onRemove={() => onConfigureSoftware?.(id, 'remove')}
-              />
+              />}
             </CheckRow>
             <div className="specs">
               {custom?.mcp ? <McpRows node={node} id={id} typed={custom.version} /> : custom?.version && <div className="spec"><span className="spec-k">{t("sw.version")}</span>
@@ -1046,6 +1067,7 @@ function ProbeField({ label, children }: { label: string; children: React.ReactN
 // (one card, one probe type). Multiple probes per node = one per aspect.
 function ProbeControl({ node, updateNode, aspect = 'infra' }: { node: any; updateNode: any; aspect?: string }) {
   const { t } = useTranslation();
+  const { isAdmin } = useAuth();
   const isInfra = aspect === 'infra';
   const probe = isInfra ? node.meta?.probe : node.meta?.softwareProbes?.[aspect];
 
@@ -1147,7 +1169,7 @@ function ProbeControl({ node, updateNode, aspect = 'infra' }: { node: any; updat
     if (!valid()) { setMsg(validationMsg()); return; }
     setMsg(''); setTest('running');
     try { setTest(await testProbe(node.id, currentBuilt())); }
-    catch (e: any) { setTest({ status: 'err', message: e?.message || t('nd.testFailed') }); }
+    catch (e: any) { setTest({ status: 'err', message: e?.code === "admin_only" ? t("access.tokenCheck") : e?.message || t('nd.testFailed') }); }
   };
   // Patch shape differs by aspect: infra writes the root probe key; a
   // software probe writes one entry into softwareProbes (the PATCH route
@@ -1167,7 +1189,7 @@ function ProbeControl({ node, updateNode, aspect = 'infra' }: { node: any; updat
       setJustSaved(true);
       if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
       savedTimerRef.current = setTimeout(() => setJustSaved(false), 1800);
-    } catch (e) { console.error(e); } finally { setBusy(false); }
+    } catch (e: any) { setMsg(t(e?.code === "admin_only" ? "access.tokenCheck" : "sw.failed")); } finally { setBusy(false); }
   };
   const remove = async () => {
     const patch = isInfra
@@ -1191,7 +1213,7 @@ function ProbeControl({ node, updateNode, aspect = 'infra' }: { node: any; updat
   // use a type that's no longer allowed (schema tightened, hand-edited DB
   // row), keep that type in the list so the operator can see and change it
   // rather than silently dropping it.
-  const allowed = allowedProbeTypesFor(node, aspect);
+  const allowed = checksFor(isAdmin, allowedProbeTypesFor(node, aspect));
   const typeOptions = (allowed.includes(type) ? allowed : [...allowed, type])
     .map((p) => ({ value: p, label: p }));
 
@@ -1316,6 +1338,7 @@ export function MonitoringSlot({ node, updateNode, aspect = 'infra' }: { node: a
 
 export function NodeDetail({ guard, activeTags, onToggleFilter, branch, onBranchChange, onBranchPick, tab, onTab, editor, closeEditor, onLink, onRemoveEdge, nodeId, onJumpNode, onOpenRunbook, onIdChange, onOpenInfraGallery, onOpenSoftwareGallery }) {
   const { t, i18n } = useTranslation();
+  const { canEdit } = useAuth();
   const { NODES, RUNBOOKS, runbookLoading, runbookError, retryRunbooks, EDGES, archivedNodes, updateNode, renameNode } = useDorack();
   const node = useLiveNode(NODES[nodeId]);
   const checkEditor = useCheckEditor(node), jobPanel = useJobPanel(node);
@@ -1333,7 +1356,7 @@ export function NodeDetail({ guard, activeTags, onToggleFilter, branch, onBranch
   // Fresh placeholder (meta.idAuto) — take the user through a 4-field setup
   // (name / id / type / software). The normal detail body returns once
   // renameNode commits and idAuto drops.
-  if (node.meta?.idAuto) {
+  if (node.meta?.idAuto && canEdit) {
     return <NewNodeSetup node={node} updateNode={updateNode} renameNode={renameNode} allNodes={[...Object.values(NODES), ...archivedNodes]} onIdChange={onIdChange} />;
   }
   const allChildren = (node.children || []).map(id => NODES[id]).filter(Boolean);
@@ -1418,7 +1441,7 @@ export function NodeDetail({ guard, activeTags, onToggleFilter, branch, onBranch
               )}
             </div>
             {failures.map(id => (
-              <button type="button" key={id} onClick={() => checkEditor.open(id)}>
+              <button type="button" key={id} onClick={() => canEdit ? checkEditor.open(id) : onTab("monitor")}>
                 <CardIcon mode="software" softwareNode={node} id={id} size={18} />
                 <strong>{program(node, id)?.name ?? id}</strong>
                 <span>{t("nd.viewCheck")} ›</span>
@@ -1441,9 +1464,9 @@ export function NodeDetail({ guard, activeTags, onToggleFilter, branch, onBranch
         <section className="nd-section">
           <div className="nd-section-h">
             <span>{t('nd.spec')}</span>
-            <button className="nd-spec-toggle" onClick={() => setShowAll((s) => !s)}>
+            {canEdit && <button className="nd-spec-toggle" onClick={() => setShowAll((s) => !s)}>
               {showAll ? t('nd.collapseEmpty', { defaultValue: 'hide empty' }) : t('nd.showAllFields', { defaultValue: 'show all' })}
-            </button>
+            </button>}
           </div>
           <div className="specs">
             {/* Status now lives in the top status line (see StatusLine); name +
@@ -1604,7 +1627,7 @@ export function NodeDetail({ guard, activeTags, onToggleFilter, branch, onBranch
         <section className="nd-section">
           <div className="nd-section-h">
             <span>{t('nd.relatedRunbooks')}</span>
-            <button disabled={runbookLoading || runbookError} className="rw-add-node" data-testid="node-new-runbook" onClick={() => onOpenRunbook(null, node.id)}>＋ {t('runbook.ui.new')}</button>
+            {canEdit && <button disabled={runbookLoading || runbookError} className="rw-add-node" data-testid="node-new-runbook" onClick={() => onOpenRunbook(null, node.id)}>＋ {t('runbook.ui.new')}</button>}
           </div>
           {runbookError ? <p className="nd-empty" role="alert">{t('runbook.ui.loadError')} <button onClick={retryRunbooks}>{t('runbook.ui.retry')}</button></p>
             : runbookLoading ? <p className="nd-empty">{t('runbook.ui.loading')}</p>

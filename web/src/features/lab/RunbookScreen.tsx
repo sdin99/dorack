@@ -5,6 +5,7 @@ import { DismissOnBack } from "@/lib/DismissOnBack";
 import { DorackLogo } from "@/components/DorackLogo";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { GitInline } from "@/features/git/GitInline";
+import { useAuth } from "@/lib/auth/AuthProvider";
 import { useDorack } from "@/lib/data-source/DorackData";
 import type { ApiRunbook } from "@/lib/data-source/api";
 import { CopyButton, Glyph, Modal, hasStatus } from "./RunbookControls";
@@ -22,6 +23,7 @@ type ScreenProps = {
 
 export function RunbookScreen({ runbookId, onClose, onJumpNode, settingsAction }: ScreenProps) {
   const { t } = useTranslation();
+  const { canEdit } = useAuth();
   const ui = (key: string) => t("runbook.ui." + key);
   const { RUNBOOKS, NODES, archivedNodes, runbookError, runbookLoading, retryRunbooks } = useDorack();
   const navigate = useNavigate();
@@ -29,8 +31,8 @@ export function RunbookScreen({ runbookId, onClose, onJumpNode, settingsAction }
   const [recent, setRecent] = useState<string[]>([]);
   const [collapsed, setCollapsed] = useState(false);
   const [width, setWidth] = useState(312);
-  const [creating, setCreating] = useState(state?.createFor !== undefined);
-  const editing = Boolean(runbookId && state?.editing);
+  const [creating, setCreating] = useState(canEdit && state?.createFor !== undefined);
+  const editing = Boolean(canEdit && runbookId && state?.editing);
   const row = runbookId ? RUNBOOKS[runbookId] : undefined;
   // A file removed during editing must not unmount the buffer on refetch.
   const last = useRef<ApiRunbook | undefined>(row);
@@ -102,7 +104,7 @@ export function RunbookScreen({ runbookId, onClose, onJumpNode, settingsAction }
             <Glyph name="back" />{ui("read")}</button>
           : <>
             {!compact && copy}
-            {rb && <button className="rw-btn rw-primary" data-testid="runbook-edit" onClick={() => open(rb.id, true)}>
+            {canEdit && rb && <button className="rw-btn rw-primary" data-testid="runbook-edit" onClick={() => open(rb.id, true)}>
               <Glyph name="edit" />{ui("edit")}</button>}
             {compact && <button className="rw-more" data-testid="runbook-more" popoverTarget="rw-actions"
               aria-label={t("action.more")}><svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
@@ -110,7 +112,7 @@ export function RunbookScreen({ runbookId, onClose, onJumpNode, settingsAction }
               </svg></button>}
             <div className="rw-actions" id="rw-actions" popover={compact ? "auto" : undefined}>
               {compact && <>{copy}{navigation}</>}
-              {rb && <DeleteRunbook key={rb.id} row={rb} onDone={() => open("", false, true)} />}
+              {canEdit && rb && <DeleteRunbook key={rb.id} row={rb} onDone={() => open("", false, true)} />}
             </div>
           </>}
         </div>
@@ -159,6 +161,7 @@ function Reader({ rb, children, onNode, onOpen, nodeLabel }: {
   rb: ApiRunbook; children: ReactNode; onNode: Jump; onOpen: Jump; nodeLabel: (id: string) => string;
 }) {
   const { t, i18n } = useTranslation();
+  const { canEdit } = useAuth();
   const { NODES, RUNBOOKS } = useDorack();
   const ui = (key: string) => t("runbook.ui." + key);
   const navigate = useNavigate(), { state } = useLocation();
@@ -230,9 +233,9 @@ function Reader({ rb, children, onNode, onOpen, nodeLabel }: {
               {rb.meta?.severity && <span data-severity={rb.meta.severity}>{rb.meta.severity}</span>}
               {hasStatus(rb.category) && <span className={"rw-" + rb.status}>{t("runbook.state." + rb.status)}</span>}
               <time dateTime={rb.updatedAt}>{t("runbook.ui.modified", { time: relativeTime(rb.updatedAt, i18n.language) })}</time>
-              <button className="rw-btn rv-open" data-testid="runbook-versions" onClick={() => setVersions(true)}>
+              {canEdit && <button className="rw-btn rv-open" data-testid="runbook-versions" onClick={() => setVersions(true)}>
                 <Glyph name="copy" />{t("runbook.versions.open")}
-              </button>
+              </button>}
             </div>
             <h1>{rb.title}</h1>{rb.summary && <p>{rb.summary}</p>}
           </header>

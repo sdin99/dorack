@@ -20,6 +20,7 @@ import { SearchBox } from "@/features/search/SearchBox";
 import { RunbookScreen } from "@/features/lab/RunbookScreen";
 import { HistoryPage } from "@/features/monitoring/HistoryPage";
 import { ReportPage } from "@/features/monitoring/ReportPage";
+import { useAuth } from "@/lib/auth/AuthProvider";
 import { useJobs } from "@/features/jobs/data";
 import { jobPath, jobState } from "@/features/jobs/Jobs";
 import { inTrouble } from "@/features/monitoring/live";
@@ -696,6 +697,7 @@ function FlatTreeRow({ node, currentId, onJump, onNodeContextMenu, selectedIds, 
 function Drawer({ places, open, onClose, onJumpNode, currentId, onNodeContextMenu, isDimmed, selectedIds, onSelectedIdsChange, onCreateNode }) {
   const { t } = useTranslation();
   const { NODES, getChildren, bulkUpdate, inventoryRead } = useDorack();
+  const { canEdit } = useAuth();
   const isDesktop = useIsDesktop();
 
   // Drag-to-reorder state. Drop zone classifies what kind of drop:
@@ -908,7 +910,7 @@ function Drawer({ places, open, onClose, onJumpNode, currentId, onNodeContextMen
                 isCollapsed={isCollapsed} onToggle={onToggle} onJump={jump}
                 onNodeContextMenu={onNodeContextMenu} isDimmed={isDimmed}
                 selectedIds={selectedIds} onSelectedIdsChange={onSelectedIdsChange}
-                dragInfo={dragInfo} onDragStartRow={onTreeDragStart}
+                dragInfo={dragInfo} onDragStartRow={canEdit ? onTreeDragStart : undefined}
                 onDragOverRow={onTreeDragOver} onDragEndRow={onTreeDragEnd}
                 onDropRow={onTreeDrop} />
             ));
@@ -934,6 +936,7 @@ const SNAP_THRESHOLD = 50; // px — over this, snap to next state
 function BottomSheet({ rename, onRenameStart, guard, leave, created, activeTags, onToggleFilter, branch, onBranchChange, onBranchPick, editor, closeEditor, onRemoveEdge, onLink, nodeId, onClose, onJumpNode, onOpenRunbook, onOpenActions, onIdChange, onOpenInfraGallery, onOpenSoftwareGallery }) {
   const { t } = useTranslation();
   const { NODES } = useDorack();
+  const { canEdit } = useAuth();
   const isDesktop = useIsDesktop();
   const [tab, setTab] = useStateA('summary');
   const [snap, setSnap] = useStateA('peek'); // peek | expand | full
@@ -1078,13 +1081,13 @@ function BottomSheet({ rename, onRenameStart, guard, leave, created, activeTags,
             {!isDesktop && <button className="sheet-expand" aria-expanded={snap !== 'peek'}
               aria-label={t(snap === 'peek' ? 'topology.peek' : 'topology.fold')}
               onClick={() => setSnap(snap === 'peek' ? 'expand' : 'peek')}>{Ic.chevR}</button>}
-            <button className="sheet-kebab" aria-haspopup="menu" onClick={(e) => {
+            {canEdit && <button className="sheet-kebab" aria-haspopup="menu" onClick={(e) => {
               // Safari does not focus a clicked button. The menu returns here.
               e.currentTarget.focus({ preventScroll: true });
               const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
               // Anchor the menu just below the kebab, right-aligned to it.
               onOpenActions?.(nodeId, { x: r.right - 180, y: r.bottom + 4 });
-            }} aria-label={t('action.more')}>{Ic.kebab}</button>
+            }} aria-label={t('action.more')}>{Ic.kebab}</button>}
             <button className="sheet-close" onClick={onClose} aria-label={t('action.close')}>{Ic.close}</button>
           </div>
         </header>
@@ -1181,9 +1184,10 @@ function RunbookRoute({ onJumpNode, onClose }: { onJumpNode: (id: string) => voi
   const navigate = useNavigate();
   const background = useLocation();
   const { t } = useTranslation();
+  const { isAdmin } = useAuth();
   return (
     <RunbookScreen
-      settingsAction={<button className="fs-back" data-testid="runbook-settings"
+      settingsAction={isAdmin && <button className="fs-back" data-testid="runbook-settings"
         aria-label={t("settings.window.storage")} title={t("settings.window.storage")}
         onClick={() => navigate("/settings/runbook", { state: { background } })}>{Ic.gear}</button>}
       runbookId={id || null}
@@ -1198,11 +1202,12 @@ function MonitoringRoute({ onOpenRunbook, tab, ...actions }: Omit<React.Componen
 }) {
   const navigate = useNavigate();
   const background = useLocation();
-  const open = (page: string) => () => navigate("/settings/" + page, { state: { background } }), onSettings = open("monitoring");
+  const { isAdmin } = useAuth();
+  const open = (page: string) => isAdmin ? () => navigate("/settings/" + page, { state: { background } }) : undefined, onSettings = open("monitoring");
   if (tab === "report") return <ReportPage onClose={actions.onClose} onRunbook={onOpenRunbook} onSettings={onSettings} onNotifications={open("notifications")} />;
   if (tab) return <HistoryPage {...actions} onRunbook={onOpenRunbook} onSettings={onSettings} />;
   return <MonitoringPage {...actions} onRunbook={onOpenRunbook} onSettings={onSettings}
-    onConnect={node => navigate("/?node=" + encodeURIComponent(node.id), { state: { monitorTarget: { node: node.uid, id: "infra", connect: true } } })} />;
+    onConnect={isAdmin ? node => navigate("/?node=" + encodeURIComponent(node.id), { state: { monitorTarget: { node: node.uid, id: "infra", connect: true } } }) : undefined} />;
 }
 
 // No selected nodes means the list of archived nodes. Keep one identity so
@@ -1213,6 +1218,7 @@ const noTags: string[] = [];
 // ─── Main App ──────────────────────────────────────────────────────
 export function App() {
   const { t } = useTranslation();
+  const { canEdit, isAdmin } = useAuth();
   const dorack = useDorack();
   const { NODES, EDGES, RUNBOOKS, ALERTS, OUTAGES, getPath, createNode, updateNode, archivedNodes, refreshNodes,
           saveConnection, bulkUpdate, inventoryRead, alertsRead } = dorack;
@@ -1279,10 +1285,10 @@ export function App() {
     keepSelectedIds(new Set(Array.from(selectedIds).filter(id => !gone.includes(id))));
   }, [NODES]);
   const [alertsOpen, setAlertsOpen] = useStateA(false);
-  const tlsQuery = useQuery({ queryKey: tlsNoticeKey, queryFn: fetchTlsNotice,
+  const tlsQuery = useQuery({ queryKey: tlsNoticeKey, queryFn: fetchTlsNotice, enabled: isAdmin,
     refetchInterval: 60_000, retry: false, gcTime: 0 });
   const tlsNotice = tlsQuery.isError ? null : tlsQuery.data;
-  const channelsQuery = useQuery({ queryKey: notificationsKey, queryFn: fetchNotifications, refetchInterval: 60_000, retry: false });
+  const channelsQuery = useQuery({ queryKey: notificationsKey, queryFn: fetchNotifications, refetchInterval: 60_000, retry: false, enabled: isAdmin });
   const badChannels = channelsQuery.data?.channels.filter(channel => channel.failing) ?? [], mailEnds = secretEnds(channelsQuery.data?.mail);
   const badJobs = useJobs().data?.jobs.filter(inTrouble) ?? [];
   // The dot goes once somebody has looked. What it was about stays in the list.
@@ -1490,7 +1496,7 @@ export function App() {
   const [histAvail, setHistAvail] = useStateA(history.state);
   useEffectA(() => history.subscribe(() => setHistAvail(history.state())), []);
   const runHistory = async (direction: 'undo' | 'redo') => {
-    if (!onMap || archiveOpen || document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) return;
+    if (!canEdit || !onMap || archiveOpen || document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) return;
     const result = await history.run(direction, refreshNodes);
     if (!result) return;
     const { previous, current } = result;
@@ -1573,7 +1579,7 @@ export function App() {
 
   const [creating, setCreating] = useStateA<NewNode | null>(null);
   const openCreate = (parentId: string | null = null, opts?: { type?: string; manual?: Record<string, unknown> }) => {
-    if (inventoryRead.failed || inventoryRead.pending) return;
+    if (!canEdit || inventoryRead.failed || inventoryRead.pending) return;
     leave(() => setCreating({ parentId, type: opts?.type, manual: opts?.manual }));
   };
   const createHere = () => openCreate(placeFor(NODES[selectedId]));
@@ -1588,7 +1594,8 @@ export function App() {
     } });
   }, [connecting, selectedId, NODES]);
 
-  const openActions = (kind, opts) => setActionsCtx({ kind, ...opts });
+  // Everything in these menus changes something.
+  const openActions = (kind, opts) => { if (canEdit) setActionsCtx({ kind, ...opts }); };
   const closeActions = () => setActionsCtx(null);
   const [renameId, setRenameId] = useStateA<string | null>(null);
   const requestRename = (id: string) => {
@@ -1645,7 +1652,7 @@ export function App() {
     } catch (e) { console.error('duplicate failed:', e); }
   };
 
-  const requestDelete = (id: string) => leave(() => setArchiveIds([id]));
+  const requestDelete = (id: string) => { if (canEdit) leave(() => setArchiveIds([id])); };
   const bulkTargets = Array.from(selectedIds).filter(id => NODES[id]).map(id => ({
     id, name: NODES[id].name, node: NODES[id], dimmed: isDimmed(id),
     path: getPath(id).slice(0, -1).map(n => n.name).join(' › '),
@@ -1945,11 +1952,12 @@ export function App() {
               e.preventDefault();
               openActions('pane', { position: { x: e.clientX, y: e.clientY } });
             }}
-            onCreateFirstNode={() => openCreate()}
+            readOnly={!canEdit}
+            onCreateFirstNode={canEdit ? () => openCreate() : undefined}
             onConnect={(conn, position) => {
               openActions('edge_picker', { source: conn.source, target: conn.target, position });
             }}
-            onEditEdge={editMapEdge}
+            onEditEdge={canEdit ? editMapEdge : undefined}
             editingEdge={editor?.edge?.id}
             onEdgeContextMenu={(e, edge) => {
               openActions('edge', {
@@ -1964,8 +1972,8 @@ export function App() {
             isDimmed={hasActiveFilters ? isDimmed : undefined}
             selectedIds={selectedIds}
             onSelectedIdsChange={setSelectedIds}
-            onUndo={doUndo}
-            onRedo={doRedo}
+            onUndo={canEdit ? doUndo : undefined}
+            onRedo={canEdit ? doRedo : undefined}
             canUndo={histAvail.undo}
             canRedo={histAvail.redo}
             undoIcon={Ic.undo}
@@ -1979,7 +1987,7 @@ export function App() {
         <button type="button" aria-label={t("action.close")} onClick={history.dismiss}>×</button>
       </div>}
       {/* Keep the notice when only one of the selected nodes is left. */}
-      {(bulkTargets.length >= 2 || (goneCount > 0 && bulkTargets.length > 0)) && (
+      {canEdit && (bulkTargets.length >= 2 || (goneCount > 0 && bulkTargets.length > 0)) && (
         <BulkBar targets={bulkTargets} gone={goneCount} availableTags={availableTags} parents={reparentTargets}
           onClear={bulkClear} onAddTag={bulkAddTag} onReparent={bulkReparent}
           onRemove={id => setSelectedIds(new Set(Array.from(selectedIds).filter(key => key !== id)))}
@@ -2017,8 +2025,8 @@ export function App() {
     { id: 'monitoring', icon: Ic.pulse, label: t('monitoring.title'), onOpen: onOpenMonitoring },
     // The mobile top bar has this one, a tap closer.
     ...(isDesktop ? [{ id: 'runbooks', icon: Ic.book, label: t('runbook.title'), onOpen: () => onOpenRunbook() }] : []),
-    { id: 'archive', icon: Ic.archive, label: t('archive.title'),
-      onOpen: () => { setArchiveIds([]); if (!isDesktop) setDrawerOpen(false); } },
+    ...(canEdit ? [{ id: 'archive', icon: Ic.archive, label: t('archive.title'),
+      onOpen: () => { setArchiveIds([]); if (!isDesktop) setDrawerOpen(false); } }] : []),
     { id: 'settings', icon: Ic.gear, label: t('settings.title'), current: isSettings,
       onOpen: () => openSettings(isDesktop ? lastSettings.current : "") },
   ];
@@ -2028,7 +2036,8 @@ export function App() {
     <Behind data={dorack} covered={isMonitoring}>
     <div className="app" style={appStyle} inert={onPage || undefined}>
       <TopBar
-        onGitSettings={() => openSettings("runbook")}
+        // An editor saves to the repository from the runbooks, and does not choose it.
+        onGitSettings={() => isAdmin ? openSettings("runbook") : onOpenRunbook()}
         onMenu={toggleDrawer}
         collapsed={hideDrawer}
         theme={theme}
@@ -2040,7 +2049,7 @@ export function App() {
           filters={filters} onPickNode={onJumpNode} onPickRunbook={onOpenRunbook} />}
         alertsOpen={alertsOpen}
         onAlerts={() => {
-          if (!alertsOpen) void tlsQuery.refetch();
+          if (!alertsOpen && isAdmin) void tlsQuery.refetch();
           setAlertsOpen(!alertsOpen);
         }}
         onRunbooks={() => onOpenRunbook()}
@@ -2072,7 +2081,7 @@ export function App() {
             onClose={() => setDrawerOpen(false)}
             onJumpNode={onJumpNode}
             currentId={selectedId}
-            onCreateNode={createHere}
+            onCreateNode={canEdit ? createHere : undefined}
             onNodeContextMenu={(nodeId, position) => openActions('node', { nodeId, position })}
             isDimmed={hasActiveFilters ? isDimmed : undefined}
             selectedIds={selectedIds}
@@ -2093,7 +2102,7 @@ export function App() {
       )}
       {alertsOpen && <AlertsOverlay jobs={badJobs} onJob={onOpenJob} notice={tlsNotice} channels={badChannels} mailEnds={mailEnds} version={channelsQuery.data?.version} ai={ai} failed={tlsQuery.isError}
         onRequest={key => { setAlertsOpen(false); setAiRequest(key); }} onChanges={connection => { setAlertsOpen(false); openSettings("mcp", { nodesOf: connection }); }}
-        checking={tlsQuery.isFetching || tlsQuery.isPending} retry={() => void tlsQuery.refetch()}
+        checking={isAdmin && (tlsQuery.isFetching || tlsQuery.isPending)} retry={() => void tlsQuery.refetch()}
         onClose={() => {
           setAlertsOpen(false);
           document.getElementById("alert-bell")?.focus();

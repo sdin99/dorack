@@ -10,6 +10,7 @@ import {
   type GitConfigView,
   type GitFieldSource,
 } from "@/lib/data-source/api";
+import { ROLES } from "@/lib/data-source/users";
 import { useDorack } from "@/lib/data-source/DorackData";
 import { CommitPushModal } from "@/features/git/CommitPushModal";
 import { gitErrorText } from "@/features/git/git-error";
@@ -27,10 +28,14 @@ import { MonitoringSettings } from "./MonitoringSettings";
 import { Notifications } from "./Notifications";
 import { AiConnections } from "./AiConnections";
 import { TwoFactor } from "./TwoFactor";
+import { Devices } from "./Devices";
+import { Users } from "./Users";
 
-export type SettingsCategory = "appearance" | "account" | "runbook" | "agents" | "monitoring" | "notifications" | "api-keys" | "mcp";
+export type SettingsCategory = "appearance" | "account" | "runbook" | "agents" | "monitoring" | "notifications" | "users" | "api-keys" | "mcp";
 
-const KNOWN_CATEGORIES: SettingsCategory[] = ["appearance", "account", "runbook", "agents", "monitoring", "notifications", "api-keys", "mcp"];
+const KNOWN_CATEGORIES: SettingsCategory[] = ["appearance", "account", "runbook", "agents", "monitoring", "notifications", "users", "api-keys", "mcp"];
+// The rest is about the whole installation.
+const PERSONAL: SettingsCategory[] = ["appearance", "account"];
 
 interface Props {
   theme: "dark" | "light";
@@ -49,6 +54,7 @@ const icons = {
   agents: "M4 4h16v6H4zM4 14h16v6H4zM8 7h.5M8 17h.5",
   monitoring: "M3 12h4l3-8 4 16 3-8h4",
   notifications: "M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 8h-17c0-1 2.5-2 2.5-8M10 21h4",
+  users: "M13 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M2 21q0-6 7-6t7 6M16 4.500a4 4 0 0 1 0 7M18.500 15.500q3.500 1.200 3.500 5.500",
   "api-keys": "M14 4a6 6 0 1 1-1 10l-3 3H7v3H3v-4l6-6a6 6 0 0 1 5-6M16 8h.5",
   mcp: "M8 3v5m8-5v5M5 8h14v2a7 7 0 0 1-14 0zM12 17v4",
   search: "M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0M16 16l6 6",
@@ -65,6 +71,7 @@ function Icon({ name }: { name: keyof typeof icons }) {
 
 export function SettingsView({ theme, setTheme, category, initialList, onCategoryChange, onClose }: Props) {
   const { t } = useTranslation();
+  const { isAdmin } = useAuth();
   const root = useRef<HTMLDialogElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const menuTitle = useRef<HTMLElement>(null);
@@ -75,18 +82,20 @@ export function SettingsView({ theme, setTheme, category, initialList, onCategor
   const [backSlot, setBackSlot] = useState<HTMLDivElement | null>(null);
   const [query, setQuery] = useState("");
   const { guard, confirmation } = useSettingsGuard(root);
-  const cat = KNOWN_CATEGORIES.includes(category) ? category :
+  const cat = !isAdmin && !PERSONAL.includes(category) ? "appearance" : KNOWN_CATEGORIES.includes(category) ? category :
     String(category) === "automation" ? "api-keys" : "appearance";
-  const items: [SettingsCategory, string, string, string][] = [
+  const all: [SettingsCategory, string, string, string][] = [
     ["appearance", "personal", t("settings.window.appearance"), t("settings.theme") + " " + t("lang.label")],
-    ["account", "personal", t("settings.account"), [t("settings.changePassword"), t("auth.signOut"), t("twoFactor.title"), "2FA OTP"].join(" ")],
+    ["account", "personal", t("settings.account"), [t("settings.changePassword"), t("auth.signOut"), t("twoFactor.title"), t("devices.title"), "2FA OTP"].join(" ")],
     ["runbook", "operations", t("settings.window.storage"), "Git " + t("runbook.storageMode")],
     ["agents", "operations", t("agent.title"), "agent " + t("sw.monitor") + " " + t("agent.update.title")],
     ["monitoring", "operations", t("monitoring.title"), [t("monitoring.settings.keepTitle"), t("usage.title")].join(" ")],
     ["notifications", "operations", t("notify.title"), ["Discord Webhook Telegram Microsoft Teams Microsoft 365 ntfy n8n", t("notify.address"), t("notify.telegram.token"), t("alerts.title")].join(" ")],
+    ["users", "access", t("users.title"), [t("users.rights"), t("users.activity"), t("users.invite"), ...ROLES.map(role => t("users.role." + role))].join(" ")],
     ["api-keys", "access", t("restricted.tab"), "API TLS HTTPS " + t("restricted.external")],
     ["mcp", "access", t("mcp.title"), "MCP AI " + t("mcp.device")],
   ];
+  const items = isAdmin ? all : all.filter(([key]) => PERSONAL.includes(key));
   const current = items.find(([key]) => key === cat)!;
   const matches = items.filter(([, group, title, words]) =>
     [title, words, t("settings.window." + group)].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
@@ -192,6 +201,7 @@ export function SettingsView({ theme, setTheme, category, initialList, onCategor
             {cat === "agents" && <Agents />}
             {cat === "monitoring" && <MonitoringSettings />}
             {cat === "notifications" && <Notifications backSlot={backSlot} />}
+            {cat === "users" && <Users onAccount={() => choose("account")} />}
             {cat === "api-keys" && <SummaryKeys />}
             {cat === "mcp" && <AiConnections backSlot={backSlot} />}
           </div>
@@ -248,7 +258,7 @@ function AppearancePanel({ theme, setTheme }: { theme: "dark" | "light"; setThem
 function AccountPanel() {
   const guard = useContext(GuardSettings);
   const { t } = useTranslation();
-  const { username, logout } = useAuth();
+  const { username, role, logout } = useAuth();
   const [cur, setCur] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -311,7 +321,7 @@ function AccountPanel() {
       <aside className="account-identity">
         <div className="account-user">
           <span className="account-avatar"><Icon name="account" /></span>
-          <div><div className="settings-field-hint">{t("settings.signedInAs")}</div><strong>{username}</strong></div>
+          <div><div className="settings-field-hint" data-testid="account-role">{role && t("users.role." + role)}</div><strong>{username}</strong></div>
           <button className="settings-btn" disabled={busy} onClick={() => guard(() => logout())}>{t("auth.signOut")}</button>
         </div>
         <p className="account-note">{t("settings.loginImpact")}</p>
@@ -336,6 +346,7 @@ function AccountPanel() {
           </button>
         </div>
       </form>
+      <Devices />
     </section>
   );
 }

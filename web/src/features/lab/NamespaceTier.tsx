@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useAuth } from "@/lib/auth/AuthProvider";
 import type { ApiNode, NodeUpdatePayload } from "@/lib/data-source/api";
 import { effectiveNamespaceTier, manualNamespaceTier, namespaceLabel } from "@/lib/topology-collapse";
 import "./NamespaceTier.css";
@@ -12,6 +13,7 @@ export function NamespaceTier({ node, updateNode }: {
   updateNode: (id: string, patch: NodeUpdatePayload) => Promise<unknown>;
 }) {
   const { t } = useTranslation();
+  const { canEdit } = useAuth();
   const [draft, setDraft] = useState<{ value: Choice; initial: Choice } | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -37,7 +39,7 @@ export function NamespaceTier({ node, updateNode }: {
   return <section className="ns-tier" aria-label={t("nsTier.title")}>
     <div className="ns-tier-line">
       <strong>{t("nsTier.title")}</strong>
-      {!draft && <button className="sw-link" onClick={() => {
+      {canEdit && !draft && <button className="sw-link" onClick={() => {
         setFailed(false);
         setDraft({ value: current, initial: current });
       }}>{t("nsTier.edit")}</button>}

@@ -46,6 +46,6 @@ export function JobForm({ id, draft, fault, edit, onSubmit }: { id: string; draf
     <div>{t("jobs.form.grace")}
       <Dropdown testId="job-grace" ariaLabel={t("jobs.form.grace")} value={String(draft.grace)} options={graces.map(minutes => ({ value: String(minutes), label: text.grace(minutes) }))} onChange={value => edit({ grace: Number(value) })} />
       <small>{t("jobs.form.graceHint")}</small>{error("grace")}</div>
-    {error("node", "nodeLimit", "limit", "missing", "failed")}
+    {error("node", "nodeLimit", "limit", "missing", "changed", "failed")}
   </form>;
 }

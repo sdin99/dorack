@@ -36,8 +36,8 @@ test("the settings have room for longer words", async ({ page, isMobile }) => {
   await openLonger(page);
   await page.goto("/settings");
   const items = page.locator(".settings-nav-item");
-  await expect(items).toHaveCount(8);
-  for (let i = 0; i < 8; i++) {
+  await expect(items).toHaveCount(9);
+  for (let i = 0; i < 9; i++) {
     if (isMobile && i) await page.locator(".settings-tools .settings-mobile").first().click();
     await items.nth(i).click();
     await expect(items.nth(i)).toHaveAttribute("aria-current", "page");

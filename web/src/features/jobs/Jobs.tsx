@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
+import { useAuth } from "@/lib/auth/AuthProvider";
 import type { SoftwareNode } from "@/features/lab/software-settings";
 import type { Job } from "@/lib/data-source/api";
 import { JobPanel } from "./JobPanel";
@@ -18,6 +19,7 @@ export const jobState = { jobFrom: true };
 
 /** The address says which one is open, as a message links to it. */
 export function useJobPanel(node: SoftwareNode | undefined) {
+  const { canEdit } = useAuth();
   const location = useLocation(), navigate = useNavigate(), { data } = useJobs(), last = useRef<Job>(undefined), made = useRef("");
   const id = location.pathname === "/" ? new URLSearchParams(location.search).get("job") : null;
   const to = (job?: string) => {
@@ -28,7 +30,7 @@ export function useJobPanel(node: SoftwareNode | undefined) {
   const open = (job?: string) => navigate(to(job ?? NEW), { state: { ...location.state, ...jobState } });
   // One that was deleted stays until its window is closed.
   last.current = id ? data?.jobs.find(job => job.id === id && job.nodeUid === node?.uid) ?? (last.current?.id === id ? last.current : undefined) : undefined;
-  const panel = node && id && (last.current || id === NEW) ? <JobPanel key={id === made.current ? NEW : id} node={node} job={last.current}
+  const panel = node && id && (last.current || canEdit && id === NEW) ? <JobPanel key={id === made.current ? NEW : id} node={node} job={last.current}
     onLeave={() => location.state?.jobFrom ? navigate(-1) : navigate(to(), { replace: true, state: location.state })}
     onMade={job => { made.current = job; navigate(to(job), { replace: true, state: location.state }); }} /> : null;
   return { open, panel };
@@ -36,9 +38,9 @@ export function useJobPanel(node: SoftwareNode | undefined) {
 
 /** The jobs of one node. */
 export function Jobs({ node, onOpen }: { node: SoftwareNode; onOpen: (id?: string) => void }) {
-  const { t } = useTranslation(), text = useJobText(), { data, isError, refetch } = useJobs(), own = inOrder(data?.jobs.filter(job => job.nodeUid === node.uid) ?? []);
+  const { t } = useTranslation(), { canEdit } = useAuth(), text = useJobText(), { data, isError, refetch } = useJobs(), own = inOrder(data?.jobs.filter(job => job.nodeUid === node.uid) ?? []);
   return <section className="jobs" data-testid="jobs">
-    <header><h3>{t("jobs.title")}</h3><button type="button" aria-haspopup="dialog" onClick={() => onOpen()}>{t("jobs.add")}</button></header>
+    <header><h3>{t("jobs.title")}</h3>{canEdit && <button type="button" aria-haspopup="dialog" onClick={() => onOpen()}>{t("jobs.add")}</button>}</header>
     {!data ? isError && <p role="alert" className="node-monitor-error">{t("jobs.failed")} <button type="button" className="job-link" onClick={() => void refetch()}>{t("readState.retry")}</button></p>
       : !own.length ? <p>{t("jobs.none")}</p> : !data.enabled && <p>{t("jobs.off")}</p>}
     {own.map(job => { const tone = toneOf(job.state); return <div key={job.id} className="node-monitor-line" data-state={tone}>

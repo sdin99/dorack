@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Dropdown } from "@/components/Dropdown";
 import { NodeIcon } from "@/components/icons/NodeIcon";
+import { useAuth } from "@/lib/auth/AuthProvider";
 import { useDorack } from "@/lib/data-source/DorackData";
 import { categories, statuses, CategoryIcon, hasStatus, Glyph } from "./RunbookControls";
 
@@ -25,6 +26,7 @@ export function RunbookList({ id, hidden, recent, onOpen, onCreate, nodeLabel }:
 }) {
   const { RUNBOOKS, NODES, runbookLoading, runbookError, retryRunbooks } = useDorack();
   const { t, i18n } = useTranslation();
+  const { canEdit } = useAuth();
   const ui = (key: string) => t("runbook.ui." + key);
   const [q, setQ] = useState("");
   const [filters, setFilters] = useState(initial);
@@ -85,7 +87,7 @@ export function RunbookList({ id, hidden, recent, onOpen, onCreate, nodeLabel }:
   const first = rows.find(r => r.id === recent[0]) ?? rows[0];
   const sortMenu = <Dropdown ariaLabel={ui("sort")} className="rw-sort" value={sort} onChange={setSort}
     options={(viewed ? ["viewed", "time", "alpha"] : ["time", "alpha"]).map(value => ({ value, label: ui(value) }))} />;
-  const create = <button className="rw-btn rw-primary" data-testid="runbook-new" onClick={onCreate}><Glyph name="plus" />{ui("new")}</button>;
+  const create = canEdit && <button className="rw-btn rw-primary" data-testid="runbook-new" onClick={onCreate}><Glyph name="plus" />{ui("new")}</button>;
   const failure = !all.length && runbookError;
   return <section aria-label={ui("library")} hidden={hidden}
     className={"rb-list-wrap rw-" + layout + (id ? " rb-list-wrap--hidden-on-mobile" : "")}>
@@ -150,7 +152,7 @@ export function RunbookList({ id, hidden, recent, onOpen, onCreate, nodeLabel }:
       })}
       {!rows.length && <div className="rw-empty">
         {runbookLoading ? ui("loading") : failure ? <><p role="alert">{ui("loadError")}</p><button className="rw-btn" onClick={retryRunbooks}>{ui("retry")}</button></>
-          : !all.length ? <div data-testid="runbooks-empty"><h2>{ui("empty")}</h2><p>{ui("start")}</p></div>
+          : !all.length ? <div data-testid="runbooks-empty"><h2>{ui("empty")}</h2>{canEdit && <p>{ui("start")}</p>}</div>
           : needle || count ? <><p>{ui("nothing")}</p><button className="rw-btn" onClick={reset}>{ui("reset")}</button></> : ui("unread")}
       </div>}
     </div>

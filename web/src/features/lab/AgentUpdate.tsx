@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CodeInput } from "@/features/auth/CodeInput";
 import { fetchTwoFactor } from "@/features/auth/two-factor";
 import "@/features/auth/two-factor.css";
+import { useAuth } from "@/lib/auth/AuthProvider";
 import { copyText } from "@/lib/copy-text";
 import { fetchAgentUpdates, updateAgents, UpdateRefused, type AgentView } from "@/lib/data-source/api";
 import { AGENT_VERSION, wayToUpdate } from "../../../../api/src/agents/release";
@@ -16,8 +17,9 @@ type Named = AgentView & { nodeName: string };
 export const updatesKey = ["agent-updates"];
 
 export function useUpdates() {
-  const { data: batch } = useQuery({ queryKey: updatesKey, queryFn: fetchAgentUpdates, refetchInterval: 5000 });
-  const { data: second } = useQuery({ queryKey: ["two-factor"], queryFn: fetchTwoFactor });
+  const { isAdmin: enabled } = useAuth();
+  const { data: batch } = useQuery({ queryKey: updatesKey, queryFn: fetchAgentUpdates, refetchInterval: 5000, enabled });
+  const { data: second } = useQuery({ queryKey: ["two-factor"], queryFn: fetchTwoFactor, enabled });
   return { batch: batch ?? null, second: second && !!second.enabledAt };
 }
 export type Updates = ReturnType<typeof useUpdates>;
@@ -39,7 +41,8 @@ export function UpdateAction({ agent, updates, className = "settings-btn", inPan
   const navigate = useNavigate();
   const [open, setOpen] = useState<"ask" | "command" | null>(null);
   const way = wayToUpdate(agent), close = () => setOpen(null);
-  const button = !way || updates.batch?.running || !heard(agent) ? null
+  const { isAdmin } = useAuth();
+  const button = !isAdmin || !way || updates.batch?.running || !heard(agent) ? null
     : way === "command" ? <button type="button" className={className} aria-label={inPanel ? undefined : t("agent.update.commandNode", { name: agent.nodeName })}
         onClick={() => setOpen("command")}>{t(inPanel ? "agent.update.commandLong" : "agent.update.command")}</button>
     : updates.second === false ? inPanel && <button type="button" className={className} onClick={() => navigate("/settings/account")}>{t("agent.update.setSecond")}</button>

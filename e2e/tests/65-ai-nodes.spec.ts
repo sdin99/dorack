@@ -5,7 +5,7 @@ import { misfits, openLonger } from "./longer.js";
 
 // The connection is made up. What the server lets an AI do is tried by scripts/test-ai-nodes.mjs.
 type Change = Record<string, unknown> & { id: string; kind: string; name: string };
-const link = { id: "test-link", books: true, app: "Claude", uids: ["a"], nodesOn: false, nodeProposals: 0, expires: new Date(Date.now() + 60_000).toISOString() };
+const link = { id: "test-link", mine: true, maker: "admin", books: true, app: "Claude", uids: ["a"], nodesOn: false, nodeProposals: 0, expires: new Date(Date.now() + 60_000).toISOString() };
 let count = 0;
 const uuid = () => `00000000-0000-4000-8000-${String(++count).padStart(12, "0")}`;
 const change = (kind: string, name: string, more: object = {}): Change => ({ id: uuid(), connection: link.id, app: "Claude", request: "one", position: count, kind, state: "pending", byPerson: false, uid: null, name, change: {}, before: null, at: new Date(Date.now() - 180_000).toISOString(), ...more });

@@ -5,6 +5,7 @@ import {
   applyArchive, changeArchive, fetchArchives, previewArchive,
   type ArchivePlan, type ArchiveEntry,
 } from "@/lib/data-source/api";
+import { useAuth } from "@/lib/auth/AuthProvider";
 import { DismissOnBack } from "@/lib/DismissOnBack";
 import { history } from "@/lib/history";
 import "./NodeArchive.css";
@@ -20,6 +21,7 @@ interface Props {
 
 export function NodeArchive({ ids, focusUid, onClose, onArchived, onOpenRunbook }: Props) {
   const { t, i18n } = useTranslation();
+  const { isAdmin } = useAuth();
   const qc = useQueryClient();
   const ref = useRef<HTMLDialogElement>(null);
   const [plan, setPlan] = useState<ArchivePlan>();
@@ -153,7 +155,7 @@ export function NodeArchive({ ids, focusUid, onClose, onArchived, onOpenRunbook 
           {n.managed && <p>{t("archive.managed")}</p>}
           <div className="na-options">
             <button disabled={busy} onClick={() => submit(n)}>{t("archive.restore")}</button>
-            <button disabled={busy || !!n.references.length || n.managed} onClick={() => setPurge(n)}>{t("archive.purge")}</button>
+            {isAdmin && <button disabled={busy || !!n.references.length || n.managed} onClick={() => setPurge(n)}>{t("archive.purge")}</button>}
           </div>
         </div>)}
       </> : <p role="status">{t("archive.loading")}</p>}

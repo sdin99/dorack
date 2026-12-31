@@ -107,13 +107,18 @@ export class UnauthorizedError extends Error {
 
 // Global 401 hook — AuthProvider registers this so an expired session
 // anywhere flips the app back to the login gate.
+// So does an answer that this account may not do something: its role has just
+// been changed, and the screen has to follow.
 let onUnauthorized: (() => void) | null = null;
 export function setUnauthorizedHandler(fn: (() => void) | null) { onUnauthorized = fn; }
 
-async function getJSON<T>(url: string): Promise<T> {
+export async function getJSON<T>(url: string): Promise<T> {
   const r = await fetch(url, { credentials: "include" });
   if (r.status === 401) { onUnauthorized?.(); throw new UnauthorizedError(); }
-  if (!r.ok) throw new Error(`${url} ${r.status}`);
+  if (!r.ok) {
+    if (r.status === 403) onUnauthorized?.();
+    throw new Error(`${url} ${r.status}`);
+  }
   return r.json();
 }
 
@@ -132,7 +137,7 @@ export function writeKey(): string {
 type Method = "POST" | "PATCH" | "DELETE";
 type Guard = Pick<ApiNode, "uid" | "editVersion">;
 
-async function sendJSON<T>(method: Method, url: string, body?: unknown, guard?: Guard | string, key?: string): Promise<T> {
+export async function sendJSON<T>(method: Method, url: string, body?: unknown, guard?: Guard | string, key?: string): Promise<T> {
   const match = typeof guard === "string" ? guard : guard?.uid && guard.editVersion ? `${guard.uid}:${guard.editVersion}` : "";
   const r = await fetch(url, {
     method,
@@ -147,6 +152,7 @@ async function sendJSON<T>(method: Method, url: string, body?: unknown, guard?: 
   if (!r.ok) {
     let detail = "";
     try { detail = (await r.json()).error ?? ""; } catch { /* swallow */ }
+    if (r.status === 403 && detail === "role") onUnauthorized?.();
     throw new WriteError(r.status, `${method} ${url} ${r.status}${detail ? `: ${detail}` : ""}`, detail);
   }
   if (r.status === 204) return undefined as T;
@@ -342,7 +348,7 @@ export const labelEvent = (id: string, label: EventLabel | null) => sendJSON<{ i
 export type { Schedule, JobView as Job, RunView as JobRun };
 export interface JobList { enabled: boolean; limits: { node: number; all: number }; jobs: JobView[] }
 export type JobInput = Pick<JobView, "name" | "schedule" | "zone" | "grace">;
-export const JOB_FAULTS = ["name", "schedule", "zone", "grace", "often", "never", "node", "nodeLimit", "limit", "missing", "failed"] as const;
+export const JOB_FAULTS = ["name", "schedule", "zone", "grace", "often", "never", "node", "nodeLimit", "limit", "missing", "changed", "failed"] as const;
 export type JobFault = typeof JOB_FAULTS[number];
 const jobUrl = (id: string) => "/api/jobs/" + encodeURIComponent(id);
 export const fetchJobs = () => getJSON<JobList>("/api/jobs");
@@ -350,7 +356,7 @@ export const fetchJobRuns = (id: string) => getJSON<{ runs: RunView[] }>(jobUrl(
 /** What is wrong with these together, and the next times. */
 export const checkJob = (input: Omit<JobInput, "name">) => sendJSON<{ error: JobFault | null; next: number[] }>("POST", "/api/jobs/check", input);
 export const addJob = (input: JobInput & { nodeId: string }) => sendJSON<{ id: string; key: string }>("POST", "/api/jobs", input);
-export const changeJob = (id: string, patch: Partial<JobInput> & { paused?: boolean }) => sendJSON<{ ok: true }>("PATCH", jobUrl(id), patch);
+export const changeJob = (id: string, patch: Partial<JobInput> & { paused?: boolean; was?: JobInput }) => sendJSON<{ ok: true }>("PATCH", jobUrl(id), patch);
 export const renewJobKey = (id: string) => sendJSON<{ key: string }>("POST", jobUrl(id) + "/key");
 export const removeJob = (id: string) => sendJSON<{ ok: true }>("DELETE", jobUrl(id));
 
@@ -460,7 +466,8 @@ export async function changeTopology(plan: TopologyPlan, node?: NodeCreatePayloa
 // they don't trip the global onUnauthorized handler / loop.
 
 export interface FailedSecondStep { count: number; at: string }
-export interface MeResponse { user: { username: string }; failed: FailedSecondStep | null }
+export type Role = "viewer" | "editor" | "admin";
+export interface MeResponse { user: { id: string; username: string; role: Role }; failed: FailedSecondStep | null }
 // Sent once the server has asked for it. `mistakes` are the wrong codes typed
 // on this screen, so that only other people's failures are reported later.
 export interface SecondStep { code?: string; recovery?: string; mistakes: number }

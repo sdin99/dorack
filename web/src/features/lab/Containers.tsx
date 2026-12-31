@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { useAuth } from "@/lib/auth/AuthProvider";
 import { fetchNodeAgent, type ContainerView } from "@/lib/data-source/api";
 import { useDorack } from "@/lib/data-source/DorackData";
 import { uniqueSlug } from "@/lib/slug";
@@ -21,6 +22,7 @@ function tone(c: ContainerView) {
 // What runs in Docker on this host. Only what somebody picks becomes a node.
 export function Containers({ node, onJump }: { node: SoftwareNode; onJump: (id: string) => void }) {
   const { t } = useTranslation();
+  const { canEdit } = useAuth();
   const { NODES, archivedNodes, createNode } = useDorack();
   const [all, setAll] = useState(false);
   const [busy, setBusy] = useState("");
@@ -57,7 +59,7 @@ export function Containers({ node, onJump }: { node: SoftwareNode; onJump: (id: 
         {placed ? <button className="sw-link" aria-label={t("containers.open", { name: placed.name })}
           onClick={() => onJump(placed.id)}>{t("containers.onMap")}</button>
           : asSoftware(node, c, list) ? <small>{t("containers.asSoftware")}</small>
-          : <button className="nf-btn" disabled={!!busy} aria-label={t("containers.addNamed", { name: c.name })}
+          : canEdit && <button className="nf-btn" disabled={!!busy} aria-label={t("containers.addNamed", { name: c.name })}
             onClick={() => add(c)}>{t(busy === c.name ? "containers.adding" : "containers.add")}</button>}
         {failed === c.name && <p role="alert">{t("containers.failed")}</p>}
       </li>;

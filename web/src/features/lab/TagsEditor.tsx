@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "re
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { TagChip } from "@/components/TagChip";
+import { useAuth } from "@/lib/auth/AuthProvider";
 import { DismissOnBack } from "@/lib/DismissOnBack";
 import { useDorack } from "@/lib/data-source/DorackData";
 import type { ApiNode } from "@/lib/data-source/api";
@@ -16,36 +17,40 @@ type Props = {
 export function TagsEditor(props: Props) {
   const { node, activeTags, onToggleFilter } = props;
   const { t } = useTranslation();
+  const { canEdit } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   // Selecting a card replaces the map entry. Give the editor its own entry
   // so Back also works when a node was opened directly from a bookmark.
-  const open = location.state?.tagEditor === node.id;
+  const open = canEdit && location.state?.tagEditor === node.id;
   function edit() {
     navigate(location.pathname + location.search + location.hash, {
       state: { ...location.state, tagEditor: node.id },
     });
   }
   const tags = Array.from(new Set(node.tags ?? []));
+  // The rest is in the editor. Without that all of them are here.
+  const shown = canEdit ? 2 : tags.length;
+  if (!canEdit && !tags.length) return null;
   return (
     <div className="nd-tags">
       <div className="nd-tag-strip">
         {tags.length === 0 && <span>{t("nd.emptyTags")}</span>}
-        {tags.slice(0, 2).map(tag => (
+        {tags.slice(0, shown).map(tag => (
           <button key={tag} type="button" aria-pressed={activeTags.includes(tag)}
             title={t("nd.toggleTagFilter", { tag })} aria-label={t("nd.toggleTagFilter", { tag })}
             onClick={() => onToggleFilter(tag)}>
             <TagChip value={tag} active={activeTags.includes(tag)} />
           </button>
         ))}
-        {tags.length > 2 && <button type="button" className="nd-tag-more" aria-haspopup="dialog"
+        {tags.length > shown && <button type="button" className="nd-tag-more" aria-haspopup="dialog"
           aria-label={t("nd.moreTags", { count: tags.length - 2 })} onClick={edit}>
           +{tags.length - 2}
         </button>}
       </div>
-      <button type="button" className="nd-tags-add" aria-haspopup="dialog" onClick={edit}>
+      {canEdit && <button type="button" className="nd-tags-add" aria-haspopup="dialog" onClick={edit}>
         {t(tags.length ? "nd.editTags" : "nd.addTag")}
-      </button>
+      </button>}
       {open && <TagDialog {...props} />}
     </div>
   );

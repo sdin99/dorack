@@ -34,7 +34,7 @@ function useNow(every: number) {
   return now;
 }
 
-export function HistoryPage({ onClose, onSettings, onTopology, onRunbook }: { onClose: () => void; onSettings: () => void; onTopology: (id: string) => void; onRunbook: (id: string) => void }) {
+export function HistoryPage({ onClose, onSettings, onTopology, onRunbook }: { onClose: () => void; onSettings?: () => void; onTopology: (id: string) => void; onRunbook: (id: string) => void }) {
   const { t, i18n } = useTranslation(), { NODES, inventoryRead } = useDorack(), address = useAddress(), refs = useHeights(), text = useEventText(), { clock } = useWhen();
   const beside = useMedia("(min-width: 1100px)"), narrow = useMedia("(max-width: 760px)"), now = useNow(MINUTE), first = firstDayOf(i18n.language);
   const eventId = address.get("event"), asked: Asked = { range: address.get("range"), from: address.get("from"), to: address.get("to") }, ranged = !!(asked.range || asked.from);

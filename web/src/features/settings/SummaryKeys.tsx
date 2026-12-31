@@ -268,6 +268,7 @@ function AccessConfirmation({ review, nodes, cancel, submit, busy, valid }: {
 function Detail({ row, nodes, back, enabled, paused, refresh }: {
   row: SummaryKey; nodes: ApiNode[]; back: () => void; enabled?: boolean; paused: boolean; refresh: () => Promise<void>;
 }) {
+  const { t } = useTranslation();
   const { label, time } = useLabels();
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -277,7 +278,7 @@ function Detail({ row, nodes, back, enabled, paused, refresh }: {
   const [summary, setSummary] = useState<Summary>();
   const [review, setReview] = useState<AccessReview>();
   const active = state(row) === "active";
-  const canAllow = active && enabled === true && !row.externalAllowedAt;
+  const canAllow = row.mine && active && enabled === true && !row.externalAllowedAt;
   const status = enabled === undefined ? "unverified" : accessState(row, enabled);
 
   function leaveReview() {
@@ -322,6 +323,7 @@ function Detail({ row, nodes, back, enabled, paused, refresh }: {
       <section className="sk-block">
         <h3>{label("scope")}</h3>
         <dl className="sk-facts">
+          {!row.mine && <><dt>{t("users.maker")}</dt><dd>{row.maker ?? t("users.gone")}</dd></>}
           <dt>{label("external")}</dt>
           <dd data-testid="summary-access-state" className={status === "permitted" ? "sk-permitted" : ""}>
             {label(status)}</dd>
@@ -343,7 +345,7 @@ function Detail({ row, nodes, back, enabled, paused, refresh }: {
             <p>{label(status === "permitted" ? "stop" : "suspendHint")}</p>
           </>}
         </div>
-        {active && <button className="settings-btn" data-testid="summary-existing-preview"
+        {row.mine && active && <button className="settings-btn" data-testid="summary-existing-preview"
           disabled={busy} onClick={() => act("preview")}>{label("preview")}</button>}
         {active && summary && <Response summary={summary} />}
         {canAllow && <button className={primary} data-testid="summary-allow" ref={open}
@@ -395,6 +397,7 @@ function GettingStarted() {
 }
 
 export function SummaryKeys() {
+  const { t } = useTranslation();
   const { label, time } = useLabels();
   const qc = useQueryClient();
   const location = useLocation();
@@ -462,7 +465,7 @@ export function SummaryKeys() {
                 <span>{label("expires")}</span><span>{label("external")}</span>
               </div>
               {rows.map(k => <button className="sk-row" key={k.id} data-testid="summary-row" aria-current={page === k.id || undefined} onClick={() => setPage(k.id)}>
-                <strong title={k.name}>{k.name}</strong><span>{label("count", k.nodeUids.length)}</span>
+                <strong title={k.name}>{k.name}{!k.mine && <small className="sk-maker">{k.maker ?? t("users.gone")}</small>}</strong><span>{label("count", k.nodeUids.length)}</span>
                 <span>{time(k.expiresAt)}</span><span>{label(keys.isError ? "unverified" : accessState(k, enabled))}</span>
                 <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" stroke="currentColor" strokeWidth="1.5" fill="none" /></svg>
               </button>)}

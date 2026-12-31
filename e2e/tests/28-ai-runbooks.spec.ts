@@ -51,7 +51,7 @@ test("preview a live saved draft from settings without authorizing any AI client
 test("configure a connected client, invalidate a preview, reauthenticate and disable books",async({page,isMobile})=>{
   await page.addInitScript(()=>localStorage.setItem("dorack-lang","en"));
   await login(page);
-  const link = {id:"test-link",books:true,app:"Claude",uids:["node"],expires:new Date(Date.now()+60000).toISOString()};
+  const link = {id:"test-link",mine:true,maker:"admin",books:true,app:"Claude",uids:["node"],expires:new Date(Date.now()+60000).toISOString()};
   let policy: any = null;
   let saved: any;
   let decisions = 0;
