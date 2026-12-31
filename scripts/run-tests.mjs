@@ -18,7 +18,7 @@ const rules = ["agent-reports", "ai-view", "causes", "check-messages", "compose-
   "database-clusters", "disk-alerts", "disks", "events", "history", "jobs", "map-collapse", "map-collapse --self-test",
   "mcp-check", "mcp-protocol", "monitoring-page", "node-icons", "node-icons --self-test", "notify", "outages",
   "platform-tier-and-runson", "platform-tier-and-runson --self-test", "renamed-settings", "reports", "service-software",
-  "sign-in", "slug", "software-policy", "status-summary", "summary-tls-notice", "usage", "validate", "web-branding",
+  "sign-in", "slug", "software-policy", "status-summary", "summary-tls-notice", "update-script", "usage", "validate", "web-branding",
   "web-branding --self-test"];
 
 // piped: read from standard input inside api/. server: talks to a running Dorack.
@@ -34,7 +34,7 @@ const database = {
 
 const elsewhere = {
   "agent-install": "agent workflow", "agent-install-windows": "agent workflow", "agent-update": "agent workflow",
-  "compose-install": "release workflow", "k8s-shapes": "needs a cluster",
+  "compose-install": "release workflow", "update": "release workflow", "k8s-shapes": "needs a cluster",
   "summary-direct": "scripts/summary-access.md", "summary-https": "scripts/summary-access.md", "summary-rotation": "scripts/summary-access.md",
   ...Object.fromEntries(["completion", "first-read", "issuer", "permissions", "pickup", "proof", "recovery", "registration", "transport"]
     .map(name => ["mcp-" + name, "scripts/mcp-lab"])),

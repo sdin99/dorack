@@ -5,7 +5,8 @@
 #   push of v*    → v1.2.3        — release tags
 #
 # A release tag also publishes a GitHub release with the compose.yaml that
-# people download. It names the image of that release by digest.
+# people download, and the update.sh that brings an installation to it. Both
+# name the image of that release by digest.
 #
 # The image is for x86-64 and ARM64. Each is built, installed and scanned on a
 # runner of its own kind, and only then do both get their common tag.
@@ -36,6 +37,7 @@ on:
       - compose.yaml
       - scripts/check-compose-hardening.py
       - scripts/test-compose-install.mjs
+      - scripts/test-update.mjs
       - scripts/check-base-versions.mjs
       - scripts/scan-image.sh
       - scripts/join-images.sh
@@ -178,6 +180,23 @@ jobs:
           bash scripts/scan-image.sh "$IMAGE" "$PLATFORM" || rc=1
           exit $rc
 
+  # An image that is not pushed has no digest, so a pull request tries the script
+  # with two releases.
+  update:
+    name: update.sh
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Update from one release to another
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.21.1 --repo "$GITHUB_REPOSITORY" --pattern compose.yaml --output before.yaml
+          gh release download v0.22.0 --repo "$GITHUB_REPOSITORY" --pattern compose.yaml --output after.yaml
+          node scripts/test-update.mjs before.yaml after.yaml
+
   # One name for both images. Docker picks the one for its own processor.
   publish:
     needs: image
@@ -211,6 +230,18 @@ jobs:
           sed "s|\${DORACK_IMAGE:?[^}]*}|$IMAGE|" compose.yaml > dist/compose.yaml
           grep -xF "  image: $IMAGE" dist/compose.yaml
           node scripts/test-compose-install.mjs dist/compose.yaml
+
+      # From the release that people have now to this image, and back where it goes
+      # wrong. On main it has no version yet, so it gets one that is newer.
+      - name: Update with update.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'v9999.0.0' }}
+        run: |
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern compose.yaml --output before.yaml
+          sed "s|/dorack:[^@]*@|/dorack:${VERSION#v}@|" dist/compose.yaml > after.yaml
+          node scripts/test-update.mjs before.yaml after.yaml
+          node packaging/make-update.mjs "${VERSION#v}" after.yaml dist/update.sh
 
       - if: github.ref_type == 'tag'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
