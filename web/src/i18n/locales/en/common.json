@@ -1895,6 +1895,27 @@
     "ownVersion": "This is version {{version}}",
     "changes": "What changed and how to update"
   },
+  "newVersion": {
+    "title": "Version {{version}}",
+    "own": "This is version {{version}}.",
+    "changes": "See what changed",
+    "command": "Update command",
+    "copy": "Copy",
+    "copyCommand": "Copy the update command",
+    "copyValue": "Copy {{name}}",
+    "run": "On the server, go to the folder that contains compose.yaml and run:",
+    "runWindows": "In PowerShell, go to the folder that contains compose.yaml and run:",
+    "runMac": "In Terminal, go to the folder that contains compose.yaml and run:",
+    "promise": "It backs up first. If the new version does not start, it puts this version and its data back.",
+    "backUp": "Back up before you update.",
+    "howToBackUp": "How to back up",
+    "overlay": "Change these two values in your overlay and apply it again.",
+    "noDigest": "Dorack could not get the digest. It is in the image line of this file:",
+    "stack": "In Portainer, open the Editor tab of the stack, replace its contents with the new compose.yaml, and select Update the stack.",
+    "getFile": "Get compose.yaml",
+    "other": "If you installed Dorack another way, see the guide.",
+    "guide": "How to update"
+  },
   "runbook": {
     "versions": {
       "history": "Version",
@@ -2488,7 +2509,11 @@
     "version": {
       "title": "New versions",
       "hint": "Looks for a new version on GitHub once a day and shows it in the notifications. This is version {{version}}.",
-      "unknown": "An image that you built yourself has no version number, so Dorack cannot tell whether there is a newer one."
+      "unknown": "An image that you built yourself has no version number, so Dorack cannot tell whether there is a newer one.",
+      "look": "Check now",
+      "looking": "Checking",
+      "latest": "You have the newest version.",
+      "failed": "Dorack could not look for a new version on GitHub. Try again in a moment."
     }
   },
   "agent": {

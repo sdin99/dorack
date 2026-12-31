@@ -3,7 +3,7 @@
 
 import type { ContainerView, DockerFacts } from "../../../../api/src/agents/containers";
 import type { AgentState } from "../../../../api/src/agents/policy";
-import type { UpdateFacts, UpdateState } from "../../../../api/src/agents/release";
+import type { AppRelease, Installation, UpdateFacts, UpdateState } from "../../../../api/src/agents/release";
 import type { Cause } from "../../../../api/src/usage/causes";
 import type { EventFacts, EventKind, EventLabel, Kept } from "../../../../api/src/usage/events";
 import type { Choices, Conditions, Step } from "../../../../api/src/usage/history";
@@ -622,7 +622,8 @@ export type Notifications = { channels: ChannelView[]; baseUrl: string | null; m
   /** The service outside that notices when Dorack stops. Its address is never shown again. */
   pulse: { host: string | null; sentAt: string | null; failing: { since: string; error: string } | null } | null;
   /** `own` is null for an image without a version, and then nothing is newer. */
-  version: { on: boolean; own: string | null; newer: { version: string; publishedAt: string } | null } };
+  version: { on: boolean; own: string | null; installation: Installation; newer: NewerVersion | null } };
+export type NewerVersion = AppRelease;
 export const notificationsKey = ["notifications"] as const;
 export const fetchNotifications = () => getJSON<Notifications>("/api/notifications");
 export const saveChannel = (input: ChannelInput, id?: string) =>
@@ -639,6 +640,8 @@ export const findTelegramChat = (ask: BotSource & ({ code: string } | { chat: st
 export const saveBaseUrl = (baseUrl: string | null) =>
   sendJSON<{ baseUrl: string | null }>("PATCH", "/api/notifications/settings", { baseUrl });
 export const saveVersionCheck = (versionCheck: boolean) => sendJSON<object>("PATCH", "/api/notifications/settings", { versionCheck });
+/** Asks GitHub right now. Null when this is the newest one. */
+export const lookForVersion = () => sendJSON<{ newer: NewerVersion | null }>("POST", "/api/notifications/version", {});
 /** Sends one signal first, and saves the address only if that arrived. */
 export const connectPulse = (address: string) => sendJSON<object>("POST", "/api/notifications/pulse", { address });
 export const disconnectPulse = () => sendJSON<object>("DELETE", "/api/notifications/pulse");

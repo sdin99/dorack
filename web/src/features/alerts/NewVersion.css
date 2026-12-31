@@ -1,0 +1,13 @@
+.nv { display: grid; gap: var(--space-4); margin-top: var(--space-2); }
+.nv p { margin: 0; }
+.nv .agent-command { display: grid; gap: 12px; }
+.nv .agent-command pre { margin: 0; }
+.nv .nv-other { font-size: 13px; color: var(--fg-3); }
+.nv dl { margin: 0; border-top: 1px solid var(--border); }
+.nv dl > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 14px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.nv dt { font-size: 14px; font-weight: 550; }
+.nv dd { grid-row: 2; margin: 0; font: 13px/1.6 var(--mono); overflow-wrap: anywhere; }
+.nv dd.nv-missing { grid-column: 1 / -1; font-family: inherit; color: var(--fg-3); }
+.nv dl .nv-copy { grid-row: 1 / 3; grid-column: 2; flex-direction: column; align-items: flex-end; }
+.nv-copy { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 13px; color: var(--fg-3); }
+.nv-copy > span:empty { display: none; }

@@ -16,7 +16,10 @@ export interface UpdateFacts {
 }
 
 /** A newer Dorack that was found (notify/version.ts). */
-export interface AppRelease { version: string; publishedAt: string }
+export interface AppRelease { version: string; publishedAt: string; /** Of its image, for those who write it into a file. */ digest?: string }
+
+/** How Dorack was installed. "windows" and "mac" are Docker Desktop. */
+export type Installation = "compose" | "windows" | "mac" | "portainer" | "kubernetes";
 
 const numbers = (version: unknown) => typeof version === "string" && /^\d{1,5}(\.\d{1,5}){2}$/.test(version) ? version.split(".").map(Number) : null;
 

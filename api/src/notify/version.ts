@@ -1,34 +1,46 @@
-// Whether there is a newer Dorack. Asked once a day, and only where somebody
-// switched it on. Nothing is sent along but the request itself.
+// Whether there is a newer Dorack. Asked once a day where somebody switched it
+// on, or when somebody asks. Nothing is sent along but the request itself.
 
-import { eq } from "drizzle-orm";
-import { newer } from "../agents/release.js";
+import { and, eq } from "drizzle-orm";
+import { newer, type AppRelease } from "../agents/release.js";
 import { db } from "../db/index.js";
 import { notifySettings } from "../db/schema.js";
 import distribution from "../distribution.json" with { type: "json" };
+import { installationOf } from "../lib/installation.js";
 import { isPlain, lookUp } from "./releases.js";
 
 const HOUR = 60 * 60_000, EVERY = 24 * HOUR;
 /** Null for an image that somebody built without a version. Then there is nothing to compare with. */
 export const ownVersion = isPlain(distribution.version) ? distribution.version : null;
 
+const installation = installationOf();
+const look = () => lookUp(installation === "kubernetes");
+const keep = (found: AppRelease | null, now: number) =>
+  db.update(notifySettings).set({ versionCheckedAt: new Date(now), ...(found && { versionFound: found }) }).where(and(eq(notifySettings.id, 1), eq(notifySettings.versionCheck, true)));
+
 let nextTry = 0, busy = false;
 /** At most once a day, and an hour after it did not work. */
-export async function checkVersion(now = Date.now(), look = lookUp) {
+export async function checkVersion(now = Date.now()) {
   if (busy || !ownVersion || now < nextTry) return;
   busy = true;
   try {
     const [row] = await db.select({ on: notifySettings.versionCheck, at: notifySettings.versionCheckedAt }).from(notifySettings);
     if (!row?.on || row.at && now - row.at.getTime() < EVERY) return;
     nextTry = now + HOUR;
-    const found = await look();
-    await db.update(notifySettings).set({ versionCheckedAt: new Date(now), ...(found && { versionFound: found }) }).where(eq(notifySettings.id, 1));
+    await keep(await look(), now);
     nextTry = 0;
   } catch (e) {
     console.warn("[version] could not look for a newer version:", (e as Error).message);
   } finally {
     busy = false;
   }
+}
+
+/** Right now, whether or not the daily one is on. Only where it is, the bell shows the answer as well. */
+export async function lookNow() {
+  const found = await look();
+  await keep(found, Date.now());
+  return found && newer(found.version, ownVersion) ? found : null;
 }
 
 let timer: NodeJS.Timeout | null = null;
@@ -48,4 +60,4 @@ export async function switchVersionCheck(on: boolean) {
 
 /** What the page shows. `newer` is gone by itself once Dorack was updated. */
 export const versionView = (row: typeof notifySettings.$inferSelect | undefined, own = ownVersion) => ({
-  on: !!row?.versionCheck, own, newer: own && row?.versionCheck && row.versionFound && newer(row.versionFound.version, own) ? row.versionFound : null });
+  on: !!row?.versionCheck, own, installation, newer: own && row?.versionCheck && row.versionFound && newer(row.versionFound.version, own) ? row.versionFound : null });

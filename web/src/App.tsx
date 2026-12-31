@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { ReadNotice } from "@/components/ReadNotice";
 import { AlertsOverlay, noticeSeverity } from "@/features/alerts/AlertsOverlay";
+import { NewVersion } from "@/features/alerts/NewVersion";
 import { AiChanges } from "@/features/ai-changes/AiChanges";
 import { aiRequests, useAiChanges } from "@/features/ai-changes/data";
 import { fetchTlsNotice, tlsNoticeKey } from "@/lib/data-source/summary-keys";
@@ -1292,6 +1293,7 @@ export function App() {
   const badChannels = channelsQuery.data?.channels.filter(channel => channel.failing) ?? [], mailEnds = secretEnds(channelsQuery.data?.mail);
   const badJobs = useJobs().data?.jobs.filter(inTrouble) ?? [];
   // The dot goes once somebody has looked. What it was about stays in the list.
+  const [versionOpen, setVersionOpen] = useStateA(false);
   const newVersion = channelsQuery.data?.version?.newer?.version ?? null, [seenVersion, setSeenVersion] = useStateA(() => localStorage.getItem("dorack-seen-version"));
   useEffectA(() => {
     if (!alertsOpen || !newVersion || seenVersion === newVersion) return;
@@ -1699,7 +1701,7 @@ export function App() {
   // search overlay's own Cmd+K close) stay where they are — they own the
   // state they cancel. Everything here is global to the app shell.
   const overlayOpen = isSettings || onPage || alertsOpen || (!isDesktop && drawerOpen)
-    || creating || actionsCtx || archiveOpen || softwareDialog || infraGalleryNodeId || pendingEdge || aiRequest;
+    || creating || actionsCtx || archiveOpen || softwareDialog || infraGalleryNodeId || pendingEdge || aiRequest || versionOpen;
   useKeyboardShortcuts(overlayOpen ? [] : [
     // Search overlay toggle
     { key: 'k', cmd: true, handler: () => setSearchOpen((o) => !o) },
@@ -2100,7 +2102,7 @@ export function App() {
         <SearchOverlay onClose={() => setSearchOpen(false)} filters={filters}
           onPickNode={onJumpNode} onPickRunbook={onOpenRunbook} />
       )}
-      {alertsOpen && <AlertsOverlay jobs={badJobs} onJob={onOpenJob} notice={tlsNotice} channels={badChannels} mailEnds={mailEnds} version={channelsQuery.data?.version} ai={ai} failed={tlsQuery.isError}
+      {alertsOpen && <AlertsOverlay jobs={badJobs} onJob={onOpenJob} notice={tlsNotice} channels={badChannels} mailEnds={mailEnds} version={channelsQuery.data?.version} onVersion={() => { setAlertsOpen(false); setVersionOpen(true); }} ai={ai} failed={tlsQuery.isError}
         onRequest={key => { setAlertsOpen(false); setAiRequest(key); }} onChanges={connection => { setAlertsOpen(false); openSettings("mcp", { nodesOf: connection }); }}
         checking={isAdmin && (tlsQuery.isFetching || tlsQuery.isPending)} retry={() => void tlsQuery.refetch()}
         onClose={() => {
@@ -2130,6 +2132,7 @@ export function App() {
       />
 
       {aiRequest && <AiChanges open={aiRequest} onClose={() => setAiRequest(null)} />}
+      {versionOpen && channelsQuery.data?.version?.newer && <NewVersion version={channelsQuery.data.version} newer={channelsQuery.data.version.newer} onClose={() => { setVersionOpen(false); document.getElementById("alert-bell")?.focus(); }} />}
       {creating && <CreateNode initial={creating} onCancel={() => setCreating(null)} onCreated={(id, connect) => {
         setCreating(null);
         setConnecting(connect ? id : null);

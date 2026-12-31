@@ -172,7 +172,10 @@ try {
   assert.deepEqual([got.length, (await call("/")).pulse], [0, null]);
 
   // ── The version ──
-  assert.deepEqual((await call("/")).version, { on: false, own: null, newer: null });
+  const { installation, ...version } = (await call("/")).version;
+  assert.deepEqual(version, { on: false, own: null, newer: null });
+  assert(["compose", "windows", "mac"].includes(installation), installation);
+  assert.equal((await call("/version", 409, "POST")).error, "version");
   assert.equal((await call("/settings", 409, "PATCH", { versionCheck: true })).error, "version", "an image without a version has nothing to compare with");
   await call("/settings", 200, "PATCH", { baseUrl: "https://dorack.example.com" });
   assert.equal((await call("/")).baseUrl, "https://dorack.example.com");

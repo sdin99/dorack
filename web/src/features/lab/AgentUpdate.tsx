@@ -56,7 +56,7 @@ export function UpdateAction({ agent, updates, className = "settings-btn", inPan
 }
 
 // Opened from within a form as well, so it does not belong to what is around it.
-function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null), id = useId();
   useEffect(() => ref.current?.showModal(), []);
   return createPortal(<dialog ref={ref} className="tf-dialog agent-update" aria-labelledby={id} onClose={onClose}

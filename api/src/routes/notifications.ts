@@ -21,7 +21,7 @@ import { canGet, GETS, getsOf, isKind, isReport, webAddress, type Gets, type Kin
 import { slackWebhook } from "../notify/slack.js";
 import { teamsWebhook } from "../notify/teams.js";
 import { botToken, chatId, chatOf, findChat, readBot, readChat, readTarget } from "../notify/telegram.js";
-import { checkVersion, ownVersion, switchVersionCheck, versionView } from "../notify/version.js";
+import { checkVersion, lookNow, ownVersion, switchVersionCheck, versionView } from "../notify/version.js";
 import { headerName, headerValue, readWebhook, webhookUrl } from "../notify/webhook.js";
 import type { Tx } from "../lib/software-links.js";
 import { adoptZone, reportSettings, reportsSoon } from "../usage/reports.js";
@@ -288,6 +288,15 @@ notificationsRoutes.patch("/settings", async c => {
   await db.insert(notifySettings).values({ id: 1, baseUrl: address }).onConflictDoUpdate({ target: notifySettings.id, set: { baseUrl: address } });
   note(c, "settings.notify", null, { fields: ["address"] });
   return c.json({ baseUrl: address });
+});
+
+notificationsRoutes.post("/version", async c => {
+  if (!ownVersion) return c.json({ error: "version" }, 409);
+  if (!rateLimit("notify-version", { windowMs: 60_000, max: 5 })) return c.json({ error: "limited" }, 429);
+  try { return c.json({ newer: await lookNow() }); } catch (e) {
+    console.warn("[version] could not look for a newer version:", (e as Error).message);
+    return c.json({ error: "unreachable" }, 502);
+  }
 });
 
 // ── The service that notices when Dorack itself stops ──

@@ -2,7 +2,7 @@
 
 import { newer, type AppRelease } from "../agents/release.js";
 
-const RELEASES = "https://api.github.com/repos/sdin99/dorack/releases?per_page=20";
+const RELEASES = "https://api.github.com/repos/sdin99/dorack/releases?per_page=20", FILES = "https://github.com/sdin99/dorack/releases/download";
 /** Not a build of a branch, and not a trial. */
 export const isPlain = (version: string) => /^\d{1,5}(\.\d{1,5}){2}$/.test(version);
 
@@ -18,8 +18,20 @@ export function newestOf(list: unknown): AppRelease | null {
   return best;
 }
 
-export async function lookUp(url = RELEASES): Promise<AppRelease | null> {
-  const response = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(15_000), headers: { Accept: "application/vnd.github+json", "User-Agent": "Dorack (https://dorack.dev)" } });
+async function get(url: string, accept: string) {
+  const response = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(15_000), headers: { Accept: accept, "User-Agent": "Dorack (https://dorack.dev)" } });
   if (!response.ok) throw new Error("status " + response.status);
-  return newestOf(await response.json());
+  return response;
+}
+
+/** What the image of a release is called for good. Its compose.yaml says so. */
+export const digestIn = (compose: string, version: string) =>
+  /^ {2}image: ghcr\.io\/sdin99\/dorack:([\d.]+)@(sha256:[0-9a-f]{64})$/m.exec(compose)?.slice(1).reduce((named, digest) => named === version ? digest : "") || undefined;
+
+export async function lookUp(withDigest = false, url = RELEASES, files = FILES): Promise<AppRelease | null> {
+  const found = newestOf(await (await get(url, "application/vnd.github+json")).json());
+  if (!found || !withDigest) return found;
+  // Without it the page still names the version.
+  const digest = await get(`${files}/v${found.version}/compose.yaml`, "*/*").then(async file => digestIn(await file.text(), found.version), () => undefined);
+  return digest ? { ...found, digest } : found;
 }

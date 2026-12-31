@@ -1846,6 +1846,27 @@
     "ownVersion": "지금 버전 {{version}}",
     "changes": "변경 사항과 업데이트 방법"
   },
+  "newVersion": {
+    "title": "새 버전 {{version}}",
+    "own": "지금 버전은 {{version}}입니다.",
+    "changes": "바뀐 내용 보기",
+    "command": "업데이트 명령",
+    "copy": "복사",
+    "copyCommand": "업데이트 명령 복사",
+    "copyValue": "{{name}} 복사",
+    "run": "서버에서 compose.yaml이 있는 폴더로 이동해 실행하세요.",
+    "runWindows": "PowerShell에서 compose.yaml이 있는 폴더로 이동해 실행하세요.",
+    "runMac": "터미널에서 compose.yaml이 있는 폴더로 이동해 실행하세요.",
+    "promise": "먼저 백업한 뒤 업데이트합니다. 새 버전이 시작되지 않으면 지금 버전과 데이터로 되돌립니다.",
+    "backUp": "업데이트하기 전에 백업하세요.",
+    "howToBackUp": "백업 방법",
+    "overlay": "오버레이의 두 값을 바꾸고 다시 적용하세요.",
+    "noDigest": "digest를 받지 못했습니다. 이 파일의 image에서 확인하세요.",
+    "stack": "Portainer의 스택에서 Editor 탭을 열고, 내용을 새 compose.yaml로 바꾼 뒤 Update the stack을 선택하세요.",
+    "getFile": "compose.yaml 받기",
+    "other": "다른 방법으로 설치했다면 가이드를 확인하세요.",
+    "guide": "업데이트 방법"
+  },
   "runbook": {
     "versions": {
       "history": "버전 선택",
@@ -2439,7 +2460,11 @@
     "version": {
       "title": "새 버전 알림",
       "hint": "하루에 한 번 GitHub에서 새 버전을 확인해 알림에 표시합니다. 지금 버전은 {{version}}입니다.",
-      "unknown": "직접 빌드한 이미지에는 버전 번호가 없어 새 버전을 확인할 수 없습니다."
+      "unknown": "직접 빌드한 이미지에는 버전 번호가 없어 새 버전을 확인할 수 없습니다.",
+      "look": "지금 확인",
+      "looking": "확인하는 중",
+      "latest": "최신 버전을 사용하고 있습니다.",
+      "failed": "GitHub에서 새 버전을 확인하지 못했습니다. 잠시 후 다시 시도하세요."
     }
   },
   "agent": {
