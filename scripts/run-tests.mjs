@@ -17,7 +17,7 @@ const root = fileURLToPath(new URL("..", import.meta.url)), api = join(root, "ap
 const rules = ["agent-reports", "ai-view", "causes", "check-messages", "compose-setup", "current-health", "custom-software",
   "database-clusters", "disk-alerts", "disks", "events", "history", "jobs", "map-collapse", "map-collapse --self-test",
   "mcp-check", "mcp-protocol", "monitoring-page", "node-icons", "node-icons --self-test", "notify", "outages",
-  "platform-tier-and-runson", "platform-tier-and-runson --self-test", "renamed-settings", "reports", "service-software",
+  "platform-tier-and-runson", "platform-tier-and-runson --self-test", "release-app", "renamed-settings", "reports", "service-software",
   "sign-in", "slug", "software-policy", "status-summary", "summary-tls-notice", "update-script", "usage", "validate", "web-branding",
   "web-branding --self-test"];
 

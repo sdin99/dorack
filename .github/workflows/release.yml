@@ -4,9 +4,14 @@
 #   push to main  → sha-<short>   — what a homelab overlay pins day to day
 #   push of v*    → v1.2.3        — release tags
 #
-# A release tag also publishes a GitHub release with the compose.yaml that
-# people download, and the update.sh that brings an installation to it. Both
-# name the image of that release by digest.
+# A release tag also leaves a draft of a GitHub release with the compose.yaml
+# that people download, and the update.sh that brings an installation to it.
+# Both name the image of that release by digest.
+#
+# Whoever owns the key then compares and signs the draft on their own computer
+# and publishes it, with scripts/release-app.mjs. An agent only updates Dorack to
+# a release that is signed. One that is published as it is works too, but Dorack
+# then shows the command instead of the button.
 #
 # The image is for x86-64 and ARM64. Each is built, installed and scanned on a
 # runner of its own kind, and only then do both get their common tag.
@@ -141,6 +146,9 @@ jobs:
           # GitHub Actions cache keeps the pnpm install layer warm between
           # runs; without it every build re-resolves the whole workspace.
           cache-from: type=gha,scope=image-${{ matrix.arch }}
+          # A release gets the packages of Alpine as they are now. That is also
+          # what allows it to be compared, see scripts/release-app.mjs.
+          no-cache-filters: ${{ github.ref_type == 'tag' && 'runtime' || '' }}
           cache-to: type=gha,mode=max,scope=image-${{ matrix.arch }}
 
       - id: pushed
@@ -250,23 +258,30 @@ jobs:
           path: dist
           retention-days: 7
 
-  # Releases the file that was just installed.
+  # A draft of the files that were just tried. Nobody else sees it until it is
+  # published, see the top. After that it cannot be changed any more.
   release:
     needs: publish
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
-      contents: write # create the release; nothing else runs in this job
+      contents: write # create the draft; nothing else runs in this job
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: compose
           path: dist
 
-      # Fails if the release exists: a published version is never replaced.
-      - name: Publish the release
+      # A published version is never replaced, and a second draft with the same
+      # name would only be confusing: delete the first one to try again.
+      - name: Make a draft of the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
+          set -euo pipefail
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::error::There is a release or a draft for $GITHUB_REF_NAME already"
+            exit 1
+          fi
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
             --title "Dorack ${GITHUB_REF_NAME#v}" --generate-notes

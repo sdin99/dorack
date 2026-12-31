@@ -40,7 +40,7 @@ export function postgresFault(version, releases) {
 
 // Every image line has to be understood. One that is not must not pass unseen.
 export function versionsIn(file, text) {
-  const found = [...text.matchAll(/^\s*(?:FROM|-?\s*image:)\s+(node|postgres):([^\s@]+)/gm)].map(m => ({ file, name: m[1], version: m[2].replace(/-.*$/, "") }));
+  const found = [...text.matchAll(/^\s*(?:FROM(?:\s+--platform=\S+)?|-?\s*image:)\s+(node|postgres):([^\s@]+)/gm)].map(m => ({ file, name: m[1], version: m[2].replace(/-.*$/, "") }));
   if (!found.length) throw new Error(`${file}: no node or postgres image found`);
   return found;
 }
@@ -54,7 +54,8 @@ function selfTest() {
     [nodeFault("22", node), /full version/], [nodeFault("22.99.0", node), /not in the list/],
     [postgresFault("17.12", postgres), null], [postgresFault("17.11", postgres), /17\.12 is out/], [postgresFault("17", postgres), /full version/],
     [postgresFault("13.23", postgres), /no longer/], [postgresFault("9.6", postgres), /not in the list/],
-    [versionsIn("x", "FROM node:22.24.0-alpine@sha256:aa AS build\n    image: postgres:17.12-alpine@sha256:bb\n").map(v => v.name + v.version).join(), /^node22\.24\.0,postgres17\.12$/],
+    [versionsIn("x", "FROM --platform=$BUILDPLATFORM node:22.24.0-alpine@sha256:aa AS build\nFROM node:22.23.4-alpine\n    image: postgres:17.12-alpine@sha256:bb\n")
+      .map(v => v.name + v.version).join(), /^node22\.24\.0,node22\.23\.4,postgres17\.12$/],
   ];
   cases.forEach(([got, want], i) => {
     if (want === null ? got !== null : !want.test(got ?? "")) throw new Error(`self-test ${i + 1}: ${got}`);

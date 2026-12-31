@@ -4,7 +4,7 @@
 // that is removed afterwards. Needs a POSIX shell.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseEnv } from "node:util";
@@ -23,7 +23,15 @@ class Install {
     this.dir = mkdtempSync(join(tmpdir(), "dorack-update-"));
     this.env = { ...process.env, COMPOSE_PROJECT_NAME: "dorack-update-test-" + name, DORACK_UPDATE_WAIT: "90" };
     for (const key of Object.keys(this.env)) if (/^(DORACK_(?!UPDATE_WAIT)|POSTGRES_)/.test(key)) delete this.env[key];
-    this.port = Number(port) + at; this.base = `http://127.0.0.1:${this.port}`; this.cookie = "";
+    this.port = Number(port) + at; this.base = `http://127.0.0.1:${this.port}`; this.cookie = ""; this.before = "";
+  }
+  /** One command does something else at one moment, until there is another one. */
+  instead(command, when, act = "exit 1") {
+    rmSync(join(this.dir, "bin"), { recursive: true, force: true });
+    this.before = command && 'PATH="$PWD/bin:$PATH" ';
+    if (!command) return;
+    mkdirSync(join(this.dir, "bin"));
+    writeFileSync(join(this.dir, "bin", command), `#!/bin/sh\ncase "$*" in ${when}) ${act} ;; esac\nPATH=\${PATH#*:}\nexec ${command} "$@"\n`, { mode: 0o755 });
   }
   run(command, input = "ignore") {
     return new Promise(done => {
@@ -56,7 +64,15 @@ class Install {
     await this.api("POST", "/api/runbooks", { title: "Kept", content: "# Kept\n" });
     this.migrations = await this.sql("select count(*) from drizzle.__drizzle_migrations");
   }
-  update(text = next, version = will) { this.write("update.sh", makeUpdate(version, text)); return this.run(SHELL + " update.sh"); }
+  update(text = next, version = will) { this.write("update.sh", makeUpdate(version, text)); return this.run(this.before + SHELL + " update.sh"); }
+  /** Back with the backup of the script and the commands of the guide. */
+  byHand(folder) {
+    return this.sh(`cp backups/${folder}/* . && docker compose up -d --wait postgres && docker compose stop dorack
+docker compose exec -T postgres dropdb -U dorack --force --if-exists dorack && docker compose exec -T postgres createdb -U dorack dorack
+docker compose exec -T postgres pg_restore -U dorack -d dorack < dorack.dump
+docker compose run --rm -T --no-deps dorack sh -c 'find /runbooks -mindepth 1 -delete; tar -C /runbooks -xf -' < runbooks.tar
+docker compose up -d --wait`);
+  }
   /** What was there is there, the session from before included. */
   async kept(version) {
     for (const path of ["/api/nodes/kept", "/api/runbooks/kept"]) await this.api("GET", path);
@@ -91,12 +107,7 @@ const cases = {
     assert.deepEqual(readdirSync(join(it.dir, "backups", folder)).sort(), ["compose.yaml", "dorack.dump", "runbooks.tar"]);
     const again = await it.run(SHELL + " update.sh");
     assert.equal(again.code, 0); assert.match(again.text, /is installed already/);
-    // Back with the backup of the script and the commands of the guide.
-    await it.sh(`cp backups/${folder}/* . && docker compose up -d --wait postgres && docker compose stop dorack
-docker compose exec -T postgres dropdb -U dorack --force dorack && docker compose exec -T postgres createdb -U dorack dorack
-docker compose exec -T postgres pg_restore -U dorack -d dorack < dorack.dump
-docker compose run --rm -T --no-deps dorack sh -c 'find /runbooks -mindepth 1 -delete; tar -C /runbooks -xf -' < runbooks.tar
-docker compose up -d --wait`);
+    await it.byHand(folder);
     await it.kept(was);
   },
   async "never healthy"(it) {
@@ -113,6 +124,29 @@ docker compose up -d --wait`);
     assert(Date.now() - start < 80_000, "it waited for something that cannot get better");
     await it.kept(was);
   },
+  // From then on it is up to somebody, and what they do is not undone.
+  async "cannot be put back"(it) {
+    it.env.DORACK_UPDATE_WAIT = "15";
+    it.instead("docker", "*pg_restore*");
+    const lost = await it.update(broken);
+    assert.equal(lost.code, 4, lost.text); assert.match(lost.text, /could not be put back/);
+    const [folder] = it.backups();
+    assert(it.read(`backups/${folder}/update.log`).length > 0, "nothing says why");
+    // An agent looks again whenever the server starts.
+    it.instead("");
+    Object.assign(it.env, { DORACK_UPDATE_WAIT: "90", DORACK_UPDATE_FINISH: "1" });
+    const again = await it.update();
+    assert.equal(again.code, 4, again.text);
+    await it.byHand(folder);
+    await it.api("POST", "/api/nodes", { id: "later", name: "Later", type: "host" });
+    const over = await it.update();
+    assert.equal(over.code, 3, over.text);
+    await it.kept(was); await it.api("GET", "/api/nodes/later");
+    delete it.env.DORACK_UPDATE_FINISH;
+    const after = await it.update();
+    assert.equal(after.code, 0, after.text);
+    await it.kept(will); await it.api("GET", "/api/nodes/later");
+  },
   // The power goes out at the worst moments. Afterwards somebody runs it again.
   async "interrupted before the backup"(it) {
     await it.sh("mkdir -p backups/20260101-000000-v0.0.1 && docker compose stop dorack");
@@ -128,6 +162,16 @@ docker compose up -d --wait`);
     const folder = "backups/" + it.backups()[0];
     await it.sh("docker compose stop dorack && docker compose exec -T postgres dropdb -U dorack --force dorack");
     it.write("backups/.updating", `returning ${folder}\n`);
+    // An agent only wants it to be over. Somebody who runs it again wants the new version.
+    it.env.DORACK_UPDATE_FINISH = "1";
+    const over = await it.update();
+    assert.equal(over.code, 3, over.text);
+    await it.kept(was);
+    const nothing = await it.update();
+    assert.equal(nothing.code, 1, nothing.text); assert.match(nothing.text, /was interrupted/);
+    await it.sh("docker compose stop dorack");
+    it.write("backups/.updating", `returning ${folder}\n`);
+    delete it.env.DORACK_UPDATE_FINISH;
     const returning = await it.update();
     assert.equal(returning.code, 0, returning.text);
     await it.kept(will);
@@ -139,13 +183,26 @@ docker compose up -d --wait`);
     const replaced = await it.update();
     assert.equal(replaced.code, 0, replaced.text); assert.match(replaced.text, /is installed already/);
     await it.kept(will);
+    // Somebody had it running again long ago. The backup is older than what is there.
+    await it.api("POST", "/api/nodes", { id: "later", name: "Later", type: "host" });
+    it.write("backups/.updating", `returning backups/${it.backups()[0]}\n`);
+    const running = await it.update();
+    assert.equal(running.code, 0, running.text);
+    await it.kept(will); await it.api("GET", "/api/nodes/later");
+    // Nothing but a backup is ever removed because that file says so.
+    for (const name of ["/", "backups/../mine", "backups/20260101-000000-v0.0.1/../../mine", "mine", ""]) {
+      it.write("backups/.updating", `stopped ${name}\n`);
+      const odd = await it.update();
+      assert.equal(odd.code, 1, odd.text); assert.match(odd.text, /does not name a backup/);
+    }
+    rmSync(join(it.dir, "backups/.updating"));
   },
   async refuses(it) {
-    const refused = async (words, act = () => it.update()) => { const { code, text } = await act(); assert.equal(code, 1, text); assert.match(text, words); await it.kept(was); assert.equal(it.backups().length, 0); };
+    const refused = async (words, act = () => it.update(), ends = 1) => { const { code, text } = await act(); assert.equal(code, ends, text); assert.match(text, words); await it.kept(was); assert.equal(it.backups().length, 0); };
     it.write("compose.yaml", old.replace("127.0.0.1}", "0.0.0.0}"));
-    await refused(/changed by hand/);
+    await refused(/changed by hand/, undefined, 5);
     it.write("compose.yaml", old);
-    await refused(/new major version of PostgreSQL/, () => it.update(next.replace(/postgres:17\./, "postgres:18.")));
+    await refused(/new major version of PostgreSQL/, () => it.update(next.replace(/postgres:17\./, "postgres:18.")), 8);
     await refused(/newer than/, () => it.update(next.replace(`dorack:${will}@`, "dorack:0.0.1@"), "0.0.1"));
     it.write("compose.yaml", old.replace(`dorack:${was}@`, "dorack:0.0.2@"));
     { const { code, text } = await it.update(); assert.equal(code, 1); assert.match(text, /compose\.yaml names 0\.0\.2, but/); }
@@ -157,8 +214,20 @@ docker compose up -d --wait`);
     { const { code, text } = await it.update(); assert.equal(code, 1); assert.match(text, /runs from dorack-update-test:own/); }
     rmSync(join(it.dir, "compose.override.yaml"));
     await it.sh("docker compose up -d --wait && docker image rm dorack-update-test:own");
+    it.write("more.yaml", "services:\n  dorack:\n    environment:\n      DORACK_MINE: kept\n");
+    await it.sh("docker compose -f compose.yaml -f more.yaml up -d --wait");
+    await refused(/COMPOSE_FILE=.*compose\.yaml.*more\.yaml/);
+    await it.sh("docker compose up -d --wait");
+    // The disk is full after the backup.
+    it.instead("mv", "*compose.yaml");
+    await refused(/Nothing was changed, and .* runs again/);
+    // The database belongs to Dorack, and this script to root.
+    it.instead("docker", "*pg_database_size*", "echo 'PATH[$(touch taken)]'; exit 0");
+    await refused(/database does not answer/);
+    assert(!existsSync(join(it.dir, "taken")), "what the database says was run");
+    it.instead("");
     const missing = next.replace(/(sdin99\/dorack:[\d.]+@sha256:)[0-9a-f]{64}/, "$1" + "0".repeat(64));
-    await refused(/could not be downloaded/, () => it.update(missing));
+    await refused(/could not be downloaded/, () => it.update(missing), 6);
     // A folder with the same files that Dorack does not run from, as with Portainer.
     const other = new Install("refuses", 90);
     for (const name of ["compose.yaml", ".env"]) other.write(name, it.read(name));
