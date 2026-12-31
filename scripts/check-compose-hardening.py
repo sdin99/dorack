@@ -119,8 +119,8 @@ def validate_install_dict(doc: dict) -> list[str]:
         errs.append("services.postgres: image must pin an immutable @sha256:<64hex> digest")
     if app.get("ports") != [INSTALL_PORT]:
         errs.append(f"services.dorack: ports must be {INSTALL_PORT!r}, this computer by default")
-    if app.get("env_file") != ".env":
-        errs.append("services.dorack: must read its settings from .env")
+    if app.get("env_file") != "${DORACK_ENV_FILE:-.env}":
+        errs.append("services.dorack: must read its settings from .env, or from the file DORACK_ENV_FILE names")
     if pg.get("env_file"):
         errs.append("services.postgres: must not receive the secrets of Dorack")
     for name, svc in (("postgres", pg), ("init", init)):
@@ -326,6 +326,7 @@ def run_self_tests() -> int:
         ("init started by `up`", "init", "profiles", []),
         ("published postgres host port", "postgres", "ports", ["5432:5432"]),
         ("postgres reads every secret", "postgres", "env_file", ".env"),
+        ("no settings file by default", "dorack", "env_file", "${DORACK_ENV_FILE:-}"),
         ("fallback database password", "postgres", "environment",
          {**services["postgres"]["environment"], "POSTGRES_PASSWORD": "${POSTGRES_PASSWORD:-dorack}"}),
         ("published admin password", "dorack", "environment",
