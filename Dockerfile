@@ -40,15 +40,17 @@ RUN cp -r api/src/db/migrations api/dist/db/migrations
 
 # Self-contained prod node_modules for the api package alone.
 #
-# Three flags, each load-bearing:
-#   --legacy       pnpm 10 refuses to deploy a non-injected workspace without
-#                  it (ERR_PNPM_DEPLOY_NONINJECTED_WORKSPACE).
+# The versions are those of pnpm-lock.yaml. That takes injectWorkspacePackages
+# in pnpm-workspace.yaml; with --legacy pnpm would do without it, and fill the
+# image with whatever is newest on the day of the build.
+#
+# Each of these is load-bearing:
 #   node-linker=hoisted  emits a flat, symlink-free node_modules. The default
 #                  virtual store is a web of relative symlinks that does not
 #                  survive being COPYed into another stage.
 #   target inside /src   deploying to a path outside the workspace makes pnpm
 #                  compute a bad relative bin path and fail with EACCES.
-RUN pnpm --filter dorack-api --prod deploy --legacy \
+RUN pnpm --filter dorack-api --prod deploy \
       --config.node-linker=hoisted /src/.deploy
 
 # ── runtime ──────────────────────────────────────────────────────────
