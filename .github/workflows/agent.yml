@@ -24,6 +24,8 @@ on:
       - "api/src/routes/agent.ts"
       - "web/src/features/lab/agent.ts"
       - "scripts/*agent*"
+      - "scripts/release-app.mjs"
+      - "packaging/**"
       - ".github/workflows/agent.yml"
     tags: ["agent-v*"]
   pull_request:
@@ -33,6 +35,8 @@ on:
       - "api/src/routes/agent.ts"
       - "web/src/features/lab/agent.ts"
       - "scripts/*agent*"
+      - "scripts/release-app.mjs"
+      - "packaging/**"
       - ".github/workflows/agent.yml"
 
 permissions:
@@ -120,6 +124,29 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # The agent updates a real Dorack next to it, from one release to another, and
+  # brings it back where that goes wrong.
+  dorack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+
+      - name: Build releases to try
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.21.1 --repo "$GITHUB_REPOSITORY" --pattern compose.yaml --output before.yaml
+          gh release download v0.22.0 --repo "$GITHUB_REPOSITORY" --pattern compose.yaml --output after.yaml
+          node scripts/test-agent-dorack.mjs build updates before.yaml after.yaml
+
+      - name: Update Dorack, and bring it back where that goes wrong
+        run: sudo CI=true "$(command -v node)" scripts/test-agent-dorack.mjs run updates
+
   # Dorack's image needs Linux, so here a stand-in takes the reports.
   windows:
     needs: [check, updates]
@@ -173,7 +200,7 @@ jobs:
   # A draft of the files that were just tested, not of a second build. Hosts and
   # visitors do not see it until it is signed and published, see the top.
   draft:
-    needs: [check, updates, windows]
+    needs: [check, updates, dorack, windows]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:

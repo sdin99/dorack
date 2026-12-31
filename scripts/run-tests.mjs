@@ -33,7 +33,7 @@ const database = {
 };
 
 const elsewhere = {
-  "agent-install": "agent workflow", "agent-install-windows": "agent workflow", "agent-update": "agent workflow",
+  "agent-dorack": "agent workflow", "agent-install": "agent workflow", "agent-install-windows": "agent workflow", "agent-update": "agent workflow",
   "compose-install": "release workflow", "update": "release workflow", "k8s-shapes": "needs a cluster",
   "summary-direct": "scripts/summary-access.md", "summary-https": "scripts/summary-access.md", "summary-rotation": "scripts/summary-access.md",
   ...Object.fromEntries(["completion", "first-read", "issuer", "permissions", "pickup", "proof", "recovery", "registration", "transport"]

@@ -35,6 +35,8 @@ const usage = `dorack-agent reports the state of this host to Dorack.
                           add --gpu off to leave the GPUs of this host out
   dorack-agent docker on  list this host's containers; "docker off" stops that
                           "processes on" and "updates on" work alike
+  dorack-agent dorack on  if Dorack itself runs on this host, let it be updated
+                          with the button on its page; "dorack off" stops that
   dorack-agent home on    tell how full a /home of its own is, which the service
                           cannot see otherwise; "home off" stops that
   dorack-agent uninstall  stop the service and remove everything
@@ -45,10 +47,13 @@ const usage = `dorack-agent reports the state of this host to Dorack.
 var more = map[string]func(args []string) error{
 	"docker": switchDocker,
 	"home":   change("home", func(saved *config, on bool) { saved.Home = on }, sayHome),
+	"dorack": switchDorack,
 	// the second service
 	"list-containers": func([]string) error { return untilStopped(listContainers) },
 	// the third
 	"apply-update": func([]string) error { return applyUpdate() },
+	// the fourth, see dorack_linux.go
+	"apply-dorack-update": func([]string) error { return applyDorackUpdate() },
 }
 
 func run() error { return untilStopped(serve) }
@@ -309,7 +314,7 @@ func settle(name string) (up bool, status string) {
 }
 
 func uninstall() error {
-	if err := ready(); err != nil {
+	if err := errors.Join(ready(), dorackBusy()); err != nil {
 		return err
 	}
 	// Carry on past what is already gone, so a second try can finish the first.
@@ -318,7 +323,7 @@ func uninstall() error {
 			return err
 		}
 	}
-	errs := []error{forbidUpdates(), os.RemoveAll(filepath.Dir(configFile)), os.RemoveAll(home)}
+	errs := []error{forbidUpdates(), forbidDorack(), os.RemoveAll(filepath.Dir(configFile)), os.RemoveAll(home)}
 	if err := os.Remove(shortcut); !errors.Is(err, os.ErrNotExist) {
 		errs = append(errs, err)
 	}

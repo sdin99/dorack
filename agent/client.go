@@ -28,6 +28,8 @@ type config struct {
 	Processes bool `json:"processes,omitempty"`
 	Updates   bool `json:"updates,omitempty"`
 	Home      bool `json:"home,omitempty"` // measure /home as well, on Linux
+	// The folder of the Dorack on this host, if it may be updated from its page.
+	Dorack string `json:"dorack,omitempty"`
 }
 
 func readConfig(path string) (config, error) {
@@ -79,6 +81,7 @@ type answer struct {
 	Next    string `json:"next"`
 	Full    bool   `json:"full"`
 	Update  string `json:"update"`
+	Dorack  string `json:"dorack"` // likewise, for Dorack itself
 	Error   string `json:"error"`
 }
 
@@ -113,7 +116,7 @@ func (c *client) post(ctx context.Context, path, purpose string, message any, he
 		return a, err
 	}
 	if json.Unmarshal(raw, &a) != nil {
-		a.AgentID, a.Next, a.Error, a.Update = "", "", "", "" // a login or error page
+		a = answer{status: a.status, place: a.place} // a login or error page
 	}
 	return a, nil
 }
@@ -192,6 +195,7 @@ type agent struct {
 	state    string    // what the journal last said
 	refused  int
 	update   updating
+	dorack   dorackUpdate
 	// nil: nobody allowed the list of processes here
 	busiest     *ranking
 	processesAt time.Time
@@ -201,7 +205,7 @@ type agent struct {
 }
 
 func newAgent(c config) *agent {
-	a := &agent{client: newClient(c.URL, ed25519.NewKeyFromSeed(c.Key)), id: c.AgentID, gpus: !c.NoGPU, instance: newInstance(), update: newUpdating(c)}
+	a := &agent{client: newClient(c.URL, ed25519.NewKeyFromSeed(c.Key)), id: c.AgentID, gpus: !c.NoGPU, instance: newInstance(), update: newUpdating(c), dorack: newDorackUpdate(c)}
 	if c.Processes {
 		a.busiest = &ranking{}
 	}
@@ -253,6 +257,12 @@ func (a *agent) beat(ctx context.Context) (time.Duration, bool) {
 		state := a.update.updateInfo
 		message.Update = &state
 	}
+	a.dorack.look()
+	dorack, _ := json.Marshal(a.dorack.dorackInfo)
+	if updatesDorack && (message.Host != nil || string(dorack) != a.dorack.sent) {
+		state := a.dorack.dorackInfo
+		message.Dorack = &state
+	}
 	containers, _ := readDocker()
 	raw, _ := json.Marshal(containers)
 	if message.Host != nil || string(raw) != a.docker {
@@ -279,7 +289,7 @@ func (a *agent) beat(ctx context.Context) (time.Duration, bool) {
 			a.hostAt = time.Now()
 		}
 		a.docker = string(raw)
-		a.update.sent = string(update)
+		a.update.sent, a.dorack.sent = string(update), string(dorack)
 		if r.Full {
 			a.hostAt, a.disksAt = time.Time{}, time.Time{}
 		}
@@ -290,6 +300,11 @@ func (a *agent) beat(ctx context.Context) (time.Duration, bool) {
 			a.update.start(ctx)
 		} else if a.update.asked(r.Update) {
 			return 0, true // say so at once
+		}
+		if a.dorack.waiting() {
+			a.dorack.start(ctx)
+		} else if a.dorack.asked(r.Dorack) {
+			return 0, true
 		}
 	case r.Error == "disconnected":
 		// Asked again before giving up: over http anyone on the way could say this.

@@ -88,6 +88,27 @@ interrupted is finished at the next start. All of it is in the system log.
 A release that changes the services themselves has to be installed with
 `install.sh` or `install.ps1`. Say so in its notes.
 
+### Dorack itself
+
+On Linux, an agent next to a Dorack that was installed with Docker Compose can
+update that as well, once somebody on the host allows it:
+
+```sh
+sudo dorack-agent dorack on   # or: dorack off
+```
+
+It works like the updates above. The answer of Dorack holds a version number, and
+one signed line in the release decides. That line names the version and the checksum
+of its `update.sh`, which in turn names the image by its digest. The agent
+downloads both files without privileges. `dorack-agent-update-dorack` checks them
+again and runs the script in the folder that was found at `dorack on`: root, with
+the Docker socket and that folder, without a network, and only while there is
+something to do. An answer never names a folder, an address or a command.
+
+An installation is recognized by the number that PostgreSQL gave its data, so
+Dorack only offers the button where the agent sits next to that very Dorack.
+[scripts/release-app.mjs](../scripts/release-app.mjs) signs the releases of Dorack.
+
 ## Release
 
 The signing key stays on the developer's computer, protected by a passphrase, and
@@ -130,7 +151,8 @@ all of this on a throwaway machine: a refused code, a damaged download, the
 installation, Docker, an update and the removal.
 [scripts/test-agent-update.mjs](../scripts/test-agent-update.mjs) does the same for
 updates from Dorack, including forged releases, ones that do not work and a power
-cut.
+cut, and [scripts/test-agent-dorack.mjs](../scripts/test-agent-dorack.mjs) for
+updates of Dorack itself.
 
 Run `install.sh` without options to update a connected host; what is collected and
 allowed stays as it was. Remove all services with `dorack-agent uninstall`.

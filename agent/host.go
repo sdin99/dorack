@@ -25,6 +25,7 @@ type report struct {
 	// Once a minute, if somebody allowed it on this host.
 	Processes *processes  `json:"processes,omitempty"`
 	Update    *updateInfo `json:"update,omitempty"`
+	Dorack    *dorackInfo `json:"dorack,omitempty"`
 	// Only in the last report: "agent" or "host", whichever is being stopped.
 	Stopping string `json:"stopping,omitempty"`
 }

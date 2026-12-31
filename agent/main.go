@@ -1,6 +1,6 @@
 // dorack-agent tells one Dorack server how this host is doing. It takes no
-// commands. Where somebody allowed it, Dorack can ask for a newer release by
-// its number; see update.go.
+// commands. Where somebody allowed it, Dorack can ask for a newer release of
+// this program or of itself by its number; see update.go and dorack.go.
 package main
 
 import (
@@ -103,6 +103,10 @@ func show() error {
 	out.SetIndent("", "  ")
 	message := report{Instance: newInstance(), Version: version, Host: &host, Docker: &containers, Metrics: readMetrics(!saved.NoGPU),
 		Update: &updateInfo{State: saved.updates()}}
+	if updatesDorack {
+		dorack := newDorackUpdate(saved)
+		message.Dorack = &dorack.dorackInfo
+	}
 	if saved.Processes || unknown != nil {
 		list := busiest.read(cpus)
 		message.Processes = &list
