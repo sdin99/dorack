@@ -3,7 +3,7 @@
 
 import type { ContainerView, DockerFacts } from "../../../../api/src/agents/containers";
 import type { AgentState } from "../../../../api/src/agents/policy";
-import type { AppRelease, Installation, UpdateFacts, UpdateState } from "../../../../api/src/agents/release";
+import type { AppRelease, DorackUpdate, Installation, UpdateFacts, UpdateState } from "../../../../api/src/agents/release";
 import type { Cause } from "../../../../api/src/usage/causes";
 import type { EventFacts, EventKind, EventLabel, Kept } from "../../../../api/src/usage/events";
 import type { Choices, Conditions, Step } from "../../../../api/src/usage/history";
@@ -391,14 +391,15 @@ export class UpdateRefused extends Error {
   /** `left`: how many wrong codes more until this session ends. */
   constructor(readonly code: string, readonly left?: number) { super(code); }
 }
-export async function updateAgents(agents: string[], version: string, code: string) {
-  const r = await fetch("/api/agents/updates", { method: "POST", credentials: "include",
-    headers: { "content-type": "application/json" }, body: JSON.stringify({ agents, version, code }) }).catch(() => null);
+async function askForUpdate(path: string, body: object) {
+  const r = await fetch(path, { method: "POST", credentials: "include",
+    headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
   if (r?.status === 401) { onUnauthorized?.(); throw new UnauthorizedError(); }
   if (r?.ok) return;
   const answer = await r?.json().catch(() => null);
   throw new UpdateRefused(answer?.error ?? "unreachable", answer?.left);
 }
+export const updateAgents = (agents: string[], version: string, code: string) => askForUpdate("/api/agents/updates", { agents, version, code });
 export const fetchNodeAgent = (uid: string) => getJSON<NodeAgent>("/api/agents/node/" + uid);
 export const createAgentCode = (uid: string) =>
   sendJSON<{ code: string; expiresAt: string }>("POST", `/api/agents/node/${uid}/enrollment`);
@@ -642,6 +643,10 @@ export const saveBaseUrl = (baseUrl: string | null) =>
 export const saveVersionCheck = (versionCheck: boolean) => sendJSON<object>("PATCH", "/api/notifications/settings", { versionCheck });
 /** Asks GitHub right now. Null when this is the newest one. */
 export const lookForVersion = () => sendJSON<{ newer: NewerVersion | null }>("POST", "/api/notifications/version", {});
+/** Dorack itself, updated by the agent on its host. `ready`: there is one that may do it. The last one stays, however it ended. */
+export interface DorackUpdateView { own: string | null; ready: boolean; last: (Omit<DorackUpdate, "agentId"> & { step: number | null; waits: boolean }) | null }
+export const fetchDorackUpdate = () => getJSON<DorackUpdateView>("/api/notifications/version/update");
+export const updateDorack = (version: string, code: string) => askForUpdate("/api/notifications/version/update", { version, code });
 /** Sends one signal first, and saves the address only if that arrived. */
 export const connectPulse = (address: string) => sendJSON<object>("POST", "/api/notifications/pulse", { address });
 export const disconnectPulse = () => sendJSON<object>("DELETE", "/api/notifications/pulse");

@@ -1293,7 +1293,7 @@ export function App() {
   const badChannels = channelsQuery.data?.channels.filter(channel => channel.failing) ?? [], mailEnds = secretEnds(channelsQuery.data?.mail);
   const badJobs = useJobs().data?.jobs.filter(inTrouble) ?? [];
   // The dot goes once somebody has looked. What it was about stays in the list.
-  const [versionOpen, setVersionOpen] = useStateA(false);
+  const [versionOpen, setVersionOpen] = useStateA(null);
   const newVersion = channelsQuery.data?.version?.newer?.version ?? null, [seenVersion, setSeenVersion] = useStateA(() => localStorage.getItem("dorack-seen-version"));
   useEffectA(() => {
     if (!alertsOpen || !newVersion || seenVersion === newVersion) return;
@@ -2102,7 +2102,7 @@ export function App() {
         <SearchOverlay onClose={() => setSearchOpen(false)} filters={filters}
           onPickNode={onJumpNode} onPickRunbook={onOpenRunbook} />
       )}
-      {alertsOpen && <AlertsOverlay jobs={badJobs} onJob={onOpenJob} notice={tlsNotice} channels={badChannels} mailEnds={mailEnds} version={channelsQuery.data?.version} onVersion={() => { setAlertsOpen(false); setVersionOpen(true); }} ai={ai} failed={tlsQuery.isError}
+      {alertsOpen && <AlertsOverlay jobs={badJobs} onJob={onOpenJob} notice={tlsNotice} channels={badChannels} mailEnds={mailEnds} version={channelsQuery.data?.version} onVersion={() => { setAlertsOpen(false); setVersionOpen(channelsQuery.data.version); }} ai={ai} failed={tlsQuery.isError}
         onRequest={key => { setAlertsOpen(false); setAiRequest(key); }} onChanges={connection => { setAlertsOpen(false); openSettings("mcp", { nodesOf: connection }); }}
         checking={isAdmin && (tlsQuery.isFetching || tlsQuery.isPending)} retry={() => void tlsQuery.refetch()}
         onClose={() => {
@@ -2132,7 +2132,7 @@ export function App() {
       />
 
       {aiRequest && <AiChanges open={aiRequest} onClose={() => setAiRequest(null)} />}
-      {versionOpen && channelsQuery.data?.version?.newer && <NewVersion version={channelsQuery.data.version} newer={channelsQuery.data.version.newer} onClose={() => { setVersionOpen(false); document.getElementById("alert-bell")?.focus(); }} />}
+      {versionOpen && <NewVersion version={versionOpen} newer={versionOpen.newer} onClose={() => { setVersionOpen(null); document.getElementById("alert-bell")?.focus(); }} />}
       {creating && <CreateNode initial={creating} onCancel={() => setCreating(null)} onCreated={(id, connect) => {
         setCreating(null);
         setConnecting(connect ? id : null);

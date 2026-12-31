@@ -1615,6 +1615,7 @@
       "channel-edit": "Edited notification",
       "channel-delete": "Deleted notification",
       "notify": "Changed notification settings",
+      "dorack-update": "Updated Dorack",
       "pulse-on": "Connected signal for outages of Dorack",
       "pulse-off": "Disconnected signal for outages of Dorack",
       "key-add": "Issued API key",
@@ -1914,7 +1915,55 @@
     "stack": "In Portainer, open the Editor tab of the stack, replace its contents with the new compose.yaml, and select Update the stack.",
     "getFile": "Get compose.yaml",
     "other": "If you installed Dorack another way, see the guide.",
-    "guide": "How to update"
+    "guide": "How to update",
+    "fact": {
+      "access": "Access",
+      "accessHint": "Dorack is away for a moment. This page reconnects by itself.",
+      "backup": "Backup",
+      "backupHint": "Saved on the server right before the update. The last 3 are kept.",
+      "return": "If the new version doesn't start",
+      "returnHint": "The current version and its data are put back."
+    },
+    "unavailable": "The agent on the server isn't connected, or can't install this version now. Close this window and open it again.",
+    "allow": "Allow it for the agent on the server, and you can update right here.",
+    "howToAllow": "How to allow it",
+    "updating": "Updating to {{version}}",
+    "step": {
+      "get": "Download the new version",
+      "back": "Back up",
+      "start": "Start the new version",
+      "works": "Check that it works"
+    },
+    "state": {
+      "done": "Done",
+      "now": "In progress",
+      "next": "Waiting"
+    },
+    "away": "Reconnecting",
+    "goesOn": "It goes on if you close this window.",
+    "updated": "Updated to {{version}}",
+    "kept": "The backup of {{version}} is in the backups folder on the server. Reload to use the new page.",
+    "reload": "Reload",
+    "failed": "The update didn't work",
+    "waits": "You can try again after 24 hours.",
+    "log": "The server's log tells why.",
+    "logCommand": "Command that shows the log",
+    "copyLog": "Copy the command that shows the log",
+    "reason": {
+      "stopped": "{{version}} didn't start, so {{from}} was put back. The data is what it was right before the update.",
+      "failed_before": "This version failed here less than 24 hours ago, so it wasn't installed.",
+      "download": "The server couldn't download the new version. {{own}} keeps running.",
+      "signature": "It doesn't match the official signature, so it wasn't installed.",
+      "older": "It isn't newer than the installed version, so it wasn't installed.",
+      "changed": "The compose.yaml on this server was edited, so nothing was updated. Update on the server yourself, so that your edits aren't overwritten.",
+      "disk": "The server doesn't have enough disk space, so nothing was updated. Free some space and try again.",
+      "postgres": "This update brings a new major version of PostgreSQL. It has to be done on the server.",
+      "lost": "The update didn't work, and the version from before couldn't be put back completely. The backup from right before the update is in the backups folder on the server.",
+      "error": "The server couldn't finish the update. {{own}} is running now.",
+      "no_answer": "The agent on the server didn't say how it ended. {{own}} is running now."
+    },
+    "checking": "Checking…",
+    "byHand": "Update with a command"
   },
   "runbook": {
     "versions": {
