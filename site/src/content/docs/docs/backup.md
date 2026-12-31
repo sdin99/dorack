@@ -144,6 +144,44 @@ kubectl exec -i -n dorack statefulset/dorack-postgres -- pg_restore -U dorack -d
 kubectl scale -n dorack deploy/dorack --replicas=1
 ```
 
-To update, back up, change `ref` and the image `digest` in your overlay to the
-new version, and apply the overlay again. Dorack shows both values under
-**Settings → Notifications → New versions → Check now**.
+To update, see [Update](/docs/kubernetes/#update) on the Kubernetes page.
+
+### Back up before each update
+
+Add this component to the overlay, with the same version as the base:
+
+```yaml
+components:
+  - github.com/sdin99/dorack//deploy/backup?ref=<version>
+```
+
+From then on, the database and the runbooks are saved in the volume `dorack-backups` right before another version
+starts. The last three backups are kept. If the backup fails, the new version does not start. The Secrets are not
+included, so keep a copy of them as above.
+
+The update that adds the component makes no backup. The one after it does.
+
+- **Storage.** The volume is 5 GiB and uses the default storage class of the cluster. To change either, patch the
+  PersistentVolumeClaim `dorack-backups` in the overlay, like `dorack-runbooks` in
+  [the example](/docs/kubernetes/#3-write-an-overlay).
+- **PostgreSQL 18 or later.** The component comes with the tools of PostgreSQL 17, which cannot back up a newer server.
+  Set the image to the version of your server:
+
+  ```yaml
+  images:
+    - name: postgres
+      newTag: 18-alpine
+  ```
+
+Dorack says in the window of a new version whether the next update can back up. To see what the last backup did:
+
+```bash
+kubectl logs -n dorack deploy/dorack -c backup
+```
+
+To restore one, copy it to your computer first. Then run the restore commands above.
+
+```bash
+kubectl exec -n dorack deploy/dorack -c dorack -- ls /backups
+kubectl exec -n dorack deploy/dorack -c dorack -- tar -C /backups/<folder> -cf - . | tar -xf -
+```

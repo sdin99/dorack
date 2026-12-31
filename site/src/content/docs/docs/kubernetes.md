@@ -118,3 +118,57 @@ you signed in over HTTP. In that case, add `DORACK_COOKIE_SECURE: "false"` to
 the `dorack-app` Secret and restart Dorack.
 
 For regular use, [set up HTTPS with an Ingress](/docs/reverse-proxy/#kubernetes).
+
+## Update
+
+Change `ref` and the image `digest` in the overlay to the new version, and apply it again. Both values are on the page
+of Dorack, under **Settings → Notifications → New versions → Check now**. Dorack is away for a few seconds while the new
+version starts.
+
+[Back up](/docs/backup/#kubernetes) before you update, or let the overlay do it
+[before each update](/docs/backup/#back-up-before-each-update).
+
+## Update pull requests
+
+If the cluster is deployed from a repository on GitHub, for example with Argo CD or Flux, a workflow in that repository
+can open a pull request for each new version. Dorack stores the address of the repository for its links. It needs no
+token and does not change the repository or the cluster.
+
+1. In Dorack, open **Settings → Notifications** and select **Connect** next to **Deployment repository**.
+2. Enter the repository and the folder of the overlay. Leave the folder empty to search the whole repository.
+3. Copy the file that is shown and add it to the default branch of the repository as
+   `.github/workflows/dorack-update.yml`. Then select **Save** in Dorack.
+4. On GitHub, open **Settings → Actions → General** of the repository and turn on **Allow GitHub Actions to create and
+   approve pull requests**.
+
+The workflow looks for a new version once a day. To run it right away, open **Actions → Update Dorack** in the
+repository and select **Run workflow**.
+
+### What the pull request changes
+
+It changes `ref` and `digest` in the overlay, and nothing else. In the overlay, each of them has to be on a line of its
+own, as in [the example above](#3-write-an-overlay). Before it opens the pull request, the workflow checks the signature
+of the release, that the image exists, and that the overlay still renders.
+
+When a newer version comes out, the open pull request is updated. If you close it without merging, that version is not
+proposed again unless you run the workflow yourself.
+
+### Apply it
+
+Merge the pull request. With automatic sync, Argo CD or Flux applies it within a few minutes. Otherwise, sync it yourself
+or run `kubectl apply -k`.
+
+If the new version does not start, the page of Dorack does not open either. Select **Revert** on the merged pull request
+and merge the one that this creates. The previous version starts with the database as it is now. If a release cannot go
+back this way, its release notes say so, and you [restore the backup](/docs/backup/#kubernetes).
+
+### When no pull request appears
+
+Open the last run of **Update Dorack** under **Actions**. Its summary says what is missing.
+
+| Situation | What to do |
+|---|---|
+| The workflow has not run for a while | In a public repository, GitHub turns off schedules after 60 days without activity. Turn the workflow on again under **Actions**. |
+| Checks on the pull request do not start | They wait for approval, because a workflow created the pull request. Select **Approve workflows to run**. |
+| The overlay needs a plugin, such as KSOPS | The workflow cannot render it, and says so in the pull request. Check the change before you merge. |
+| The version has no official signature | No pull request is made. Change the two values yourself. |

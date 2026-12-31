@@ -521,5 +521,6 @@ not send your version or anything about your installation. On Kubernetes, it als
 from `github.com`, which contains the digest of the image.
 
 No update starts by itself. Follow the steps under [Update](/docs/backup/#update), or select the button in the window
-of the new version if you [allowed that for the agent](/docs/agent/#update-dorack-from-its-page). An image that you
-built yourself has no version number, so this is not available there.
+of the new version if you [allowed that for the agent](/docs/agent/#update-dorack-from-its-page). On Kubernetes, your
+repository can open an [update pull request](/docs/kubernetes/#update-pull-requests). An image that you built yourself has
+no version number, so this is not available there.

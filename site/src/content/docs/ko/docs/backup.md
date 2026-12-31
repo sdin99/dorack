@@ -136,5 +136,42 @@ kubectl exec -i -n dorack statefulset/dorack-postgres -- pg_restore -U dorack -d
 kubectl scale -n dorack deploy/dorack --replicas=1
 ```
 
-업데이트할 때는 백업한 뒤 오버레이의 `ref`와 이미지 `digest`를 새 버전으로 바꾸고 다시 적용합니다. 두 값은 **설정 → 외부 알림 →
-새 버전 알림**에서 **지금 확인**을 누르면 나옵니다.
+업데이트하는 방법은 쿠버네티스 문서의 [업데이트](/ko/docs/kubernetes/#업데이트)에 있습니다.
+
+### 업데이트 직전 백업
+
+오버레이에 다음 컴포넌트를 추가합니다. 버전은 base와 같게 맞춥니다.
+
+```yaml
+components:
+  - github.com/sdin99/dorack//deploy/backup?ref=<version>
+```
+
+이후에는 다른 버전이 시작되기 직전에 데이터베이스와 런북을 `dorack-backups` 볼륨에 저장하고, 최근 3개를 보관합니다. 백업에 실패하면 새 버전이
+시작되지 않습니다. Secret은 포함하지 않으므로 위의 방법으로 따로 보관합니다.
+
+컴포넌트를 추가하는 업데이트에서는 백업하지 않고, 그다음 업데이트부터 백업합니다.
+
+- **저장 공간.** 볼륨은 5GiB이고 클러스터의 기본 스토리지 클래스를 사용합니다. 바꾸려면 [예시](/ko/docs/kubernetes/#3-오버레이-작성)의
+  `dorack-runbooks`처럼 오버레이에서 PersistentVolumeClaim `dorack-backups`를 패치합니다.
+- **PostgreSQL 18 이상.** 컴포넌트에는 PostgreSQL 17의 도구가 들어 있어 더 새로운 서버를 백업할 수 없습니다. 이미지를 서버의 버전에
+  맞춥니다.
+
+  ```yaml
+  images:
+    - name: postgres
+      newTag: 18-alpine
+  ```
+
+다음 업데이트 때 백업할 수 있는지는 Dorack의 새 버전 창에 나옵니다. 마지막 백업의 결과는 다음 명령으로 확인합니다.
+
+```bash
+kubectl logs -n dorack deploy/dorack -c backup
+```
+
+복원하려면 먼저 백업을 컴퓨터로 복사한 뒤, 위의 복원 명령을 실행합니다.
+
+```bash
+kubectl exec -n dorack deploy/dorack -c dorack -- ls /backups
+kubectl exec -n dorack deploy/dorack -c dorack -- tar -C /backups/<folder> -cf - . | tar -xf -
+```
