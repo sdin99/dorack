@@ -1,0 +1,13 @@
+name: Update Dorack in an overlay
+description: Keeps one pull request open that brings a Kustomize overlay to the newest signed release of Dorack.
+author: sdin99
+inputs:
+  overlay:
+    description: The folder of the overlay. Without it the whole repository is searched.
+    default: ""
+  token:
+    description: Needs to write contents and pull requests.
+    default: ${{ github.token }}
+runs:
+  using: node24
+  main: index.mjs
