@@ -16,7 +16,9 @@ import { AiRunbooks } from "./AiRunbooks";
 import "./AiConnections.css";
 
 type Link = { books: boolean; booksOn: boolean; monitoringOn: boolean; nodesOn: boolean; proposals: number; nodeProposals: number; id: string; app: string; uids: string[]; last: string | null; expires: string;
-  pending: boolean; deadline: string; paused: boolean; suspended: boolean; revoked: boolean };
+  pending: boolean; deadline: string; paused: boolean; suspended: boolean; revoked: boolean;
+  /** Whose it is. Only they decide what it may do, but every administrator can stop it. */
+  mine: boolean; maker: string | null };
 type State = { endpoint: string | null; missing: string[]; generation: number; locked: boolean; rows: Link[] };
 type RequestInfo = { books: boolean; app: string; callback: string; deadline: string };
 type Page = "choose" | "books" | "monitoring" | "nodes" | "manage" | "claude" | "codex" | "code" | "scope" | "demo" | "stop" | "unlock" | "revoke" | "pc";
@@ -126,15 +128,15 @@ function LinkRow({ row, action, busy, permissions }: {
   return <div className="ai-row">
     <div><strong>{row.app === "Claude" ? row.app : t("ai.local")} · {row.id.slice(0, 8)}</strong>
       <p>{t("restricted.count", { count: row.uids.length })} · {t("ai.until")} {time(Date.parse(row.expires))}</p>
-      <small>{state} · {row.last ? label("last") + " " + time(Date.parse(row.last)) : label("noReads")}</small>
+      <small>{!row.mine && (row.maker ?? t("users.gone")) + " · "}{state} · {row.last ? label("last") + " " + time(Date.parse(row.last)) : label("noReads")}</small>
     </div>
     <div className="ai-buttons">
-      {row.books && <button className="settings-btn" disabled={busy} onClick={() => permissions("monitoring")} data-testid="ai-link-monitoring">
+      {row.mine && row.books && <button className="settings-btn" disabled={busy} onClick={() => permissions("monitoring")} data-testid="ai-link-monitoring">
         {t("aiMonitoring.title")} · {t(row.monitoringOn ? "aiMonitoring.on" : "aiMonitoring.off")}</button>}
-      {row.books && <button className="settings-btn" disabled={busy} onClick={() => permissions("books")} data-testid="ai-link-books">
+      {row.mine && row.books && <button className="settings-btn" disabled={busy} onClick={() => permissions("books")} data-testid="ai-link-books">
         {t("books.title")} · {t(row.booksOn ? "books.on" : "books.off")}
         {!!row.proposals && " · " + t("books.pending") + " " + row.proposals}</button>}
-      {row.books && <button className="settings-btn" disabled={busy} onClick={() => permissions("nodes")} data-testid="ai-link-nodes">
+      {row.mine && row.books && <button className="settings-btn" disabled={busy} onClick={() => permissions("nodes")} data-testid="ai-link-nodes">
         {t("aiNodes.title")} · {t(row.nodesOn ? "books.on" : "books.off")}
         {!!row.nodeProposals && " · " + t("books.pending") + " " + row.nodeProposals}</button>}
       {!row.paused && !row.revoked && !row.suspended &&

@@ -63,7 +63,7 @@ export function useHeights() {
 }
 export const markScrolled = (e: React.UIEvent<HTMLElement>) => { if (e.target === e.currentTarget) e.currentTarget.toggleAttribute("data-scrolled", e.currentTarget.scrollTop > 4); };
 
-export function Head({ tab, head, onClose, onSettings }: { tab: Tab; head: RefObject<HTMLElement | null>; onClose: () => void; onSettings: () => void }) {
+export function Head({ tab, head, onClose, onSettings }: { tab: Tab; head: RefObject<HTMLElement | null>; onClose: () => void; onSettings?: () => void }) {
   const { t } = useTranslation(), { state } = useLocation(), title = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => title.current?.focus({ preventScroll: true }), []);
   return <header className="mon-top" ref={head}>
@@ -71,7 +71,7 @@ export function Head({ tab, head, onClose, onSettings }: { tab: Tab; head: RefOb
     <h1 ref={title} tabIndex={-1}>{t("monitoring.title")}</h1>
     <nav className="mon-tabs" aria-label={t("monitoring.title")}>{(Object.keys(TABS) as Tab[]).map(one =>
       <Link key={one} to={TABS[one]} state={{ mapFrom: state?.mapFrom }} aria-current={one === tab ? "page" : undefined}>{t("monitoring.tabs." + one)}</Link>)}</nav>
-    <button type="button" className="mon-icon" onClick={onSettings} aria-label={t("monitoring.toSettings")} title={t("monitoring.toSettings")} data-testid="monitoring-settings"><Sign name="gear" /></button>
+    {onSettings && <button type="button" className="mon-icon" onClick={onSettings} aria-label={t("monitoring.toSettings")} title={t("monitoring.toSettings")} data-testid="monitoring-settings"><Sign name="gear" /></button>}
     <button type="button" className="mon-btn mon-back" onClick={onClose} data-testid="monitoring-close"><Sign name="back" /><span>{t("monitoring.back")}</span></button>
   </header>;
 }

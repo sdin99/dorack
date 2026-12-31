@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useAuth } from "@/lib/auth/AuthProvider";
 import { useNow } from "@/lib/use-now";
 import { copyText } from "@/lib/copy-text";
 import type { AgentView } from "@/lib/data-source/api";
@@ -122,18 +123,20 @@ export function AgentCheck({ setup, name, os, checkPort, replaces, onDisconnect 
   setup: AgentSetup; name: string; os: unknown; checkPort: boolean; replaces?: string; onDisconnect: () => void;
 }) {
   const { t } = useTranslation();
+  const { isAdmin } = useAuth();
   const { agent, code, busy } = setup;
   if (setup.loading) return <p role="status">{t(setup.unreachable ? "agent.unknown" : "agent.loading")}</p>;
   return <>
     {setup.unreachable && <p role="alert" className="node-monitor-error">{t("agent.unknown")}</p>}
     {agent && <Agent agent={agent} name={name} checkPort={checkPort} />}
-    {agent && <div className="agent-actions">
+    {!isAdmin && <p>{t("access.agent")}</p>}
+    {isAdmin && agent && <div className="agent-actions">
       <button type="button" className="nf-btn" disabled={busy}
         onClick={() => { if (code) setup.stopReplacing(); else void setup.renew(); }}>
         {t(code ? "agent.keep" : "agent.reconnect")}</button>
       <button type="button" className="nf-btn agent-off" onClick={onDisconnect}>{t("agent.disconnect")}</button>
     </div>}
-    {(!agent || code) && <Command setup={setup} name={name} os={os} />}
+    {isAdmin && (!agent || code) && <Command setup={setup} name={name} os={os} />}
     {agent && code && <p>{t("agent.reconnectHint")}</p>}
     {!agent && replaces && <p>{t("agent.replaces", { method: replaces })}</p>}
     {setup.failed && <p role="alert" className="node-monitor-error">{t("agent.failed")}</p>}

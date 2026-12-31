@@ -6,7 +6,7 @@ import { NodeIcon } from "@/components/icons/NodeIcon";
 import { canonicalType } from "@/features/lab/node-detail-schema";
 import type { SoftwareNode } from "@/features/lab/software-settings";
 import { DismissOnBack } from "@/lib/DismissOnBack";
-import { addJob, changeJob, JOB_FAULTS, removeJob, renewJobKey, WriteError, type Job, type JobFault, type JobList } from "@/lib/data-source/api";
+import { addJob, changeJob, JOB_FAULTS, removeJob, renewJobKey, WriteError, type Job, type JobFault, type JobInput, type JobList } from "@/lib/data-source/api";
 import { changed, draftOf, inputOf, jobsKey, signalOf, type Draft } from "./data";
 import { JobDetail } from "./JobDetail";
 import { JobForm } from "./JobForm";
@@ -25,6 +25,8 @@ export function JobPanel({ node, job, onLeave, onMade }: { node: SoftwareNode; j
   const { t } = useTranslation(), text = useJobText(), cache = useQueryClient(), title = useId(), form = useId();
   const [view, setView] = useState<View>({ name: job ? "detail" : "form" }), [initial, setInitial] = useState(() => draftOf(job)), [draft, setDraft] = useState(initial), [fresh, setFresh] = useState(!job);
   const [asking, setAsking] = useState<Asking | null>(null), [busy, setBusy] = useState(false), [fault, setFault] = useState<JobFault | null>(null), [leaving, setLeaving] = useState(false);
+  // What the job was when somebody began to change it. Another person may be faster.
+  const seen = useRef<JobInput>(undefined);
   const dialog = useRef<HTMLDialogElement>(null), outside = useRef(false), unsaved = view.name === "form" && JSON.stringify(draft) !== JSON.stringify(initial);
   useLayoutEffect(() => {
     const element = dialog.current!;
@@ -59,7 +61,7 @@ export function JobPanel({ node, job, onLeave, onMade }: { node: SoftwareNode; j
     if (!input.name) { setFault("name"); return; }
     void run(async () => {
       if (job) {
-        await changeJob(job.id, input);
+        await changeJob(job.id, { ...input, was: seen.current });
         await cache.invalidateQueries({ queryKey: jobsKey });
         return detail();
       }
@@ -108,7 +110,7 @@ export function JobPanel({ node, job, onLeave, onMade }: { node: SoftwareNode; j
         {asking && <section className="check-settings-warning"><h3>{t(`jobs.ask.${asking === "back" ? "leave" : asking}`, { name })}</h3><p>{t(`jobs.ask.${asking === "back" ? "leave" : asking}Hint`)}</p></section>}
         {view.name === "form" ? <div hidden={!!asking}><JobForm id={form} draft={draft} fault={fault} edit={edit} onSubmit={save} /></div>
           : !job || asking ? null : view.name === "signal" ? <JobSignal job={job} secret={view.secret} heard={signalOf(job) !== view.before} os={node.meta.manual?.os || node.meta.observed?.os} />
-          : <><JobDetail job={job} busy={busy} onEdit={() => { const now = draftOf(job); setInitial(now); setDraft(now); setFault(null); setView({ name: "form" }); }} onRenew={() => setAsking("renew")} onPause={pause} onRemove={() => setAsking("remove")} />
+          : <><JobDetail job={job} busy={busy} onEdit={() => { const now = draftOf(job), { name, schedule, zone, grace } = job; seen.current = { name, schedule, zone, grace }; setInitial(now); setDraft(now); setFault(null); setView({ name: "form" }); }} onRenew={() => setAsking("renew")} onPause={pause} onRemove={() => setAsking("remove")} />
             {fault && <p role="alert" className="node-monitor-error">{t("jobs.fault." + fault)}</p>}</>}
       </div>
       <footer>{asking ? <><button type="button" className="nf-btn check-settings-keep" disabled={busy} onClick={() => setAsking(null)}>{t(asking === "renew" || asking === "remove" ? "action.cancel" : "nd.keepEditing")}</button>

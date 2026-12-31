@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "@/lib/auth/AuthProvider";
 import { createAgentCode, disconnectAgent, fetchNodeAgent, type AgentView } from "@/lib/data-source/api";
 import { CODE_MINUTES } from "../../../../api/src/agents/command";
 import { isAgentProbe } from "../../../../api/src/agents/policy";
@@ -39,6 +40,7 @@ type Code = { code: string; expiresAt: string; at: number; replaces?: string };
 // Shown once and kept only while this window is open.
 export function useAgentSetup(uid: string, on: boolean) {
   const client = useQueryClient();
+  const { isAdmin } = useAuth();
   const queryKey = agentKey(uid);
   const query = useQuery({ queryKey, queryFn: () => fetchNodeAgent(uid), enabled: on, refetchInterval: 3000 });
   const [made, setMade] = useState<Code | null>(null);
@@ -54,7 +56,7 @@ export function useAgentSetup(uid: string, on: boolean) {
     : Date.now() - code.at >= CODE_LASTS_MS - 5000 ? "expired" as const : "waiting" as const;
 
   async function attempt(run: () => Promise<void>) {
-    if (busy) return;
+    if (busy || !isAdmin) return;
     setBusy(true);
     setFailed(false);
     try { await run(); } catch { setFailed(true); } finally { setBusy(false); }

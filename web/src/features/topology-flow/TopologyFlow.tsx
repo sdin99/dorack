@@ -189,6 +189,7 @@ interface Props {
   undoIcon?: React.ReactNode;
   redoIcon?: React.ReactNode;
   onCreateFirstNode?: () => void;
+  readOnly?: boolean; // nothing can be moved, connected or selected as a group
 }
 
 // ─── Rubber-band selection ────────────────────────────────────────
@@ -523,7 +524,7 @@ function MapViewport({ left, pathId, pathLength, vertical, selectedId, connectio
   </>;
 }
 
-export function TopologyFlow({ connections = false, left = 0, linkedIds, selectedId = null, fromMap, onOpenBranch, onSelect, onNodeContextMenu, onPaneContextMenu, onConnect, onEditEdge, editingEdge, onEdgeContextMenu, isDimmed, selectedIds, onSelectedIdsChange, onUndo, onRedo, canUndo, canRedo, undoIcon, redoIcon, onCreateFirstNode }: Props = {}) {
+export function TopologyFlow({ connections = false, left = 0, linkedIds, selectedId = null, fromMap, onOpenBranch, onSelect, onNodeContextMenu, onPaneContextMenu, onConnect, onEditEdge, editingEdge, onEdgeContextMenu, isDimmed, selectedIds, onSelectedIdsChange, onUndo, onRedo, canUndo, canRedo, undoIcon, redoIcon, onCreateFirstNode, readOnly = false }: Props = {}) {
   const { t } = useTranslation();
   const { NODES, EDGES, inventoryRead, updateNode, bulkUpdate } = useDorack();
   const isDesktop = useIsDesktop();
@@ -673,7 +674,7 @@ export function TopologyFlow({ connections = false, left = 0, linkedIds, selecte
         width: cardWidth,
         height: nodeHeight(n),
         draggable: !connections && !isVirtual,
-        connectable: !isVirtual,
+        connectable: !isVirtual && !readOnly,
         data: {
           name: n.name,
           kind: n.kind ?? n.type,
@@ -831,7 +832,7 @@ export function TopologyFlow({ connections = false, left = 0, linkedIds, selecte
       return {
         ...n,
         draggable: !path && !connections && !isVirtual,
-        connectable: !path && !isVirtual,
+        connectable: !path && !isVirtual && !readOnly,
         selected: isInBulkSet || (isVirtual ? n.id === focusedVirtualId : n.id === selectedId),
         data: {
           ...n.data,
@@ -1112,12 +1113,12 @@ export function TopologyFlow({ connections = false, left = 0, linkedIds, selecte
         onNodeDrag={onNodeDrag}
         onNodeDragStop={onNodeDragStop}
         panOnDrag={true}
-        nodesDraggable={!connections && !path}
+        nodesDraggable={!connections && !path && !readOnly}
         zoomOnPinch={true}
       >
         <Background gap={24} size={1} color="var(--dot)" />
         {path ? <PathLines items={path.items} /> : <NamespaceGroupBackdrop boxes={expandedBoxes} selectedId={activeFocusId} />}
-        {!path && onSelectedIdsChange && (
+        {!path && !readOnly && onSelectedIdsChange && (
           <RubberBand
             suppressClickRef={suppressPaneClickRef}
             onSelect={(added) => {

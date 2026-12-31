@@ -7,7 +7,7 @@ import { eq } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { users } from "../db/schema.js";
 import { env } from "../lib/env.js";
-import { hashPassword } from "../lib/password.js";
+import { setPassword } from "../lib/accounts.js";
 import { destroyAllSessions } from "../lib/session.js";
 import { turnOff, twoFactorOf } from "../lib/two-factor.js";
 
@@ -18,10 +18,10 @@ async function run() {
     console.error("Usage: node dist/cli/account.js disable-2fa|reset-password [username]");
     return 2;
   }
-  const [user] = await db.select({ id: users.id }).from(users).where(eq(users.username, username));
+  const [user] = await db.select({ id: users.id, role: users.role, suspendedAt: users.suspendedAt }).from(users).where(eq(users.username, username));
   if (!user) {
-    const names = await db.select({ username: users.username }).from(users);
-    console.error(`No user named "${username}". Users: ${names.map(row => row.username).join(", ") || "none"}`);
+    const names = await db.select({ username: users.username, role: users.role }).from(users).orderBy(users.createdAt);
+    console.error(`No user named "${username}". Users: ${names.map(row => `${row.username} (${row.role})`).join(", ") || "none"}`);
     return 1;
   }
   if (action === "disable-2fa") {
@@ -32,9 +32,10 @@ async function run() {
     console.log(`Two-factor authentication is off for ${username}. Sign in with the password alone.`);
   } else {
     const password = randomBytes(18).toString("base64url");
-    await db.update(users).set({ passwordHash: hashPassword(password) }).where(eq(users.id, user.id));
+    await setPassword(user.id, password);
     console.log(`New password for ${username}: ${password}\nIt is not shown again. Change it under Settings > Account.`);
     if (await twoFactorOf(user.id)) console.log("Two-factor authentication is still on. To turn it off, run disable-2fa.");
+    if (user.suspendedAt) console.log("This account is suspended. An admin can let it in again under Settings > Users.");
   }
   await destroyAllSessions(user.id);
   return 0;

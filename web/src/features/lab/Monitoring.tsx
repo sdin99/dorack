@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Dropdown } from "@/components/Dropdown";
 import { NodeIcon } from "@/components/icons/NodeIcon";
+import { useAuth } from "@/lib/auth/AuthProvider";
 import { useDorack } from "@/lib/data-source/DorackData";
 import type { CurrentState } from "@/lib/data-source/api";
 import { Jobs } from "@/features/jobs/Jobs";
@@ -17,7 +18,7 @@ import { serviceType } from "../../../../api/src/lib/service-software";
 import { mcpInfo, transportNames } from "./mcp";
 import "./Monitoring.css";
 
-type Props = { node: SoftwareNode; onOpen: (id: string) => void };
+type Props = { node: SoftwareNode; onOpen?: (id: string) => void };
 // How often an agent reports. Its stored reading is refreshed less often.
 const AGENT_PERIOD_MS = 5000;
 
@@ -38,13 +39,14 @@ export function checkInfo(node: SoftwareNode, id: string) {
 }
 
 export function useCheckEditor(node: SoftwareNode | undefined) {
+  const { canEdit } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const target = location.state?.monitorTarget;
   const open = (id: string) => navigate(location.pathname + location.search + location.hash, {
     state: { ...location.state, monitorTarget: { node: node?.uid ?? node?.id, id } },
   });
-  const dialog = node && target?.node === (node.uid ?? node.id) && typeof target.id === "string"
+  const dialog = canEdit && node && target?.node === (node.uid ?? node.id) && typeof target.id === "string"
     ? <CheckSettings key={target.id} node={node} target={checkInfo(node, target.id)} connect={target.connect === true} /> : null;
   return { open, dialog };
 }
@@ -75,25 +77,28 @@ export function CheckRow({ node, target, onOpen, children }: Props & { target: T
     reading?.latencyMs != null ? reading.latencyMs + " ms" : message;
   const parts = [method ? method + place : mcp?.transport && transportNames[mcp.transport], detail,
     reading?.lastCheckedAt && <HealthAge iso={reading.lastCheckedAt} />].filter(Boolean);
+  // Without anything to open it only tells.
+  const Row = onOpen ? "button" : "div";
   return <div className="node-monitor-line" data-state={status}>
-    <button type="button" className="node-monitor-row" data-state={status} data-check={id}
-      aria-haspopup="dialog" onClick={() => onOpen(id)}>
+    <Row className="node-monitor-row" data-state={status} data-check={id}
+      {...(onOpen && { type: "button", "aria-haspopup": "dialog", onClick: () => onOpen(id) })}>
       {infra ? <NodeIcon node={node} size={25} /> :
         <CardIcon mode="software" softwareNode={node} id={id} size={24} />}
       <span className="node-monitor-name">
         <strong>{infra ? t(infraLabel(node)) : name}</strong>
         {probe || mcp ? <span>{parts.map((part, i) => <Fragment key={i}>{i > 0 && " · "}{part}</Fragment>)}</span>
-          : !children && <span>{t("monitor.add")}</span>}
+          : !children && onOpen && <span>{t("monitor.add")}</span>}
       </span>
       <span className="node-monitor-state">{t(live || status === "unmonitored" ? "status." + status : "health." + reason)}</span>
-      {!children && <span className="node-monitor-arrow" aria-hidden="true">›</span>}
-    </button>
+      {!children && onOpen && <span className="node-monitor-arrow" aria-hidden="true">›</span>}
+    </Row>
     {children}
   </div>;
 }
 
-export function Monitoring({ node, onOpen, onJob }: Props & { onJob: (id?: string) => void }) {
+export function Monitoring({ node, onOpen: openCheck, onJob }: Props & { onJob: (id?: string) => void }) {
   const { t } = useTranslation();
+  const { canEdit } = useAuth(), onOpen = canEdit ? openCheck : undefined;
   const { collector, updateNode } = useDorack();
   const [confirm, setConfirm] = useState(false);
   const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
@@ -128,8 +133,8 @@ export function Monitoring({ node, onOpen, onJob }: Props & { onJob: (id?: strin
     </div>
     <section>
       <header><h3>{t("infraChange.names." + canonicalType(node.type), { defaultValue: t("nd.aspectInfra") })}</h3>
-        <button type="button" aria-expanded={confirm} disabled={busy}
-          onClick={() => setConfirm(!confirm)}>{t(maintenance ? "monitor.resume" : "monitor.pause")}</button>
+        {canEdit && <button type="button" aria-expanded={confirm} disabled={busy}
+          onClick={() => setConfirm(!confirm)}>{t(maintenance ? "monitor.resume" : "monitor.pause")}</button>}
       </header>
       {confirm && <div className="node-monitor-confirm">
         <p>{t(maintenance ? "monitor.resumeHint" : "monitor.pauseHint")}</p>
@@ -154,7 +159,7 @@ export function Monitoring({ node, onOpen, onJob }: Props & { onJob: (id?: strin
       {periods.size > 1 ? <span>{t("monitor.varies")}</span> : !!period &&
         <span>{t("sw.interval")} {t("sw.seconds", { count: period / 1000 })}</span>}
     </div>}
-    {watched.length > 1 && <div className="node-monitor-primary">
+    {canEdit && watched.length > 1 && <div className="node-monitor-primary">
       <span>{t("monitor.primary")}</span>
       <Dropdown ariaLabel={t("monitor.primary")} value={primary} disabled={busy}
         options={watched.map(item => ({ value: item.id, label: item.infra

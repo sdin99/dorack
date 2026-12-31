@@ -90,6 +90,7 @@ docker compose up -d --wait
 - [다른 컴퓨터에서 접속](https://dorack.dev/ko/docs/compose/#다른-컴퓨터에서-접속)
 - [Windows에 설치](https://dorack.dev/ko/docs/compose/#windows에-설치), [쿠버네티스에 설치](https://dorack.dev/ko/docs/kubernetes/)
 - [백업과 업데이트](https://dorack.dev/ko/docs/backup/)
+- [다른 사용자 추가하기](https://dorack.dev/ko/docs/users/): 관리자, 편집자, 보기 전용 권한과 누가 무엇을 바꿨는지 보는 활동 기록
 - [2차 인증 켜기](https://dorack.dev/ko/docs/sign-in/), [관리자 비밀번호를 잃어버렸을 때](https://dorack.dev/ko/docs/troubleshooting/#관리자-비밀번호를-잃어버렸다)
 
 Dorack은 아직 1.0 버전 전입니다. 업데이트하기 전에 [릴리스 노트](https://github.com/sdin99/dorack/releases)를

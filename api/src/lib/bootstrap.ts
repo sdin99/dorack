@@ -29,7 +29,7 @@ export async function ensureAdminUser(): Promise<void> {
   // a restart racing a slow insert) both creating the admin.
   const inserted = await db
     .insert(users)
-    .values({ username, passwordHash: hashPassword(password) })
+    .values({ username, role: "admin", passwordHash: hashPassword(password) })
     .onConflictDoNothing()
     .returning({ id: users.id });
 

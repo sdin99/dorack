@@ -3,8 +3,10 @@ import { Hono } from "hono";
 import { and, eq, isNull, ne, or, sql } from "drizzle-orm";
 import { edges, nodes, nodeWrites } from "../db/schema.js";
 import { normalizeIncomingMeta } from "../lib/meta.js";
+import { noteEdge, noteNodes } from "../lib/node-notes.js";
 import { editVersion, hash, nodeWrite, type ChangeReceipt } from "../lib/node-write.js";
 import { lockNodes, type Tx } from "../lib/software-links.js";
+import { ADMIN_ONLY, sendsTokenElsewhere } from "../lib/token-checks.js";
 import { isEdgeId, validateEdge, validateNode, ValidationError } from "../lib/validate.js";
 
 export const topologyRoutes = new Hono();
@@ -268,6 +270,7 @@ topologyRoutes.post("/changes", async c => {
   try {
     const plan: Plan = body.plan;
     validatePlan(plan);
+    if (sendsTokenElsewhere(c.get("user").role, null, body.node?.meta)) return c.json(ADMIN_ONLY, 403);
     const auth = c.get("auth");
     const proof = hash([auth?.kind, auth?.user?.id, plan]);
     return await nodeWrite(c, body, undefined, async tx => {
@@ -287,6 +290,14 @@ topologyRoutes.post("/changes", async c => {
       if (prior) {
         await tx.update(nodeWrites).set({ result: JSON.stringify({ consumed: true }) })
           .where(eq(nodeWrites.key, body.prior));
+      }
+      const undone = prior?.undoNext === true;
+      if (plan.kind === "append") {
+        const [node] = await tx.select({ name: nodes.name }).from(nodes).where(eq(nodes.uid, action.uid));
+        noteNodes(c, undone ? "node.archive" : prior ? "node.restore" : "node.add", [node.name]);
+      } else {
+        const [from, to] = undone ? [plan.after, plan.before] : [plan.before, plan.after];
+        await noteEdge(c, tx, !from ? "node.link" : !to ? "node.link-remove" : "node.link-edit", !undone && plan.next || plan);
       }
       return c.json({ ok: true, change: { ...action, proof, undoNext: !prior?.undoNext } });
     });

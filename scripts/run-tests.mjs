@@ -26,7 +26,7 @@ const piped = { piped: true, database: "node_retry_test" }, summary = { piped: t
 const database = {
   "agent-queue": piped, "ai-monitoring": piped, "ai-nodes": piped, "disk-alerts-api": piped, "disks-api": piped,
   "health-api": piped, "history-api": piped, "incidents": piped, "process-retention": piped, "reports-api": piped,
-  "jobs-api": { ...piped, server: true }, "node-retry": { ...piped, server: true }, "topology-history": { ...piped, server: true },
+  "access": { ...piped, server: true }, "jobs-api": { ...piped, server: true }, "node-retry": { ...piped, server: true }, "topology-history": { ...piped, server: true },
   "node-archive": { database: "node_archive_test", server: true }, "summary-keys": { database: "summary_keys_test", server: true },
   "edge-integrity": { database: "edge_integrity_test" }, "discovery": { database: "discovery_test" },
   "ai-connections": summary, "external-summary": summary,

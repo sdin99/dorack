@@ -91,6 +91,7 @@ Schlüssel für die Verschlüsselung.
 - [Von anderen Computern aus öffnen](https://dorack.dev/docs/compose/#open-from-other-computers)
 - [Unter Windows](https://dorack.dev/docs/compose/#install-on-windows) oder [auf Kubernetes installieren](https://dorack.dev/docs/kubernetes/)
 - [Sichern und aktualisieren](https://dorack.dev/docs/backup/)
+- [Weitere Personen hinzufügen](https://dorack.dev/docs/users/), als Administrator, mit Bearbeitungsrechten oder nur zum Ansehen, und sehen, wer was geändert hat
 - [Zwei-Faktor-Authentifizierung einschalten](https://dorack.dev/docs/sign-in/), [Administratorpasswort verloren](https://dorack.dev/docs/troubleshooting/#lost-the-admin-password)
 
 Dorack hat Version 1.0 noch nicht erreicht. Lies vor einem Update die [Versionshinweise](https://github.com/sdin99/dorack/releases). App und Dokumentation

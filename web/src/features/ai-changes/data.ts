@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useAuth } from "@/lib/auth/AuthProvider";
 import type { Edit, Kind, NewNode } from "../../../../api/src/ai-nodes/rules";
 
 /** One node that an AI asked about. `ends` counts the connections and API keys that stop with it. */
@@ -19,7 +20,7 @@ async function ask<T>(path: string, body?: object): Promise<T> {
   return res.json();
 }
 export const aiChangesKey = ["ai-changes"];
-export const useAiChanges = () => useQuery({ queryKey: aiChangesKey, queryFn: () => ask<{ open: AiChange[]; news: AiNews[] }>("changes"), refetchInterval: 60_000, retry: false });
+export const useAiChanges = () => useQuery({ queryKey: aiChangesKey, queryFn: () => ask<{ open: AiChange[]; news: AiNews[] }>("changes"), refetchInterval: 60_000, retry: false, enabled: useAuth().isAdmin });
 export const decide = (decision: Decision) => ask("decide", decision);
 
 /** What waits for a person: new nodes and changes by connection, and the agents to install. One that an AI installs itself is not in here. */

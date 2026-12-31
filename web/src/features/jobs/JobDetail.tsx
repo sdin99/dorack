@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { useAuth } from "@/lib/auth/AuthProvider";
 import { fetchJobRuns, type Job, type JobRun } from "@/lib/data-source/api";
 import { jobsKey } from "./data";
 import { toneOf, useJobText } from "./text";
@@ -10,7 +11,7 @@ const ROWS = 10;
 const timeOf = ({ dueAt, startedAt, endedAt }: JobRun) => dueAt !== null && !(endedAt !== null && endedAt < dueAt) ? dueAt : startedAt ?? endedAt!;
 
 export function JobDetail({ job, busy, onEdit, onRenew, onPause, onRemove }: { job: Job; busy: boolean; onEdit: () => void; onRenew: () => void; onPause: () => void; onRemove: () => void }) {
-  const { t } = useTranslation(), text = useJobText(), [all, setAll] = useState(false), { state, at, code, dueAt, doneAt, nextAt, took } = job;
+  const { t } = useTranslation(), { canEdit } = useAuth(), text = useJobText(), [all, setAll] = useState(false), { state, at, code, dueAt, doneAt, nextAt, took } = job;
   // It changes with the job, so it is asked for again with that.
   const runs = useQuery({ queryKey: [...jobsKey, "runs", job.id], queryFn: () => fetchJobRuns(job.id) }), list = runs.data?.runs ?? [], shown = all ? list : list.slice(0, ROWS);
   const when = at === null ? "" : text.when(at);
@@ -21,12 +22,12 @@ export function JobDetail({ job, busy, onEdit, onRenew, onPause, onRemove }: { j
   return <>
     <div className="check-settings-reading" data-state={toneOf(state)} data-testid="job-now"><strong>{said}</strong>{hint && <p>{hint}</p>}{more && <p>{more}</p>}</div>
     <dl className="job-facts">{facts.map(([key, value]) => <div key={key as string}><dt>{t("jobs.form." + (key === "next" ? "nextRun" : key))}</dt><dd>{value}</dd></div>)}</dl>
-    <div className="agent-actions job-acts">
+    {canEdit && <div className="agent-actions job-acts">
       <button type="button" className="nf-btn" disabled={busy} onClick={onEdit}>{t("jobs.edit")}</button>
       <button type="button" className="nf-btn" disabled={busy} onClick={onRenew}>{t("jobs.renew")}</button>
       <button type="button" className="nf-btn" disabled={busy} onClick={onPause}>{t(state === "paused" ? "jobs.resume" : "jobs.pause")}</button>
       <button type="button" className="nf-btn agent-off" disabled={busy} onClick={onRemove}>{t("jobs.remove")}</button>
-    </div>
+    </div>}
     {runs.isError ? <p role="alert" className="node-monitor-error">{t("jobs.runsFailed")} <button type="button" className="job-link" onClick={() => void runs.refetch()}>{t("readState.retry")}</button></p>
       : list.length > 0 && <section><h3>{t("jobs.runs")}</h3>
         <ul className="job-runs" data-testid="job-runs" data-took={list.some(run => run.startedAt !== null && run.endedAt !== null) || undefined}>{shown.map(run => <li key={run.id} data-state={toneOf(run.state)}><i className="job-dot" aria-hidden="true" />

@@ -250,6 +250,13 @@ try {
   assert(Math.abs(changed.nextAt - Date.now() - HOUR) < MIN);
   // This one now goes by the real clock, and early in the day the times below are ahead of it.
   await call("/" + clean.id, 200, "PATCH", { paused: true });
+  // Two people with the same job open: the second one is told, and nothing is lost.
+  const was = { name: "청소", schedule: { every: "span", minutes: 60 }, zone: "UTC", grace: 30 };
+  await call("/" + clean.id, 200, "PATCH", { ...was, grace: 20, was });
+  assert.equal((await call("/" + clean.id, 409, "PATCH", { ...was, name: "정리", was })).error, "changed");
+  assert.deepEqual((({ name, grace }) => ({ name, grace }))((await call("")).jobs.find(job => job.id === clean.id)), { name: "청소", grace: 20 });
+  assert.equal((await call("/" + clean.id, 400, "PATCH", { name: "x", was: { name: "" } })).error, "was");
+  await call("/" + clean.id, 200, "PATCH", { ...was, was: { ...was, grace: 20 } });
   await call("/" + randomUUID(), 404, "PATCH", { name: "x" });
 
   // Every so often, counted from the end. One problem is told of once, however long it lasts.

@@ -117,7 +117,8 @@ export const proxmoxAdapter: ProbeAdapter = {
     }
     const c = config as ProxmoxProbe;
     const node = c.node || process.env.DORACK_PROXMOX_NODE;
-    if (!node) {
+    // It becomes a part of the path, so it may not hold more than a name.
+    if (!node || !/^[a-z0-9][a-z0-9.-]*$/i.test(node)) {
       return { status: "unknown", message: "proxmox probe needs a node (config.node or DORACK_PROXMOX_NODE)" };
     }
     // Endpoint: explicit probe.host → node's own manual.ip → env fallback.

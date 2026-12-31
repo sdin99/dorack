@@ -3,8 +3,9 @@
 import { Hono } from "hono";
 import { GRACE } from "../jobs/limits.js";
 import { dueAfter, faultOf, readSchedule } from "../jobs/schedule.js";
-import { addJob, changeJob, JOBS, JOBS_PER_NODE, removeJob, renewKey, type JobInput } from "../jobs/store.js";
+import { addJob, changeJob, jobName, JOBS, JOBS_PER_NODE, removeJob, renewKey, type JobInput } from "../jobs/store.js";
 import { viewJobs, viewRuns } from "../jobs/views.js";
+import { note } from "../lib/activity.js";
 import { env } from "../lib/env.js";
 import { zoneOf } from "../lib/time-zone.js";
 
@@ -51,7 +52,9 @@ jobsRoutes.post("/", async c => {
   const body = asObject(await c.req.json().catch(() => null)), input = inputOf(body);
   if (typeof input === "string") return c.json({ error: input }, 400);
   const made = await addJob(String(body.nodeId ?? ""), input as JobInput);
-  return "error" in made ? c.json(made, made.error === "node" ? 404 : 409) : c.json(made, 201);
+  if ("error" in made) return c.json(made, made.error === "node" ? 404 : 409);
+  note(c, "watch.job-add", (input as JobInput).name);
+  return c.json(made, 201);
 });
 
 jobsRoutes.get(`/:id${id}/runs`, async c => c.json({ runs: await viewRuns(c.req.param("id")) }));
@@ -62,12 +65,24 @@ jobsRoutes.patch(`/:id${id}`, async c => {
   if (body.paused !== undefined && typeof body.paused !== "boolean") return c.json({ error: "paused" }, 400);
   const change = { ...input, ...(body.paused !== undefined && { paused: body.paused as boolean }) };
   if (!Object.keys(change).length) return c.json({ error: "nothing to change" }, 400);
-  return await changeJob(c.req.param("id"), change) ? c.json({ ok: true }) : c.json({ error: "missing" }, 404);
+  const was = body.was === undefined ? undefined : inputOf(asObject(body.was));
+  if (typeof was === "string") return c.json({ error: "was" }, 400);
+  const id = c.req.param("id"), name = await jobName(id), done = await changeJob(id, change, was);
+  if (done !== "done") return c.json({ error: done }, done === "missing" ? 404 : 409);
+  note(c, body.paused === undefined ? "watch.job-edit" : body.paused ? "watch.job-pause" : "watch.job-resume", name);
+  return c.json({ ok: true });
 });
 
 jobsRoutes.post(`/:id${id}/key`, async c => {
-  const key = await renewKey(c.req.param("id"));
-  return key ? c.json({ key }) : c.json({ error: "missing" }, 404);
+  const id = c.req.param("id"), key = await renewKey(id);
+  if (!key) return c.json({ error: "missing" }, 404);
+  note(c, "watch.job-key", await jobName(id));
+  return c.json({ key });
 });
 
-jobsRoutes.delete(`/:id${id}`, async c => await removeJob(c.req.param("id")) ? c.json({ ok: true }) : c.json({ error: "missing" }, 404));
+jobsRoutes.delete(`/:id${id}`, async c => {
+  const id = c.req.param("id"), name = await jobName(id);
+  if (!await removeJob(id)) return c.json({ error: "missing" }, 404);
+  note(c, "watch.job-delete", name);
+  return c.json({ ok: true });
+});

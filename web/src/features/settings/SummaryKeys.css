@@ -220,3 +220,4 @@
   .settings-content .sk-block { padding: 12px; gap: 12px; }
   .settings-content .sk :is(input, .sk-option, summary) { scroll-margin-bottom: 64px; }
 }
+.sk-maker { display: block; margin-top: 2px; font-size: var(--text-sm); font-weight: 400; color: var(--fg-3); }

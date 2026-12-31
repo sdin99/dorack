@@ -14,7 +14,7 @@ Dorack의 서버 설정은 환경 변수로 정합니다. Docker Compose에서�
 | 변수 | 기본값 | 설명 |
 | --- | --- | --- |
 | `DORACK_AUTH_SECRET` | 무작위 | 로그인 세션, API 키, 2차 인증, 외부 알림의 주소를 보호하는 암호화 키입니다. `openssl rand -base64 48`로 만듭니다. |
-| `DORACK_ADMIN_USERNAME` | `admin` | 처음 만드는 관리자의 사용자 이름 |
+| `DORACK_ADMIN_USERNAME` | `admin` | 처음 만드는 관리자의 아이디 |
 | `DORACK_ADMIN_PASSWORD` | 무작위 | 처음 만드는 관리자의 비밀번호. 비워 두면 첫 시작 때 만들어 로그에 한 번 출력합니다. |
 | `DORACK_COOKIE_SECURE` | `true` | 로그인 세션을 HTTPS로만 전송합니다. HTTP로 접속할 때만 `false`로 바꿉니다. |
 | `DORACK_TRUSTED_PROXIES` | — | 리버스 프록시의 IP 주소나 대역. 여러 개는 쉼표로 구분합니다. [리버스 프록시와 HTTPS](/ko/docs/reverse-proxy/#dorack-설정)를 참고합니다. |

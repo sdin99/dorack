@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { GuideLink } from "@/components/GuideLink";
 import { NodeIcon } from "@/components/icons/NodeIcon";
+import { useAuth } from "@/lib/auth/AuthProvider";
 import { DismissOnBack } from "@/lib/DismissOnBack";
 import { fetchNodeAgent } from "@/lib/data-source/api";
 import { useDorack } from "@/lib/data-source/DorackData";
@@ -31,6 +32,7 @@ export function CreateNode({ initial, onCancel, onCreated }: {
   initial: NewNode; onCancel: () => void; onCreated: (id: string, connect: boolean) => void;
 }) {
   const { t } = useTranslation();
+  const { isAdmin } = useAuth();
   const { NODES, archivedNodes, createNode, getPath, inventoryRead } = useDorack();
   const [name, setName] = useState("");
   const [ip, setIp] = useState("");
@@ -84,7 +86,7 @@ export function CreateNode({ initial, onCancel, onCreated }: {
   const server = TYPE_GROUPS.servers.includes(type);
   const byAgent = server && !collected;
   // An agent goes onto the server. What runs in a container is seen from there.
-  const connect = wanted ?? type !== "container";
+  const connect = isAdmin && (wanted ?? type !== "container");
   const hasIp = byAgent || type === "router";
   const realName = collected ? choice?.name ?? "" : name.trim();
   const taken = new Set([...nodes, ...archivedNodes].map(n => n.id));
@@ -209,7 +211,7 @@ export function CreateNode({ initial, onCancel, onCreated }: {
             inputMode="url" autoComplete="off" spellCheck={false} aria-invalid={badAddress} onChange={e => setAddress(e.target.value)} />
           {badAddress && <small role="alert">{t("sw.invalidAddress")}</small>}
         </label>}
-        {byAgent ? <label className="create-next">
+        {byAgent && isAdmin ? <label className="create-next">
           <input type="checkbox" checked={connect} disabled={busy} onChange={e => setWanted(e.target.checked)} />
           <span>{t("createNode.connect")}<small>{t("createNode.connectHint")}</small></span>
         </label> : <p className="create-next">{database ? t("createNode.byCheck") : collected ? t("createNode.byHost", { name: host?.name }) : t(mcp ? "mcpServer.next" : "createNode.later")}</p>}

@@ -3,9 +3,10 @@ import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { DismissOnBack } from "@/lib/DismissOnBack";
+import { useAuth } from "@/lib/auth/AuthProvider";
 import { useDorack } from "@/lib/data-source/DorackData";
 import { checkMessage } from "@/lib/check-message";
-import { fetchNodeAgent, testProbe, type ProbeTestResult } from "@/lib/data-source/api";
+import { fetchNodeAgent, testProbe, WriteError, type ProbeTestResult } from "@/lib/data-source/api";
 import { Dropdown } from "@/components/Dropdown";
 import { GuideLink } from "@/components/GuideLink";
 import { NodeIcon } from "@/components/icons/NodeIcon";
@@ -14,7 +15,7 @@ import { AgentCheck } from "./AgentCheck";
 import { agentKey, isWindows, removeCommand, useAgentSetup } from "./agent";
 import { FreshnessField } from "./FreshnessField";
 import { ProgramHint } from "./ProgramHint";
-import { allowedProbeTypesFor, checkName, program, softwareIds } from "./node-detail-schema";
+import { allowedProbeTypesFor, checkName, checksFor, program, softwareIds } from "./node-detail-schema";
 import { dockerHostOf, makeDraft, namespaceOf, editDraft, endpoint, checkProbe, usualUrl, validTarget, type Draft, type SoftwareNode } from "./software-settings";
 import type { Target } from "./Monitoring";
 import { newDuplicate, serviceType } from "../../../../api/src/lib/service-software";
@@ -23,11 +24,14 @@ import { mcpInfo } from "./mcp";
 import { programApi } from "../../../../api/src/lib/program-apis";
 import { isAgentProbe, LOST_AFTER_MS } from "../../../../api/src/agents/policy";
 
+const refusal = (e: unknown, otherwise: string) => e instanceof WriteError && e.code === "admin_only" ? "access.tokenCheck" : otherwise;
+
 type Confirmation = "discard" | "stop" | "reset" | "disconnect";
 
 // `connect` opens it with the install command, as right after adding a server.
 export function CheckSettings({ node, target, connect }: { node: SoftwareNode; target: Target; connect?: boolean }) {
   const { t, i18n } = useTranslation();
+  const { isAdmin } = useAuth();
   const { NODES, collector, updateNode, refreshNodes } = useDorack();
   const navigate = useNavigate();
   const { id, name, infra, status, check, reading, reason } = target;
@@ -37,7 +41,7 @@ export function CheckSettings({ node, target, connect }: { node: SoftwareNode; t
   const [draft, setDraft] = useState(connect && infra && !initial.monitor ? { ...initial, monitor: true, type: "agent" } : initial);
   const [confirm, setConfirm] = useState<Confirmation | null>(null);
   const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [test, setTest] = useState<ProbeTestResult | "running" | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -91,8 +95,8 @@ export function CheckSettings({ node, target, connect }: { node: SoftwareNode; t
   const live = reason === "result";
   const activeLabel = t(live || status === "unmonitored" ? "status." + status : "health." + reason);
   const detail = infra ? t("nd.aspectInfra") : node.name;
-  const allowed = allowedProbeTypesFor(node, id);
-  const protocols = [...new Set([...(dockerHost ? ["container"] : []), ...allowed.flatMap(value => infra && value === "system" ? ["agent", value] : value), initial.type])];
+  const allowed = checksFor(isAdmin, allowedProbeTypesFor(node, id));
+  const protocols = [...new Set([...(dockerHost ? ["container"] : []), ...allowed.flatMap(value => infra && isAdmin && value === "system" ? ["agent", value] : value), initial.type])];
 
   useLayoutEffect(() => {
     const el = dialog.current!;
@@ -119,7 +123,7 @@ export function CheckSettings({ node, target, connect }: { node: SoftwareNode; t
   function edit(partial: Partial<Draft>) {
     request.current++;
     setTest(null);
-    setFailed(false);
+    setFailed(null);
     setDraft(editDraft(node, draft, partial));
   }
   function protocolChange(value: string) {
@@ -138,8 +142,8 @@ export function CheckSettings({ node, target, connect }: { node: SoftwareNode; t
     try {
       const result = await testProbe(node.id, probe);
       if (seq === request.current) setTest(result);
-    } catch {
-      if (seq === request.current) setTest({ status: "err", message: t("sw.testError") });
+    } catch (e) {
+      if (seq === request.current) setTest({ status: "err", message: t(refusal(e, "sw.testError")) });
     }
   }
   async function save() {
@@ -147,7 +151,7 @@ export function CheckSettings({ node, target, connect }: { node: SoftwareNode; t
     if (!monitor && confirm !== "stop") return setConfirm("stop");
     if (reset && confirm !== "reset") return setConfirm("reset");
     setSaving(true);
-    setFailed(false);
+    setFailed(null);
     // Only move an endpoint between the saved profile and active probes when
     // switching monitoring on/off. Keep notes, field modes and edge IDs intact.
     const meta: Record<string, unknown> = infra ? { probe: active } : { softwareProbes: { [id]: active } };
@@ -160,15 +164,15 @@ export function CheckSettings({ node, target, connect }: { node: SoftwareNode; t
     try {
       await updateNode(node.id, { meta });
       setLeaving(true);
-    } catch {
+    } catch (e) {
       setSaving(false);
       setConfirm(null);
-      setFailed(true);
+      setFailed(refusal(e, "sw.failed"));
     }
   }
   async function disconnect() {
     setSaving(true);
-    setFailed(false);
+    setFailed(null);
     try {
       await setup.disconnect();
       await refreshNodes();
@@ -176,7 +180,7 @@ export function CheckSettings({ node, target, connect }: { node: SoftwareNode; t
     } catch {
       setSaving(false);
       setConfirm(null);
-      setFailed(true);
+      setFailed("sw.failed");
     }
   }
   const field = (key: "host" | "port" | "url" | "expect" | "namespace" | "object" | "pve" | "checkPort", label: string) =>
@@ -301,7 +305,7 @@ export function CheckSettings({ node, target, connect }: { node: SoftwareNode; t
           {changed && <p className="check-settings-notice">{(!monitor || reset) && t(warning) + " "}{t("history.operational")}</p>}
         </>}
       </div>
-      {failed && <p role="alert" className="node-monitor-error">{t("sw.failed")}</p>}
+      {failed && <p role="alert" className="node-monitor-error">{t(failed)}</p>}
       <footer>
         <button className="nf-btn check-settings-keep" disabled={saving} onClick={close}>
           {t(confirm === "disconnect" ? "action.cancel" : confirm ? "nd.keepEditing" : waiting ? "action.close" : "action.cancel")}

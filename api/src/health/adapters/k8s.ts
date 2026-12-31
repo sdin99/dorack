@@ -354,7 +354,9 @@ export const k8sAdapter: ProbeAdapter = {
     // Namespace from explicit config, else the node's name (k8s_namespace
     // nodes are named after the namespace).
     const ns = (config as any).namespace || ctx.node.name;
-    if (!ns || typeof ns !== "string") {
+    const { cronjob, service, cnpg } = config as any;
+    // They become parts of the path, so they may not hold more than a name.
+    if (!ns || [ns, cronjob, service, cnpg].some(one => one && !/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/i.test(String(one)))) {
       return { status: "unknown", message: "k8s probe needs a namespace (config.namespace or node name)" };
     }
     const start = performance.now();
@@ -363,9 +365,6 @@ export const k8sAdapter: ProbeAdapter = {
 
     // The shape is chosen by what the config names. `namespace` alone keeps
     // the original behaviour, so nothing that exists today changes.
-    const cronjob = (config as any).cronjob;
-    const service = (config as any).service;
-    const cnpg = (config as any).cnpg;
     if (cnpg) {
       try {
         return await probeCnpg(ns, String(cnpg), g, latency);

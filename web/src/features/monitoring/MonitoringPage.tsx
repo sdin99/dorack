@@ -21,7 +21,7 @@ const POLL = 5000;
 const isMachine = (node: LabNode) => ["host", "vm"].includes(canonicalType(node.type) ?? "");
 
 export function MonitoringPage({ onClose, onSettings, onTopology, onRunbook, onConnect, onJob }: {
-  onClose: () => void; onSettings: () => void; onTopology: (id: string) => void; onRunbook: (id: string) => void; onConnect: (node: LabNode) => void; onJob: (job: Job) => void;
+  onClose: () => void; onSettings?: () => void; onTopology: (id: string) => void; onRunbook: (id: string) => void; onConnect?: (node: LabNode) => void; onJob: (job: Job) => void;
 }) {
   const { t } = useTranslation(), { NODES, OUTAGES, inventoryRead } = useDorack(), { seconds } = useWhen(), address = useAddress(), refs = useHeights();
   const [paused, setPaused] = useState(false), go = useTabs(), beside = useMedia("(min-width: 1100px)");

@@ -4,7 +4,7 @@ import { openLonger, misfits } from "./longer.js";
 test("choose what an AI connection reads of the monitoring, with the password, and turn it off", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("dorack-lang", "en"));
   await login(page);
-  const link = { id: "test-link", books: true, app: "Claude", uids: ["a"], expires: new Date(Date.now() + 60000).toISOString() };
+  const link = { id: "test-link", mine: true, maker: "admin", books: true, app: "Claude", uids: ["a"], expires: new Date(Date.now() + 60000).toISOString() };
   const nodes = [...Array.from({ length: 14 }, (_, i) => ({ uid: "s" + i, name: "server-" + String(i).padStart(2, "0"), server: true })), { uid: "proxy", name: "proxy", server: false }];
   let policy: { uids: string[] } | null = null, sent: Record<string, unknown> = {}, tries = 0;
   await page.route("**/api/ai", route => route.fulfill({ json: { endpoint: "https://mcp.example.com/mcp", rows: [{ ...link, monitoringOn: !!policy }] } }));
@@ -63,7 +63,7 @@ test("choose what an AI connection reads of the monitoring, with the password, a
 
 test("the monitoring permissions have room for longer words", async ({ page }) => {
   const nodes = [...Array.from({ length: 14 }, (_, i) => ({ uid: "s" + i, name: "server-" + i, server: true })), { uid: "proxy", name: "proxy", server: false }];
-  await page.route("**/api/ai", route => route.fulfill({ json: { endpoint: "https://mcp.example.com/mcp", rows: [{ id: "long", books: true, app: "Claude", uids: ["s1"], monitoringOn: true, expires: new Date(Date.now() + 60_000).toISOString() }] } }));
+  await page.route("**/api/ai", route => route.fulfill({ json: { endpoint: "https://mcp.example.com/mcp", rows: [{ id: "long", mine: true, maker: "admin", books: true, app: "Claude", uids: ["s1"], monitoringOn: true, expires: new Date(Date.now() + 60_000).toISOString() }] } }));
   await page.route("**/api/ai/monitoring*", route => route.fulfill({ json: { revision: "one", policy: { usage: true, events: true, processes: false, uids: ["s1", "s2"] }, active: true, direct: true, nodes,
     reads: { count: 1500, latest: ["list_servers", "get_usage_history", "list_events", "get_report"].map(tool => ({ tool, at: new Date().toISOString() })) } } }));
   await openLonger(page);

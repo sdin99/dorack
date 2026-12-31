@@ -12,6 +12,8 @@ export type SummaryKey = {
   id: string; name: string; nodeUids: string[]; issuedAt: string; expiresAt: string;
   revokedAt: string | null; suspendedAt: string | null; lastUsedAt: string | null;
   externalAllowedAt: string | null;
+  /** Whose it is. Only they can allow it, but every administrator can revoke it. */
+  mine: boolean; maker: string | null;
 };
 export type AccessReview = {
   row: SummaryKey; summary: Summary; overlap: boolean; limit: number; until: number; proof: string;

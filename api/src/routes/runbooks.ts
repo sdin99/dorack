@@ -7,10 +7,13 @@ import { Hono } from "hono";
 import { eq } from "drizzle-orm";
 import { unlink } from "node:fs/promises";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { db } from "../db/index.js";
 import { runbooks } from "../db/schema.js";
+import { note } from "../lib/activity.js";
 import { env } from "../lib/env.js";
 import { withLock, treeLockKey } from "../lib/locks.js";
+import { filePolicy } from "../lib/page-policy.js";
 import { titleSlug } from "../lib/slug.js";
 
 // Working-tree gate shared with GitClient (see lib/locks.ts for the lock
@@ -61,6 +64,8 @@ runbooksRoutes.get("/:id/attachments", async (c) => {
   }
 });
 
+const titleOf = async (id: string) => (await db.select({ title: runbooks.title }).from(runbooks).where(eq(runbooks.id, id)))[0]?.title ?? id;
+
 runbooksRoutes.post("/:id/attachments", async (c) => {
   const id = c.req.param("id");
   const body = await c.req.parseBody();
@@ -82,6 +87,7 @@ runbooksRoutes.post("/:id/attachments", async (c) => {
     return await withLock(TREE(), async () => {
       const filename = await uniqueName(id, requested);
       await writeAttachment(id, filename, buf);
+      note(c, "book.attach", await titleOf(id), { text: filename });
       return c.json({
         filename,
         url: `/api/runbooks/${encodeURIComponent(id)}/attachments/${encodeURIComponent(filename)}`,
@@ -104,8 +110,10 @@ runbooksRoutes.get("/:id/attachments/:name", async (c) => {
     // accidentally hold a reference to Node's pooled Buffer slab.
     const ab = new ArrayBuffer(body.byteLength);
     new Uint8Array(ab).set(body);
+    const type = contentTypeForName(c.req.param("name"));
     return c.body(new Uint8Array(ab), 200, {
-      "content-type": contentTypeForName(c.req.param("name")),
+      "content-type": type,
+      "content-security-policy": filePolicy(type),
       "content-length": String(size),
       // Inline so images render in the preview; the browser still lets
       // the user "save as" via the link's context menu.
@@ -126,7 +134,9 @@ runbooksRoutes.get("/:id/attachments/:name", async (c) => {
 
 runbooksRoutes.delete("/:id/attachments/:name", async (c) => {
   try {
-    await withLock(TREE(), () => deleteAttachment(c.req.param("id"), c.req.param("name")));
+    const id = c.req.param("id"), name = c.req.param("name");
+    await withLock(TREE(), () => deleteAttachment(id, name));
+    note(c, "book.detach", await titleOf(id), { text: name });
     return c.json({ ok: true });
   } catch (e) {
     if (e instanceof AttachmentError) return c.json({ error: e.message }, e.status as any);
@@ -180,7 +190,10 @@ runbooksRoutes.post("/", async (c) => {
           if (created) await writeRow(env.RUNBOOKS_DIR, row, "create");
           return created;
         });
-        if (saved) return c.json(saved, 201);
+        if (saved) {
+          note(c, "book.add", saved.title);
+          return c.json(saved, 201);
+        }
       } catch (error) {
         // The exclusive create failed. Its database insert rolled back.
         if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
@@ -221,6 +234,8 @@ runbooksRoutes.patch("/:id", async (c) => {
     await writeRow(env.RUNBOOKS_DIR, next);
     const [saved] = await db.update(runbooks).set({ ...next, updatedAt: new Date() })
       .where(eq(runbooks.id, id)).returning();
+    const fields = (Object.keys(next) as (keyof RunbookRow)[]).filter(key => !isDeepStrictEqual(next[key], cur[key]));
+    if (fields.length) note(c, "book.edit", cur.title, { fields });
     return c.json(saved);
   }));
 });
@@ -234,7 +249,8 @@ runbooksRoutes.delete("/:id", async (c) => {
     catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") return c.json({ error: "delete_failed" }, 503);
     }
-    await db.delete(runbooks).where(eq(runbooks.id, id));
+    const [gone] = await db.delete(runbooks).where(eq(runbooks.id, id)).returning({ title: runbooks.title });
+    if (gone) note(c, "book.delete", gone.title);
     return c.body(null, 204);
   }));
 });

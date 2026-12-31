@@ -751,6 +751,10 @@ export const PROBE_TYPES = ["tcp", "http", "k8s", "proxmox", "system"];
 // software id). Falls back to PROBE_TYPES when a card hasn't declared a
 // restriction. The caller (ProbeControl) is responsible for keeping a
 // saved-but-out-of-list type visible so legacy probes can still be edited.
+// The server's own Proxmox token goes with that check, so only an administrator
+// says where to. api/src/lib/token-checks.ts holds to the same.
+export const checksFor = (isAdmin: boolean, types: string[]) => isAdmin ? types : types.filter(type => type !== "proxmox");
+
 export function allowedProbeTypesFor(node: any, aspect: string): string[] {
   if (aspect === "infra") {
     return INFRA_META[canonicalType(node?.type) ?? ""]?.allowedProbeTypes ?? PROBE_TYPES;

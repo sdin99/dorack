@@ -4,16 +4,17 @@ import { useTranslation } from "react-i18next";
 import { DismissOnBack } from "@/lib/DismissOnBack";
 import { Dropdown } from "@/components/Dropdown";
 import { NodeIcon } from "@/components/icons/NodeIcon";
+import { useAuth } from "@/lib/auth/AuthProvider";
 import { useDorack } from "@/lib/data-source/DorackData";
 import { checkMessage } from "@/lib/check-message";
 import { removalHint, settingsHint } from "@/lib/history";
-import { testProbe, type ProbeTestResult } from "@/lib/data-source/api";
+import { testProbe, WriteError, type ProbeTestResult } from "@/lib/data-source/api";
 import { FreshnessField } from "./FreshnessField";
 import { useLiveNode } from "./agent";
 import { CardIcon, ProgramIcon } from "./CardGallery";
 import { Glyph } from "./InfraTypeDialog";
 import { ProgramHint } from "./ProgramHint";
-import { program, newProgramId, allowedProbeTypesFor, canonicalType, checkName, isWidget, fieldHint, collectedValue, fieldValue, foundVersion, fieldModes, resolveFieldMode,
+import { program, newProgramId, allowedProbeTypesFor, checksFor, canonicalType, checkName, isWidget, fieldHint, collectedValue, fieldValue, foundVersion, fieldModes, resolveFieldMode,
   softwareForInfra, softwareIds, type FieldMode } from "./node-detail-schema";
 import { MCP, newMcp, transportNames } from "./mcp";
 import { cleanCustom, editDraft, endpoint, fieldsFor, makeDraft, softwarePatch, usualUrl, validTarget, type Draft, type SoftwareNode } from "./software-settings";
@@ -58,6 +59,7 @@ function Confirm({ title, message, busy, cancel, accept }: {
 export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose }: Props) {
   const node = useLiveNode(saved);
   const { t, i18n } = useTranslation();
+  const { isAdmin } = useAuth();
   const { NODES, EDGES, updateNode, collector } = useDorack();
   const installed = softwareIds(node);
   const catalog = softwareForInfra(canonicalType(node.type) || node.type).map(it => it.id);
@@ -75,7 +77,8 @@ export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose
   const [needsProfile, setNeedsProfile] = useState(false);
   const [prompt, setPrompt] = useState<Prompt | null>(view === "remove" ? "remove" : null);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const refusal = (e: unknown, otherwise: string) => e instanceof WriteError && e.code === "admin_only" ? "access.tokenCheck" : otherwise;
   const [test, setTest] = useState<ProbeTestResult | "running" | null>(null);
   const seq = useRef(0);
   const panel = useRef<HTMLDivElement>(null);
@@ -172,7 +175,7 @@ export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose
 
   function edit(values: Partial<Draft>, connection = false) {
     setDraft(prev => editDraft(node, prev, values));
-    setFailed(false);
+    setFailed(null);
     if (connection) { seq.current++; setTest(null); }
   }
   function leave(action: () => void) {
@@ -198,7 +201,7 @@ export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose
       setQuery("");
       setInitial(next);
       setRegistered(installed.includes(key));
-      setFailed(false);
+      setFailed(null);
       setManage(false);
       setAdvanced(false);
       setNeedsProfile(false);
@@ -222,8 +225,8 @@ export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose
       // The server has shown how it answers, whatever was chosen.
       const { transport } = result.observed?.mcp ?? {};
       if (transport) setDraft(prev => prev.custom?.mcp ? { ...prev, custom: { ...prev.custom, mcp: { ...prev.custom.mcp, transport } } } : prev);
-    } catch {
-      if (request === seq.current) setTest({ status: "err", message: t("sw.testError") });
+    } catch (e) {
+      if (request === seq.current) setTest({ status: "err", message: t(refusal(e, "sw.testError")) });
     }
   }
   async function save(remove = false) {
@@ -232,16 +235,16 @@ export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose
     if (!remove && (needsFix || conflict)) { setTab("connection"); return; }
     if (!remove && initial.monitor && !monitor && prompt !== "stop") return setPrompt("stop");
     setBusy(true);
-    setFailed(false);
+    setFailed(null);
     const rest = installed.filter(k => k !== id);
     try {
       await updateNode(node.id, remove ? { meta: { software: rest.length ? rest : null } }
         : patch);
       onClose();
-    } catch {
+    } catch (e) {
       setBusy(false);
       setPrompt(null);
-      setFailed(true);
+      setFailed(refusal(e, "sw.failed"));
     }
   }
   const field = (label: string, key: "host" | "port" | "url" | "expect" | "namespace" | "pve") =>
@@ -262,7 +265,7 @@ export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose
   const icon = (key: string, size = 20) => key === MCP ? <ProgramIcon icon="plug" size={size} /> : key === id && custom
     ? <ProgramIcon icon={custom.icon} size={size} />
     : <CardIcon mode="software" softwareNode={node} id={key} size={size} />;
-  const protocols = Array.from(new Set([...allowedProbeTypesFor(node, id), initial.type]));
+  const protocols = Array.from(new Set([...checksFor(isAdmin, allowedProbeTypesFor(node, id)), initial.type]));
   const title = t("sw.title");
   if (!item) return null;
   function selectProtocol(value: string) {
@@ -653,7 +656,7 @@ export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose
             {conflict && <p className="nf-error" role="alert">{t("sw.duplicateCheck", {
               name: conflict === "infra" ? t("sw.baseCheck") : byName(conflict),
             })}</p>}
-            {(failed || stale) && <p className="nf-error" role="alert">{t(stale ? "sw.stale" : "sw.failed")}</p>}
+            {(failed || stale) && <p className="nf-error" role="alert">{t(stale ? "sw.stale" : failed!)}</p>}
           </section>
         </div>
         <footer className="ic-foot">

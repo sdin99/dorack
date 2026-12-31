@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Dropdown } from "@/components/Dropdown";
+import { useAuth } from "@/lib/auth/AuthProvider";
 import { labelEvent, type EventDetail as Detail } from "@/lib/data-source/api";
 import { useDorack } from "@/lib/data-source/DorackData";
 import { axisTicks } from "@/features/lab/usage-view";
@@ -20,7 +21,7 @@ const CHARTS = 5, PROCESSES = 5;
 interface Process { name: string; count: number; cpu: number; memory: number }
 
 export function EventDetail({ event, onTopology, onRunbook, onEvent }: { event: Detail; onTopology: (id: string) => void; onRunbook: (id: string) => void; onEvent: (id: string) => void }) {
-  const { t } = useTranslation(), { NODES, RUNBOOKS } = useDorack(), { clock, lasted, moment } = useWhen(), text = useEventText(), spell = useSpell(), cache = useQueryClient();
+  const { t } = useTranslation(), { canEdit } = useAuth(), { NODES, RUNBOOKS } = useDorack(), { clock, lasted, moment } = useWhen(), text = useEventText(), spell = useSpell(), cache = useQueryClient();
   const [writing, setWriting] = useState(false), [saved, setSaved] = useState("");
   const place = text.idOf(event.uid), name = text.nameOf(event), node = place ? NODES[place] : undefined, { id, from, to, causes } = event;
   const label = useMutation({ mutationFn: (value: EventLabel | null) => labelEvent(id, value), onSuccess: ({ label }) => {
@@ -44,9 +45,9 @@ export function EventDetail({ event, onTopology, onRunbook, onEvent }: { event: 
       <div><h2 tabIndex={-1}>{name} {text.what(event)}</h2><p>{[span, text.length(event)].filter(Boolean).join(" · ")}</p></div>
       <div className="hist-acts">
         {node && <button type="button" className="mon-icon" aria-label={t("monitoring.showOnMap")} title={t("monitoring.showOnMap")} onClick={() => onTopology(place!)}><Sign name="map" /></button>}
-        <Dropdown className="hist-label" testId="event-label" ariaLabel={t("monitoring.label.title")} value={event.label ?? ""} placeholder={t("monitoring.label.set")} disabled={label.isPending} onChange={value => label.mutate(LABELS.find(one => one === value) ?? null)}
+        {canEdit ? <><Dropdown className="hist-label" testId="event-label" ariaLabel={t("monitoring.label.title")} value={event.label ?? ""} placeholder={t("monitoring.label.set")} disabled={label.isPending} onChange={value => label.mutate(LABELS.find(one => one === value) ?? null)}
           options={[...LABELS.map(one => ({ value: one, label: t("monitoring.label." + one) })), ...(event.label ? [{ value: "none", label: t("monitoring.label.none") }] : [])]} />
-        <button type="button" className="mon-btn mon-go" onClick={() => setWriting(true)} data-testid="event-runbook"><Sign name="book" />{t("monitoring.record.open")}</button>
+        <button type="button" className="mon-btn mon-go" onClick={() => setWriting(true)} data-testid="event-runbook"><Sign name="book" />{t("monitoring.record.open")}</button></> : event.label && <span className="hist-marked" data-label={event.label}>{t("monitoring.label." + event.label)}</span>}
       </div>
     </header>
     {label.isError && <Note alert>{t("monitoring.settings.saveFailed")}</Note>}

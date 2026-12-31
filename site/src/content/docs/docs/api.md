@@ -85,6 +85,7 @@ Open a key to see its activity for the last 30 days.
 - **To change the nodes**: issue a new key, then revoke the old one.
 - **When you archive a node**: archiving any node of a key suspends the key. Restoring the node does not bring the key
   back. Issue a new one.
+- **When its maker stops being an administrator**: the key is suspended. Another administrator can issue a new one.
 - **If a key leaks**: open the key and select **Revoke key**. The next request is blocked.
 
 **Pause all external reads** stops all API keys and AI connections at once. Select **Review access** and then **Resume

@@ -6,6 +6,7 @@ import { alerts, nodes } from "../db/schema.js";
 import { publicPostgresTargets } from "../health/adapters/postgresql.js";
 import { archiveNodes, impact, restoreNode } from "../lib/node-archive.js";
 import { linkedRunbooks, lockTopology } from "../lib/node-lifecycle.js";
+import { noteNodes } from "../lib/node-notes.js";
 import { editVersion, matchesNode, nodeWrite } from "../lib/node-write.js";
 
 export const archiveRoutes = new Hono();
@@ -34,6 +35,7 @@ export async function archive(c: Context, mode: "preview" | "apply" | "single") 
         (plan.links.length && body.detach !== true)) return c.json({ error: "review required" }, 409);
 
     const { at } = await archiveNodes(tx, plan, body.children === "parent");
+    noteNodes(c, "node.archive", plan.targets.map(node => node.name));
     return c.json({ ok: true, archivedAt: at });
   });
 }
@@ -66,6 +68,7 @@ async function archivedAction(c: Context, purge: boolean) {
       return c.json({ error: "archive changed" }, 409);
     }
     if (!purge) {
+      noteNodes(c, "node.restore", [row.name]);
       return c.json({ ok: true, editVersion: editVersion(await restoreNode(tx, row)) });
     }
     if ((await linkedRunbooks(tx, new Set([row.id]))).length || publicPostgresTargets([row]).length) {
@@ -76,6 +79,7 @@ async function archivedAction(c: Context, purge: boolean) {
     await tx.update(nodes).set({ meta: sql`${nodes.meta} #- '{discovered,by}'`, updatedAt: new Date() })
       .where(sql`${nodes.meta} #>> '{discovered,by}' = ${row.id}`);
     await tx.delete(nodes).where(eq(nodes.uid, row.uid));
+    noteNodes(c, "node.purge", [row.name]);
     return c.json({ ok: true });
   });
 }

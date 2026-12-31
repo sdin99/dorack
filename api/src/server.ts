@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { Hono, type MiddlewareHandler } from "hono";
 import { getRequestListener, serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
@@ -5,6 +7,7 @@ import { logger } from "hono/logger";
 import { cors } from "hono/cors";
 import { env } from "./lib/env.js";
 import { ensureAdminUser } from "./lib/bootstrap.js";
+import { pagePolicy } from "./lib/page-policy.js";
 import { runMigrations } from "./db/migrate.js";
 import { startCollector, stopCollector } from "./health/collector.js";
 import { startAgentMonitor, stopAgentMonitor } from "./agents/monitor.js";
@@ -18,6 +21,8 @@ import { pruneProcesses } from "./usage/processes.js";
 import { startUsage, stopUsage } from "./usage/runtime.js";
 import { initialScan, startWatcher, stopWatcher } from "./runbooks/sync.js";
 import { requireAuth } from "./middleware/auth.js";
+import { requireRole } from "./lib/access.js";
+import { keepActivity, pruneActivity } from "./lib/activity.js";
 import { summaryApi } from "./middleware/summary-api.js";
 import { startSummaryTls, stopSummaryTls } from "./lib/summary-transport.js";
 import { pruneSummaryReads } from "./lib/summary-reads.js";
@@ -37,19 +42,22 @@ import { notificationsRoutes } from "./routes/notifications.js";
 import { inventoryRoutes } from "./routes/inventory.js";
 import { eventsRoutes } from "./routes/events.js";
 import { gitRoutes } from "./routes/git.js";
+import { usersRoutes } from "./routes/users.js";
 import { summaryKeysRoutes } from "./routes/summary-keys.js";
 import { aiConnections } from "./routes/ai-connections.js";
 import { bootstrapClone, startGitBackground, stopGitBackground } from "./git/runtime.js";
 
 const app = new Hono();
 
-// Baseline security headers on every response. (CSP/HSTS are added at the
-// production static-serving layer / Traefik, not here in dev.)
+// Baseline security headers on every response. HSTS is for the reverse proxy,
+// which is where HTTPS ends.
+const policy = pagePolicy(env.STATIC_DIR ? await readFile(path.join(env.STATIC_DIR, "index.html"), "utf8").catch(() => "") : "");
 const securityHeaders: MiddlewareHandler = async (c, next) => {
   await next();
   c.header("X-Content-Type-Options", "nosniff");
   c.header("X-Frame-Options", "DENY");
   c.header("Referrer-Policy", "no-referrer");
+  if (!c.res.headers.has("Content-Security-Policy")) c.header("Content-Security-Policy", policy);
 };
 app.use("*", securityHeaders);
 app.use("*", summaryApi);
@@ -84,8 +92,9 @@ app.route("/api/auth", authRoutes); // login/logout public; /me self-guards
 app.route("/api/agent", agentRoutes); // hosts and their jobs, by one-time code, signature or an address of their own
 
 // ── auth gate ── ORDER MATTERS: everything mounted below requires a valid
-// session. New data routes MUST be added after this line.
-app.use("/api/*", requireAuth);
+// session. New data routes MUST be added after this line, and get a role in
+// lib/access.ts. Without one they are for admins only.
+app.use("/api/*", requireAuth, requireRole, keepActivity);
 // Never let the SPA fallback serve an HTML success for retired API paths.
 app.all("/api/keys", c => c.notFound());
 app.all("/api/keys/*", c => c.notFound());
@@ -105,6 +114,7 @@ app.route("/api/events", eventsRoutes);
 app.route("/api/git", gitRoutes);
 app.route("/api/summary-keys", summaryKeysRoutes);
 app.route("/api/ai", aiConnections);
+app.route("/api/users", usersRoutes);
 
 // ── static web bundle ── ORDER MATTERS: mounted AFTER every /api route so an
 // unmatched /api/* path still 404s as JSON instead of being answered with
@@ -147,6 +157,7 @@ const prune = () => Promise.all([pruneSummaryReads(), pruneMcpHistory()])
 void prune();
 setInterval(prune, 60_000).unref();
 setInterval(() => pruneAgents().catch(() => console.warn("[agents] cleanup failed")), 60 * 60_000).unref();
+setInterval(() => pruneActivity().catch(() => console.warn("[activity] cleanup failed")), 60 * 60_000).unref();
 // Create the admin user on first boot before accepting traffic.
 await ensureAdminUser();
 // If a git remote is configured and the runbooks dir is empty, clone it

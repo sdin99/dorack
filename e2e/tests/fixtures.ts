@@ -32,5 +32,13 @@ export async function expectSignedIn(page: Page) {
     .toBe(200);
 }
 
-export const test = base;
+/** The page says itself what it may load. Nothing of the app may run into that. */
+export const test = base.extend({
+  page: async ({ page }, use) => {
+    const refused: string[] = [];
+    page.on("console", message => { if (/Content Security Policy/.test(message.text())) refused.push(message.text()); });
+    await use(page);
+    expect(refused, "refused by the Content-Security-Policy").toEqual([]);
+  },
+});
 export { expect };

@@ -31,6 +31,7 @@ import {
   type ApiEdge,
   type ApiRunbook,
 } from "./api";
+import { useAuth } from "@/lib/auth/AuthProvider";
 import { history, inverse, identity, recordEdit } from "@/lib/history";
 import { siblingSort } from "@/lib/sort";
 import { slugify, uniqueSlug } from "@/lib/slug";
@@ -184,7 +185,8 @@ function DataInner({ children }: { children: ReactNode }) {
   // Git status — polled lightly so the badge picks up local dirty/clean
   // transitions from save→watcher→DB even between background fetches.
   // SSE invalidates this query whenever the server's snapshot changes.
-  const gitQ = useQuery({ queryKey: ["git-status"], queryFn: fetchGitStatus, refetchInterval: 10_000 });
+  const { canEdit } = useAuth();
+  const gitQ = useQuery({ queryKey: ["git-status"], queryFn: fetchGitStatus, refetchInterval: 10_000, enabled: canEdit });
 
   const qc = useQueryClient();
   const invalidateInventory = () => qc.invalidateQueries({ queryKey: ["inventory"] });
@@ -264,6 +266,8 @@ function DataInner({ children }: { children: ReactNode }) {
     es.addEventListener("open", () => dbg("open"));
     es.addEventListener("connected", () => {
       dbg("connected — invalidating all");
+      // The server also ends it when the role of this account changes.
+      qc.invalidateQueries({ queryKey: ["me"] });
       qc.invalidateQueries({ queryKey: ["runbooks"] });
       qc.invalidateQueries({ queryKey: ["inventory"] });
       qc.invalidateQueries({ queryKey: ["alerts"] });
@@ -294,7 +298,11 @@ function DataInner({ children }: { children: ReactNode }) {
       qc.invalidateQueries({ queryKey: ["git-status"] });
     });
     es.addEventListener("ping", () => {}); // heartbeat, ignored
-    es.onerror = () => { dbg("error / reconnect", { readyState: es.readyState }); };
+    es.onerror = () => {
+      dbg("error / reconnect", { readyState: es.readyState });
+      // Refused, so this browser is probably signed out. Elsewhere the next read would tell, here nobody waits for it.
+      if (es.readyState === EventSource.CLOSED) qc.invalidateQueries({ queryKey: ["me"] });
+    };
     return () => { window.clearTimeout(pending); es.close(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -453,7 +461,7 @@ function DataInner({ children }: { children: ReactNode }) {
       ALERTS,
       OUTAGES,
       FAVORITES,
-      gitStatus: gitQ.data,
+      gitStatus: canEdit ? gitQ.data : undefined,
       getNode,
       getChildren,
       getPath,

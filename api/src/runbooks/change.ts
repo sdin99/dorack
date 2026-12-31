@@ -122,7 +122,7 @@ export async function requestChange(tx: Tx, stage: Stage, link: Link, inv: Inven
   const next = await changedRow(tx,link,inv,change);
   if (p[kind] === "propose") return {state:"pending"};
   await apply(tx,stage,change,next);
-  return {state:"applied"};
+  return {state:"applied",title:next.row.title};
 }
 
 // Rejection and rollback are local owner actions, available after revocation.

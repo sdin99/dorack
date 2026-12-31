@@ -354,7 +354,7 @@
     "until": "Expires",
     "locked": "New connections locked",
     "disabled": "No URL configured",
-    "suspended": "Suspended after target change",
+    "suspended": "Suspended",
     "unconfirmed": "Stop unconfirmed. Recheck server status."
   },
   "mcp": {
@@ -1244,12 +1244,12 @@
   },
   "action": {
     "guide": "Guide",
-    "cancel": "cancel",
-    "save": "save",
+    "cancel": "Cancel",
+    "save": "Save",
     "saving": "saving…",
     "saved": "saved ✓",
     "edit": "edit",
-    "close": "close",
+    "close": "Close",
     "back": "back",
     "menu": "menu",
     "more": "more actions",
@@ -1267,10 +1267,11 @@
     "username": "username",
     "password": "password",
     "signIn": "sign in",
-    "signOut": "sign out",
+    "signOut": "Sign out",
     "invalid": "invalid username or password",
     "tooManyAttempts": "Too many attempts. Try again later.",
-    "unreachable": "Could not sign in. Check the connection."
+    "unreachable": "Could not sign in. Check the connection.",
+    "suspended": "This account is suspended. Ask an administrator."
   },
   "twoFactor": {
     "title": "Two-factor authentication",
@@ -1384,13 +1385,290 @@
     "passwordTooShort": "password must be at least 8 characters",
     "currentWrong": "current password is incorrect",
     "runbook": "runbook",
-    "signedInAs": "Signed in as",
     "loginImpact": "Changing your password signs you out on other devices. You stay signed in here.",
     "passwordMatch": "Passwords match.",
     "passwordFailed": "Could not confirm the password change. Check your connection.",
     "clearPassword": "Clear fields",
     "showPassword": "Show {{name}}",
     "hidePassword": "Hide {{name}}"
+  },
+  "access": {
+    "agent": "An administrator connects and updates agents.",
+    "tokenCheck": "Only an administrator can choose what a Proxmox check connects to, because it sends the token saved on the server."
+  },
+  "invite": {
+    "reading": "Checking the link…",
+    "title": "Choose a password for {{name}}",
+    "hint": "Use at least 8 characters. You will sign in with it from now on.",
+    "start": "Get started",
+    "over": "This link does not work",
+    "expired": "It has been used or has expired. Ask an administrator for a new one.",
+    "open": "Go to sign-in",
+    "done": "Your password is set",
+    "signIn": "You use two-factor authentication, so sign in once with the new password."
+  },
+  "users": {
+    "title": "Users",
+    "list": "People",
+    "activity": "Activity",
+    "add": "Add user",
+    "me": "You",
+    "account": "My account",
+    "change": "Change",
+    "changeOne": "Change {{name}}",
+    "rights": "Role",
+    "maker": "Made by",
+    "gone": "Deleted user",
+    "role": {
+      "admin": "Administrator",
+      "editor": "Editor",
+      "viewer": "Viewer"
+    },
+    "can": {
+      "admin": "Manages all settings and users.",
+      "editor": "Edits nodes, runbooks, checks and scheduled jobs. Cannot change settings.",
+      "viewer": "Can only look at the topology, monitoring and runbooks."
+    },
+    "twoFactorOn": "Two-factor on",
+    "twoFactorOff": "Two-factor off",
+    "now": "Active now",
+    "never": "Never signed in",
+    "invited": "Invited",
+    "linkEnds": "link expires in {{time}}",
+    "linkOver": "link expired",
+    "suspendedSince": "Suspended since {{date}}",
+    "loadFailed": "The users could not be loaded.",
+    "ownPassword": "Confirm with your password",
+    "done": "Done",
+    "addedOn": "Added {{date}}",
+    "link": {
+      "create": "Create invite link",
+      "make": "Create link",
+      "title": "Send this link to {{name}}",
+      "first": "They open it, choose a password and can start.",
+      "again": "They open it and choose a new password. The current one works until then.",
+      "once": "It works once and expires in 3 days. It cannot be shown again after you close this, but you can create a new one at any time.",
+      "local": "This address only opens on this computer. Open Dorack at an address the other person can reach and create a new link there.",
+      "copyFailed": "Could not copy. Select the link and copy it yourself."
+    },
+    "invite": "Invite link",
+    "inviteHint": "A new link replaces the one before.",
+    "reset": "Reset password",
+    "resetHint": "Creates a link to choose a new password.",
+    "twoFactorHint": "Only when they have lost their phone and the recovery codes.",
+    "devices_one": "Signed in on {{count}} device",
+    "devices_other": "Signed in on {{count}} devices",
+    "devicesHint": "Signs out everywhere.",
+    "suspension": "Suspend",
+    "suspendHint": "They cannot sign in until you turn it back on.",
+    "suspend": "Suspend",
+    "suspended": "Suspended",
+    "resumeHint": "Lets them sign in again.",
+    "resume": "Turn back on",
+    "delete": "Delete",
+    "deleteHint": "Their name stays in the activity record.",
+    "grants_one": "{{count}} AI connection or API key they made stops. It has to be made again, even if they become an administrator later.",
+    "grants_other": "{{count}} AI connections and API keys they made stop. They have to be made again, even if they become an administrator later.",
+    "ask": {
+      "promote": {
+        "title": "Make {{name}} an administrator?",
+        "text": "They will be able to change all settings and to add and delete users.",
+        "do": "Make administrator"
+      },
+      "demote": {
+        "title": "Remove administrator rights from {{name}}?",
+        "text": "They are signed out everywhere and have the new role when they sign in again.",
+        "do": "Remove rights"
+      },
+      "link": {
+        "title": "Reset the password of {{name}}?",
+        "text": "This link sets the password of an administrator, so confirm that it is you.",
+        "do": "Create link"
+      },
+      "two-factor-off": {
+        "title": "Turn off two-factor authentication for {{name}}?",
+        "text": "They are signed out everywhere and can then sign in with only a password.",
+        "do": "Turn off"
+      },
+      "suspend": {
+        "title": "Suspend {{name}}?",
+        "text": "They are signed out everywhere at once and cannot sign in until you turn it back on.",
+        "do": "Suspend"
+      },
+      "resume": {
+        "title": "Let {{name}} sign in again?",
+        "text": "This account has administrator rights, so confirm that it is you.",
+        "do": "Turn back on"
+      },
+      "delete": {
+        "title": "Delete {{name}}?",
+        "text": "They are signed out everywhere at once. This cannot be undone. Their nodes and runbooks stay, and so does their name in the activity record.",
+        "do": "Delete"
+      }
+    },
+    "did": {
+      "sign-out": "Signed out everywhere.",
+      "two-factor-off": "Two-factor authentication is off.",
+      "suspend": "The account is suspended.",
+      "resume": "They can sign in again."
+    },
+    "error": {
+      "username": "Start with a letter or number and use up to 64 characters without spaces.",
+      "taken": "This username already exists.",
+      "password": "Your password is not correct.",
+      "limited": "Too many attempts. Try again shortly.",
+      "missing": "This user was deleted.",
+      "self": "Your own account cannot be changed here.",
+      "suspended": "This account is suspended. Turn it back on first.",
+      "role": "You are not an administrator.",
+      "failed": "That did not work. Check the connection and try again."
+    },
+    "everybody": "All users",
+    "everything": "All activity",
+    "via": "AI connection {{app}}",
+    "more": "Show earlier activity",
+    "kept": "Activity is kept for one year.",
+    "nothing": "Nothing matches."
+  },
+  "devices": {
+    "title": "Signed-in devices",
+    "others": "Sign out all others",
+    "here": "This device",
+    "unknown": "Unknown device",
+    "since": "signed in {{date}}",
+    "endOne": "Sign out {{name}}",
+    "failed": "Could not sign out. Try again.",
+    "loadFailed": "The signed-in devices could not be loaded.",
+    "more_one": "Show {{count}} more",
+    "more_other": "Show {{count}} more"
+  },
+  "activity": {
+    "group": {
+      "account": "Sign-in, account",
+      "node": "Nodes, agents",
+      "book": "Runbooks",
+      "watch": "Monitoring",
+      "settings": "Settings",
+      "user": "Users"
+    },
+    "count": {
+      "node_one": "{{count}} node",
+      "node_other": "{{count}} nodes",
+      "node-agent-update_one": "{{count}} server",
+      "node-agent-update_other": "{{count}} servers",
+      "account-sign-out_one": "{{count}} device",
+      "account-sign-out_other": "{{count}} devices"
+    },
+    "account": {
+      "sign-in": "Signed in",
+      "sign-in-failed": "Failed to sign in",
+      "password": "Changed password",
+      "two-factor-on": "Turned on two-factor",
+      "two-factor-off": "Turned off two-factor",
+      "recovery": "Replaced recovery codes",
+      "sign-out": "Signed out other devices",
+      "joined": "Accepted invite",
+      "reset": "Reset password"
+    },
+    "node": {
+      "add": "Added node",
+      "edit": "Edited node",
+      "archive": "Archived node",
+      "restore": "Restored node",
+      "purge": "Deleted node for good",
+      "undo": "Undid node change",
+      "link": "Added connection",
+      "link-edit": "Edited connection",
+      "link-remove": "Deleted connection",
+      "agent-code": "Created agent install command",
+      "agent-remove": "Disconnected agent",
+      "agent-update": "Updated agents",
+      "agent-update-stop": "Stopped agent update"
+    },
+    "book": {
+      "add": "Added runbook",
+      "edit": "Edited runbook",
+      "delete": "Deleted runbook",
+      "attach": "Added attachment",
+      "detach": "Deleted attachment",
+      "confirm": "Confirmed runbook",
+      "pull": "Pulled runbook repository",
+      "push": "Pushed runbook repository",
+      "undo": "Undid runbook change"
+    },
+    "watch": {
+      "job-add": "Added scheduled job",
+      "job-edit": "Edited scheduled job",
+      "job-pause": "Paused scheduled job",
+      "job-resume": "Resumed scheduled job",
+      "job-key": "Renewed job address",
+      "job-delete": "Deleted scheduled job",
+      "event": "Marked event",
+      "report-mail": "Sent report by mail",
+      "report-delete": "Deleted report"
+    },
+    "settings": {
+      "git": "Changed runbook storage",
+      "git-branch": "Changed runbook branch",
+      "monitoring": "Changed monitoring settings",
+      "channel-add": "Added notification",
+      "channel-edit": "Edited notification",
+      "channel-delete": "Deleted notification",
+      "notify": "Changed notification settings",
+      "pulse-on": "Connected signal for outages of Dorack",
+      "pulse-off": "Disconnected signal for outages of Dorack",
+      "key-add": "Issued API key",
+      "key-revoke": "Revoked API key",
+      "key-allow": "Allowed external reads for API key",
+      "keys-pause": "Paused all external reads",
+      "keys-resume": "Resumed API keys",
+      "ai-connect": "Approved AI connection",
+      "ai-pause": "Paused AI connection",
+      "ai-revoke": "Revoked AI connection",
+      "ai-rights": "Changed rights of AI connection",
+      "ai-unlock": "Unlocked new AI connections"
+    },
+    "user": {
+      "add": "Added user",
+      "link": "Created password link for",
+      "role": "Changed role of",
+      "suspend": "Suspended",
+      "resume": "Let back in",
+      "two-factor-off": "Turned off two-factor for",
+      "sign-out": "Signed out",
+      "delete": "Deleted user"
+    },
+    "field": {
+      "node": {
+        "place": "location",
+        "id": "ID",
+        "name": "name",
+        "type": "type",
+        "tags": "tags",
+        "address": "IP address",
+        "check": "check",
+        "software": "software",
+        "details": "details"
+      },
+      "book": {
+        "title": "title",
+        "category": "type",
+        "status": "status",
+        "summary": "summary",
+        "markdown": "text",
+        "nodeRefs": "linked nodes",
+        "meta": "document details"
+      },
+      "settings": {
+        "keep": "retention",
+        "reports": "reports",
+        "version": "version alerts",
+        "address": "Dorack address",
+        "books": "runbooks",
+        "monitoring": "monitoring",
+        "nodes": "nodes"
+      }
+    }
   },
   "topbar": {
     "searchTrigger": "search infra, runbooks"
@@ -2800,6 +3078,7 @@
       "nodeLimit": "A node can have up to 20 jobs.",
       "limit": "There can be up to 200 jobs in all.",
       "missing": "This job was deleted.",
+      "changed": "This job was changed elsewhere while you were editing. Close this window and open it again.",
       "failed": "Could not save. Check the connection and try again."
     },
     "ask": {

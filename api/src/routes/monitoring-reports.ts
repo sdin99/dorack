@@ -1,6 +1,7 @@
 // The reports of the monitoring page: which there are, one of them, off with it by mail, and away with it.
 
 import { Hono } from "hono";
+import { note } from "../lib/activity.js";
 import { env } from "../lib/env.js";
 import { rateLimit } from "../lib/ratelimit.js";
 import { mailReport } from "../notify/runtime.js";
@@ -24,6 +25,11 @@ reportRoutes.post(`/reports/:id{${UUID}}/mail`, async c => {
   if (typeof channel !== "string" || !new RegExp(`^${UUID}$`).test(channel)) return c.json({ error: "missing" }, 400);
   if (!rateLimit("report-mail", { windowMs: 60_000, max: 10 })) return c.json({ error: "limited" }, 429);
   const sent = await mailReport(channel, c.req.param("id"));
+  if (sent.ok) note(c, "watch.report-mail");
   return sent.ok ? c.json({ ok: true, refused: sent.refused }) : c.json({ error: sent.error }, sent.error === "missing" ? 404 : sent.error === "nothing" ? 409 : 502);
 });
-reportRoutes.delete(`/reports/:id{${UUID}}`, async c => await deleteReport(c.req.param("id")) ? c.json({ ok: true }) : c.json({ error: "not found" }, 404));
+reportRoutes.delete(`/reports/:id{${UUID}}`, async c => {
+  if (!await deleteReport(c.req.param("id"))) return c.json({ error: "not found" }, 404);
+  note(c, "watch.report-delete");
+  return c.json({ ok: true });
+});

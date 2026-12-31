@@ -9,8 +9,9 @@
 import { Hono } from "hono";
 import { gitFailure, type Keep } from "../git/client.js";
 import { getGitClient } from "../git/runtime.js";
-import { getConfigSource, getDisplayConfig, isGitEnabled, loadGitConfig, saveGitConfig, type SaveablePatch } from "../git/config.js";
+import { getConfigSource, getDisplayConfig, isGitEnabled, loadGitConfig, saveGitConfig, splitRemote, type SaveablePatch } from "../git/config.js";
 import { encryptToken } from "../git/crypto.js";
+import { note } from "../lib/activity.js";
 
 export const gitRoutes = new Hono();
 
@@ -66,10 +67,22 @@ gitRoutes.patch("/config", async (c) => {
   }
   if (body.authorName !== undefined && source.authorName !== "env") safe.authorName = body.authorName;
   if (body.authorEmail !== undefined && source.authorEmail !== "env") safe.authorEmail = body.authorEmail;
+  if (safe.remote !== undefined) {
+    const now = await getDisplayConfig(), { remote, name, password } = splitRemote(safe.remote ?? "");
+    // The form has the address without the login that may be stored in it.
+    if (safe.remote === now.remote && safe.token === undefined) delete safe.remote;
+    else if (safe.remote) {
+      safe.remote = remote;
+      const token = password ?? (safe.token || now.token ? undefined : name);
+      if (token && source.token !== "env") safe.token = encryptToken(token);
+      if (name && token !== name && source.username !== "env") safe.username = name;
+    }
+  }
   const client = await getGitClient();
   // Last chance to ask the old remote for anything. It may be gone already.
   if (safe.remote && safe.remote !== client.cfg?.remote) await client.completeHistory().catch(() => {});
   await saveGitConfig(safe);
+  note(c, "settings.git");
   // Refresh the live client's config so a subsequent action uses the new
   // values without waiting for the next background tick.
   client.setConfig(await loadGitConfig());
@@ -91,6 +104,7 @@ gitRoutes.post("/pull", async (c) => {
   const keep = typeof body?.at === "string" ? { at: body.at, files: Object.fromEntries(files) } : undefined;
   try {
     const r = await client.pull(keep);
+    if (r.ok) note(c, "book.pull");
     return c.json(r);
   } catch (e) {
     return c.json(gitFailure(e));
@@ -101,7 +115,9 @@ gitRoutes.post("/pull", async (c) => {
 gitRoutes.post("/clone", async (c) => {
   const client = await getGitClient();
   if (!client.cfg) return c.json({ ok: false, reason: "not configured" }, 412);
-  return c.json(await client.connect());
+  const r = await client.connect();
+  if (r.ok) note(c, "settings.git");
+  return c.json(r);
 });
 
 // Promote a directory that already has runbooks into a repo on the configured
@@ -116,7 +132,9 @@ gitRoutes.post("/adopt", async (c) => {
   // reads better on its own, but the client here throws on any non-2xx and
   // discards the body, so the conflicting filenames would be lost exactly
   // when they are the whole point of the response.
-  return c.json(await client.adopt());
+  const r = await client.adopt();
+  if (r.ok) note(c, "settings.git");
+  return c.json(r);
 });
 
 gitRoutes.get("/branches", async (c) => {
@@ -135,7 +153,9 @@ gitRoutes.post("/branches", async (c) => {
   const body = (await c.req.json()) as { name?: string };
   const name = (body.name ?? "").trim();
   if (!name) return c.json({ ok: false, reason: "name required" }, 400);
-  return c.json(await client.createBranch(name));
+  const r = await client.createBranch(name);
+  if (r.ok) note(c, "settings.git-branch", name);
+  return c.json(r);
 });
 
 gitRoutes.post("/checkout", async (c) => {
@@ -149,6 +169,7 @@ gitRoutes.post("/checkout", async (c) => {
   // pushes target the new ref. Persist + refresh the live client.
   if (r.ok) {
     await saveGitConfig({ branch: name });
+    note(c, "settings.git-branch", name);
     client.setConfig(await loadGitConfig());
   }
   return c.json(r);
@@ -179,6 +200,7 @@ gitRoutes.post("/commit-push", async (c) => {
   if (!message) return c.json({ ok: false, reason: "message required" }, 400);
   try {
     const r = await client.commitAndPush(message);
+    if (r.ok) note(c, "book.push");
     return c.json(r);
   } catch (e) {
     return c.json(gitFailure(e));
@@ -190,7 +212,9 @@ gitRoutes.post("/push", async (c) => {
   const client = await getGitClient();
   if (!client.cfg) return c.json({ ok: false, reason: "not configured" }, 412);
   try {
-    return c.json(await client.push());
+    const r = await client.push();
+    if (r.ok) note(c, "book.push");
+    return c.json(r);
   } catch (e) {
     return c.json(gitFailure(e));
   }

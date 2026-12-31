@@ -3,6 +3,7 @@ import { and, eq, ne } from "drizzle-orm";
 import { detach, lockNodes } from "../lib/software-links.js";
 import { db } from "../db/index.js";
 import { edges } from "../db/schema.js";
+import { noteEdge } from "../lib/node-notes.js";
 import { isEdgeId, validateEdge, ValidationError } from "../lib/validate.js";
 
 export const edgesRoutes = new Hono();
@@ -45,10 +46,12 @@ async function saveEdge(c: Context, id?: string) {
 
     if (!id) {
       const [row] = await tx.insert(edges).values({ sourceId, targetId, type, meta: input.meta }).returning();
+      await noteEdge(c, tx, "node.link", row);
       return c.json(row, 201);
     }
     const [row] = await tx.update(edges).set(input).where(eq(edges.id, id)).returning();
     if (detachId) await detach(tx, locked, new Set([detachId]));
+    await noteEdge(c, tx, "node.link-edit", row);
     return c.json(row);
   });
 }
@@ -63,6 +66,7 @@ edgesRoutes.delete("/:id", async (c) => {
     const [row] = await tx.delete(edges).where(eq(edges.id, id)).returning();
     if (!row) return c.json({ error: "not found" }, 404);
     await detach(tx, await lockNodes(tx, [], id), new Set([id]));
+    await noteEdge(c, tx, "node.link-remove", row);
     return c.json({ ok: true });
   });
 });

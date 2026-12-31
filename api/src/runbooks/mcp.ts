@@ -1,5 +1,7 @@
 import { sql } from "drizzle-orm";
 import { db } from "../db/index.js";
+import { record as remember, type Note } from "../lib/activity.js";
+import { clientLabel } from "../lib/client-label.js";
 import { reserve } from "../lib/mcp-reads.js";
 import { holdNodes } from "../lib/node-lifecycle.js";
 import { record } from "./excerpt.js";
@@ -87,7 +89,8 @@ export async function callBook(token: string, method: unknown, input: unknown, o
     if (!valid(name,args)) return "invalid";
     const slot = await reserve({remote:token});
     if (!("g" in slot)) return slot.status === 429 ? "limited" : null;
-    return await withBooks(async (tx,stage) => {
+    let done: Note | undefined, by = {id:"",username:""};
+    const answer = await withBooks(async (tx,stage) => {
       await holdNodes(tx);
       const link = await activeLink(tx,{token});
       if (!link?.policy || link.id !== slot.g.id || !tools(link.policy).some(t=>t.name===name)) return null;
@@ -110,7 +113,9 @@ export async function callBook(token: string, method: unknown, input: unknown, o
       } else {
         const kind = name==="create_runbook" ? "create" : "edit";
         if (link.policy[kind] !== args.mode) return null;
-        const change = await requestChange(tx,stage,link,inv,kind,args);
+        const {title,...change} = await requestChange(tx,stage,link,inv,kind,args) as {state:unknown;title?:string};
+        by = {id:link.owner,username:link.ownerName};
+        if (title) done = {action:kind === "create" ? "book.add" : "book.edit",target:title,via:clientLabel(link.uri)};
         result = kind === "create" && change.state === "applied"
           ? { ...change, ...creationNotice(link.policy) }
           : change;
@@ -121,6 +126,8 @@ export async function callBook(token: string, method: unknown, input: unknown, o
       if (!open()) throw Error("closed");
       return result;
     });
+    if (done) await remember(by,[done]);
+    return answer;
   } catch {
     // Missing, filtered, stale, unsafe and unavailable documents are indistinguishable.
     return null;

@@ -338,6 +338,9 @@ try {
   const total = await count();
   assert.match((await ask("add_nodes", { request_id: id(), mode: "direct", nodes: [{ name: "cut-1", type: "vm" }] }, () => false)).error, /permissions/);
   assert.equal(await count(), total);
+  // What was done is on record under whoever made the connection, by the name of the app.
+  const [did] = await db.execute(sql`SELECT count(*)::int AS n, count(*) FILTER (WHERE a.via IS NOT NULL AND u.username IS NOT NULL)::int AS known FROM auth.activity a LEFT JOIN auth.users u ON u.id = a.user_id WHERE a.via IS NOT NULL AND a.action = 'node.add'`);
+  assert.ok(did.n > 0 && did.n === did.known, JSON.stringify(did));
   // A day, and a minute.
   await db.execute(sql`INSERT INTO inventory.ai_changes (connection_id, request_hash, payload_hash, position, kind, state, name) SELECT ${connection.id}, 'many', '', i, 'create', 'rejected', 'many' FROM generate_series(1, 90) i`);
   await bad("add_nodes", { request_id: id(), mode: "direct", nodes: Array.from({ length: 11 }, (_, i) => ({ name: "m-" + i, type: "vm" })) }, /100 of these in 24 hours/);

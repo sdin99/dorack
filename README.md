@@ -89,6 +89,7 @@ Keep a private copy of `.env` with your backups: it holds the encryption keys.
 - [Open it from other computers](https://dorack.dev/docs/compose/#open-from-other-computers)
 - [Install on Windows](https://dorack.dev/docs/compose/#install-on-windows) or on [Kubernetes](https://dorack.dev/docs/kubernetes/)
 - [Back up and update](https://dorack.dev/docs/backup/)
+- [Add other people](https://dorack.dev/docs/users/) as administrators, editors or viewers, and see who changed what
 - [Turn on two-factor authentication](https://dorack.dev/docs/sign-in/), or [get back in](https://dorack.dev/docs/troubleshooting/#lost-the-admin-password) without the password
 
 Dorack has not reached version 1.0 yet. Read the [release notes](https://github.com/sdin99/dorack/releases) before you

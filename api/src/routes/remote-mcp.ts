@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { sql } from "drizzle-orm";
 import type { Context } from "hono";
 import { db } from "../db/index.js";
+import { CLAUDE } from "../lib/client-label.js";
 import { env } from "../lib/env.js";
 import distribution from "../distribution.json" with { type: "json" };
 import { summaryStatus } from "../lib/summary-transport.js";
@@ -25,11 +26,9 @@ const issuer = "https://" + env.SUMMARY_HOST;
 const booksResource = issuer + booksPath;
 const resource = issuer + "/mcp";
 const ui = process.env.DORACK_MCP_UI_ORIGIN;
-const claude = "https://claude.ai/api/mcp/auth_callback";
 const scope = SUMMARY_SCOPE;
 export const opaque = () => randomBytes(32).toString("base64url");
 export const hash = (value: string) => digest(JSON.stringify(["ai", resource, ui, value]));
-export const clientLabel = (redirect: string) => redirect === claude ? "Claude" : "Local MCP";
 function uiOrigin() {
   if (!ui) return "origin";
   try {
@@ -53,7 +52,7 @@ export const endpoint = () => endpointMissing().length ? null : resource;
 // Public clients only. The registration binds the exact callback, never an app
 // identity. Do not resolve client-provided metadata or fetch arbitrary URLs.
 function callback(uri: string) {
-  if (uri === claude) return true;
+  if (uri === CLAUDE) return true;
   const match = /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):([1-9]\d{3,4})\/[a-zA-Z0-9_\/-]*$/.exec(uri);
   return !!match && Number(match[1]) >= 1024 && Number(match[1]) <= 65535 && uri.length <= 256;
 }

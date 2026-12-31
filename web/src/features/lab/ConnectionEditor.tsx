@@ -4,6 +4,7 @@ import { useDetailGuard, type DetailGuard } from "./useDetailGuard";
 import { Dropdown } from "@/components/Dropdown";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { assigned, connectionPlan, relationTypes, type Connection, type EditSession } from "@/lib/connection";
+import { useAuth } from "@/lib/auth/AuthProvider";
 import { useDorack } from "@/lib/data-source/DorackData";
 import type { ApiEdge, ApiNode } from "@/lib/data-source/api";
 import { kindLabelForType } from "@/lib/icon-map";
@@ -46,6 +47,7 @@ export function ConnectionList({ outgoing, incoming, onEdit, onDelete, onJump }:
 }) {
   const { NODES } = useDorack();
   const { t } = useTranslation();
+  const { canEdit } = useAuth();
   const group = (edges: ApiEdge[], out: boolean) => edges.length > 0 && <div className="cx-group">
     <h4>{t(out ? "topology.outgoing" : "topology.incoming")} <span>{edges.length}</span></h4>
     {edges.map(edge => {
@@ -53,23 +55,24 @@ export function ConnectionList({ outgoing, incoming, onEdit, onDelete, onJump }:
       const programs = assigned(NODES[edge.targetId], edge.id).map(swName(NODES[edge.targetId]));
       const detail = programs.length ? programs.join(", ") : kindLabelForType(other.type);
       return <div className="nd-rel cx-row" key={edge.id} data-edge={edge.id}>
-        <button className="cx-edit" onClick={() => onEdit(edge)} title={t("connection.edit")}>
+        <button className="cx-edit" onClick={() => canEdit ? onEdit(edge) : onJump(other.id)}
+          title={canEdit ? t("connection.edit") : t("connection.jump", { name: other.name })}>
           <NodeIcon node={other} size={24} />
           <span className="cx-name"><b title={other.name}>{other.name}</b><small title={detail}>{detail}</small></span>
           <small>{t("edgeActions.relation." + edge.type, { defaultValue: edge.type })}</small><Icon name="next" />
         </button>
-        <button className="cx-jump" aria-label={t("connection.jump", { name: other.name })}
+        {canEdit && <><button className="cx-jump" aria-label={t("connection.jump", { name: other.name })}
           onClick={() => onJump(other.id)}><Icon name="jump" /></button>
         <button className="nd-rel-del" aria-label={t("edgeActions.delete")} onClick={() => onDelete(edge)}>
           <Icon name="delete" />
-        </button>
+        </button></>}
       </div>;
     })}
   </div>;
   return <section className="nd-section cx-list">
-    <div className="nd-section-h"><span>{t("connection.manage")}</span>
-      <button className="nd-link-action nf-btn nf-btn--primary" disabled={Object.keys(NODES).length < 2}
-        onClick={() => onEdit()}><Icon name="plus" />{t("topology.add")}</button>
+    <div className="nd-section-h"><span>{t(canEdit ? "connection.manage" : "topology.links")}</span>
+      {canEdit && <button className="nd-link-action nf-btn nf-btn--primary" disabled={Object.keys(NODES).length < 2}
+        onClick={() => onEdit()}><Icon name="plus" />{t("topology.add")}</button>}
     </div>
     {!outgoing.length && !incoming.length && <p className="nd-empty">{t("topology.emptyLinks")}</p>}
     {group(outgoing, true)}{group(incoming, false)}
