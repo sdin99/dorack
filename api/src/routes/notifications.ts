@@ -25,6 +25,7 @@ import { canGet, GETS, getsOf, isKind, isReport, webAddress, type Gets, type Kin
 import { slackWebhook } from "../notify/slack.js";
 import { teamsWebhook } from "../notify/teams.js";
 import { botToken, chatId, chatOf, findChat, readBot, readChat, readTarget } from "../notify/telegram.js";
+import { overlayOf } from "../notify/overlay.js";
 import { checkVersion, lookNow, ownVersion, switchVersionCheck, versionView } from "../notify/version.js";
 import { headerName, headerValue, readWebhook, webhookUrl } from "../notify/webhook.js";
 import type { Tx } from "../lib/software-links.js";
@@ -328,6 +329,21 @@ notificationsRoutes.post("/version/update", async c => {
   if (!await startDorackUpdate(version, user.username)) return c.json({ error: "running" }, 409);
   note(c, "settings.dorack-update", null, { text: version });
   return c.json({ ok: true }, 202);
+});
+
+// ── The repository that a cluster is deployed from ──
+notificationsRoutes.post("/version/overlay", async c => {
+  const { repo, path } = await c.req.json<{ repo?: unknown; path?: unknown }>().catch(() => ({ repo: undefined, path: undefined })), overlay = overlayOf(repo, path);
+  if (typeof overlay === "string") return c.json({ error: overlay }, 400);
+  await db.insert(notifySettings).values({ id: 1, overlay }).onConflictDoUpdate({ target: notifySettings.id, set: { overlay } });
+  note(c, "settings.overlay", null, { text: overlay.repo });
+  return c.json({ overlay });
+});
+
+notificationsRoutes.delete("/version/overlay", async c => {
+  await db.update(notifySettings).set({ overlay: null }).where(eq(notifySettings.id, 1));
+  note(c, "settings.overlay-off");
+  return c.json({ ok: true });
 });
 
 // ── The service that notices when Dorack itself stops ──

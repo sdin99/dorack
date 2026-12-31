@@ -7,11 +7,15 @@ import { db } from "../db/index.js";
 import { notifySettings } from "../db/schema.js";
 import distribution from "../distribution.json" with { type: "json" };
 import { installationOf } from "../lib/installation.js";
+import { updateBackup } from "../lib/update-backup.js";
 import { isPlain, lookUp } from "./releases.js";
 
 const HOUR = 60 * 60_000, EVERY = 24 * HOUR;
 /** Null for an image that somebody built without a version. Then there is nothing to compare with. */
 export const ownVersion = isPlain(distribution.version) ? distribution.version : null;
+
+/** What the image was built from. Null for one that somebody built. */
+const ownCommit = /\/tree\/([0-9a-f]{40})$/.exec(distribution.publicSource)?.[1] ?? null;
 
 const installation = installationOf();
 let seen: AppRelease | null = null;
@@ -63,4 +67,4 @@ export async function switchVersionCheck(on: boolean) {
 
 /** What the page shows. `newer` is gone by itself once Dorack was updated. */
 export const versionView = (row: typeof notifySettings.$inferSelect | undefined, own = ownVersion) => ({
-  on: !!row?.versionCheck, own, installation, newer: own && row?.versionCheck && row.versionFound && newer(row.versionFound.version, own) ? row.versionFound : null });
+  on: !!row?.versionCheck, own, installation, commit: ownCommit, overlay: row?.overlay ?? null, backup: updateBackup(), newer: own && row?.versionCheck && row.versionFound && newer(row.versionFound.version, own) ? row.versionFound : null });

@@ -7,6 +7,7 @@ import { discordMessage, discordWebhook, sendDiscord } from "../api/dist/notify/
 import { mailAccount, mailAddress, mailMessage, mailPlace, mailProblem, readAccount, readPlace, sendMail } from "../api/dist/notify/mail.js";
 import { concerns, duration, noticeOf, quietNotice, reasonFor, testNotice } from "../api/dist/notify/message.js";
 import { accessToken, ntfyMessage, readNtfy, sendNtfy, topicName } from "../api/dist/notify/ntfy.js";
+import { CHECKOUT, overlayLinks, overlayOf, workflowFor } from "../api/dist/notify/overlay.js";
 import { plan } from "../api/dist/notify/plan.js";
 import { programName } from "../api/dist/notify/programs.js";
 import { botToken, chatId, chatOf, findChat, readBot, readChat, readTarget, sendTelegram, telegramMessage, wordsOf } from "../api/dist/notify/telegram.js";
@@ -336,6 +337,28 @@ assert.deepEqual([calls[0][0], calls[0][1].headers.Authorization], ["https://ntf
 reply(200, taken);
 await sendNtfy({ ...phone, token: "tk_example" }, {});
 assert.equal(calls[0][1].headers.Authorization, "Bearer tk_example");
+
+// ── The repository that a cluster is deployed from ──
+{
+  const wanted = { repo: "example/cluster", path: "apps/dorack" };
+  for (const repo of ["example/cluster", " https://github.com/example/cluster ", "https://github.com/example/cluster.git", "https://github.com/example/cluster/", "github.com/example/cluster", "git@github.com:example/cluster.git"])
+    assert.deepEqual(overlayOf(repo, "apps/dorack"), wanted, repo);
+  for (const path of ["apps/dorack", " /apps/dorack/ ", "./apps/dorack"]) assert.deepEqual(overlayOf("example/cluster", path), wanted, path);
+  for (const path of ["", ".", "/", "./"]) assert.deepEqual(overlayOf("example/cluster", path), { repo: "example/cluster", path: "" }, path);
+  for (const wrong of [null, "", "example", "https://gitlab.com/example/cluster", "https://github.com/example/cluster/tree/main", "https://github.com.example.com/a/b", "example/..", "-a/b", "a/b c", "a/b\nc"]) assert.equal(overlayOf(wrong, ""), "repo", String(wrong));
+  for (const wrong of [null, "..", "a/../b", "a//b", "a b", 'a"', "a\nb", "-a", "${{ x }}", "a".repeat(201)]) assert.equal(overlayOf("example/cluster", wrong), "path", String(wrong));
+
+  const commit = "0a".repeat(20), file = workflowFor(wanted, "0.23.0", commit);
+  const [, minute, hour] = /cron: "(\d+) (\d+) \* \* \*"/.exec(file).map(Number);
+  assert.ok(minute > 0 && minute < 60 && hour < 24);
+  assert.match(file, new RegExp(`uses: sdin99/dorack/packaging/update-overlay@${commit} # v0\\.23\\.0\n        with:\n          overlay: "apps/dorack"\n$`));
+  assert.match(workflowFor({ ...wanted, path: "" }, "0.23.0", null), /update-overlay@v0\.23\.0\n$/);
+  // A newer commit of this action is taken over there as well.
+  const own = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
+  assert.ok(own.includes("uses: " + CHECKOUT + "\n"), "the checkout action of our own workflows has moved on: change CHECKOUT in api/src/notify/overlay.ts");
+  assert.deepEqual(overlayLinks(wanted, "0.23.0"), { repo: "https://github.com/example/cluster", pulls: "https://github.com/example/cluster/pulls?q=is%3Apr%20is%3Aopen%20in%3Atitle%20%22Update%20Dorack%20to%200.23.0%22",
+    runs: "https://github.com/example/cluster/actions/workflows/dorack-update.yml", settings: "https://github.com/example/cluster/settings/actions" });
+}
 
 // ── Teams ──
 {

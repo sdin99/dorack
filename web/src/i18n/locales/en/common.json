@@ -1627,7 +1627,9 @@
       "ai-pause": "Paused AI connection",
       "ai-revoke": "Revoked AI connection",
       "ai-rights": "Changed rights of AI connection",
-      "ai-unlock": "Unlocked new AI connections"
+      "ai-unlock": "Unlocked new AI connections",
+      "overlay": "Connected deployment repository",
+      "overlay-off": "Disconnected deployment repository"
     },
     "user": {
       "add": "Added user",
@@ -1963,7 +1965,42 @@
       "no_answer": "The agent on the server didn't say how it ended. {{own}} is running now."
     },
     "checking": "Checking…",
-    "byHand": "Update with a command"
+    "byHand": "Update with a command",
+    "pull": {
+      "repo": "Deployment repository",
+      "in": "{{path}} in {{repo}}",
+      "merge": "Merge the update pull request in your deployment repository to apply it to the cluster.",
+      "access": "Dorack is away for a moment while it is applied.",
+      "return": "This page does not open either. Revert the pull request on GitHub to go back to {{version}}.",
+      "backup": {
+        "on": "Saved in the cluster right before the new version starts. The last 3 are kept.",
+        "off": "There is no automatic backup. Back up before you update.",
+        "unable": "The current setup cannot back up. If you update like this, the new version does not start.",
+        "check": "Check the backup setup"
+      },
+      "daily": "The pull request is made once a day.",
+      "now": "Make it now",
+      "open": "Open the pull request",
+      "unsigned": "This version has no official signature, so no pull request is made for it.",
+      "hint": "If your deployment repository is on GitHub, it can open a pull request for each new version.",
+      "change": "Change"
+    },
+    "setup": {
+      "title": "Connect your deployment repository",
+      "repo": "GitHub repository",
+      "repoHint": "The one with the manifests of your cluster.",
+      "repoWrong": "Check the address of the GitHub repository.",
+      "path": "Overlay folder",
+      "pathHint": "Leave it empty to search the whole repository.",
+      "pathWrong": "Check the path. It can have letters, digits, dots, underscores and hyphens.",
+      "file": "Add this file to the repository.",
+      "copy": "Copy the file",
+      "allow": "In the settings of the repository, allow GitHub Actions to create pull requests.",
+      "settings": "Open the Actions settings",
+      "noToken": "Dorack only stores the address. It needs no token.",
+      "guide": "How to connect",
+      "disconnect": "Disconnect"
+    }
   },
   "runbook": {
     "versions": {

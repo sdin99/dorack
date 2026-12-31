@@ -3,7 +3,8 @@
 
 import type { ContainerView, DockerFacts } from "../../../../api/src/agents/containers";
 import type { AgentState } from "../../../../api/src/agents/policy";
-import type { AppRelease, DorackUpdate, Installation, UpdateFacts, UpdateState } from "../../../../api/src/agents/release";
+import type { AppRelease, DorackUpdate, Installation, UpdateBackup, UpdateFacts, UpdateState } from "../../../../api/src/agents/release";
+import type { Overlay } from "../../../../api/src/notify/overlay";
 import type { Cause } from "../../../../api/src/usage/causes";
 import type { EventFacts, EventKind, EventLabel, Kept } from "../../../../api/src/usage/events";
 import type { Choices, Conditions, Step } from "../../../../api/src/usage/history";
@@ -623,7 +624,9 @@ export type Notifications = { channels: ChannelView[]; baseUrl: string | null; m
   /** The service outside that notices when Dorack stops. Its address is never shown again. */
   pulse: { host: string | null; sentAt: string | null; failing: { since: string; error: string } | null } | null;
   /** `own` is null for an image without a version, and then nothing is newer. */
-  version: { on: boolean; own: string | null; installation: Installation; newer: NewerVersion | null } };
+  version: { on: boolean; own: string | null; installation: Installation; newer: NewerVersion | null;
+    /** On Kubernetes: what this was built from, where the cluster is deployed from, and whether an update backs up. */
+    commit: string | null; overlay: Overlay | null; backup: UpdateBackup } };
 export type NewerVersion = AppRelease;
 export const notificationsKey = ["notifications"] as const;
 export const fetchNotifications = () => getJSON<Notifications>("/api/notifications");
@@ -647,6 +650,8 @@ export const lookForVersion = () => sendJSON<{ newer: NewerVersion | null }>("PO
 export interface DorackUpdateView { own: string | null; ready: boolean; last: (Omit<DorackUpdate, "agentId"> & { step: number | null; waits: boolean }) | null }
 export const fetchDorackUpdate = () => getJSON<DorackUpdateView>("/api/notifications/version/update");
 export const updateDorack = (version: string, code: string) => askForUpdate("/api/notifications/version/update", { version, code });
+export const connectOverlay = (overlay: Overlay) => sendJSON<{ overlay: Overlay }>("POST", "/api/notifications/version/overlay", overlay);
+export const disconnectOverlay = () => sendJSON<object>("DELETE", "/api/notifications/version/overlay");
 /** Sends one signal first, and saves the address only if that arrived. */
 export const connectPulse = (address: string) => sendJSON<object>("POST", "/api/notifications/pulse", { address });
 export const disconnectPulse = () => sendJSON<object>("DELETE", "/api/notifications/pulse");

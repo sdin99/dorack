@@ -13,7 +13,7 @@ async function made(page: Page, { signed = true, second = true, installation = "
   const now = { own: OWN, ready: true, last: null as Last | null, away: false, answer: { status: 202, json: {} as object }, sent: [] as unknown[] };
   const newer = { version: NEXT, publishedAt: "2026-12-31T01:00:00.000Z", ...(signed && { signed }) };
   await page.route(api, route => route.fulfill({ json: { available: true, baseUrl: null, mail: null, reports: { on: true, hour: 8 }, channels: [], pulse: null,
-    version: { on: true, own: now.own, installation, newer: now.own === OWN ? newer : null } } }));
+    version: { on: true, own: now.own, installation, commit: null, overlay: null, backup: "off", newer: now.own === OWN ? newer : null } } }));
   await page.route("**/api/auth/two-factor", route => route.request().method() === "GET" ? route.fulfill({ json: { enabledAt: second ? "2026-12-01T00:00:00.000Z" : null } }) : route.fallback());
   await page.route(api + "/version/update", route => {
     if (now.away) return route.abort("connectionrefused");

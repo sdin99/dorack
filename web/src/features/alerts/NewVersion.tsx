@@ -8,22 +8,13 @@ import { useQuery } from "@tanstack/react-query";
 import { GuideLink } from "@/components/GuideLink";
 import { fetchTwoFactor } from "@/features/auth/two-factor";
 import { CommandText, Dialog, UpdateForm } from "@/features/lab/AgentUpdate";
-import { copyText } from "@/lib/copy-text";
 import { fetchDorackUpdate, updateDorack, type DorackUpdateView, type NewerVersion, type Notifications } from "@/lib/data-source/api";
+import { ClusterUpdate } from "./ClusterUpdate";
+import { BACKUP, Close, Copy, Head, RELEASES, shut } from "./parts";
 import "./NewVersion.css";
 
-const REPO = "https://github.com/sdin99/dorack/releases", BACKUP = { en: "backup/#back-up", ko: "backup/#백업" } as const, UPDATE = { en: "backup/#update", ko: "backup/#업데이트" } as const,
+const UPDATE = { en: "backup/#update", ko: "backup/#업데이트" } as const,
   ALLOW = { en: "agent/#update-dorack-from-its-page", ko: "agent/#도락-업데이트" } as const;
-
-function Copy({ text, label, primary }: { text: string; label: string; primary?: boolean }) {
-  const { t } = useTranslation(), [said, setSaid] = useState("");
-  return <span className="nv-copy">
-    <button type="button" className={"settings-btn" + (primary ? " settings-btn--primary" : "")} aria-label={label} onClick={async event => {
-      try { await copyText(text, event.currentTarget); setSaid("agent.copied"); } catch { setSaid("agent.copyFailed"); }
-    }}>{t("newVersion.copy")}</button>
-    <span role="status">{said && t(said)}</span>
-  </span>;
-}
 
 function Command({ hint, text }: { hint: string; text: string }) {
   const { t } = useTranslation();
@@ -32,13 +23,6 @@ function Command({ hint, text }: { hint: string; text: string }) {
     <pre tabIndex={0} aria-label={t("newVersion.command")}><CommandText text={text} /></pre>
     <Copy primary text={text} label={t("newVersion.copyCommand")} />
   </section>;
-}
-
-// Closed like with Escape, so that the focus can go back to what is behind it.
-const shut = (event: { currentTarget: HTMLElement }) => event.currentTarget.closest("dialog")!.close();
-function Close({ children, ...rest }: { children?: ReactNode; autoFocus?: boolean }) {
-  const { t } = useTranslation();
-  return <div className="tf-actions"><button type="button" className="settings-btn" onClick={shut} {...rest}>{t("action.close")}</button>{children}</div>;
 }
 
 const STEPS = ["get", "back", "start", "works"] as const;
@@ -77,13 +61,17 @@ function Failed({ last, own, children }: { last: NonNullable<DorackUpdateView["l
   </div>;
 }
 
-export function NewVersion({ version: { own, installation }, newer: { version, digest, signed }, onClose }: { version: Notifications["version"]; newer: NewerVersion; onClose: () => void }) {
-  const { t } = useTranslation(), files = `${REPO}/download/v${version}/`, navigate = useNavigate();
+export function NewVersion(props: { version: Notifications["version"]; newer: NewerVersion; onClose: () => void }) {
+  return props.version.installation === "kubernetes" ? <ClusterUpdate {...props} /> : <HostUpdate {...props} />;
+}
+
+function HostUpdate({ version: { own, installation }, newer: { version, signed }, onClose }: Parameters<typeof NewVersion>[0]) {
+  const { t } = useTranslation(), files = `${RELEASES}/download/v${version}/`, navigate = useNavigate();
   // Where there is an agent that may do it, that counts more than what this looks like from within.
-  const enabled = installation !== "kubernetes", [chosen, choose] = useState<"button" | "command" | null>(null), [began, setBegan] = useState(false);
-  const { data, isError, isPending, refetch } = useQuery({ queryKey: ["dorack-update"], queryFn: fetchDorackUpdate, enabled, retry: false, staleTime: 0,
+  const [chosen, choose] = useState<"button" | "command" | null>(null), [began, setBegan] = useState(false);
+  const { data, isError, isPending, refetch } = useQuery({ queryKey: ["dorack-update"], queryFn: fetchDorackUpdate, retry: false, staleTime: 0,
     refetchInterval: query => query.state.data?.last?.state === "sent" ? 2000 : false, refetchOnMount: "always" });
-  const second = useQuery({ queryKey: ["two-factor"], queryFn: fetchTwoFactor, enabled }), last = data?.last;
+  const second = useQuery({ queryKey: ["two-factor"], queryFn: fetchTwoFactor }), last = data?.last;
   const running = last?.state === "sent";
   useEffect(() => { if (running) { setBegan(true); choose(null); } }, [running]);
 
@@ -100,8 +88,8 @@ export function NewVersion({ version: { own, installation }, newer: { version, d
   </Failed></Dialog>;
 
   const backUp = <p>{t("newVersion.backUp")} <GuideLink page={BACKUP} text={t("newVersion.howToBackUp")} /></p>;
-  const head = <p>{t("newVersion.own", { version: own })} <a className="nc-link" href={`${REPO}/tag/v${version}`} target="_blank" rel="noopener noreferrer">{t("newVersion.changes")} ↗</a></p>;
-  if (enabled && (isPending || second.isPending)) return <Dialog key="ask" title={t("newVersion.title", { version })} onClose={onClose}><div className="nv">{head}<p role="status">{t("newVersion.checking")}</p><Close /></div></Dialog>;
+  const head = <Head own={own} version={version} />;
+  if (isPending || second.isPending) return <Dialog key="ask" title={t("newVersion.title", { version })} onClose={onClose}><div className="nv">{head}<p role="status">{t("newVersion.checking")}</p><Close /></div></Dialog>;
   if (button && second.data?.enabledAt && chosen !== "command") return <Dialog key="button" title={t("newVersion.title", { version })} onClose={onClose}>
     <div className="nv" data-testid="new-version" data-installation={installation} data-button>
       <UpdateForm send={code => updateDorack(version, code)} onSent={refetch} onRefused={() => void refetch()} onClose={onClose} unavailable="newVersion.unavailable">
@@ -113,15 +101,7 @@ export function NewVersion({ version: { own, installation }, newer: { version, d
   return <Dialog key="ask" title={t("newVersion.title", { version })} onClose={onClose}>
     <div className="nv" data-testid="new-version" data-installation={installation}>
       {head}
-      {installation === "kubernetes" ? <>
-        {backUp}
-        <p>{t("newVersion.overlay")}</p>
-        <dl>
-          <div><dt>ref</dt><dd>v{version}</dd><Copy text={"v" + version} label={t("newVersion.copyValue", { name: "ref" })} /></div>
-          {digest ? <div><dt>digest</dt><dd>{digest}</dd><Copy text={digest} label={t("newVersion.copyValue", { name: "digest" })} /></div>
-            : <div><dt>digest</dt><dd className="nv-missing">{t("newVersion.noDigest")} <a className="nc-link" href={files + "compose.yaml"} target="_blank" rel="noopener noreferrer">compose.yaml ↗</a></dd></div>}
-        </dl>
-      </> : installation === "portainer" ? <>
+      {installation === "portainer" ? <>
         {backUp}
         <p>{t("newVersion.stack")} <a className="nc-link" href={files + "compose.yaml"} target="_blank" rel="noopener noreferrer">{t("newVersion.getFile")} ↗</a></p>
       </> : installation === "compose" ? <>
@@ -134,7 +114,7 @@ export function NewVersion({ version: { own, installation }, newer: { version, d
           text={`${installation === "windows" ? "curl.exe" : "curl"} -fsSLO ${files}compose.yaml\ndocker compose up -d --wait`} />
       </>}
       {button && !second.data?.enabledAt && <p className="nv-allow">{t("agent.update.needSecond")} <button type="button" className="nc-link" onClick={() => { onClose(); navigate("/settings/account"); }}>{t("agent.update.setSecond")}</button></p>}
-      {installation !== "kubernetes" && <p className="nv-other">{t("newVersion.other")} <GuideLink page={UPDATE} text={t("newVersion.guide")} /></p>}
+      <p className="nv-other">{t("newVersion.other")} <GuideLink page={UPDATE} text={t("newVersion.guide")} /></p>
     </div>
     <Close />
   </Dialog>;

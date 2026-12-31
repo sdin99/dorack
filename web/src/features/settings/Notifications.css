@@ -61,6 +61,7 @@
 .nc-chat--row > button { flex: none; }
 .nc-chat small.nc-bad { color: var(--err); }
 .nc .nc-version { margin-top: 24px; border-top: 1px solid var(--border); border-bottom: 0; }
+.nc .nc-overlay { border-top: 1px solid var(--border); border-bottom: 0; }
 .nc-ends { margin-top: 20px; box-sizing: border-box; }
 .nc-ends b { color: var(--warn); }
 .nc-ends small { word-break: keep-all; }

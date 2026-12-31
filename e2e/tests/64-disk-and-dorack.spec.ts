@@ -151,7 +151,7 @@ test("the window shows the way that goes with the installation", async ({ page }
   await page.route("**" + api + "/version", route => route.fulfill(answer));
   const files = "https://github.com/sdin99/dorack/releases/download/v0.18.0/", window = page.getByRole("dialog", { name: "새 버전 0.18.0" }), look = page.getByTestId("version-look");
   async function open(installation: string, found: object = newer) {
-    version = { on: false, own: "0.17.1", installation, newer: null };
+    version = { on: false, own: "0.17.1", installation, newer: null, commit: null, overlay: null, backup: "off" };
     answer = { json: { newer: found } };
     await page.goto("/settings/notifications");
     await look.click();

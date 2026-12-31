@@ -23,3 +23,14 @@
 .nv-steps [data-state=now] path { stroke: var(--accent); }
 .nv-steps [data-state=now] svg { animation: auth-spinner-spin 1s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .nv-steps [data-state=now] svg { animation: none; } }
+.nv a.settings-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.nv-setup small { font-size: 13px; font-weight: 400; line-height: 1.5; color: var(--fg-3); }
+.nv-setup small.settings-err { color: var(--err); }
+.nv-setup .agent-command code { font: 12px/1.65 var(--mono); }
+.nv-setup .agent-command p > code { display: block; margin-top: 2px; color: var(--fg-1); user-select: all; }
+.nv-setup .agent-command pre { max-height: 220px; overflow: auto; overscroll-behavior: contain; white-space: pre; overflow-wrap: normal; }
+.nv-setup .nv-off { margin-right: auto; color: var(--err); }
+.nv-setup { margin-top: var(--space-4); }
+/* Easy to hit, and still a word in its line. */
+.nv :is(p, dd) .nc-link { margin-block: -6px; }
+@media (max-width: 760px) { .nv :is(p, dd) .nc-link { margin-block: -12px; } }

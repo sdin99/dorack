@@ -35,6 +35,7 @@ import type { RunState, Schedule } from "../jobs/types.js";
 import type { Lang } from "../lib/languages.js";
 import type { DiskSaid } from "../notify/disk-plan.js";
 import type { Closed, Opened } from "../notify/message.js";
+import type { Overlay } from "../notify/overlay.js";
 import type { Gets, Kind } from "../notify/send.js";
 import type { Cause } from "../usage/causes.js";
 import type { EventFacts, EventKind, EventLabel, Kept } from "../usage/events.js";
@@ -209,6 +210,8 @@ export const notifySettings = monitoring.table("notify_settings", {
   versionFound: jsonb("version_found").$type<AppRelease>(),
   // The last one that somebody began on the page (agents/dorack.ts).
   dorackUpdate: jsonb("dorack_update").$type<DorackUpdate>(),
+  // Where a cluster is deployed from (notify/overlay.ts).
+  overlay: jsonb("overlay").$type<Overlay>(),
 });
 
 // ── monitoring.disk_alerts ───────────────────────────────────────────
