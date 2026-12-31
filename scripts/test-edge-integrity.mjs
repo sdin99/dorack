@@ -4,11 +4,15 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { db, schema } from "../api/dist/db/index.js";
-import { nodesRoutes } from "../api/dist/routes/nodes.js";
-import { edgesRoutes } from "../api/dist/routes/edges.js";
+import { nodesRoutes as nodesOnly } from "../api/dist/routes/nodes.js";
+import { edgesRoutes as edgesOnly } from "../api/dist/routes/edges.js";
+import { Hono } from "../api/node_modules/hono/dist/index.js";
 
 assert.equal(process.env.POSTGRES_DB, "edge_integrity_test", "use a scratch database");
 const prefix = "edge-test-" + randomUUID();
+// As behind the sign-in.
+const signedIn = routes => new Hono().use("*", (c, go) => { c.set("user", { id: randomUUID(), username: prefix, role: "admin" }); return go(); }).route("/", routes);
+const nodesRoutes = signedIn(nodesOnly), edgesRoutes = signedIn(edgesOnly);
 const [client, other, dbNode, next] = ["a", "b", "db", "next"].map(s => prefix + "-" + s);
 
 async function request(router, path, method, data, status = 200) {

@@ -6,11 +6,14 @@ import { CODE_MINUTES } from "../agents/command.js";
 import { agentOf } from "../agents/store.js";
 import { db } from "../db/index.js";
 import { emitEvent } from "../events.js";
+import { record as remember } from "../lib/activity.js";
+import { clientLabel } from "../lib/client-label.js";
 import { holdNodes, lockTopology } from "../lib/node-lifecycle.js";
 import { record } from "../runbooks/excerpt.js";
 import { activeLink, type ActiveLink, verifyNodes } from "../runbooks/policy.js";
 import { plain } from "../usage/ai-view.js";
 import { nodesFor, Refused, requestChanges, requestState, versionOf, type Asked, type Row } from "./changes.js";
+import { notesOf } from "./notes.js";
 import { ipOf, isIp, isServer, isTags, isText, KINDS, MOST, NAME, TAGS, TYPES, typeOf, type Kind, type Mode, type NodePolicy } from "./rules.js";
 
 const A_MINUTE = 30, PAGE = 50;
@@ -137,13 +140,13 @@ export async function callNodes(token: string, name: Name, input: unknown, open:
     if (first === "limited") return { error: `Dorack answers ${A_MINUTE} of these a minute. Wait a minute before the next one.` };
     if (!may(first?.nodes, name)) return DENIED;
     if (typeof args === "string") return { error: args + " Nothing was changed." };
-    const { data, changed } = await db.transaction(async tx => {
+    const { data, changed, did, link: { owner: id, ownerName: username, uri } } = await db.transaction(async tx => {
       if (kind === "install") await holdNodes(tx);
       else if (kind) await lockTopology(tx);
       const link = await activeLink(tx, { token });
       if (!link?.nodes || !may(link.nodes, name)) throw Error("denied");
       const using = { ...link, nodes: link.nodes };
-      let data: object, changed = false;
+      let data: object, changed = false, did: Row[] = [];
       if (name === "list_nodes") data = await list(await nodesFor(tx, using), using.nodes, args.offset);
       else if (!kind) {
         const rows = await requestState(tx, using, args.request);
@@ -154,14 +157,16 @@ export async function callNodes(token: string, name: Name, input: unknown, open:
         const { rows, commands, repeated } = await requestChanges(tx, using, kind, args.mode, args.request, args.nodes);
         data = answerOf(args.request, rows, commands);
         changed = !repeated;
+        if (changed) did = rows.filter(row => row.state === (kind === "install" ? "waiting" : "applied"));
       }
       await tx.execute(sql`UPDATE auth.mcp_connections SET last_used_at = clock_timestamp() WHERE id = ${link.id}`);
       await tx.execute(sql`INSERT INTO auth.ai_book_calls(connection_id, tool) VALUES (${link.id}, ${name})`);
       // It may have been turned off or stopped meanwhile.
       await verifyNodes(tx, link, { token });
       if (!open()) throw Error("closed");
-      return { data, changed };
+      return { data, changed, did, link };
     });
+    await remember({ id, username }, notesOf(did, clientLabel(uri)));
     if (changed) {
       emitEvent({ type: "inventory.changed" });
       emitEvent({ type: "ai.changed" });

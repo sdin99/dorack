@@ -6,6 +6,7 @@ import { asc, count, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { db } from "../db/index.js";
 import { channels, notifySettings } from "../db/schema.js";
+import { note } from "../lib/activity.js";
 import { env } from "../lib/env.js";
 import { rateLimit } from "../lib/ratelimit.js";
 import { discordWebhook } from "../notify/discord.js";
@@ -186,6 +187,7 @@ notificationsRoutes.post("/", async c => {
     await expectReports(tx, row);
     return row;
   });
+  note(c, "settings.channel-add", row.name);
   return c.json(view(row), 201);
 });
 
@@ -208,16 +210,18 @@ notificationsRoutes.patch(`/:id${id}`, async c => {
     if (row) await expectReports(tx, row);
     return row as Row | undefined;
   });
+  if (row) note(c, "settings.channel-edit", row.name);
   return row ? c.json(view(row)) : c.json({ error: "missing" }, 404);
 });
 
 notificationsRoutes.delete(`/:id${id}`, async c => {
   const row = await db.transaction(async tx => {
-    const [gone] = await tx.delete(channels).where(eq(channels.id, c.req.param("id"))).returning({ kind: channels.kind });
+    const [gone] = await tx.delete(channels).where(eq(channels.id, c.req.param("id"))).returning({ kind: channels.kind, name: channels.name });
     // Nobody keeps a password for nothing.
     if (gone?.kind === "mail" && !(await tx.select({ id: channels.id }).from(channels).where(eq(channels.kind, "mail")).limit(1)).length) await saveAccount(tx, null);
     return gone;
   });
+  if (row) note(c, "settings.channel-delete", row.name);
   return row ? c.json({ ok: true }) : c.json({ error: "missing" }, 404);
 });
 
@@ -275,12 +279,14 @@ notificationsRoutes.patch("/settings", async c => {
   if (typeof versionCheck === "boolean" && baseUrl === undefined) {
     if (versionCheck && !ownVersion) return c.json({ error: "version" }, 409);
     await switchVersionCheck(versionCheck);
+    note(c, "settings.notify", null, { fields: ["version"] });
     if (versionCheck) void checkVersion();
     return c.json({ version: versionView(await readSettings()) });
   }
   const address = baseUrl === null ? null : webAddress(baseUrl);
   if (baseUrl !== null && !address) return c.json({ error: "baseUrl" }, 400);
   await db.insert(notifySettings).values({ id: 1, baseUrl: address }).onConflictDoUpdate({ target: notifySettings.id, set: { baseUrl: address } });
+  note(c, "settings.notify", null, { fields: ["address"] });
   return c.json({ baseUrl: address });
 });
 
@@ -293,10 +299,12 @@ notificationsRoutes.post("/pulse", async c => {
   const got = await sendPulse(address);
   if (!got.ok) return c.json({ error: got.error }, 502);
   await savePulse(address);
+  note(c, "settings.pulse-on");
   return c.json({ pulse: pulseView(await readSettings()) });
 });
 
 notificationsRoutes.delete("/pulse", async c => {
   await savePulse(null);
+  note(c, "settings.pulse-off");
   return c.json({ ok: true });
 });

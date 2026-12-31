@@ -4,7 +4,8 @@ import { and, arrayOverlaps, eq, gt, isNotNull, isNull, lt, ne, sql } from "driz
 import { Hono, type Context } from "hono";
 import { getCookie } from "hono/cookie";
 import { db } from "../db/index.js";
-import { summaryControl, summaryKeys as keys, summaryReads } from "../db/schema.js";
+import { summaryControl, summaryKeys as keys, summaryReads, users } from "../db/schema.js";
+import { note } from "../lib/activity.js";
 import { stillOpen, summaryState } from "../lib/summary-control.js";
 import { recheckSummaryTls, summaryStatus, summaryTlsCheck, summaryTlsDetails } from "../lib/summary-transport.js";
 import { summaryActivity } from "../lib/summary-activity.js";
@@ -48,10 +49,12 @@ const visible = {
   lastUsedAt: keys.lastUsedAt, externalAllowedAt: keys.externalAllowedAt,
 };
 summaryKeysRoutes.get("/", async c => {
-  const control = await summaryState();
-  const rows = await db.select(visible).from(keys)
-    .where(and(eq(keys.issuerId, c.get("user").id), isNotNull(keys.issuedAt)))
+  const control = await summaryState(), me = c.get("user").id;
+  // Every admin sees all of them, and can end them. The rest is up to whoever made it.
+  const all = await db.select({ ...visible, issuerId: keys.issuerId, maker: users.username }).from(keys)
+    .leftJoin(users, eq(users.id, keys.issuerId)).where(isNotNull(keys.issuedAt))
     .orderBy(sql`${keys.issuedAt} desc`);
+  const rows = all.map(({ issuerId, ...row }) => ({ ...row, mine: issuerId === me }));
   const status = summaryStatus();
   c.header("X-Dorack-Summary-Enabled", String(status === "ready"));
   const tls = summaryTlsCheck();
@@ -138,6 +141,7 @@ summaryKeysRoutes.post("/issue", async c => {
     const [issued] = await tx.update(keys).set({
       issuedAt: new Date(), keyHash: digest(key), previewHash: null,
     }).where(pending).returning(visible);
+    if (issued) note(c, "settings.key-add", issued.name);
     return issued ? c.json({ ...issued, key }, 201) : conflict(c);
   });
 });
@@ -176,6 +180,7 @@ summaryKeysRoutes.post("/pause", async c => {
     paused: true, stoppedAt: sql`clock_timestamp()`, stoppedBy: c.get("user").id,
     revision: sql`${summaryControl.revision} + 1`,
   }).where(eq(summaryControl.id, 1)).returning({ paused: summaryControl.paused });
+  if (row) note(c, "settings.keys-pause");
   return row ? c.json(row) : c.json({ error: "unavailable" }, 503);
 });
 
@@ -190,14 +195,12 @@ async function resume(c: Context, confirm: boolean) {
     if (!control.paused) return conflict(c);
     const until = confirm ? body.until : Date.now() + reviewLifetime;
     if (until <= Date.now() || until > Date.now() + reviewLifetime) return conflict(c);
-    const rows = await tx.select({ id: keys.id, name: keys.name, issuerId: keys.issuerId,
-      nodeUids: keys.nodeUids, expiresAt: keys.expiresAt }).from(keys).where(and(
+    const rows = await tx.select({ id: keys.id, name: keys.name, nodeUids: keys.nodeUids,
+      issuerId: keys.issuerId, expiresAt: keys.expiresAt }).from(keys).where(and(
       isNotNull(keys.issuedAt), isNotNull(keys.externalAllowedAt), isNull(keys.suspendedAt),
       isNull(keys.revokedAt), gt(keys.expiresAt, sql`clock_timestamp()`),
       eq(keys.scope, SUMMARY_SCOPE), eq(keys.policyVersion, SUMMARY_POLICY_VERSION),
     )).orderBy(keys.id);
-    // Do not expose or restore a grant the current administrator cannot review.
-    if (rows.some(row => row.issuerId !== user)) return conflict(c);
     const proof = digest(JSON.stringify(["summary-resume", binding(c), user, control.revision,
       SUMMARY_POLICY_VERSION, env.SUMMARY_TRANSPORT, env.SUMMARY_HOST, rows, until]));
     if (!confirm) return c.json({ rows: rows.map(({ id, name, expiresAt, nodeUids }) =>
@@ -206,6 +209,7 @@ async function resume(c: Context, confirm: boolean) {
     if (summaryStatus() !== "ready") return conflict(c);
     await tx.update(summaryControl).set({ paused: false, resumedBy: user,
       resumedAt: sql`clock_timestamp()`, revision: control.revision + 1 }).where(eq(summaryControl.id, 1));
+    note(c, "settings.keys-resume");
     return c.json({ paused: false });
   });
 }
@@ -255,6 +259,7 @@ async function externalAccess(c: Context, confirm: boolean) {
     if (!updated) return conflict(c);
     await tx.insert(summaryReads).values({ keyId: id, operation: "allow", policyVersion: SUMMARY_POLICY_VERSION,
       reason: "ok", occurredAt: updated.externalAllowedAt! });
+    note(c, "settings.key-allow", row.name);
     return c.json(updated);
   });
 }
@@ -267,7 +272,7 @@ summaryKeysRoutes.get("/:id/activity", async c => {
   const { filter = "all", before } = c.req.query();
   if (!uidPattern.test(id) || !["all", "allowed", "denied", "management"].includes(filter) ||
       (before !== undefined && (!/^\d{13}$/.test(before) || Number(before) % 60_000 !== 0))) return invalid(c);
-  const result = await summaryActivity(id, c.get("user").id, filter, before ? Number(before) : Date.now() + 1);
+  const result = await summaryActivity(id, filter, before ? Number(before) : Date.now() + 1);
   return result ? c.json(result) : c.json({ error: "not_found" }, 404);
 });
 
@@ -275,7 +280,8 @@ summaryKeysRoutes.delete("/:id", async c => {
   const id = c.req.param("id");
   if (!uidPattern.test(id)) return invalid(c);
   const [row] = await db.update(keys).set({ revokedAt: new Date() }).where(and(
-    eq(keys.id, id), eq(keys.issuerId, c.get("user").id), isNotNull(keys.issuedAt), isNull(keys.revokedAt),
+    eq(keys.id, id), isNotNull(keys.issuedAt), isNull(keys.revokedAt),
   )).returning(visible);
+  if (row) note(c, "settings.key-revoke", row.name);
   return row ? c.json(row) : conflict(c);
 });

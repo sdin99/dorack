@@ -475,17 +475,40 @@ export const agentUpdates = monitoring.table("agent_updates", {
 ]);
 
 // ── auth.users / auth.sessions ───────────────────────────────────────
-// Single-admin auth (grafana/argocd-style built-in login). users is
-// kept multi-row-capable for the future; sessions holds opaque session
-// tokens so logout / "kill all sessions" works server-side.
+// Built-in login. What a role may do is in lib/access.ts. sessions holds
+// opaque session tokens so logout / "kill all sessions" works server-side.
 
 export const users = auth.table("users", {
   id: uuid("id").primaryKey().defaultRandom(),
   username: varchar("username", { length: 128 }).notNull().unique(),
-  // scrypt-encoded string: "scrypt$N$r$p$saltB64$hashB64"
+  // scrypt-encoded string: "scrypt$N$r$p$saltB64$hashB64". Only an admin has one
+  // here, everybody else has "!" and theirs in memberHash (lib/accounts.ts).
   passwordHash: text("password_hash").notNull(),
+  memberHash: text("member_hash"),
+  role: text("role").$type<"admin" | "editor" | "viewer">().notNull(),
+  suspendedAt: timestamp("suspended_at", { withTimezone: true }),
+  seenAt: timestamp("seen_at", { withTimezone: true }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
+
+export const invites = auth.table("invites", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull().unique(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
+
+export const activity = auth.table("activity", {
+  position: bigint("position", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  at: timestamp("at", { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+  userId: uuid("user_id").notNull(),
+  who: text("who").notNull(),
+  via: text("via"),
+  action: text("action").notNull(),
+  target: text("target"),
+  detail: jsonb("detail").$type<ActivityDetail>(),
+}, table => [index("activity_at_idx").on(table.at), index("activity_user_idx").on(table.userId, table.position)]);
+/** Words of the screen (fields, role), a number of things, or a name of its own. */
+export type ActivityDetail = { fields?: string[]; role?: string; count?: number; text?: string };
 
 export const sessions = auth.table("sessions", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -493,9 +516,11 @@ export const sessions = auth.table("sessions", {
   // sha256(cookieToken + AUTH_SECRET) — the raw token is never stored,
   // so a DB leak doesn't hand over live session tokens.
   tokenHash: text("token_hash").notNull().unique(),
+  device: text("device"),
+  seenAt: timestamp("seen_at", { withTimezone: true }),
   expiresAt: timestamp("expires_at").notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+}, table => [index("sessions_user_idx").on(table.userId)]);
 
 // No row means two-factor authentication is off.
 export const twoFactor = auth.table("two_factor", {

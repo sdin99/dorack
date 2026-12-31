@@ -14,6 +14,7 @@ import { db } from "../db/index.js";
 import { agentEnrollments, agents, nodes } from "../db/schema.js";
 import { emitEvent } from "../events.js";
 import { endMonitoring } from "../health/incidents.js";
+import { note } from "../lib/activity.js";
 import { clearSessionCookie, SESSION_COOKIE } from "../lib/cookie.js";
 import { confirmByCode, twoFactorOf } from "../lib/two-factor.js";
 import { mergeNodeMeta } from "./nodes.js";
@@ -58,11 +59,14 @@ agentsRoutes.post("/updates", async c => {
     return c.json({ error: result }, 401);
   }
   if (result !== "ok") return c.json({ error: result, left }, 403);
-  return await startUpdates(chosen, user.username) ? c.json({ ok: true }, 202) : c.json({ error: "running" }, 409);
+  if (!await startUpdates(chosen, user.username)) return c.json({ error: "running" }, 409);
+  note(c, "node.agent-update", null, { count: ids.length, text: AGENT_VERSION });
+  return c.json({ ok: true }, 202);
 });
 
 agentsRoutes.post("/updates/stop", async c => {
   await stopUpdates();
+  note(c, "node.agent-update-stop");
   return c.json({ ok: true });
 });
 
@@ -84,11 +88,12 @@ agentsRoutes.get(`/node/:uid${id}`, async c => {
 // A new code replaces the one before it, used or not.
 agentsRoutes.post(`/node/:uid${id}/enrollment`, async c => {
   const uid = c.req.param("uid"), code = newCode();
-  const [node] = await db.select({ uid: nodes.uid }).from(nodes).where(active(uid));
+  const [node] = await db.select({ uid: nodes.uid, name: nodes.name }).from(nodes).where(active(uid));
   if (!node) return c.json({ error: "not found" }, 404);
   const fresh = { codeHash: codeHash(code)!, expiresAt: sql`now() + make_interval(mins => ${CODE_MINUTES})`, usedAt: null, agentId: null, changeId: null };
   const [row] = await db.insert(agentEnrollments).values({ nodeUid: uid, ...fresh })
     .onConflictDoUpdate({ target: agentEnrollments.nodeUid, set: fresh }).returning({ expiresAt: agentEnrollments.expiresAt });
+  note(c, "node.agent-code", node.name);
   return c.json({ code, expiresAt: row.expiresAt }, 201);
 });
 
@@ -100,6 +105,7 @@ agentsRoutes.delete(`/:id${id}`, async c => {
       .where(and(eq(agents.id, agentId), isNull(agents.revokedAt))).returning({ nodeUid: agents.nodeUid });
     if (!agent) return false;
     const [node] = await tx.select().from(nodes).where(eq(nodes.uid, agent.nodeUid)).for("update");
+    note(c, "node.agent-remove", node?.name);
     if (node && isAgentProbe(node.meta.probe)) {
       const ended: string[] = [];
       const meta = mergeNodeMeta(node.meta, { probe: null }, ended);

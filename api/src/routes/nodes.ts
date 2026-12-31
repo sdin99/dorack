@@ -15,6 +15,8 @@ import { validateNode, ValidationError } from "../lib/validate.js";
 import { serviceSoftwareError } from "../lib/service-software.js";
 import { editVersion, matchesNode, nodeView, nodeWrite } from "../lib/node-write.js";
 import { normalizeIncomingMeta, stripNulls } from "../lib/meta.js";
+import { nodeFields, noteNodes } from "../lib/node-notes.js";
+import { ADMIN_ONLY, sendsTokenElsewhere } from "../lib/token-checks.js";
 
 import { archive, archiveRoutes } from "./archive.js";
 
@@ -68,6 +70,7 @@ nodesRoutes.post("/", async (c) => {
   // kept the null key while the same node updated with it lost the key, and
   // both render identically.
   const created = { ...input, meta: normalizeIncomingMeta(input.meta) };
+  if (sendsTokenElsewhere(c.get("user").role, null, created.meta)) return c.json(ADMIN_ONLY, 403);
   return nodeWrite(c, body, input.id!, async tx => {
     if (!await lockSoftwareLinks(tx, created.id!, created.meta)) {
       return c.json({ error: "edgeIds must reference incoming non-containment edges" }, 400);
@@ -79,6 +82,7 @@ nodesRoutes.post("/", async (c) => {
     }
     const [row] = await tx.insert(nodes).values(created as never).onConflictDoNothing().returning();
     if (!row) return c.json({ error: "id already exists" }, 409);
+    noteNodes(c, "node.add", [row.name]);
     return c.json(nodeView(row), 201);
   });
 });
@@ -136,17 +140,22 @@ nodesRoutes.post("/batch", async c => {
         }
       }
     }
-    const result = [];
-    for (const { id, patch: { meta, ...rest } } of items) {
-      const prior = current.get(id)!;
-      const ended: string[] = [];
+    const result = [], merged = items.map(({ id, patch: { meta } }) => {
+      const ended: string[] = [], { meta: before } = current.get(id)!;
+      return { ended, before, meta: meta && mergeNodeMeta(before, meta, ended) };
+    });
+    if (merged.some(({ before, meta }) => meta && sendsTokenElsewhere(c.get("user").role, before, meta))) return c.json(ADMIN_ONLY, 403);
+    for (const [i, { id, patch: { meta: _, ...rest } }] of items.entries()) {
+      const { ended, meta } = merged[i];
       const [row] = await tx.update(nodes).set({
-        ...rest, ...(meta && { meta: mergeNodeMeta(prior.meta, meta, ended) }), updatedAt: new Date(),
+        ...rest, ...(meta && { meta }), updatedAt: new Date(),
       }).where(active(id)).returning();
       if (!row) throw new Error("batch target disappeared");
       if (ended.length) await endMonitoring(tx, row, ended);
       result.push(nodeView(row));
     }
+    const fields = [...new Set(items.flatMap(item => nodeFields(item.patch)))];
+    if (fields.length) noteNodes(c, "node.edit", result.map(row => row.name), fields);
     return c.json(result);
   });
 });
@@ -203,12 +212,15 @@ nodesRoutes.patch("/:id", async (c) => {
     const error = serviceSoftwareError(type, metaUpdate.meta ?? current.meta,
       type === current.type ? current.meta : {});
     if (error) return c.json({ error }, 400);
+    if (metaUpdate.meta && sendsTokenElsewhere(c.get("user").role, current.meta, metaUpdate.meta)) return c.json(ADMIN_ONLY, 403);
     const [row] = await tx.update(nodes)
       .set({ ...rest, ...metaUpdate, updatedAt: new Date() })
       .where(active(id)).returning();
     if (!row) return c.json({ error: "not found" }, 404);
     if (ended.length) await endMonitoring(tx, row, ended);
     if (newId) await moveReferences(tx, id, newId);
+    const fields = nodeFields(patch);
+    if (fields.length) noteNodes(c, "node.edit", [current.name], fields);
     return c.json(nodeView(row));
   });
 });
@@ -315,7 +327,7 @@ export function mergeNodeMeta(cur: Record<string, unknown>, inc: Record<string, 
 
 // Run a probe config once, on demand, WITHOUT persisting — powers the detail
 // panel's "test connection" button so the operator can verify a probe before
-// saving it. Admin-only (behind requireAuth) by virtue of the /api/* guard.
+// saving it.
 nodesRoutes.post("/:id/probe/test", async (c) => {
   const id = c.req.param("id");
   const body = (await c.req.json()) as Record<string, unknown>;
@@ -327,6 +339,7 @@ nodesRoutes.post("/:id/probe/test", async (c) => {
   const config = body as { type: string; [k: string]: unknown };
   const [node] = await db.select().from(nodes).where(active(id));
   if (!node) return c.json({ error: "not found" }, 404);
+  if (sendsTokenElsewhere(c.get("user").role, node.meta, { manual: node.meta.manual, probe: config })) return c.json(ADMIN_ONLY, 403);
   if (isAgentProbe(config)) return c.json(agentStatus[stateOf(agentOf(node.uid), config)]);
   if (isContainerProbe(config)) {
     const host = agentOf(config.hostUid);

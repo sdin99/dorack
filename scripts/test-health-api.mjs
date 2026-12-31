@@ -11,9 +11,10 @@ process.env.DORACK_HEALTH_INTERVAL_MS = "30000";
 const { db } = await import("./dist/db/index.js");
 const { Hono } = await import("hono");
 const { nodesRoutes: nodeHandlers } = await import("./dist/routes/nodes.js");
-// Direct route tests omit server.ts. Archive impact needs the caller kind.
+// Direct route tests omit server.ts, which signs people in.
 const nodesRoutes = new Hono().use("*", async (c, next) => {
   c.set("auth", { kind: "session", scope: "write" });
+  c.set("user", { id: randomUUID(), username: "admin", role: "admin" });
   await next();
 }).route("/", nodeHandlers);
 const { inventoryRoutes } = await import("./dist/routes/inventory.js");

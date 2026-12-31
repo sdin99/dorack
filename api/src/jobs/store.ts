@@ -202,10 +202,12 @@ export async function addJob(nodeId: string, input: JobInput): Promise<{ id: str
   return { id: made.id, key };
 }
 
-export async function changeJob(id: string, { paused, ...input }: Partial<JobInput> & { paused?: boolean }, now = Date.now()): Promise<boolean> {
+/** `was` is what the person who changes it had in front of them. When it is another one by now, nothing is changed. */
+export async function changeJob(id: string, { paused, ...input }: Partial<JobInput> & { paused?: boolean }, was?: Partial<JobInput>, now = Date.now()): Promise<"done" | "missing" | "changed"> {
   const found = await db.transaction(async tx => {
     const [job] = await tx.select().from(jobs).where(eq(jobs.id, id)).for("update");
-    if (!job) return false;
+    if (!job) return "missing";
+    if (was && (Object.keys(was) as (keyof JobInput)[]).some(key => !isDeepStrictEqual(was[key], job[key]))) return "changed";
     const other = (["schedule", "zone", "grace"] as const).some(key => input[key] !== undefined && !isDeepStrictEqual(input[key], job[key]));
     const rested = paused ?? !!job.pausedAt, set = { ...input, ...(other && { setAt: new Date(now) }), ...(paused !== undefined && { pausedAt: paused ? job.pausedAt ?? new Date(now) : null }) };
     const [row] = Object.keys(set).length ? await tx.update(jobs).set(set).where(eq(jobs.id, id)).returning() : [job];
@@ -217,9 +219,9 @@ export async function changeJob(id: string, { paused, ...input }: Partial<JobInp
     }
     // What it is called is also what its events say.
     if (input.name && input.name !== job.name) await tx.execute(sql`UPDATE monitoring.events SET facts = facts || jsonb_build_object('program', ${input.name}::text) WHERE check_key = ${"job:" + id}`);
-    return true;
+    return "done";
   });
-  if (found) emitEvent({ type: "jobs.changed" });
+  if (found === "done") emitEvent({ type: "jobs.changed" });
   return found;
 }
 
@@ -231,6 +233,7 @@ export async function renewKey(id: string): Promise<string | null> {
 }
 
 /** What happened stays in the records. */
+export const jobName = async (id: string) => (await db.select({ name: jobs.name }).from(jobs).where(eq(jobs.id, id)))[0]?.name ?? null;
 export async function removeJob(id: string, now = Date.now()): Promise<boolean> {
   const gone = await db.transaction(async tx => {
     const [job] = await tx.select().from(jobs).where(eq(jobs.id, id)).for("update");

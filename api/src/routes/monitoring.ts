@@ -7,6 +7,7 @@ import { agentOf, currentProcesses } from "../agents/store.js";
 import { newer } from "../agents/release.js";
 import { db } from "../db/index.js";
 import { monitoringSettings } from "../db/schema.js";
+import { note } from "../lib/activity.js";
 import { env } from "../lib/env.js";
 import { zoneOf } from "../lib/time-zone.js";
 import { KEEP_CHOICES } from "../usage/events.js";
@@ -123,6 +124,7 @@ monitoringRoutes.patch("/settings", async c => {
   }
   if (!Object.keys(set).length) return c.json({ error: "nothing to change" }, 400);
   await db.insert(monitoringSettings).values({ id: 1, ...set }).onConflictDoUpdate({ target: monitoringSettings.id, set });
+  note(c, "settings.monitoring", null, { fields: [...(set.keepDays !== undefined ? ["keep"] : []), ...(body.reports ? ["reports"] : [])] });
   if (set.keepDays !== undefined) tidySoon();
   if (body.reports) reportsSoon();
   return c.json(await settings());

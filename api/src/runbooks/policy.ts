@@ -19,6 +19,8 @@ export type Link = {
 };
 /** The same connection, what it may read of the monitoring and what it may change of the nodes. */
 export type ActiveLink = Link & { watch: WatchPolicy | null; watchRevision: string; nodes: NodePolicy | null; nodeRevision: string };
+/** With whose it is, and for which app. */
+export type OwnedLink = ActiveLink & { owner: string; ownerName: string; uri: string };
 type Draft = { uid: string; revision: string; snapshot: RunbookRow };
 export type Document = Draft & { ref: string; sections: {title: string; text: string}[] };
 
@@ -46,11 +48,12 @@ export const linkInUse = sql`l.books AND g.revision=l.revision AND g.approved_ge
 
 // An AI credential is never accepted by the session-management endpoints.
 export async function activeLink(tx: Tx, who: { token: string } | { owner: string; id: string }, lock = true) {
-  const [row] = await tx.execute<ActiveLink>(sql`
+  const [row] = await tx.execute<OwnedLink>(sql`
     SELECT g.id, g.node_uids AS uids, l.generation, l.book_revision AS revision, l.book_policy AS policy,
-      l.watch_policy AS watch, l.watch_revision AS "watchRevision", l.node_policy AS nodes, l.node_revision AS "nodeRevision"
+      l.watch_policy AS watch, l.watch_revision AS "watchRevision", l.node_policy AS nodes, l.node_revision AS "nodeRevision",
+      u.id AS owner, u.username AS "ownerName", l.redirect_uri AS uri
     FROM auth.mcp_connections g JOIN auth.ai_links l ON l.connection_id=g.id
-    JOIN auth.users u ON u.id=g.issuer_id
+    JOIN auth.users u ON u.id=g.issuer_id AND u.role='admin' AND u.suspended_at IS NULL
     WHERE ${linkInUse}
       AND ${"token" in who ? sql`l.access_hash=${who.token} AND l.access_until>clock_timestamp()`
         : sql`g.issuer_id=${who.owner} AND g.id=${who.id}`}

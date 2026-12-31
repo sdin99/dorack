@@ -1,20 +1,22 @@
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { getCookie } from "hono/cookie";
-import { and, arrayOverlaps, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, arrayOverlaps, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
-import { nodes, users, mcpConnections as grants, summaryKeys } from "../db/schema.js";
+import { nodes, mcpConnections as grants, summaryKeys } from "../db/schema.js";
 import { env } from "../lib/env.js";
 import { SESSION_COOKIE } from "../lib/cookie.js";
 import { lockSessionOwner } from "../lib/session.js";
-import { rateLimit, rateLimitReset } from "../lib/ratelimit.js";
-import { verifyPassword } from "../lib/password.js";
+import { appOf, approvedNotes, bookNote, undoneNote } from "../ai-nodes/notes.js";
+import { note, type Note } from "../lib/activity.js";
+import { clientLabel } from "../lib/client-label.js";
+import { reauth } from "../lib/reauth.js";
 import { summaryAccess } from "../lib/summary-access.js";
 import { summaryState } from "../lib/summary-control.js";
 import { stopMcpConnection } from "../lib/mcp-control.js";
 import { collectorPolicy } from "../lib/node-write.js";
 import { readStatusSummary, SUMMARY_POLICY_VERSION, SUMMARY_SCOPE, uidPattern } from "../lib/status-summary.js";
-import { clientLabel, endpoint, endpointMissing, hash, limitedBody, opaque } from "./remote-mcp.js";
+import { endpoint, endpointMissing, hash, limitedBody, opaque } from "./remote-mcp.js";
 
 import { manageMonitoring } from "./monitoring-access.js";
 import { changesFor, decideChanges, manageNodes } from "./node-access.js";
@@ -44,15 +46,16 @@ aiConnections.use("*", async (c,next) => {
 aiConnections.get("/", async c => {
   const state = await summaryState();
   const [gate] = await db.execute(sql`SELECT generation FROM auth.ai_gate WHERE id=1`);
-  const rows = await db.execute(sql`SELECT g.id, g.node_uids AS uids, g.expires_at AS expires, g.last_used_at AS last,
+  const me = c.get("user").id;
+  const rows = await db.execute(sql`SELECT g.id, g.issuer_id=${me} AS mine, u.username AS maker, g.node_uids AS uids, g.expires_at AS expires, g.last_used_at AS last,
     g.revoked_at IS NOT NULL AS revoked, g.suspended_at IS NOT NULL AS suspended,
     g.approved_generation IS DISTINCT FROM ${state.stopGeneration} AS paused,
     l.books, l.book_policy IS NOT NULL AS "booksOn", l.watch_policy IS NOT NULL AS "monitoringOn", l.node_policy IS NOT NULL AS "nodesOn",
     (SELECT count(*)::integer FROM inventory.ai_changes a WHERE a.connection_id=g.id AND a.state='pending') AS "nodeProposals",
     (SELECT count(*)::integer FROM docs.ai_changes a WHERE a.connection_id=g.id AND a.state='pending') AS proposals,
     l.redirect_uri AS uri, l.code_hash IS NOT NULL AS pending, l.deadline
-    FROM auth.mcp_connections g JOIN auth.ai_links l ON g.id=l.connection_id
-    WHERE g.issuer_id=${c.get("user").id} ORDER BY g.issued_at DESC`);
+    FROM auth.mcp_connections g JOIN auth.ai_links l ON g.id=l.connection_id LEFT JOIN auth.users u ON u.id=g.issuer_id
+    ORDER BY g.issued_at DESC`);
   return c.json({ endpoint: endpoint(), missing: endpointMissing(), locked: gate?.generation !== state.stopGeneration,
     generation: state.stopGeneration, rows: rows.map(({uri,...row}) => ({...row, app: clientLabel(String(uri))})) });
 });
@@ -67,39 +70,49 @@ aiConnections.post("/:action", async c => {
   if (!body || typeof body !== "object" || Array.isArray(body)) return invalid();
   const user = c.get("user").id;
   const cookie = getCookie(c,SESSION_COOKIE)!;
+  const tell = (notes: Note[]) => notes.forEach(one => note(c,one.action,one.target,one.detail,one.via));
   if (action === "pause" || action === "revoke") {
     if (typeof body.id !== "string" || !uidPattern.test(body.id)) return invalid();
-    const [link] = await db.execute(sql`SELECT 1 FROM auth.ai_links WHERE connection_id=${body.id}`);
-    return link && await stopMcpConnection(cookie,body.id,action) ? c.json({ok:true}) : conflict();
+    const via = await appOf(body.id);
+    if (!via || !await stopMcpConnection(cookie,body.id,action)) return conflict();
+    note(c, action === "pause" ? "settings.ai-pause" : "settings.ai-revoke", via);
+    return c.json({ok:true});
   }
   const books = ["books","books-off","books-review","books-preview","books-apply"].includes(action);
   const monitoring = ["monitoring","monitoring-off","monitoring-apply"].includes(action);
   const inventory = ["nodes","nodes-off","nodes-apply","nodes-undo"].includes(action);
   if (action === "decide") {
     const result = await decideChanges(body,user,cookie);
+    if (typeof result === "object") tell(await approvedNotes(((body.apply ?? []) as {id:string}[]).map(one => one.id)));
     return typeof result === "object" ? c.json(result) : result === "invalid" ? invalid() : conflict();
   }
   if (!books && !monitoring && !inventory && !["unlock","preview","approve","deny","request"].includes(action)) return invalid();
   const live = endpoint() && c.req.header("origin") === origin;
   if (!books && !monitoring && !inventory && !live && !(action === "preview" && !body.ticket)) return conflict();
   if (action === "approve" || action === "unlock" || action === "books-apply" || action === "monitoring-apply" || action === "nodes-apply") {
-    const key = "ai-reauth:" + user;
-    if (!rateLimit(key,{windowMs:900000,max:10})) return c.json({error:"limit"},429);
-    const [owner] = await db.select({password:users.passwordHash}).from(users).where(eq(users.id,user));
-    if (!owner || typeof body.password !== "string" || body.password.length>1024 ||
-        !verifyPassword(body.password,owner.password)) return c.json({error:"reauth"},403);
-    rateLimitReset(key);
+    const asked = await reauth(user,body.password);
+    if (asked !== "ok") return asked === "limited" ? c.json({error:"limit"},429) : c.json({error:"reauth"},403);
   }
+  const rights = async (field: string) => {
+    const via = typeof body.id === "string" && await appOf(body.id);
+    if (!via) return;
+    if (action.endsWith("-apply") || action.endsWith("-off")) note(c,"settings.ai-rights",via,{fields:[field]});
+    else if (action === "books-review") tell(await bookNote(body.change,body.decision,via));
+    else if (action === "nodes-undo") tell([await undoneNote(body.change,via)]);
+  };
   if (books) {
     const result = await manageBooks(action,body,user,cookie,!!live).catch(()=>null);
+    if (result) await rights("books");
     return result ? c.json(result) : conflict();
   }
   if (monitoring) {
     const result = await manageMonitoring(action,body,user,cookie,!!live).catch(()=>null);
+    if (result) await rights("monitoring");
     return result ? c.json(result) : conflict();
   }
   if (inventory) {
     const result = await manageNodes(action,body,user,cookie,!!live).catch(()=>null);
+    if (result) await rights("nodes");
     return result ? c.json(result) : conflict();
   }
   return db.transaction(async tx => {
@@ -108,6 +121,7 @@ aiConnections.post("/:action", async c => {
       const state=await summaryState(tx,"share");
       if (body.generation !== state.stopGeneration) return conflict();
       await tx.execute(sql`UPDATE auth.ai_gate SET generation=${state.stopGeneration} WHERE id=1`);
+      note(c,"settings.ai-unlock");
       return c.json({ok:true});
     }
     const ticket = body.ticket;
@@ -163,6 +177,7 @@ aiConnections.post("/:action", async c => {
       (connection_id,client_id,redirect_uri,challenge,code_hash,deadline,revision,generation,books)
       VALUES (${id},${req.client_id},${req.redirect_uri},${consumed.challenge},${hash("code:"+code)},
         clock_timestamp()+interval '60 seconds',1,${req.generation},${req.books})`);
+    note(c,"settings.ai-connect",clientLabel(req.redirect_uri));
     const url=new URL(req.redirect_uri);
     url.searchParams.set("code",code);
     url.searchParams.set("state",req.state);

@@ -5,11 +5,11 @@ import { summaryKeys as keys } from "../db/schema.js";
 type Event = { at: number; reason: string; count: number };
 const pageSize = 30;
 
-export async function summaryActivity(id: string, issuerId: string, filter: string, before: number) {
+export async function summaryActivity(id: string, filter: string, before: number) {
   const [key] = await db.select({
     issued: keys.issuedAt, enabled: keys.externalAllowedAt,
     suspended: keys.suspendedAt, revoked: keys.revokedAt,
-  }).from(keys).where(and(eq(keys.id, id), eq(keys.issuerId, issuerId), isNotNull(keys.issuedAt)));
+  }).from(keys).where(and(eq(keys.id, id), isNotNull(keys.issuedAt)));
   if (!key) return null;
 
   const since = Date.now() - 30 * 86_400_000;

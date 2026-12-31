@@ -19,6 +19,7 @@ async function log(tx: Tx, connectionId: string, actorId: string, revision: numb
   await tx.insert(mcpActions).values({ connectionId, actorId, revision, action });
 }
 
+/** Any admin may stop one. To let it go on is up to whoever made it. */
 export async function stopMcpConnection(session: string, id: string, action: "pause" | "revoke") {
   if (!uidPattern.test(id) || (action !== "pause" && action !== "revoke")) return false;
   return db.transaction(async tx => {
@@ -27,7 +28,7 @@ export async function stopMcpConnection(session: string, id: string, action: "pa
     const [row] = await tx.update(grants).set(action === "pause"
       ? { approvedGeneration: null, revision: sql`${grants.revision} + 1` }
       : { revokedAt: sql`clock_timestamp()` })
-      .where(and(eq(grants.id, id), eq(grants.issuerId, actor), isNull(grants.revokedAt)))
+      .where(and(eq(grants.id, id), isNull(grants.revokedAt)))
       .returning({ revision: grants.revision });
     if (!row) return false;
     await log(tx, id, actor, row.revision, action);

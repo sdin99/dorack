@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 import { lstat } from "node:fs/promises";
 import { db } from "../db/index.js";
 import { nodes } from "../db/schema.js";
+import { note } from "../lib/activity.js";
 import { env } from "../lib/env.js";
 import { treeLockKey, withLock } from "../lib/locks.js";
 import type { Tx } from "../lib/software-links.js";
@@ -136,6 +137,7 @@ versionRoutes.post("/", async c => {
         ${JSON.stringify(bound)}::jsonb, ${c.get("user").id})`);
     // A new version must never inherit a previously reviewed excerpt.
     await tx.execute(sql`DELETE FROM docs.runbook_preparations WHERE runbook_uid=${draft.uid}`);
+    note(c, "book.confirm", snapshot.title, { text: "v" + (head + 1) });
     return c.json({ version: head + 1 }, 201);
   });
 });
