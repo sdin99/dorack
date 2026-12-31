@@ -194,6 +194,8 @@ assert.deepEqual(newestOf([release("agent-v9.0.0"), release("v0.9.0"), release("
   { version: "0.17.1", publishedAt: "2026-12-29T01:02:03.000Z" });
 assert.equal(newestOf([release("v1.0.0", { published_at: null }), null, 3]), null);
 assert.equal(newestOf({ message: "rate limited" }), null);
+assert.equal(newestOf([release("v1.0.0", { assets: [{ name: "compose.yaml" }, { name: "dorack-release.txt" }] })]).signed, true);
+for (const assets of [undefined, [], "dorack-release.txt", [null, { name: "update.sh" }]]) assert.equal("signed" in newestOf([release("v1.0.0", { assets })]), false);
 const asked = [], github = createServer((request, response) => {
   asked.push(request.headers);
   if (request.url === "/v0.18.0/compose.yaml") return response.end(compose("0.18.0"));

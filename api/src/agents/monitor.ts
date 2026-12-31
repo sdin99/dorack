@@ -23,6 +23,7 @@ import { heardAgain, record, recordProcesses, silent } from "../usage/runtime.js
 import { freshDisks } from "../usage/disks.js";
 import { sampleOf } from "../usage/samples.js";
 import { agentOf, clock, loadAgents, restartWait, saveAgents, stateOf, type Live } from "./store.js";
+import { advanceDorackUpdate, loadDorackUpdate } from "./dorack.js";
 import { advanceUpdates, loadUpdates } from "./updates.js";
 
 type NodeRow = typeof nodes.$inferSelect;
@@ -40,7 +41,7 @@ export function startAgentMonitor() {
   if (timer) return;
   restartWait();
   beat = clock();
-  void loadAgents().then(loadUpdates).catch(e => console.error("[agents] load failed:", e));
+  void loadAgents().then(loadUpdates).then(loadDorackUpdate).catch(e => console.error("[agents] load failed:", e));
   loopStarted("agents", EVERY_MS);
   timer = setInterval(() => void tick(), EVERY_MS);
 }
@@ -61,6 +62,7 @@ async function tick() {
   try {
     await saveAgents();
     await advanceUpdates();
+    await advanceDorackUpdate();
     if (!env.HEALTH_ENABLED) return loopDone("agents");
     const rows = await db.select().from(nodes).where(and(isNull(nodes.archivedAt),
       sql`${nodes.meta}->'probe'->>'transport' in ('agent', 'container')`));

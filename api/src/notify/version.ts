@@ -14,7 +14,10 @@ const HOUR = 60 * 60_000, EVERY = 24 * HOUR;
 export const ownVersion = isPlain(distribution.version) ? distribution.version : null;
 
 const installation = installationOf();
-const look = () => lookUp(installation === "kubernetes");
+let seen: AppRelease | null = null;
+const look = async () => seen = await lookUp(installation === "kubernetes") ?? seen;
+/** The last one that was found, also where nobody switched the daily look on. */
+export const lastFound = async () => seen ?? (await db.select({ found: notifySettings.versionFound }).from(notifySettings).where(eq(notifySettings.id, 1)))[0]?.found ?? null;
 const keep = (found: AppRelease | null, now: number) =>
   db.update(notifySettings).set({ versionCheckedAt: new Date(now), ...(found && { versionFound: found }) }).where(and(eq(notifySettings.id, 1), eq(notifySettings.versionCheck, true)));
 

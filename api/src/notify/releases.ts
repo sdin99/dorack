@@ -10,10 +10,11 @@ export const isPlain = (version: string) => /^\d{1,5}(\.\d{1,5}){2}$/.test(versi
 export function newestOf(list: unknown): AppRelease | null {
   let best: AppRelease | null = null;
   for (const one of Array.isArray(list) ? list : []) {
-    const { tag_name: tag, draft, prerelease, published_at: publishedAt } = (one ?? {}) as Record<string, unknown>;
+    const { tag_name: tag, draft, prerelease, published_at: publishedAt, assets } = (one ?? {}) as Record<string, unknown>;
     const version = typeof tag === "string" && tag.startsWith("v") ? tag.slice(1) : "";
     if (draft || prerelease || !isPlain(version) || typeof publishedAt !== "string" || Number.isNaN(Date.parse(publishedAt))) continue;
-    if (!best || newer(version, best.version)) best = { version, publishedAt: new Date(publishedAt).toISOString() };
+    if (!best || newer(version, best.version)) best = { version, publishedAt: new Date(publishedAt).toISOString(),
+      ...(Array.isArray(assets) && assets.some(file => file?.name === "dorack-release.txt") && { signed: true as const }) };
   }
   return best;
 }

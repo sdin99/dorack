@@ -24,7 +24,7 @@ const rules = ["agent-reports", "ai-view", "causes", "check-messages", "compose-
 // piped: read from standard input inside api/. server: talks to a running Dorack.
 const piped = { piped: true, database: "node_retry_test" }, summary = { piped: true, database: "summary_c1_test" };
 const database = {
-  "agent-queue": piped, "ai-monitoring": piped, "ai-nodes": piped, "disk-alerts-api": piped, "disks-api": piped,
+  "agent-queue": piped, "ai-monitoring": piped, "ai-nodes": piped, "disk-alerts-api": piped, "disks-api": piped, "dorack-update": piped,
   "health-api": piped, "history-api": piped, "incidents": piped, "process-retention": piped, "reports-api": piped,
   "access": { ...piped, server: true }, "jobs-api": { ...piped, server: true }, "node-retry": { ...piped, server: true }, "topology-history": { ...piped, server: true },
   "node-archive": { database: "node_archive_test", server: true }, "summary-keys": { database: "summary_keys_test", server: true },

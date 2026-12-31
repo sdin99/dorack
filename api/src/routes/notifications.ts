@@ -4,11 +4,15 @@
 import { randomUUID } from "node:crypto";
 import { asc, count, eq } from "drizzle-orm";
 import { Hono } from "hono";
+import { getCookie } from "hono/cookie";
+import { cannotUpdateDorack, dorackUpdateView, startDorackUpdate } from "../agents/dorack.js";
 import { db } from "../db/index.js";
 import { channels, notifySettings } from "../db/schema.js";
 import { note } from "../lib/activity.js";
+import { clearSessionCookie, SESSION_COOKIE } from "../lib/cookie.js";
 import { env } from "../lib/env.js";
 import { rateLimit } from "../lib/ratelimit.js";
+import { confirmByCode, twoFactorOf } from "../lib/two-factor.js";
 import { discordWebhook } from "../notify/discord.js";
 import { isLang, langOf } from "../lib/languages.js";
 import { testNotice } from "../notify/message.js";
@@ -297,6 +301,33 @@ notificationsRoutes.post("/version", async c => {
     console.warn("[version] could not look for a newer version:", (e as Error).message);
     return c.json({ error: "unreachable" }, 502);
   }
+});
+
+// ── Dorack, updated by the agent on the same host ──
+// The page of the version from before asks the new one, so this answer has to
+// keep its shape: own, and last with to, state and reason.
+notificationsRoutes.get("/version/update", async c => {
+  const view = await dorackUpdateView();
+  return view ? c.json(view) : c.json({ error: "starting" }, 503);
+});
+
+// It replaces what runs here, so it takes a code each time, like updating agents.
+notificationsRoutes.post("/version/update", async c => {
+  const body = await c.req.json<{ version?: unknown; code?: unknown }>().catch(() => null);
+  if (typeof body?.version !== "string" || typeof body.code !== "string") return c.json({ error: "invalid" }, 400);
+  const user = c.get("user");
+  if (!await twoFactorOf(user.id)) return c.json({ error: "two_factor_off" }, 409);
+  const { version, code } = body, why = await cannotUpdateDorack(version);
+  if (why) return c.json({ error: why }, 409);
+  const { result, left } = await confirmByCode(user.id, getCookie(c, SESSION_COOKIE)!, code);
+  if (result === "signed_out") {
+    clearSessionCookie(c);
+    return c.json({ error: result }, 401);
+  }
+  if (result !== "ok") return c.json({ error: result, left }, 403);
+  if (!await startDorackUpdate(version, user.username)) return c.json({ error: "running" }, 409);
+  note(c, "settings.dorack-update", null, { text: version });
+  return c.json({ ok: true }, 202);
 });
 
 // ── The service that notices when Dorack itself stops ──
