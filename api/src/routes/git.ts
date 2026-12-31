@@ -9,7 +9,7 @@
 import { Hono } from "hono";
 import { gitFailure, type Keep } from "../git/client.js";
 import { getGitClient } from "../git/runtime.js";
-import { getConfigSource, getDisplayConfig, isGitEnabled, loadGitConfig, saveGitConfig, type SaveablePatch } from "../git/config.js";
+import { getConfigSource, getDisplayConfig, isGitEnabled, loadGitConfig, saveGitConfig, splitRemote, type SaveablePatch } from "../git/config.js";
 import { encryptToken } from "../git/crypto.js";
 
 export const gitRoutes = new Hono();
@@ -66,6 +66,17 @@ gitRoutes.patch("/config", async (c) => {
   }
   if (body.authorName !== undefined && source.authorName !== "env") safe.authorName = body.authorName;
   if (body.authorEmail !== undefined && source.authorEmail !== "env") safe.authorEmail = body.authorEmail;
+  if (safe.remote !== undefined) {
+    const now = await getDisplayConfig(), { remote, name, password } = splitRemote(safe.remote ?? "");
+    // The form has the address without the login that may be stored in it.
+    if (safe.remote === now.remote && safe.token === undefined) delete safe.remote;
+    else if (safe.remote) {
+      safe.remote = remote;
+      const token = password ?? (safe.token || now.token ? undefined : name);
+      if (token && source.token !== "env") safe.token = encryptToken(token);
+      if (name && token !== name && source.username !== "env") safe.username = name;
+    }
+  }
   const client = await getGitClient();
   // Last chance to ask the old remote for anything. It may be gone already.
   if (safe.remote && safe.remote !== client.cfg?.remote) await client.completeHistory().catch(() => {});

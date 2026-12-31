@@ -39,6 +39,14 @@ async function readDbRow(): Promise<DbRow | null> {
   return rows[0] ?? null;
 }
 
+/** "https://name:token@host/x" is an address and a login. The login is a secret like the token, and is kept and answered like it. */
+export function splitRemote(address: string): { remote: string; name?: string; password?: string } {
+  const [all, scheme, login] = /^(https?:\/\/)([^/?#]*)@/i.exec(address) ?? [];
+  if (!all) return { remote: address };
+  const plain = (text: string) => { try { return decodeURIComponent(text); } catch { return text; } }, at = login.indexOf(":");
+  return { remote: scheme + address.slice(all.length), name: plain(at < 0 ? login : login.slice(0, at)) || undefined, password: at < 0 ? undefined : plain(login.slice(at + 1)) || undefined };
+}
+
 // Returns the effective config the GitClient should use. Returns null
 // when storage mode is "local file" (enabled=false) or when no remote
 // URL is set anywhere. The caller treats both cases as "git infra
@@ -65,12 +73,14 @@ export function resolveFields(row: DbRow | null): {
 } {
   // DB-stored token is encrypted (or legacy plaintext for rows written
   // before the encryption landed). Env-supplied tokens are always raw.
-  const dbToken = decryptToken(row?.token ?? null);
+  const token = ENV.TOKEN ?? decryptToken(row?.token ?? null);
+  const { remote, name, password } = splitRemote(ENV.REMOTE ?? row?.remote ?? "");
   return {
-    remote: ENV.REMOTE ?? row?.remote ?? "",
+    remote,
     branch: ENV.BRANCH ?? row?.branch ?? "main",
-    username: ENV.USERNAME ?? row?.username ?? undefined,
-    token: ENV.TOKEN ?? dbToken,
+    // A name alone is a token, the way GitHub takes it, unless there is one.
+    username: (password || token ? name : undefined) ?? ENV.USERNAME ?? row?.username ?? undefined,
+    token: password ?? token ?? name,
     authorName: ENV.AUTHOR_NAME ?? row?.authorName ?? undefined,
     authorEmail: ENV.AUTHOR_EMAIL ?? row?.authorEmail ?? undefined,
   };
