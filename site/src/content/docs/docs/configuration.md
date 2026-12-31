@@ -14,7 +14,7 @@ Dorack uses the default for any variable you do not set. A default of `—` mean
 | Variable | Default | Description |
 | --- | --- | --- |
 | `DORACK_AUTH_SECRET` | Random | Encryption key that protects sign-in sessions, API keys, two-factor authentication and the addresses of notification channels. Create it with `openssl rand -base64 48`. |
-| `DORACK_ADMIN_USERNAME` | `admin` | User name of the first administrator |
+| `DORACK_ADMIN_USERNAME` | `admin` | Username of the first administrator |
 | `DORACK_ADMIN_PASSWORD` | Random | Password of the first administrator. If it is empty, Dorack creates one on the first start and prints it to the log once. |
 | `DORACK_COOKIE_SECURE` | `true` | Sends the sign-in session over HTTPS only. Change it to `false` only when you open Dorack over HTTP. |
 | `DORACK_TRUSTED_PROXIES` | — | IP addresses or ranges of your reverse proxies, separated by commas. See [Reverse proxy and HTTPS](/docs/reverse-proxy/#configure-dorack). |

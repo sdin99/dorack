@@ -4,7 +4,8 @@ description: Two-factor authentication, sign-in limits, and how to get back in.
 ---
 
 Dorack signs you in with a username and a password. You can add a second step
-that asks for a code from an authenticator app.
+that asks for a code from an authenticator app. To let other people sign in, see
+[Users and roles](/docs/users/).
 
 ## Turn on two-factor authentication
 
@@ -36,9 +37,17 @@ On the sign-in screen, select **Use a recovery code**. Each one works once.
 **Settings → Account** shows how many are left. Select **Replace** to get eight
 new ones. The old codes stop working when you save the new ones.
 
+## Signed-in devices
+
+**Settings → Account** lists the devices where you are signed in, and when each
+was last used. Select **Sign out** next to a device you do not use anymore, or
+**Sign out all others**. You have to sign in again after 7 days in any case.
+
 ## Get back in
 
-If you cannot sign in, run one of these commands on the server. Both end all
+Another administrator can [create a link](/docs/users/#change-a-user) for a new
+password or turn off two-factor authentication for you. If there is none, run one
+of these commands on the server. Both end all
 sessions of the user and keep nodes, runbooks, and connections.
 
 | Lost | Command |

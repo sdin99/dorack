@@ -85,6 +85,7 @@ docker compose up -d --wait
 - [ほかのコンピューターから開く](https://dorack.dev/docs/compose/#open-from-other-computers)
 - [Windowsに入れる](https://dorack.dev/docs/compose/#install-on-windows)、[Kubernetesに入れる](https://dorack.dev/docs/kubernetes/)
 - [バックアップと更新](https://dorack.dev/docs/backup/)
+- [ほかのユーザーを追加する](https://dorack.dev/docs/users/)（管理者、編集者、閲覧のみ）。誰が何を変更したかも確認できます
 - [2要素認証を有効にする](https://dorack.dev/docs/sign-in/)、[管理者のパスワードをなくしたとき](https://dorack.dev/docs/troubleshooting/#lost-the-admin-password)
 
 Dorackはまだバージョン1.0に達していません。更新する前に[リリースノート](https://github.com/sdin99/dorack/releases)を確認してください。アプリとドキュメントは英語と韓国語で提供しており、上の画面は英語版です。

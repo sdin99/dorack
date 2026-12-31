@@ -48,6 +48,7 @@ export default defineConfig({
             'docs/kubernetes',
             'docs/reverse-proxy',
             'docs/sign-in',
+            'docs/users',
             'docs/backup',
           ],
         },
