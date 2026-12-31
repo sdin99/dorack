@@ -175,11 +175,12 @@ try {
   assert(steps.includes(3) && steps.every((step, i) => step >= 1 && step <= 4 && step > (steps[i - 1] ?? 0)), "steps: " + steps);
   await ask("8.0.0", "and not tried again the same day", "failed_before");
 
+  const rights = statSync(join(home, "compose.yaml")).mode;
   await ask(will, "a newer release is installed", "updated", 120);
   assert.equal(await runs(home), `ghcr.io/sdin99/dorack:${will} healthy`);
   const [backup] = readdirSync(join(home, "backups")).filter(name => name.endsWith("-v" + was)).reverse();
   for (const name of ["compose.yaml", ".env", "backups", "backups/" + backup, `backups/${backup}/dorack.dump`]) assert.equal(statSync(join(home, name)).uid, uid, name + " belongs to somebody else now");
-  assert.equal(statSync(join(home, "compose.yaml")).mode & 0o777, 0o644);
+  assert.equal(statSync(join(home, "compose.yaml")).mode, rights);
   ok("what is in the folder still belongs to its owner");
 
   // The power goes out while the new one starts.

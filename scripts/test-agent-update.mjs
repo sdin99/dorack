@@ -192,7 +192,9 @@ try {
     order = "0.8.0";
     given = { "dorack-agent-release.txt": ["0.8.0", "dorack-agent-release.txt"] };
     execFileSync("sh", ["-c", "rm -f " + attempts]);
-    while (!existsSync(attempts)) await sleep(20);
+    // It is written down before the program is replaced. Before that nothing would have to be finished.
+    const wanted = readFileSync(join(folder, "0.8.0", file));
+    for (const end = Date.now() + 30_000; !existsSync(attempts) || !readFileSync(program).equals(wanted); await sleep(20)) assert.ok(Date.now() < end, "the update does not begin");
     await good("systemctl", "kill", "--signal=KILL", "dorack-agent-update.service");
     order = undefined;
     assert.match(readFileSync(attempts, "utf8"), /"trying"/);
