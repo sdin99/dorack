@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { Hono, type MiddlewareHandler } from "hono";
 import { getRequestListener, serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
@@ -5,6 +7,7 @@ import { logger } from "hono/logger";
 import { cors } from "hono/cors";
 import { env } from "./lib/env.js";
 import { ensureAdminUser } from "./lib/bootstrap.js";
+import { pagePolicy } from "./lib/page-policy.js";
 import { runMigrations } from "./db/migrate.js";
 import { startCollector, stopCollector } from "./health/collector.js";
 import { startAgentMonitor, stopAgentMonitor } from "./agents/monitor.js";
@@ -43,13 +46,15 @@ import { bootstrapClone, startGitBackground, stopGitBackground } from "./git/run
 
 const app = new Hono();
 
-// Baseline security headers on every response. (CSP/HSTS are added at the
-// production static-serving layer / Traefik, not here in dev.)
+// Baseline security headers on every response. HSTS is for the reverse proxy,
+// which is where HTTPS ends.
+const policy = pagePolicy(env.STATIC_DIR ? await readFile(path.join(env.STATIC_DIR, "index.html"), "utf8").catch(() => "") : "");
 const securityHeaders: MiddlewareHandler = async (c, next) => {
   await next();
   c.header("X-Content-Type-Options", "nosniff");
   c.header("X-Frame-Options", "DENY");
   c.header("Referrer-Policy", "no-referrer");
+  if (!c.res.headers.has("Content-Security-Policy")) c.header("Content-Security-Policy", policy);
 };
 app.use("*", securityHeaders);
 app.use("*", summaryApi);

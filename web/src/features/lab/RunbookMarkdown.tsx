@@ -13,6 +13,7 @@ import remarkDirectiveLib from "remark-directive";
 import rehypeHighlightLib from "rehype-highlight";
 import rehypeRawLib from "rehype-raw";
 import { MermaidBlock } from "@/components/MermaidBlock";
+import { rehypeSafe } from "./runbook-html";
 
 function preprocessMentions(md: string): string {
   return md.replace(/\[\[(?:(node|runbook):)?([\w/-]+)\]\]/g, (_, kind: string, id: string) => {
@@ -106,8 +107,8 @@ function resolveAttachmentUrl(url: string | undefined): string | undefined {
 // reparse on every parent rerender (inventory poll, SSE ping, …) and
 // blink every `<img>` while it re-fetches.
 const REMARK_PLUGINS: any[] = [remarkGfmLib, remarkDirectiveLib, remarkAdmonitions];
-// Resolve raw HTML before highlighting fenced blocks.
-const REHYPE_PLUGINS: any[] = [rehypeRawLib, [rehypeHighlightLib, { detect: true, ignoreMissing: true }]];
+// Resolve raw HTML and clean it before highlighting fenced blocks.
+const REHYPE_PLUGINS: any[] = [rehypeRawLib, rehypeSafe, [rehypeHighlightLib, { detect: true, ignoreMissing: true }]];
 
 function CodeBlock({ lang, children }: { lang: string; children: ReactNode }) {
   const { t } = useTranslation();

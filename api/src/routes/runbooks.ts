@@ -11,6 +11,7 @@ import { db } from "../db/index.js";
 import { runbooks } from "../db/schema.js";
 import { env } from "../lib/env.js";
 import { withLock, treeLockKey } from "../lib/locks.js";
+import { filePolicy } from "../lib/page-policy.js";
 import { titleSlug } from "../lib/slug.js";
 
 // Working-tree gate shared with GitClient (see lib/locks.ts for the lock
@@ -104,8 +105,10 @@ runbooksRoutes.get("/:id/attachments/:name", async (c) => {
     // accidentally hold a reference to Node's pooled Buffer slab.
     const ab = new ArrayBuffer(body.byteLength);
     new Uint8Array(ab).set(body);
+    const type = contentTypeForName(c.req.param("name"));
     return c.body(new Uint8Array(ab), 200, {
-      "content-type": contentTypeForName(c.req.param("name")),
+      "content-type": type,
+      "content-security-policy": filePolicy(type),
       "content-length": String(size),
       // Inline so images render in the preview; the browser still lets
       // the user "save as" via the link's context menu.
