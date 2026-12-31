@@ -58,6 +58,15 @@ note() { echo "$*" >$STATE.next && mv -f $STATE.next $STATE && hand_over $STATE 
 # a shell would run what else is in there.
 number() { case $1 in '' | *[!0-9]* | 0?* | ???????????????*) return 1 ;; esac; }
 
+# A registry does not always answer the first time.
+get() {
+  for pause in 2 5; do
+    docker pull -q "$1" >/dev/null 2>>"$log" && return 0
+    sleep $pause
+  done
+  docker pull -q "$1" >/dev/null
+}
+
 # In one step, so that there always is a whole file, with the rights it had.
 replace_file() {
   cp -p compose.yaml .compose.yaml.next && cat "$1" >.compose.yaml.next && mv -f .compose.yaml.next compose.yaml && sync
@@ -224,7 +233,7 @@ main() {
   say "Dorack $now → $VERSION"
   say "[1/4] Getting $VERSION"
   for image in $(images_in "$new" | sort -u); do
-    docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image" >/dev/null || fail "the new version could not be downloaded. Nothing was changed" 6
+    docker image inspect "$image" >/dev/null 2>&1 || get "$image" || fail "the new version could not be downloaded. Nothing was changed" 6
   done
   docker compose up -d --wait postgres >>"$log" 2>&1 || fail "the database does not start. Nothing was changed. See: docker compose logs postgres"
   # The backup, and room to put it back.

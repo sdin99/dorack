@@ -227,7 +227,10 @@ const cases = {
     assert(!existsSync(join(it.dir, "taken")), "what the database says was run");
     it.instead("");
     const missing = next.replace(/(sdin99\/dorack:[\d.]+@sha256:)[0-9a-f]{64}/, "$1" + "0".repeat(64));
+    it.instead("docker", "pull*", "echo >>pulls");
     await refused(/could not be downloaded/, () => it.update(missing), 6);
+    assert.equal(it.read("pulls"), "\n\n\n", "it asks a registry three times");
+    it.instead("");
     // A folder with the same files that Dorack does not run from, as with Portainer.
     const other = new Install("refuses", 90);
     for (const name of ["compose.yaml", ".env"]) other.write(name, it.read(name));
