@@ -217,6 +217,17 @@ test.describe("runbooks", () => {
     expect((await fetched.json()).markdown).toContain("stop consumers");
   });
 
+  test("a Korean title gives a file name that can be read, and each its own", async ({ page }) => {
+    for (const id of ["sajin-baegeop-bogwon", "sajin-baegeop-bogwon-2"]) {
+      await page.goto("/runbooks");
+      await page.getByTestId("runbook-new").first().click();
+      await page.getByTestId("runbook-title").fill("사진 백업 복원");
+      await page.getByTestId("runbook-create").click();
+      await expect(page.locator(".cm-content")).toBeVisible();
+      expect((await page.request.get("/api/runbooks/" + id)).ok(), id).toBe(true);
+    }
+  });
+
   test("library filters and scroll survive reading and editing without writing on read", async ({ page }, info) => {
     let writes = 0;
     const docs = Array.from({ length: 32 }, (_, i) => ({

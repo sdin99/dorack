@@ -80,7 +80,8 @@ the node. The install command then opens right away, so continue with step 3.
 2. Turn on **Enable check** and keep **Agent** as the check method.
 3. Select the **Operating system** of the target server.
 4. Check **Dorack server URL**. The target server must be able to reach this
-   address, so a local address such as `localhost` does not work.
+   address. A local address such as `http://localhost:18301` works only if you
+   install the agent on the server that runs Dorack.
 5. Choose what the agent may do. Your choice is visible in the command, and after
    the installation it can only be changed on the server.
    - **Collect Docker container information** (Linux): see

@@ -40,7 +40,7 @@ const impact = () => call("nodes/archive/preview", "POST", { ids: [a.id] });
 const before = await impact();
 await preview(plan, 403, { ...session, origin: "https://example.com" });
 await preview(plan, 403, { cookie: session.cookie, origin });
-await preview(plan, 403, { ...session, authorization: "Basic invalid" });
+await preview(plan, 401, { ...session, authorization: "Basic invalid" });
 await preview(plan, 401, ui);
 for (const override of [
   { scope: "write" }, { expiresAt: null }, { expiresAt: new Date(0).toISOString() },
@@ -67,15 +67,16 @@ assert.ok(!Object.keys(saved).some(field => /hash|key|preview/i.test(field)));
 assert.deepEqual(await call(root + "/" + id + "/preview"), summary);
 await call("inventory", "GET", undefined, 401, { authorization: "Bearer " + key });
 await call(root, "GET", undefined, 401, { ...session, authorization: "Bearer " + key });
-const legacy = await call("keys", "POST", { name: prefix, scope: "write" }, 201);
+// General keys are retired: none can be made, and an old one opens nothing.
+assert.equal((await request("keys", "POST", { name: prefix, scope: "write" }, session)).status, 404);
+const legacy = "Bearer dorack_key_" + randomUUID();
 const bell = root + "/tls-notice";
 await call(bell, "GET", undefined, 401, ui);
 await call(bell, "GET", undefined, 401, { ...ui, authorization: "Bearer " + key });
-await call(bell, "GET", undefined, 403, { ...ui, authorization: "Bearer " + legacy.key });
+await call(bell, "GET", undefined, 401, { ...ui, authorization: legacy });
 await call(bell, "GET", undefined, 403, { ...session, origin: "https://example.com" });
 await call(bell, "GET", undefined, 403, { cookie: session.cookie });
-await preview(plan, 403, { ...ui, authorization: "Bearer " + legacy.key });
-await call("keys/" + legacy.id, "DELETE");
+await preview(plan, 401, { ...ui, authorization: legacy });
 const pending = await preview();
 assert.equal(pending.overlap, true);
 const soon = { ...plan, expiresAt: new Date(Date.now() + 2500).toISOString() };

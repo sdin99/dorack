@@ -1,6 +1,6 @@
 # End-to-end: a real browser against a real build against a real Postgres.
 #
-# Separate from ci.yml because it is the only job here that needs a database
+# Separate from ci.yml because it is the only job here that needs a browser
 # and a built bundle, and because its failures mean something different: ci
 # says the code is consistent, this says a person can still use it. The three
 # UI faults found by hand in v0.1.4 all passed ci.
@@ -43,26 +43,6 @@ jobs:
           pnpm build
           # tsc does not emit .sql; the server applies these on boot.
           cp -r api/src/db/migrations api/dist/db/migrations
-
-      # Keep the browser's database clean. These checks hold locks, simulate
-      # an agent restart and exercise the upgrade from old process snapshots.
-      - name: Agent queue and process retention
-        working-directory: api
-        env:
-          POSTGRES_HOST: 127.0.0.1
-          POSTGRES_PORT: "5432"
-          POSTGRES_DB: node_retry_test
-          POSTGRES_USERNAME: dorack
-          POSTGRES_PASSWORD: dorack-ci-not-a-secret
-          DORACK_HEALTH_ENABLED: "false"
-        run: |
-          docker exec "${{ job.services.postgres.id }}" createdb -U dorack "$POSTGRES_DB"
-          export DORACK_AUTH_SECRET="$(openssl rand -hex 32)"
-          node dist/db/migrate.js
-          for suite in agent-queue process-retention history-api disks-api reports-api ai-monitoring; do
-            node --input-type=module < "../scripts/test-$suite.mjs"
-          done
-          node ../scripts/test-ai-view.mjs
 
       - name: Install e2e deps and a browser
         working-directory: e2e

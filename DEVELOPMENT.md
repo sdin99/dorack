@@ -44,6 +44,32 @@ The API creates the tables on start. On a database without users it also creates
 user exists, that setting does nothing. [`api/.env.example`](api/.env.example) lists
 the settings.
 
+## Run the tests
+
+Most tests are plain scripts in [`scripts/`](scripts) that need no browser. The first
+group takes a few seconds:
+
+```sh
+pnpm build
+node scripts/run-tests.mjs rules
+```
+
+The second group takes about a minute and needs an empty PostgreSQL. It creates and drops
+databases there, so never give it the server of an installation. The tests only run on a
+server called `postgres`:
+
+```sh
+echo "127.0.0.1 postgres" | sudo tee -a /etc/hosts
+docker run -d --rm --name dorack-tests \
+  -e POSTGRES_USER=lab -e POSTGRES_PASSWORD=lab -p 127.0.0.1:5433:5432 postgres:17
+POSTGRES_HOST=postgres POSTGRES_PORT=5433 POSTGRES_USERNAME=lab POSTGRES_PASSWORD=lab \
+  node scripts/run-tests.mjs database
+docker stop dorack-tests
+```
+
+A new `scripts/test-….mjs` has to be in one of the lists in
+[`scripts/run-tests.mjs`](scripts/run-tests.mjs). The browser tests are in [`e2e/`](e2e).
+
 ## Build and run the image
 
 `compose.test.yaml` builds the image from the checkout and runs it with its own

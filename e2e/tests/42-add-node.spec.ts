@@ -123,6 +123,36 @@ test("adding a server leads to its install command, and closing that to the new 
     await expect(page.locator(".sheet-head-name")).toHaveText(id + "-b");
     await page.waitForTimeout(500);
     await expect(panel).toHaveCount(0);
+
+    // An agent goes onto a server. In a container it has to be asked for.
+    await plus(page, id, isMobile);
+    await form(page).getByRole("radio", { name: "컨테이너" }).check();
+    const connect = form(page).getByRole("checkbox", { name: /추가 후 에이전트 연결/ });
+    await expect(connect).not.toBeChecked();
+    await expect(submit).toHaveText("노드 추가");
+    await form(page).getByRole("radio", { name: "가상 머신" }).check();
+    await expect(connect).toBeChecked();
+    await connect.uncheck();
+    await form(page).getByRole("radio", { name: "컨테이너" }).check();
+    await connect.check();
+    await expect(submit).toHaveText("추가하고 에이전트 연결");
+    await page.keyboard.press("Escape");
+    await page.getByTestId("create-discard").click();
+
+    // A port that nobody has typed yet is not called wrong.
+    await page.goto("/?node=" + id + "-b");
+    await page.locator(".sheet-tabs [data-tab=\"monitor\"]").waitFor();
+    if (await page.locator(".sheet-expand").isVisible()) await page.locator(".sheet-expand").click();
+    await page.locator('.sheet-tabs [data-tab="monitor"]').click();
+    await page.locator("[data-check=\"infra\"]").click();
+    await panel.getByRole("switch", { name: "상태 검사 사용" }).click();
+    await panel.getByRole("combobox", { name: "검사 방식" }).click();
+    await page.getByRole("option", { name: "TCP", exact: true }).click();
+    const wrong = panel.getByText("주소와 포트 또는 응답 코드가 올바른지 확인해 주세요.");
+    await expect(wrong).toBeVisible();
+    await expect(wrong).not.toHaveClass(/error/);
+    await panel.getByLabel("포트", { exact: true }).fill("99999");
+    await expect(wrong).toHaveClass(/error/);
   } finally {
     for (const one of made) await api.delete("/api/nodes/" + one);
   }

@@ -120,6 +120,17 @@ try {
   assert.equal((await post(renewed))[0], 429);
   assert.equal(await db.$count(jobRuns), 0);
 
+  // ── Tried a minute before its time, and then it does run ──
+  const tried = await make(nas, "사진 백업"), dues = async () => (await call(`/${tried.id}/runs`)).runs.map(run => [run.state, run.dueAt]);
+  await tried.say(ok, at(0, "01:59"));
+  assert.deepEqual(await dues(), [["ok", at(0, "02:00")]]);
+  await tried.say(fail(1), at(0, "01:59") + 30_000);
+  await tried.say(fail(1), at(0, "02:00") + 1000);
+  assert.deepEqual(await dues(), [["failed", at(0, "02:00")], ["failed", null], ["ok", null]]);
+  assert.deepEqual([(await viewOf(tried.id)).state, (await viewOf(tried.id)).nextAt], ["failed", at(1, "02:00")]);
+  await call("/" + tried.id, 200, "DELETE");
+  await db.delete(events).where(eq(events.checkKey, "job:" + tried.id));
+
   // ── From day to day ──
   const renew = await make(nas, "인증서 갱신");
   await renew.say(ok, at(0, "02:06"));

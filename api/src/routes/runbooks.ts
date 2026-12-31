@@ -11,6 +11,7 @@ import { db } from "../db/index.js";
 import { runbooks } from "../db/schema.js";
 import { env } from "../lib/env.js";
 import { withLock, treeLockKey } from "../lib/locks.js";
+import { titleSlug } from "../lib/slug.js";
 
 // Working-tree gate shared with GitClient (see lib/locks.ts for the lock
 // ordering contract). Every file write below takes runbook:<id> first, then
@@ -140,15 +141,6 @@ runbooksRoutes.get("/:id", async (c) => {
   return c.json(row);
 });
 
-function slugify(s: string): string {
-  return s.toLowerCase()
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 80) || "untitled";
-}
-
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,79}$/;
 
 // Merge any patch-supplied meta keys over the current row's meta, preserving
@@ -163,7 +155,7 @@ runbooksRoutes.post("/", async (c) => {
   if (!body.title || typeof body.title !== "string") {
     return c.json({ error: "title required" }, 400);
   }
-  const base = slugify(body.title);
+  const base = titleSlug(body.title);
   const fields: Omit<RunbookRow, "id"> = {
     title: body.title.trim(),
     category: (body.category ?? "task") as RunbookRow["category"],

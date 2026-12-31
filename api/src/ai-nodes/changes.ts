@@ -260,7 +260,7 @@ export async function carryOut(tx: Tx, rows: Row[]) {
     const above = place ? await nodeOf(tx, place) : null;
     if (above === undefined) throw new Outdated(row.name);
     const taken = new Set((await tx.select({ id: nodes.id }).from(nodes)).map(one => one.id));
-    const [node] = await tx.insert(nodes).values({ id: uniqueSlug(slugify(name).slice(0, 100) || "node", taken), name, type, parentId: above?.id ?? null, tags, status: "unknown", meta: ip ? { manual: { ip } } : {} }).returning({ uid: nodes.uid });
+    const [node] = await tx.insert(nodes).values({ id: uniqueSlug(slugify(name) || "node", taken), name, type, parentId: above?.id ?? null, tags, status: "unknown", meta: ip ? { manual: { ip } } : {} }).returning({ uid: nodes.uid });
     made.set(key(row, row.position), node.uid);
     await done(tx, row, sql`, node_uid=${node.uid}, name=${name}, change=${JSON.stringify({ ...row.change, parent: place, parentAt: undefined, place: undefined })}::jsonb`);
   };

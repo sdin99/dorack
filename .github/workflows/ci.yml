@@ -37,33 +37,10 @@ jobs:
       - run: pnpm build
       - run: node scripts/check-licensing.mjs --built
 
-      # Building is not running. tsc emits ESM that keeps import specifiers
-      # verbatim, so `from "../lib/env"` compiles fine and then dies under
-      # plain node with ERR_MODULE_NOT_FOUND — tsx papers over it in dev, and
-      # the first place it showed up was a CrashLoopBackOff in the cluster.
-      # Load the built entrypoint for real and fail on resolution errors.
-      - name: validator tests
-        run: node scripts/test-validate.mjs
-
       # The app loads only the chosen language, so a text that is missing there
       # has nothing to fall back on.
       - name: languages are complete
         run: node scripts/check-locales.mjs
-
-      # What a report may contain, and when silence counts as a failure.
-      - name: agent report rules
-        run: node scripts/test-agent-reports.mjs
-
-      # What the check says about each state of a database cluster.
-      - name: database cluster rules
-        run: node scripts/test-database-clusters.mjs
-
-      # Who a request is counted against, authenticator codes and recovery codes.
-      - name: sign-in rules
-        run: node scripts/test-sign-in.mjs
-
-      - name: settings from before the rename stop the server
-        run: node scripts/test-renamed-settings.mjs
 
       # The install command in the app and the docs names one agent release.
       - name: agent version is the same everywhere
@@ -79,6 +56,11 @@ jobs:
       # succeeded forty minutes earlier — the kind of thing a fixture agrees
       # with the code about, because I would have written both.
 
+      # Building is not running. tsc emits ESM that keeps import specifiers
+      # verbatim, so `from "../lib/env"` compiles fine and then dies under
+      # plain node with ERR_MODULE_NOT_FOUND — tsx papers over it in dev, and
+      # the first place it showed up was a CrashLoopBackOff in the cluster.
+      # Load the built entrypoint for real and fail on resolution errors.
       - name: built api resolves under node
         working-directory: api
         env:
@@ -94,6 +76,46 @@ jobs:
           });
           setTimeout(() => { console.log('import chain resolved'); process.exit(0); }, 20000);
           "
+
+  # Everything that can be tested without a browser: who is told of what and
+  # when, what is kept and for how long, and what an AI connection may do. The
+  # lists are in the script, which also fails when a test is in none of them.
+  tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+        env:
+          POSTGRES_USER: lab
+          POSTGRES_PASSWORD: dorack-ci-not-a-secret
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U lab"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --dir api build
+
+      - name: rules
+        run: node scripts/run-tests.mjs rules
+
+      # The tests refuse a database server with any other name, so that nobody
+      # points them at an installation.
+      - name: database
+        env:
+          POSTGRES_HOST: postgres
+          POSTGRES_USERNAME: lab
+          POSTGRES_PASSWORD: dorack-ci-not-a-secret
+        run: |
+          echo "127.0.0.1 postgres" | sudo tee -a /etc/hosts
+          node scripts/run-tests.mjs database
 
   # The docs deploy on push to main — Cloudflare Pages is wired to the repo,
   # with no workflow of its own. So a docs commit is a publish, and a broken

@@ -54,6 +54,8 @@ docker compose up -d --wait
 ```
 
 `http://192.0.2.10:18301`로 접속합니다. `localhost`로는 SSH 연결을 사용해도 더 이상 열리지 않습니다.
+같은 서버의 에이전트와 정기 작업이 `localhost` 주소를 사용하고 있었다면, 에이전트를
+[다시 연결](/ko/docs/agent/#에이전트-설치)하고 정기 작업의 명령에 있는 주소를 바꿉니다.
 포트는 `DORACK_BIND_PORT`로 바꿉니다.
 
 :::caution
@@ -85,6 +87,30 @@ docker compose up -d --wait
 
 `>> .env`는 사용하지 않습니다. Windows PowerShell 5.1은 UTF-16으로 저장하므로 Docker가 파일을
 읽지 못합니다. [백업과 복원](/ko/docs/backup/) 명령은 WSL 터미널에서 실행합니다.
+
+## Portainer에 설치
+
+Docker Standalone 환경에서 사용합니다.
+
+1. 서버에서 [빠른 시작](/ko/docs/#1-설치)의 명령을 세 번째 줄까지 실행해 `compose.yaml`과 `.env`를
+   만듭니다.
+2. Portainer에서 **Stacks → Add stack**을 누르고 이름에 `dorack`을 입력합니다.
+3. **Web editor**에 `compose.yaml`의 내용을 붙여넣습니다.
+4. **Environment variables**에서 **Advanced mode**를 누르고 `.env`의 내용을 붙여넣습니다. 맨 아래에
+   다음 줄을 추가합니다.
+
+   ```bash
+   DORACK_ENV_FILE=stack.env
+   ```
+
+5. **Deploy the stack**을 누르고 [로그인](/ko/docs/#2-로그인)합니다.
+
+설정을 바꿀 때는 스택의 **Editor** 탭에서 환경 변수를 고치고 **Update the stack**을 누릅니다. 업데이트할
+때는 같은 곳의 내용을 새 릴리스의 `compose.yaml`로 바꿉니다.
+
+[백업과 복원](/ko/docs/backup/) 명령은 1번에서 만든 폴더에서 실행합니다. 스택 이름이 `dorack`이어야
+합니다. 복원할 때는 폴더의 파일을 사용하므로, Portainer에서 바꾼 내용은 폴더의 `.env`와
+`compose.yaml`에도 적용해 둡니다.
 
 ## 제거
 

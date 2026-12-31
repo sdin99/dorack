@@ -3,7 +3,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { and, desc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { events, jobDeliveries, jobRuns, jobs, nodes } from "../db/schema.js";
 import { emitEvent } from "../events.js";
@@ -33,6 +33,8 @@ const same = (a: Date | null, b: number | null) => time(a) === b;
 
 const latestOf = async (tx: Tx, jobId: string): Promise<RunRow | undefined> => (await tx.select().from(jobRuns).where(eq(jobRuns.jobId, jobId)).orderBy(desc(jobRuns.position)).limit(1))[0];
 const troubleOf = async (tx: Tx, jobId: string): Promise<RunRow | undefined> => (await tx.select().from(jobRuns).where(and(eq(jobRuns.jobId, jobId), inArray(jobRuns.trouble, ["held", "open"]))))[0];
+/** The latest one that was due, and not one by hand. */
+const dueOf = async (tx: Tx, jobId: string): Promise<RunRow | undefined> => (await tx.select().from(jobRuns).where(and(eq(jobRuns.jobId, jobId), isNotNull(jobRuns.dueAt))).orderBy(desc(jobRuns.position)).limit(1))[0];
 type Lab = Pick<typeof nodes.$inferSelect, "uid" | "name" | "meta" | "archivedAt">;
 const nodeOf = async (tx: Tx, uid: string): Promise<Lab> => (await tx.select({ uid: nodes.uid, name: nodes.name, meta: nodes.meta, archivedAt: nodes.archivedAt }).from(nodes).where(eq(nodes.uid, uid)))[0];
 
@@ -81,9 +83,10 @@ export async function heard(hash: string, signal: Signal, now = Date.now(), watc
     if (!job) return false;
     const node = await nodeOf(tx, job.nodeUid);
     if (node.archivedAt) return false;
-    const last = await latestOf(tx, job.id), got = receive(ruled(job), last ? ran(last) : null, signal, now);
+    const last = await latestOf(tx, job.id), due = await dueOf(tx, job.id), got = receive(ruled(job), last ? ran(last) : null, signal, now, due ? ran(due) : null);
     if (!got) return true;
     if (got.left) await tx.update(jobRuns).set({ state: "missed", deadlineAt: null }).where(eq(jobRuns.id, last!.id));
+    if (got.freed) await tx.update(jobRuns).set({ dueAt: null }).where(eq(jobRuns.id, due!.id));
     const [run] = got.same ? await tx.update(jobRuns).set(saved(got.run)).where(eq(jobRuns.id, last!.id)).returning() : await tx.insert(jobRuns).values({ jobId: job.id, ...saved(got.run) }).returning();
     if (!job.firstAt || !same(job.nextAt, got.nextAt)) await tx.update(jobs).set({ firstAt: job.firstAt ?? new Date(now), nextAt: date(got.nextAt) }).where(eq(jobs.id, job.id));
     if (run.state === "ok") await close(tx, job.id, now);

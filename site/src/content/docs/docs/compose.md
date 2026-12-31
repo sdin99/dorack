@@ -55,7 +55,9 @@ docker compose up -d --wait
 ```
 
 Open `http://192.0.2.10:18301`. The `localhost` address stops working, also
-over SSH. To change the port, set `DORACK_BIND_PORT`.
+over SSH. If an agent or a scheduled job on this server used it,
+[connect the agent again](/docs/agent/#install-the-agent) and change the address
+in the command of the job. To change the port, set `DORACK_BIND_PORT`.
 
 :::caution
 HTTP does not encrypt your password or session. Do not expose this address to
@@ -88,6 +90,32 @@ docker compose up -d --wait
 Do not use `>> .env`. Windows PowerShell 5.1 saves the file as UTF-16, which
 Docker cannot read. Run the [backup and restore](/docs/backup/) commands in a
 WSL terminal.
+
+## Install with Portainer
+
+This works in a Docker Standalone environment.
+
+1. On the server, run the first three commands of the
+   [quick start](/docs/#1-install) to create `compose.yaml` and `.env`.
+2. In Portainer, select **Stacks → Add stack** and enter `dorack` as the name.
+3. Paste the contents of `compose.yaml` into the **Web editor**.
+4. Under **Environment variables**, select **Advanced mode** and paste the
+   contents of `.env`. Add this line at the end:
+
+   ```bash
+   DORACK_ENV_FILE=stack.env
+   ```
+
+5. Select **Deploy the stack**, then [sign in](/docs/#2-sign-in).
+
+To change settings, edit the environment variables in the **Editor** tab of the
+stack and select **Update the stack**. To update Dorack, replace the contents of
+the editor with the `compose.yaml` of the new release.
+
+Run the [backup and restore](/docs/backup/) commands in the folder from step 1.
+They need the stack to be named `dorack`. A restore uses the files in that
+folder, so make the changes from Portainer in its `.env` and `compose.yaml`
+too.
 
 ## Remove Dorack
 

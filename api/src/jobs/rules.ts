@@ -23,6 +23,8 @@ export interface Received {
   same: boolean;
   /** The last run began, and this is already the next one. */
   left: boolean;
+  /** The one that came early was by hand, and this is the one that was due. */
+  freed: boolean;
   nextAt: number | null;
 }
 
@@ -40,21 +42,28 @@ function claim({ schedule, zone, grace, setAt, firstAt, nextAt, paused }: Job, n
   return { dueAt, nextAt: dueAfter(schedule, zone, dueAt) };
 }
 
-/** Null for one that was heard already. */
-export function receive(job: Job, last: Run | null, signal: Signal, now: number): Received | null {
+/** Whether it came to an end before it was due. */
+export const early = (run: Run) => run.dueAt !== null && run.endedAt !== null && run.endedAt < run.dueAt;
+
+/** `due` is the latest run that was one of the schedule. Null for a signal that was heard already. */
+export function receive(job: Job, last: Run | null, signal: Signal, now: number, due: Run | null = null): Received | null {
   const running = last?.state === "running" ? last : null, span = job.schedule.every === "span", limit = job.grace * MINUTE;
+  // Somebody tried the job a minute before its time, and now the server does it.
+  const freed = !span && !job.paused && !!due && early(due) && !waits(last) && now >= due.dueAt! && now <= due.dueAt! + limit;
+  const claimed = () => { const own = claim(job, now); return own.dueAt === null && freed ? { dueAt: due!.dueAt, nextAt: own.nextAt, freed } : { ...own, freed: false }; };
   if (signal === "start") {
-    const { dueAt, nextAt } = claim(job, now), run: Run = { dueAt, deadlineAt: (dueAt !== null && !span ? dueAt : now) + limit, startedAt: now, endedAt: null, state: "running", code: null };
-    if (dueAt === null && running) return { run: { ...running, startedAt: now, deadlineAt: running.dueAt !== null && !span ? running.deadlineAt : now + limit }, same: true, left: false, nextAt };
-    if (dueAt === null && waits(last)) return { run: { ...run, dueAt: last!.dueAt }, same: true, left: false, nextAt };
-    return { run, same: false, left: !!running, nextAt };
+    const { dueAt, nextAt, freed } = claimed(), run: Run = { dueAt, deadlineAt: (dueAt !== null && !span ? dueAt : now) + limit, startedAt: now, endedAt: null, state: "running", code: null };
+    if (dueAt === null && running) return { run: { ...running, startedAt: now, deadlineAt: running.dueAt !== null && !span ? running.deadlineAt : now + limit }, same: true, left: false, freed, nextAt };
+    if (dueAt === null && waits(last)) return { run: { ...run, dueAt: last!.dueAt }, same: true, left: false, freed, nextAt };
+    return { run, same: false, left: !!running, freed, nextAt };
   }
   const state = signal.ok ? "ok" as const : "failed" as const, end = { state, code: signal.code, endedAt: now, deadlineAt: null }, after = span && !job.paused ? now + (job.schedule as { minutes: number }).minutes * MINUTE : null;
-  if (running) return { run: { ...running, ...end }, same: true, left: false, nextAt: after ?? job.nextAt };
-  if (last?.endedAt != null && last.state === state && last.code === signal.code && now - last.endedAt < REPEAT) return null;
-  const { dueAt, nextAt } = claim(job, now);
-  if (dueAt === null && waits(last)) return { run: { ...last!, ...end }, same: true, left: false, nextAt: after ?? nextAt };
-  return { run: { dueAt, startedAt: null, ...end }, same: false, left: false, nextAt: after ?? nextAt };
+  if (running) return { run: { ...running, ...end }, same: true, left: false, freed: false, nextAt: after ?? job.nextAt };
+  const { dueAt, nextAt, freed: other } = claimed();
+  // One that has a time of its own is no repetition, even if the result is the same.
+  if ((dueAt === null || dueAt === last?.dueAt && !other) && last?.endedAt != null && last.state === state && last.code === signal.code && now - last.endedAt < REPEAT) return null;
+  if (dueAt === null && waits(last)) return { run: { ...last!, ...end }, same: true, left: false, freed: false, nextAt: after ?? nextAt };
+  return { run: { dueAt, startedAt: null, ...end }, same: false, left: false, freed: other, nextAt: after ?? nextAt };
 }
 
 export interface Wait {

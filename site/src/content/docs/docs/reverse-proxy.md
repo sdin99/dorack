@@ -39,6 +39,10 @@ volumes:
 
 ### Domains on an internal network
 
+First, point the domain to the internal IP address of the server. Add it to the
+DNS settings of your router, or to an internal DNS server such as AdGuard Home or
+Pi-hole.
+
 A domain that the internet cannot reach does not get a public certificate. Add
 `--internal-certs` to the end of `command`, and Caddy creates its own. After
 Caddy starts, copy its root certificate and add it as a trusted certificate on

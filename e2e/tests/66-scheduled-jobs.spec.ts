@@ -175,6 +175,27 @@ test.describe("scheduled jobs", () => {
   });
 });
 
+test.describe("in another time zone", () => {
+  test.use({ timezoneId: "Asia/Seoul" });
+  test("a run right before its time is not shown at a time that is still to come", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("dorack-lang", "en"));
+    await login(page);
+    const one = await node(page), midnight = new Date().setUTCHours(0, 0, 0, 0), at = (hour: number, minute = 0) => midnight - 24 * HOUR + hour * HOUR + minute * MIN;
+    const job = { id: "00000000-0000-4000-8000-000000000001", nodeUid: one.uid, nodeId: one.id, nodeName: one.id, name: "Backup", schedule: { every: "day", at: "03:00" }, zone: "UTC", grace: 60, code: null, took: null, state: "ok", at: at(2, 59), dueAt: at(3), doneAt: at(2, 59), nextAt: at(27), troubleSince: null };
+    await page.route("**/api/jobs", route => route.fulfill({ json: { enabled: true, jobs: [job] } }));
+    await page.route("**/api/jobs/*/runs", route => route.fulfill({ json: { runs: [{ id: "b", dueAt: at(3), startedAt: null, endedAt: at(2, 59), state: "ok", code: 0 }, { id: "a", dueAt: at(-21), startedAt: null, endedAt: at(-21, 6), state: "ok", code: 0 }] } }));
+    await page.goto(`/?node=${one.id}&job=${job.id}`);
+    const runs = panel(page).getByTestId("job-runs").getByRole("listitem");
+    await expect(runs.first()).toContainText("11:59");
+    await expect(runs.last()).toContainText("12:00");
+    await expect(panel(page)).toContainText(/12:00 \(in your time zone\)/);
+    await act(page, "Change settings");
+    await expect(panel(page).getByRole("status").first()).toContainText(/^Next: .*12:00.* \(in your time zone\)$/);
+    await pick(page, "job-zone", "Asia/Seoul");
+    await expect(panel(page).getByRole("status").first()).toContainText(/^Next: .*03:00[^(]*$/);
+  });
+});
+
 test("the windows of a job have room for longer words", async ({ page }) => {
   await openLonger(page);
   const one = await node(page);

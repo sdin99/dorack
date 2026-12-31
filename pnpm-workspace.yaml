@@ -1,3 +1,6 @@
 packages:
   - "web"
   - "api"
+
+# Lets "pnpm deploy" in the Dockerfile follow the lock file.
+injectWorkspacePackages: true

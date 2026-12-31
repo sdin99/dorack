@@ -2,6 +2,7 @@
 import { useTranslation } from "react-i18next";
 import type { Job, JobRun, Schedule } from "@/lib/data-source/api";
 import { useWhen } from "@/features/monitoring/parts";
+import { myZone } from "./data";
 
 const DAY = 86_400_000, FAR = 300;
 export const toneOf = (state: Job["state"] | JobRun["state"]) => ({ ok: "ok", failed: "err", missed: "warn", paused: "maintenance", maintenance: "maintenance" } as Record<string, string>)[state] ?? "waiting";
@@ -14,6 +15,8 @@ export function useJobText() {
     return (Math.abs(days) < 2 ? new Intl.RelativeTimeFormat(lang, { numeric: "auto" }).format(days, "day")
       : new Date(at).toLocaleDateString(lang, { month: "long", day: "numeric", ...(Math.abs(days) > FAR && { year: "numeric" }) })) + " " + clock(at);
   }
+  /** When it is due. The clock here may not be the one of the server. */
+  const next = (times: number[], zone: string | null) => { const text = times.map(when).join(", "); return zone && zone !== myZone() ? t("jobs.here", { times: text }) : text; };
   const length = (ms: number) => ms < 60_000 ? new Intl.NumberFormat(lang, { style: "unit", unit: "second", unitDisplay: "long" }).format(Math.max(1, Math.round(ms / 1000))) : lasted(ms);
   // The fourth of January 2026 is a Sunday.
   const weekday = (day: number) => new Date(Date.UTC(2026, 0, 4 + day)).toLocaleDateString(lang, { weekday: "long", timeZone: "UTC" });
@@ -40,5 +43,5 @@ export function useJobText() {
   /** What people have to know about one that went wrong. What is kept must not say "today". */
   const trouble = ({ state, code: value, dueAt, grace: minutes }: Pick<Job, "state" | "code" | "dueAt" | "grace">, say = when) =>
     state === "failed" ? code(value) : dueAt === null ? "" : t("jobs.silent", { due: say(dueAt), time: lasted(minutes * 60_000) });
-  return { when, length, weekday, schedule, grace, state, code, brief, trouble };
+  return { when, next, length, weekday, schedule, grace, state, code, brief, trouble };
 }
