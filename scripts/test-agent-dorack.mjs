@@ -170,7 +170,9 @@ try {
   ok("no other account can ask, and the agent's own cannot run anything else");
 
   await ask("8.0.0", "a version that does not start is taken back", "stopped", 120);
-  assert.equal(await runs(home), `ghcr.io/sdin99/dorack:${was} healthy`); assert.deepEqual(steps, [1, 2, 3, 4]);
+  assert.equal(await runs(home), `ghcr.io/sdin99/dorack:${was} healthy`);
+  // A step that is over before the next report is never seen. The third waits for a version that does not start.
+  assert(steps.includes(3) && steps.every((step, i) => step >= 1 && step <= 4 && step > (steps[i - 1] ?? 0)), "steps: " + steps);
   await ask("8.0.0", "and not tried again the same day", "failed_before");
 
   await ask(will, "a newer release is installed", "updated", 120);
