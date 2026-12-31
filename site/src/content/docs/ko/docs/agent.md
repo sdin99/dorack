@@ -296,12 +296,12 @@ sudo dorack-agent updates off   # 다시 허용할 때는 updates on
 
 ```bash
 # Linux
-curl -fsSL https://github.com/sdin99/dorack/releases/download/agent-v0.5.0/install.sh | sudo sh -s -- --processes --updates
+curl -fsSL https://github.com/sdin99/dorack/releases/download/agent-v0.6.0/install.sh | sudo sh -s -- --processes --updates
 ```
 
 ```powershell
 # Windows, 관리자 권한으로 연 PowerShell
-& ([scriptblock]::Create((irm https://github.com/sdin99/dorack/releases/download/agent-v0.5.0/install.ps1))) -Updates
+& ([scriptblock]::Create((irm https://github.com/sdin99/dorack/releases/download/agent-v0.6.0/install.ps1))) -Updates
 ```
 
 ### 제거
@@ -315,10 +315,48 @@ sudo dorack-agent uninstall
 
 ```powershell
 # Windows, 관리자 권한으로 연 PowerShell
-& ([scriptblock]::Create((irm https://github.com/sdin99/dorack/releases/download/agent-v0.5.0/install.ps1))) -Uninstall
+& ([scriptblock]::Create((irm https://github.com/sdin99/dorack/releases/download/agent-v0.6.0/install.ps1))) -Uninstall
 ```
 
 그런 다음 노드의 모니터링 설정에서 **연결 해제**를 누릅니다. 해제하지 않으면 연결 끊김으로
 알림이 발생합니다.
 
 연결된 에이전트는 **설정 → 운영 → 에이전트**에서 볼 수 있습니다.
+
+## 도락 업데이트
+
+에이전트 0.6.0부터는 도락 화면에서 버튼을 눌러 도락을 새 버전으로 업데이트할 수 있습니다. 다음 조건이 필요합니다.
+
+- [Docker Compose로 설치](/ko/docs/compose/)한 도락. Portainer와 쿠버네티스에서는 사용할 수 없습니다.
+- 도락과 같은 Linux 서버에 설치한 에이전트
+- `https://` 주소나 같은 서버의 주소(`http://127.0.0.1:18301`)로 도락에 연결한 에이전트
+- [2차 인증](/ko/docs/sign-in/)을 켠 관리자 계정
+
+도락이 실행 중인 서버에서 허용합니다.
+
+```bash
+sudo dorack-agent dorack on   # 더 이상 허용하지 않을 때는 dorack off
+```
+
+한 서버에 도락이 여러 개 있으면 `compose.yaml`이 있는 폴더를 명령 끝에 붙입니다.
+
+이 폴더의 파일은 Docker가 무엇을 실행할지 정하고, Docker는 root가 할 수 있는 일을 모두 할 수 있습니다. 그래서 이 폴더의 파일을 바꿀 수
+있는 사람이 모두 서버 전체를 관리해도 되는 경우에만 허용하세요. 다른 사용자가 바꿀 수 있으면 명령이 알려 줍니다.
+
+그다음부터 새 버전이 나오면 다음과 같이 업데이트합니다.
+
+1. **설정 → 외부 알림 → 새 버전 알림**에서 **지금 확인**을 누릅니다. 종 버튼의 **안내**에서도 같은 창을 열 수 있습니다.
+2. 인증 앱의 6자리 번호를 입력하고 **업데이트**를 누릅니다.
+3. 새 버전이 시작되면 화면이 다시 연결됩니다. **새로고침**을 눌러 새 화면을 엽니다.
+
+에이전트는 [업데이트 스크립트](/ko/docs/backup/#업데이트)를 실행합니다. 그래서 백업하는 내용과 되돌리는 방법이 직접 실행할 때와 같습니다.
+새 버전이 시작되지 않으면 이전 버전과 데이터로 되돌리고, 그 버전은 24시간 동안 다시 설치하지 않습니다. 화면에는 이유가 표시되며,
+자세한 기록은 서버에서 확인합니다.
+
+```bash
+sudo journalctl -u "dorack-agent*" -n 50
+```
+
+도락이 에이전트에 보내는 것은 버전 번호뿐입니다. 에이전트는 GitHub에서 업데이트 스크립트를 내려받고, 배포용 키의 서명이 맞는지
+확인합니다. 스크립트는 업데이트할 때만 실행되는 별도 서비스 `dorack-agent-update-dorack`이 root로 실행합니다. 이 서비스는 서명을
+한 번 더 확인하고, Docker로만 새 이미지를 내려받습니다. 서명하지 않은 릴리스에는 버튼 대신 명령이 표시됩니다.

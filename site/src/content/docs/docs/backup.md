@@ -60,7 +60,8 @@ time of the backup. If the address of Dorack changed,
 
 To look for a new version, select **Check now** under **Settings → Notifications → New versions**. If you turn
 [New versions](/docs/notifications/#new-versions) on, it also appears at the bell. Dorack then shows the steps for your
-installation.
+installation. If you [allow it for the agent](/docs/agent/#update-dorack-from-its-page) on the same server, you can
+update right in this window.
 
 On a Linux server, read what changed on the [releases page](https://github.com/sdin99/dorack/releases) and run:
 
@@ -93,6 +94,7 @@ In these cases nothing is changed:
 | --- | --- |
 | `compose.yaml was changed by hand` | Move your changes to `compose.override.yaml`, which Docker Compose reads as well. Then download the original `compose.yaml` with the command in the message. |
 | `Dorack was started from …, not from this folder` | Go to that folder. If you use Portainer, [update the stack there](/docs/compose/#install-with-portainer). |
+| `Dorack was started with more files than this would use` | Add the line from the message to `.env`, so that the update uses your other files too. |
 | `Docker does not answer` | Run it with `sudo`, or as a user who may use Docker. |
 | `needs a new major version of PostgreSQL` | Read the steps in the notes of that release. |
 

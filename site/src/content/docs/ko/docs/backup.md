@@ -57,7 +57,7 @@ docker compose up -d --wait
 
 **설정 → 외부 알림 → 새 버전 알림**에서 **지금 확인**을 누르면 새 버전이 나왔는지 확인합니다.
 [새 버전 알림](/ko/docs/notifications/#새-버전-알림)을 켜면 종 버튼에도 표시됩니다. 새 버전이 있으면 설치한 방법에 맞는
-업데이트 방법이 나옵니다.
+업데이트 방법이 나옵니다. 같은 서버의 에이전트에 [허용하면](/ko/docs/agent/#도락-업데이트) 이 창에서 바로 업데이트할 수 있습니다.
 
 Linux 서버에서는 [릴리스 페이지](https://github.com/sdin99/dorack/releases)에서 바뀐 내용을 확인하고 다음 명령을 실행합니다.
 
@@ -88,6 +88,7 @@ sh update.sh
 | --- | --- |
 | `compose.yaml was changed by hand` | 고친 내용을 `compose.override.yaml`로 옮깁니다. Docker Compose가 이 파일도 함께 읽습니다. 그런 다음 메시지에 나온 명령으로 원래 `compose.yaml`을 내려받습니다. |
 | `Dorack was started from …, not from this folder` | 메시지에 나온 폴더로 이동합니다. Portainer를 사용하면 [스택에서 업데이트](/ko/docs/compose/#portainer에-설치)합니다. |
+| `Dorack was started with more files than this would use` | 메시지에 나온 줄을 `.env`에 추가합니다. 그러면 업데이트할 때도 함께 지정했던 파일을 사용합니다. |
 | `Docker does not answer` | `sudo`를 붙이거나 Docker를 사용할 수 있는 계정으로 실행합니다. |
 | `needs a new major version of PostgreSQL` | 해당 릴리스의 안내를 따릅니다. |
 

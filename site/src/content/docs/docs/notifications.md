@@ -520,5 +520,6 @@ It is off at first. To look for a new version, Dorack requests the public list o
 not send your version or anything about your installation. On Kubernetes, it also gets the `compose.yaml` of that release
 from `github.com`, which contains the digest of the image.
 
-Dorack never updates itself: follow the steps under
-[Update](/docs/backup/#update). An image that you built yourself has no version number, so this is not available there.
+No update starts by itself. Follow the steps under [Update](/docs/backup/#update), or select the button in the window
+of the new version if you [allowed that for the agent](/docs/agent/#update-dorack-from-its-page). An image that you
+built yourself has no version number, so this is not available there.

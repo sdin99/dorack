@@ -343,12 +343,12 @@ command for a server.
 
 ```bash
 # Linux
-curl -fsSL https://github.com/sdin99/dorack/releases/download/agent-v0.5.0/install.sh | sudo sh -s -- --processes --updates
+curl -fsSL https://github.com/sdin99/dorack/releases/download/agent-v0.6.0/install.sh | sudo sh -s -- --processes --updates
 ```
 
 ```powershell
 # Windows, in PowerShell as administrator
-& ([scriptblock]::Create((irm https://github.com/sdin99/dorack/releases/download/agent-v0.5.0/install.ps1))) -Updates
+& ([scriptblock]::Create((irm https://github.com/sdin99/dorack/releases/download/agent-v0.6.0/install.ps1))) -Updates
 ```
 
 ### Remove
@@ -362,10 +362,60 @@ sudo dorack-agent uninstall
 
 ```powershell
 # Windows, in PowerShell as administrator
-& ([scriptblock]::Create((irm https://github.com/sdin99/dorack/releases/download/agent-v0.5.0/install.ps1))) -Uninstall
+& ([scriptblock]::Create((irm https://github.com/sdin99/dorack/releases/download/agent-v0.6.0/install.ps1))) -Uninstall
 ```
 
 Then select **Disconnect** in the monitoring settings of the node. Otherwise
 Dorack reports the signal as lost.
 
 All agents are listed under **Settings → Operations → Agents**.
+
+## Update Dorack from its page
+
+From version 0.6.0, the agent can update Dorack itself when you select a button
+on the page. This needs:
+
+- Dorack [installed with Docker Compose](/docs/compose/). It does not work with
+  Portainer or Kubernetes.
+- an agent on the same Linux server as Dorack
+- an agent that is connected to Dorack over `https://`, or at an address on the
+  same server (`http://127.0.0.1:18301`)
+- an administrator with [two-factor authentication](/docs/sign-in/)
+
+Allow it on the server where Dorack runs:
+
+```bash
+sudo dorack-agent dorack on   # to stop allowing it: dorack off
+```
+
+If there is more than one Dorack on the server, add the folder with its
+`compose.yaml` to the end of the command.
+
+The files in that folder decide what Docker starts, and Docker can do everything
+that root can. Allow it only if everybody who can change files there may manage
+the whole server. The command tells you if another user can.
+
+From then on, to update to a new version:
+
+1. Select **Check now** under **Settings → Notifications → New versions**. The
+   same window opens from **News** at the bell.
+2. Enter the 6-digit code from your authenticator app and select **Update**.
+3. The page reconnects when the new version has started. Select **Reload** to
+   open the new page.
+
+The agent runs the [update script](/docs/backup/#update), so what is backed up
+and how to go back are the same as when you run it yourself. If the new version
+does not start, the previous version and its data are put back, and that version
+is not installed again for 24 hours. The page shows the reason. The details are
+in the log of the server:
+
+```bash
+sudo journalctl -u "dorack-agent*" -n 50
+```
+
+All that Dorack sends to the agent is a version number. The agent downloads the
+update script from GitHub and checks that it carries the signature of the key
+for releases. A separate service that runs only during an update,
+`dorack-agent-update-dorack`, checks the signature again and runs the script as
+root. It has no network of its own; Docker downloads the new image. For a release
+without a signature, Dorack shows the command instead of the button.
