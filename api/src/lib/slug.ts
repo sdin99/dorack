@@ -1,15 +1,32 @@
-// ASCII slug for node ids. Strips non-ascii (Korean etc) since ids
-// flow through URLs and DB primary keys — keep them stable and
-// portable. Empty result means the caller should pick a fallback.
+import { romanize } from "./romanize.js";
+
+/** At most so long, and not in the middle of a word if there is another way. */
+function cut(slug: string, most: number) {
+  if (slug.length <= most) return slug;
+  const end = slug.lastIndexOf("-", most);
+  return slug.slice(0, end > most / 2 ? end : most).replace(/-+$/, "");
+}
+
+// ASCII slug for node ids. Korean is written in Latin letters and other
+// non-ascii is left out, since ids flow through URLs and DB primary keys:
+// keep them stable and portable. Empty result means the caller should pick
+// a fallback. Leaves room for a number within what a node id may have.
 export function slugify(s: string): string {
-  return s
+  return cut(romanize(s)
     .toLowerCase()
     .trim()
     .replace(/[^a-z0-9\s-]/g, "")
     .replace(/\s+/g, "-")
     .replace(/-+/g, "-")
-    .replace(/^-+|-+$/g, "");
+    .replace(/^-+|-+$/g, ""), 100);
 }
+
+/** The id of a runbook, which is also the name of its file. */
+export const titleSlug = (title: string) => cut(romanize(title).toLowerCase()
+  .normalize("NFKD")
+  .replace(/[\u0300-\u036f]/g, "")
+  .replace(/[^a-z0-9]+/g, "-")
+  .replace(/^-+|-+$/g, ""), 80) || "untitled";
 
 // First-fit unique id derived from `base`: returns base, or base-1,
 // base-2, … until one is unused. `taken` is the set/array of existing

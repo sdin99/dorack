@@ -66,9 +66,9 @@ change the same field, Dorack does not save and tells you.
 
 ## Manage runbooks as files
 
-Each runbook is one file named `<runbook ID>.md`. With Docker Compose, the files are in the `runbooks` volume.
-On Kubernetes, they are in the PVC for runbooks. You can edit or add files with other tools, and Dorack picks up
-the changes right away.
+Each runbook is one file named `<runbook ID>.md`. The ID comes from the first title, with Korean written in Latin
+letters. With Docker Compose, the files are in the `runbooks` volume. On Kubernetes, they are in the PVC for runbooks.
+You can edit or add files with other tools, and Dorack picks up the changes right away.
 
 The title, linked nodes, and other details are stored as YAML at the top of the file. Tags can be changed only
 here.
