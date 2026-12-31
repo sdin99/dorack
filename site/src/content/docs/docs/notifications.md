@@ -513,9 +513,12 @@ restart Dorack, the signal pauses. If that takes longer than the 3 minutes above
 ## New versions
 
 Turn on **New versions** under **Settings → Notifications** to look for a new version on GitHub once a day. When there
-is one, a dot appears on the bell, and you can open what changed under **News** in the notifications. It is not sent to
-messengers or by email.
+is one, a dot appears on the bell, and you can open how to update under **News** in the notifications. It is not sent to
+messengers or by email. With **Check now** you can look once without turning it on.
 
-It is off at first. When it is on, Dorack requests the public list of releases from `api.github.com`. It does not send
-your version or anything about your installation. Dorack never updates itself: follow the steps under
+It is off at first. To look for a new version, Dorack requests the public list of releases from `api.github.com`. It does
+not send your version or anything about your installation. On Kubernetes, it also gets the `compose.yaml` of that release
+from `github.com`, which contains the digest of the image.
+
+Dorack never updates itself: follow the steps under
 [Update](/docs/backup/#update). An image that you built yourself has no version number, so this is not available there.
