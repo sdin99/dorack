@@ -8,6 +8,7 @@ import { cors } from "hono/cors";
 import { env } from "./lib/env.js";
 import { ensureAdminUser } from "./lib/bootstrap.js";
 import { pagePolicy } from "./lib/page-policy.js";
+import { noteForBackup } from "./lib/update-backup.js";
 import { runMigrations } from "./db/migrate.js";
 import { startCollector, stopCollector } from "./health/collector.js";
 import { startAgentMonitor, stopAgentMonitor } from "./agents/monitor.js";
@@ -193,6 +194,7 @@ serve({ fetch: app.fetch, port, serverOptions: { keepAliveTimeout: 125_000 } }, 
   startJobs(); // renewals, dumps and the like that say when they are done
   startNotifier(); // groups failures by cause and sends them to the channels
   startPulse(); // tells a service outside that all of this runs, if one is set up
+  void noteForBackup(); // what to save before the next version starts, on Kubernetes
   startVersionCheck(); // asks GitHub once a day, only if switched on
   startWatcher(); // chokidar — external edits to RUNBOOKS_DIR flow into DB
   startGitBackground(); // 5-min `git fetch` + SSE emit on snapshot change

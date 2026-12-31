@@ -1,0 +1,76 @@
+# Backs up before a new version of Dorack starts. An overlay turns it on with:
+#
+#   components:
+#     - github.com/sdin99/dorack//deploy/backup?ref=<version>
+#
+# Two containers run before Dorack. The first says which version is about to
+# start, and the second backs up if another one ran before. Without a backup the
+# new version does not start. See
+# https://dorack.dev/docs/backup/#back-up-before-each-update.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+resources:
+  - pvc.yaml
+
+configMapGenerator:
+  - name: dorack-backup
+    files: [backup.sh]
+    options:
+      # One name, or every change would leave an old one behind.
+      disableNameSuffixHash: true
+      labels: { app: dorack }
+
+patches:
+  - target: { kind: Deployment, name: dorack }
+    patch: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: dorack
+      spec:
+        template:
+          spec:
+            initContainers:
+              - name: next-version
+                # The overlay pins this one together with Dorack itself.
+                image: ghcr.io/sdin99/dorack:REPLACE_ME
+                command: ["cp", "/app/distribution.json", "/next/"]
+                securityContext: &closed
+                  allowPrivilegeEscalation: false
+                  capabilities: { drop: ["ALL"] }
+                  readOnlyRootFilesystem: true
+                resources: &small
+                  requests: { cpu: 50m, memory: 64Mi }
+                  limits: { cpu: 1000m, memory: 512Mi }
+                volumeMounts:
+                  - { name: backup-next, mountPath: /next }
+              - name: backup
+                # pg_dump reads servers of its own major version and older ones.
+                # For a newer server, set a newer image in the overlay.
+                image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+                command: ["sh", "/script/backup.sh"]
+                envFrom:
+                  - secretRef: { name: dorack-db }
+                securityContext: *closed
+                resources: *small
+                volumeMounts:
+                  - { name: backup-script, mountPath: /script, readOnly: true }
+                  - { name: backup-next, mountPath: /next, readOnly: true }
+                  - { name: backups, mountPath: /backups }
+                  - { name: runbooks, mountPath: /runbooks, readOnly: true }
+            containers:
+              - name: dorack
+                env:
+                  - { name: DORACK_BACKUP_STATE, value: /backup-state }
+                volumeMounts:
+                  # To copy them out. Dorack itself can neither change nor delete one.
+                  - { name: backups, mountPath: /backups, readOnly: true }
+                  - { name: backups, mountPath: /backup-state, subPath: .dorack }
+            volumes:
+              - name: backups
+                persistentVolumeClaim: { claimName: dorack-backups }
+              - name: backup-script
+                configMap: { name: dorack-backup }
+              - name: backup-next
+                emptyDir: { sizeLimit: 1Mi }

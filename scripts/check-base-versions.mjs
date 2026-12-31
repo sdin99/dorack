@@ -72,7 +72,7 @@ async function list(url) {
 if (process.argv.includes("--self-test")) selfTest();
 else {
   const root = new URL("../", import.meta.url);
-  const used = ["Dockerfile", "compose.yaml", "deploy/postgres/statefulset.yaml"].flatMap(file => versionsIn(file, readFileSync(new URL(file, root), "utf8")));
+  const used = ["Dockerfile", "compose.yaml", "deploy/postgres/statefulset.yaml", "deploy/backup/kustomization.yaml"].flatMap(file => versionsIn(file, readFileSync(new URL(file, root), "utf8")));
   const at = process.argv.indexOf("--image");
   if (at > 0) {
     const image = process.argv[at + 1];

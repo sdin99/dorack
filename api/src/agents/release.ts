@@ -52,6 +52,8 @@ export interface DorackUpdate {
 
 /** How Dorack was installed. "windows" and "mac" are Docker Desktop. */
 export type Installation = "compose" | "windows" | "mac" | "portainer" | "kubernetes";
+/** On Kubernetes, whether an update backs up first (lib/update-backup.ts). "unable" when it is set up, but would stop there. */
+export type UpdateBackup = "off" | "on" | "unable";
 
 const numbers = (version: unknown) => typeof version === "string" && /^\d{1,5}(\.\d{1,5}){2}$/.test(version) ? version.split(".").map(Number) : null;
 
