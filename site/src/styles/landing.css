@@ -29,10 +29,12 @@
 html { scroll-padding-top: 72px; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 400 16.5px/1.62 var(--sans); letter-spacing: -.011em; overflow-wrap: break-word; -webkit-font-smoothing: antialiased; }
 :lang(ko) body { word-break: keep-all; }
-/* Pretendard has kana but few kanji, so Japanese takes the fonts of the device.
+/* Pretendard has kana but few kanji, so Japanese and Chinese take the fonts of the device.
    Browsers that know auto-phrase do not break a line within a word. */
 :root:lang(ja) { --sans: "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", "Noto Sans CJK JP", Meiryo, system-ui, sans-serif; }
 :lang(ja) body { letter-spacing: 0; word-break: auto-phrase; }
+:root:lang(zh) { --sans: "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", "Noto Sans CJK SC", system-ui, sans-serif; }
+:lang(zh) body { letter-spacing: 0; line-break: strict; }
 a { color: inherit; text-decoration: none; }
 button { font: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 h1, h2, h3, p, ul, dl, dd, figure { margin: 0; padding: 0; }
@@ -66,9 +68,11 @@ ul { list-style: none; }
 h1 { font-size: clamp(50px, 6.4vw, 92px); line-height: 1.1; letter-spacing: -.045em; font-weight: 650; }
 :lang(en) h1 { font-size: clamp(42px, 4.6vw, 66px); line-height: 1.12; letter-spacing: -.04em; }
 :lang(ja) h1 { font-size: clamp(44px, 5.2vw, 76px); line-height: 1.18; letter-spacing: -.02em; }
+:lang(zh) h1 { font-size: clamp(48px, 5.6vw, 82px); line-height: 1.18; letter-spacing: 0; }
 h1 span, .lede span { display: block; }
 .lede { margin-top: 26px; max-width: 21.5em; font-size: clamp(17px, 1.36vw, 19.5px); line-height: 1.64; color: var(--ink-2); }
 .lede span { text-wrap: balance; }
+:lang(zh) .lede { word-break: keep-all; } /* Breaks at punctuation, or where the text says so. */
 .go { display: flex; gap: 10px; margin-top: 32px; }
 .go a { display: inline-flex; align-items: center; height: 48px; padding: 0 26px; border: 1px solid var(--line-2); border-radius: 3px; font-weight: 600; }
 .go a:first-child { background: var(--blue); border-color: var(--blue); color: var(--on-blue); }
