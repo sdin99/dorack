@@ -29,6 +29,10 @@
 html { scroll-padding-top: 72px; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 400 16.5px/1.62 var(--sans); letter-spacing: -.011em; overflow-wrap: break-word; -webkit-font-smoothing: antialiased; }
 :lang(ko) body { word-break: keep-all; }
+/* Pretendard has kana but few kanji, so Japanese takes the fonts of the device.
+   Browsers that know auto-phrase do not break a line within a word. */
+:root:lang(ja) { --sans: "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", "Noto Sans CJK JP", Meiryo, system-ui, sans-serif; }
+:lang(ja) body { letter-spacing: 0; word-break: auto-phrase; }
 a { color: inherit; text-decoration: none; }
 button { font: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 h1, h2, h3, p, ul, dl, dd, figure { margin: 0; padding: 0; }
@@ -46,7 +50,14 @@ ul { list-style: none; }
 .top .wrap { display: flex; align-items: center; gap: 30px; height: 60px; font-size: 15px; font-weight: 500; white-space: nowrap; }
 .top nav { display: flex; gap: 26px; margin-left: 10px; color: var(--ink-2); }
 .top .end { display: flex; align-items: center; gap: 22px; margin-left: auto; color: var(--ink-2); }
-.top nav a:hover, .top .end a:hover { color: var(--blue); }
+.top nav a:hover, .top .end a:hover, .lang summary:hover { color: var(--blue); }
+.lang { position: relative; }
+.lang summary { display: flex; align-items: center; gap: 7px; height: 34px; cursor: pointer; list-style: none; }
+.lang summary::-webkit-details-marker { display: none; }
+.lang summary::after { content: ""; width: 6px; height: 6px; margin-top: -4px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.lang ul { position: absolute; right: 0; top: calc(100% + 4px); min-width: 132px; padding: 6px 0; border: 1px solid var(--line-2); border-radius: 3px; background: var(--bg); }
+.lang li a { display: block; padding: 8px 16px; }
+.lang [aria-current] { color: var(--ink); font-weight: 650; }
 .theme { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--line-2); border-radius: 3px; }
 
 /* First screen */
@@ -54,6 +65,7 @@ ul { list-style: none; }
 .hero > .wrap { display: grid; grid-template-columns: minmax(0, 4.6fr) minmax(0, 8.4fr); align-items: center; padding-top: 22px; }
 h1 { font-size: clamp(50px, 6.4vw, 92px); line-height: 1.1; letter-spacing: -.045em; font-weight: 650; }
 :lang(en) h1 { font-size: clamp(42px, 4.6vw, 66px); line-height: 1.12; letter-spacing: -.04em; }
+:lang(ja) h1 { font-size: clamp(44px, 5.2vw, 76px); line-height: 1.18; letter-spacing: -.02em; }
 h1 span, .lede span { display: block; }
 .lede { margin-top: 26px; max-width: 21.5em; font-size: clamp(17px, 1.36vw, 19.5px); line-height: 1.64; color: var(--ink-2); }
 .lede span { text-wrap: balance; }
@@ -216,7 +228,7 @@ h3 { font-size: 17.5px; line-height: 1.62; font-weight: 620; letter-spacing: -.0
 @media (max-width: 620px) {
   body { font-size: 16px; }
   .top .end { gap: 16px; }
-  .top .github { display: none; }
+  .top .github, .top .note { display: none; }
   .hero > .wrap { padding-top: 36px; }
   .lede { margin-top: 18px; }
   .go { margin-top: 26px; }

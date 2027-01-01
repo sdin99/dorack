@@ -1,10 +1,12 @@
 // Strings for the landing page (src/components/Landing.astro).
 //
-// English and Korean share one component, so the only things that differ
-// between / and /ko/ are this file and the screenshots in src/assets/shots.
+// All languages share one component, so the only things that differ between /,
+// /ja/ and /ko/ are this file and the screenshots in src/assets/shots.
 // Everything here is plain text. {n}, {all} and {bad} become numbers.
 //
-// Korean follows site/STYLE.md. Node names stay in English on both pages.
+// Korean follows site/STYLE.md. Node names stay in English on every page. The
+// docs are in English and Korean, so the other pages link to the English ones
+// and say so.
 
 export const landing = {
   en: {
@@ -17,8 +19,7 @@ export const landing = {
     navAria: "On this page",
     navProduct: "Product",
     navDocs: "Docs",
-    langSwitchLabel: "한국어",
-    langSwitchHref: "/ko/",
+    langLabel: "Language",
     themeLabel: "Switch between light and dark",
 
     heroTitle1: "Infrastructure",
@@ -112,6 +113,110 @@ export const landing = {
     copied: "Copied",
     license: "License AGPL-3.0",
   },
+  ja: {
+    lang: "ja",
+    title: "Dorack: インフラをひと目で",
+    description:
+      "Dorackは、トポロジー、モニタリング、ランブックを一つにつないだ運用ツールです。障害が起きたときに、原因と影響範囲、復旧手順をまとめて表示します。自分の環境に設置して使うオープンソースです。",
+    docsHref: "/docs/",
+    homeAria: "Dorackのホーム",
+    navAria: "このページの内容",
+    navProduct: "製品",
+    navDocs: "ドキュメント",
+    langLabel: "言語",
+    themeLabel: "ライトテーマとダークテーマの切り替え",
+
+    heroTitle1: "インフラを",
+    heroTitle2: "ひと目で",
+    heroLede1: "トポロジー、モニタリング、ランブックを一つにつないだ運用ツールです。",
+    heroLede2: "障害が起きたときに、原因と影響範囲、復旧手順をまとめて表示します。",
+    drawingAria: "サンプルのノードと依存関係。ノードを選択すると、一緒に停止するノードが表示されます。",
+    drawingHint: "サンプルの構成です。ブロックを押すと、そのノードの影響範囲が表示されます。",
+    floorNetwork: "ネットワーク",
+    floorHost: "ホスト",
+    floorVm: "VM",
+    floorService: "サービス",
+    kindNetwork: "ネットワーク",
+    kindHost: "ホスト",
+    kindVm: "VM",
+    kindService: "サービス",
+    floorCount: "{n}個",
+    floorHit: "{all}個中{bad}個",
+    stopped: "停止したノード",
+    affected: "影響範囲",
+    affectedCount: "{n}個",
+    affectedNone: "なし",
+    affectedNoneMore: "一緒に停止するノードはありません",
+    networkOne: "ネットワーク {n}",
+    networkMany: "ネットワーク {n}",
+    hostOne: "ホスト {n}",
+    hostMany: "ホスト {n}",
+    vmOne: "VM {n}",
+    vmMany: "VM {n}",
+    serviceOne: "サービス {n}",
+    serviceMany: "サービス {n}",
+    alerts: "アラート",
+    alertCount: "1件",
+    alertSeparate: "まとめない場合は{n}件",
+    alertAlone: "単独の障害",
+
+    topology: "トポロジー",
+    topologyBody: "サーバー、VM、サービスと依存関係を一つの画面で管理します。",
+    monitoring: "モニタリング",
+    monitoringBody: "サーバーの使用量とサービスの状態を確認し、記録します。",
+    runbooks: "ランブック",
+    runbooksLinked: "運用と復旧の手順を作成し、ノードに関連付けます。",
+
+    features: "主な機能",
+    impactTitle: "影響範囲",
+    impactBody: "ノードが停止したときに影響を受けるVMとサービスを、再起動やメンテナンスの前に確認できます。",
+    liveTitle: "リアルタイムモニタリング",
+    liveBody: "CPU、メモリ、ディスク、ネットワークを5秒ごとに更新します。確認が必要な項目は別にまとめて表示します。",
+    groupingTitle: "アラートの集約",
+    groupingBody: "一緒に失敗したチェックを、原因となったノードの1件のアラートにまとめます。",
+    booksTitle: "ランブック",
+    booksBody: "障害のアラートに、そのノードのランブックを表示します。Markdownで作成し、バージョンを管理します。",
+    causesTitle: "原因の候補",
+    causesBody: "イベントごとに、発生した順序と原因の候補を根拠とともに表示します。",
+    reportsTitle: "レポート",
+    reportsBody: "週次、月次の変化と、ディスクの空きがなくなる見込みの日をまとめます。メールでの受信とPDFでの保存に対応しています。",
+
+    integrations: "連携",
+    integrationsBody: "エージェントは必要なサーバーにだけインストールします。",
+    checks: "状態チェック",
+    checksBody: "HTTP、TCP、Proxmox VE、Kubernetes、PostgreSQL、node_exporter",
+    agent: "エージェント",
+    agentBody: "Linux、WindowsサーバーのCPU、メモリ、ディスク、GPU",
+    channels: "外部通知",
+    channelsBody: "Slack、Microsoft Teams、Discord、Telegram、ntfy、メール、Webhook",
+    runbooksBody: "Markdown、Gitリポジトリとの同期",
+    ai: "AI接続",
+    aiBody: "Claude、Codex（MCP）",
+
+    security: "セキュリティと運用",
+    roles: "アカウントと権限",
+    rolesBody: "管理者、編集者、閲覧のみの3種類です。TOTPによる2要素認証に対応しています。",
+    activity: "操作履歴",
+    activityAnchor: "see-who-changed-what",
+    activityBody: "ログインと変更の履歴を1年間保管します。",
+    agentSafety: "受信ポートを開きません。送信するデータに署名し、任意のコマンドは受け付けません。",
+    outside: "外部との通信",
+    versionsAnchor: "new-versions",
+    outsideBody: "利用状況のデータを収集しません。新しいバージョンの確認も初期設定ではオフです。",
+    aiAccess: "AIのアクセス",
+    aiAccessBody: "初期設定ではオフです。接続ごとにノードと権限を指定します。",
+    updates: "アップデート",
+    updatesBody: "リリースに署名しています。新しいバージョンが起動しない場合は、前のバージョンに戻します。",
+    missing: "対応していない機能",
+    missingBody: "SSO（SAML、OIDC）、SNMP、公開ステータスページ",
+
+    install: "インストール",
+    installBody: "Docker ComposeまたはKubernetesにインストールします。",
+    installDocs: "インストールガイド",
+    copy: "コピー",
+    copied: "コピーしました",
+    license: "ライセンス AGPL-3.0",
+  },
   ko: {
     lang: "ko",
     title: "Dorack: 인프라를 한눈에",
@@ -122,8 +227,7 @@ export const landing = {
     navAria: "이 페이지의 내용",
     navProduct: "제품",
     navDocs: "문서",
-    langSwitchLabel: "English",
-    langSwitchHref: "/",
+    langLabel: "언어",
     themeLabel: "라이트 테마와 다크 테마 전환",
 
     heroTitle1: "인프라를",
@@ -220,6 +324,13 @@ export const landing = {
 } as const;
 
 export type Lang = keyof typeof landing;
+
+/** `note` goes behind a link to the docs, where they are in another language. */
+export const pages: { lang: Lang; name: string; href: string; note?: string }[] = [
+  { lang: "en", name: "English", href: "/" },
+  { lang: "ja", name: "日本語", href: "/ja/", note: "（英語）" },
+  { lang: "ko", name: "한국어", href: "/ko/" },
+];
 
 // Fail the build, not the page: a key present in one language and missing in
 // the other would otherwise render as an empty element on one page only, which

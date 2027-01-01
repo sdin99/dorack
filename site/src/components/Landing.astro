@@ -1,14 +1,14 @@
 ---
-// The landing page, in one copy. src/pages/index.astro (English) and
-// src/pages/ko/index.astro (Korean) render this with a language. The words are
-// in src/i18n/landing.ts and the screenshots in src/assets/shots.
+// The landing page, in one copy. src/pages/index.astro (English) and the
+// index.astro of each other language render this. The words are in
+// src/i18n/landing.ts and the screenshots in src/assets/shots.
 import type { ImageMetadata } from "astro";
 import "@fontsource-variable/pretendard/dynamic-subset.css";
 import "@fontsource-variable/jetbrains-mono";
 import "../styles/landing.css";
 import logoDark from "../assets/dorack-dark.svg?url";
 import logoLight from "../assets/dorack-light.svg?url";
-import { strings, type Lang } from "../i18n/landing";
+import { pages, strings, type Lang } from "../i18n/landing";
 import { first } from "../lib/example";
 import { pillars } from "../lib/pillars";
 import { drawNumbers, drawStack, viewBox, type StackText } from "../lib/stack";
@@ -16,7 +16,7 @@ import { drawNumbers, drawStack, viewBox, type StackText } from "../lib/stack";
 interface Props { lang: Lang }
 const { lang } = Astro.props;
 const t = strings(lang);
-const other = lang === "en" ? "ko" : "en";
+const here = pages.find((page) => page.lang === lang)!;
 const repo = "https://github.com/sdin99/dorack";
 const files = import.meta.glob<{ default: ImageMetadata }>("../assets/shots/*.webp", { eager: true });
 const shots = (name: string, alt: string) => (["dark", "light"] as const).map((theme) => {
@@ -72,8 +72,7 @@ docker compose up -d --wait`;
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>{t.title}</title>
 <meta name="description" content={t.description} />
-<link rel="alternate" hreflang="en" href="https://dorack.dev/" />
-<link rel="alternate" hreflang="ko" href="https://dorack.dev/ko/" />
+{pages.map((page) => <link rel="alternate" hreflang={page.lang} href={`https://dorack.dev${page.href}`} />)}
 <link rel="alternate" hreflang="x-default" href="https://dorack.dev/" />
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 <!-- Before the first paint. The docs share this choice. -->
@@ -97,9 +96,12 @@ docker compose up -d --wait`;
       <a href="#install">{t.install}</a>
     </nav>
     <div class="end">
-      <a href={t.docsHref}>{t.navDocs}</a>
+      <a href={t.docsHref}>{t.navDocs}<span class="note">{here.note}</span></a>
       <a class="github" href={repo}>GitHub</a>
-      <a href={t.langSwitchHref} lang={other} hreflang={other}>{t.langSwitchLabel}</a>
+      <details class="lang">
+        <summary aria-label={`${t.langLabel}: ${here.name}`}>{here.name}</summary>
+        <ul>{pages.map((page) => <li><a href={page.href} lang={page.lang} hreflang={page.lang} aria-current={page.lang === lang ? "page" : undefined}>{page.name}</a></li>)}</ul>
+      </details>
       <button class="theme" type="button" aria-label={t.themeLabel}>
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="M8 1.8a6.2 6.2 0 0 1 0 12.4z" fill="currentColor" /></svg>
       </button>
@@ -171,7 +173,7 @@ docker compose up -d --wait`;
     <div>
       <h2>{t.install}</h2>
       <p class="sub">{t.installBody}</p>
-      <p class="sub"><a href={t.docsHref}>{t.installDocs}</a></p>
+      <p class="sub"><a href={t.docsHref}>{t.installDocs}{here.note}</a></p>
     </div>
     <div class="command">
       <div>Docker Compose<button type="button" data-copied={t.copied}>{t.copy}</button></div>
@@ -181,7 +183,7 @@ docker compose up -d --wait`;
   <footer class="wrap">
     <div class="foot">
       <span class="logo"><img src={logoDark} alt="Dorack" width="220" height="64" /></span>
-      <a href={t.docsHref}>{t.navDocs}</a>
+      <a href={t.docsHref}>{t.navDocs}<span class="note">{here.note}</span></a>
       <a href={repo}>GitHub</a>
       <a href={`${repo}/blob/main/LICENSING.md`}>{t.license}</a>
     </div>
@@ -198,6 +200,14 @@ docker compose up -d --wait`;
     const theme = root.dataset.theme === "dark" ? "light" : "dark";
     root.dataset.theme = theme;
     try { localStorage.setItem("starlight-theme", theme); } catch {}
+  });
+
+  const languages = find<HTMLDetailsElement>(".lang");
+  document.addEventListener("click", (event) => { if (!languages.contains(event.target as Node)) languages.open = false; });
+  languages.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !languages.open) return;
+    languages.open = false;
+    languages.querySelector("summary")!.focus();
   });
 
   // The drawing. One node is in the tab order, and the arrow keys move from there.
