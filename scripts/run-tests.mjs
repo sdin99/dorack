@@ -29,7 +29,7 @@ const database = {
   "access": { ...piped, server: true }, "jobs-api": { ...piped, server: true }, "node-retry": { ...piped, server: true }, "topology-history": { ...piped, server: true },
   "node-archive": { database: "node_archive_test", server: true }, "summary-keys": { database: "summary_keys_test", server: true },
   "edge-integrity": { database: "edge_integrity_test" }, "discovery": { database: "discovery_test" },
-  "ai-connections": summary, "external-summary": summary,
+  "ai-connections": summary, "ai-tokens": summary, "external-summary": summary,
 };
 
 const elsewhere = {

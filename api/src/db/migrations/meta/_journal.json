@@ -260,6 +260,13 @@
       "when": 1798740000000,
       "tag": "0036_overlay",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798850000000,
+      "tag": "0037_ai_tokens",
+      "breakpoints": true
     }
   ]
 }

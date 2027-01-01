@@ -9,7 +9,8 @@ import { SESSION_COOKIE } from "../lib/cookie.js";
 import { lockSessionOwner } from "../lib/session.js";
 import { appOf, approvedNotes, bookNote, undoneNote } from "../ai-nodes/notes.js";
 import { note, type Note } from "../lib/activity.js";
-import { clientLabel } from "../lib/client-label.js";
+import { addToken, nameOf, renewToken, resumeToken, TOKEN_APPS, TOKEN_DAYS, tokenAddress } from "../lib/ai-token.js";
+import { clientLabel, linkFrom } from "../lib/client-label.js";
 import { reauth } from "../lib/reauth.js";
 import { summaryAccess } from "../lib/summary-access.js";
 import { summaryState } from "../lib/summary-control.js";
@@ -18,7 +19,8 @@ import { collectorPolicy } from "../lib/node-write.js";
 import { readStatusSummary, SUMMARY_POLICY_VERSION, SUMMARY_SCOPE, uidPattern } from "../lib/status-summary.js";
 import { endpoint, endpointMissing, hash, limitedBody, opaque } from "./remote-mcp.js";
 
-import { manageMonitoring } from "./monitoring-access.js";
+import { reportsSoon } from "../usage/reports.js";
+import { firstWatch, manageMonitoring } from "./monitoring-access.js";
 import { changesFor, decideChanges, manageNodes } from "./node-access.js";
 import { manageBooks } from "./runbook-access.js";
 
@@ -26,6 +28,13 @@ export const aiConnections = new Hono();
 const ticketPattern = /^[\w-]{43}$/;
 const maxAge = 30 * 86400000;
 const origin = process.env.DORACK_MCP_UI_ORIGIN;
+
+const nodeUids = (uids: unknown): uids is string[] => Array.isArray(uids) && !!uids.length && uids.length <= 10000 &&
+  uids.every(uid => typeof uid === "string" && uidPattern.test(uid)) && new Set(uids).size === uids.length;
+
+/** The most that a policy allows: to save directly, to propose, or to read. */
+const strongest = (policy: string, ...keys: string[]) => { const values = sql.raw(`(${keys.map(key => `${policy}->>'${key}'`).join(", ")})`);
+  return sql`CASE WHEN 'direct' IN ${values} THEN 'direct' WHEN 'propose' IN ${values} THEN 'propose' WHEN ${sql.raw(policy)} IS NOT NULL THEN 'read' END`; };
 
 aiConnections.onError((_e,c) => c.json({ error: "unavailable" }, 503));
 aiConnections.use("*", async (c,next) => {
@@ -51,12 +60,14 @@ aiConnections.get("/", async c => {
     g.revoked_at IS NOT NULL AS revoked, g.suspended_at IS NOT NULL AS suspended,
     g.approved_generation IS DISTINCT FROM ${state.stopGeneration} AS paused,
     l.books, l.book_policy IS NOT NULL AS "booksOn", l.watch_policy IS NOT NULL AS "monitoringOn", l.node_policy IS NOT NULL AS "nodesOn",
+    (l.watch_policy->>'usage')::boolean AS usage, (l.watch_policy->>'events')::boolean AS events, ${strongest("l.book_policy", "read", "create", "edit")} AS "bookMode",
+    ${strongest("l.node_policy", "create", "edit", "delete", "install")} AS "nodeMode",
     (SELECT count(*)::integer FROM inventory.ai_changes a WHERE a.connection_id=g.id AND a.state='pending') AS "nodeProposals",
     (SELECT count(*)::integer FROM docs.ai_changes a WHERE a.connection_id=g.id AND a.state='pending') AS proposals,
-    l.redirect_uri AS uri, l.code_hash IS NOT NULL AS pending, l.deadline
+    ${linkFrom} AS uri, l.name, l.app AS client, l.seen_at AS seen, l.seen_from AS "seenFrom", l.code_hash IS NOT NULL AS pending, l.deadline
     FROM auth.mcp_connections g JOIN auth.ai_links l ON g.id=l.connection_id LEFT JOIN auth.users u ON u.id=g.issuer_id
     ORDER BY g.issued_at DESC`);
-  return c.json({ endpoint: endpoint(), missing: endpointMissing(), locked: gate?.generation !== state.stopGeneration,
+  return c.json({ endpoint: endpoint(), missing: endpointMissing(), tokens: tokenAddress(c.req.header("host")), locked: gate?.generation !== state.stopGeneration,
     generation: state.stopGeneration, rows: rows.map(({uri,...row}) => ({...row, app: clientLabel(String(uri))})) });
 });
 
@@ -86,8 +97,34 @@ aiConnections.post("/:action", async c => {
     if (typeof result === "object") tell(await approvedNotes(((body.apply ?? []) as {id:string}[]).map(one => one.id)));
     return typeof result === "object" ? c.json(result) : result === "invalid" ? invalid() : conflict();
   }
+  const byToken = tokenAddress(c.req.header("host"));
+  if (action === "token" || action === "token-renew" || action === "token-resume") {
+    const { id = randomUUID(), days, uids } = body, name = nameOf(body.name), fresh = action === "token";
+    if (typeof id !== "string" || !uidPattern.test(id) || (action !== "token-resume" && !TOKEN_DAYS.includes(days)) ||
+        (fresh && (body.id !== undefined || !name || !TOKEN_APPS.includes(body.app) || !nodeUids(uids) ||
+          typeof body.usage !== "boolean" || typeof body.events !== "boolean"))) return invalid();
+    if (!byToken) return conflict();
+    const asked = await reauth(user,body.password);
+    if (asked !== "ok") return asked === "limited" ? c.json({error:"limit"},429) : c.json({error:"reauth"},403);
+    const made = await db.transaction(async tx => {
+      if (await lockSessionOwner(tx,cookie) !== user) return null;
+      if (action === "token-renew") return { token: await renewToken(tx,id,user,days) };
+      if (action === "token-resume") return await resumeToken(tx,id,user) && {};
+      uids.sort();
+      const grant={id,issuerId:user,nodeUids:uids,expiresAtMs:Date.now()+days*86400000,scope:SUMMARY_SCOPE,policyVersion:SUMMARY_POLICY_VERSION,state:"active" as const};
+      if (!(await readStatusSummary(tx,()=>summaryAccess(tx,grant),collectorPolicy)).ok) return null;
+      const watch = await firstWatch(tx,uids,body);
+      return { token: await addToken(tx,{id,owner:user,name:name!,app:body.app,days,uids,watch}), watched: watch?.uids.length ?? 0 };
+    });
+    if (!made || ("token" in made && !made.token)) return conflict();
+    if (fresh) reportsSoon();
+    note(c, fresh ? "settings.ai-token" : action === "token-renew" ? "settings.ai-renew" : "settings.ai-resume", fresh ? name : await appOf(id));
+    return c.json({ id, ...made });
+  }
   if (!books && !monitoring && !inventory && !["unlock","preview","approve","deny","request"].includes(action)) return invalid();
-  const live = endpoint() && c.req.header("origin") === origin;
+  // A connection by token is managed where it is used, and both kinds wait for the same lock.
+  const [own] = typeof body.id === "string" && uidPattern.test(body.id) ? await db.execute(sql`SELECT 1 FROM auth.ai_links WHERE connection_id=${body.id} AND name IS NOT NULL`) : [];
+  const live = (own || action === "unlock") && byToken || endpoint() && c.req.header("origin") === origin && !own;
   if (!books && !monitoring && !inventory && !live && !(action === "preview" && !body.ticket)) return conflict();
   if (action === "approve" || action === "unlock" || action === "books-apply" || action === "monitoring-apply" || action === "nodes-apply") {
     const asked = await reauth(user,body.password);
@@ -144,8 +181,7 @@ aiConnections.post("/:action", async c => {
     const now=Date.now();
     const expires=body.expires;
     if (!Number.isSafeInteger(expires) || expires<=now || expires>now+maxAge ||
-        !Array.isArray(uids) || !uids.length || uids.length>10000 ||
-        uids.some(uid=>typeof uid!=="string" || !uidPattern.test(uid)) || new Set(uids).size!==uids.length) return invalid();
+        !nodeUids(uids)) return invalid();
     uids.sort();
     const id=randomUUID();
     const grant={id,issuerId:user,nodeUids:uids,expiresAtMs:expires,scope:SUMMARY_SCOPE,

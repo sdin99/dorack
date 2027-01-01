@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import type { Context } from "hono";
 import { db } from "../db/index.js";
 import { CLAUDE } from "../lib/client-label.js";
+import { seen, tokenIn } from "../lib/ai-token.js";
 import { env } from "../lib/env.js";
 import distribution from "../distribution.json" with { type: "json" };
 import { summaryStatus } from "../lib/summary-transport.js";
@@ -153,16 +154,23 @@ const tool = { name: "get_status_summary", description: "Read only the six statu
   inputSchema: { type: "object", properties: {}, additionalProperties: false },
   annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false } };
 
-async function rpc(c: Context) {
-  const token = /^Bearer (dorack_ai_[\w-]{43})$/i.exec(c.req.header("authorization") ?? "")?.[1];
-  const books = c.req.path === booksPath;
+/** `here` is the address of the management page, which takes tokens only and says nothing of a sign-in.
+ * Some apps would leave out their token if it did. */
+async function rpc(c: Context, from: string | null, here = false) {
+  const authorization = c.req.header("authorization"), fixed = tokenIn(authorization);
+  const token = here ? undefined : /^Bearer (dorack_ai_[\w-]{43})$/i.exec(authorization ?? "")?.[1];
+  const key = fixed ?? (token && hash(token));
+  const books = !!fixed || c.req.path === booksPath;
+  const isOpen = () => here || !!endpoint();
   const deny = () => {
-    c.header("WWW-Authenticate", 'Bearer resource_metadata="' + issuer + protectedPath + c.req.path + '", scope="' + (books ? booksScope : scope) + '"');
+    c.header("WWW-Authenticate", here ? authorization ? 'Bearer error="invalid_token"' : "Bearer"
+      : 'Bearer resource_metadata="' + issuer + protectedPath + c.req.path + '", scope="' + (c.req.path === booksPath ? booksScope : scope) + '"');
     return c.json({ error: "unauthorized" }, 401);
   };
-  if (!token || !await hasRemoteAccess(hash(token))) return deny();
-  const [bound] = await db.execute(sql`SELECT 1 FROM auth.ai_links WHERE access_hash=${hash(token)} AND books=${books}`);
+  if (!key || !await hasRemoteAccess(key)) return deny();
+  const [bound] = await db.execute(sql`SELECT 1 FROM auth.ai_links WHERE access_hash=${key} AND books=${books}`);
   if (!bound) return deny();
+  if (fixed) await seen(key, from);
   if (c.req.method !== "POST") {
     c.header("Allow", "POST");
     return c.body(null, 405);
@@ -197,16 +205,16 @@ async function rpc(c: Context) {
         ? serverInfo : { name: serverInfo.name, version: serverInfo.version } });
     }
     case "ping": return result({});
-    case "tools/list": return result({ tools: [tool,...(books ? [...await bookTools(hash(token)), ...await monitoringTools(hash(token)), ...await nodeTools(hash(token))] : [])], ...(modern ? cache : {}) });
+    case "tools/list": return result({ tools: [tool,...(books ? [...await bookTools(key), ...await monitoringTools(key), ...await nodeTools(key)] : [])], ...(modern ? cache : {}) });
     case "tools/call": {
       const args = params.arguments;
       if (books && (isMonitoringTool(params.name) || isNodeTool(params.name))) {
-        const read = isNodeTool(params.name) ? await callNodes(hash(token), params.name, args, () => !!endpoint()) : await callMonitoring(hash(token), params.name, args, () => !!endpoint());
+        const read = isNodeTool(params.name) ? await callNodes(key, params.name, args, isOpen) : await callMonitoring(key, params.name, args, isOpen);
         return result("data" in read ? { content: [{ type: "text", text: JSON.stringify(read.data) }], structuredContent: read.data }
           : { isError: true, content: [{ type: "text", text: read.error }] });
       }
       if (books && params.name !== tool.name) {
-        const data = await callBook(hash(token),params.name,args,()=>!!endpoint());
+        const data = await callBook(key,params.name,args,isOpen);
         if (data === "limited") return c.body(null,429);
         if (data === "invalid") return error(-32602,"Check the tool name and arguments against the latest tool list.",400);
         if (!data) {
@@ -220,7 +228,7 @@ async function rpc(c: Context) {
       }
       if (params.name !== tool.name || (args !== undefined && (!args || typeof args !== "object" ||
           Array.isArray(args) || Object.keys(args).length))) return error(-32602, "Invalid params", 400);
-      const read = await remoteSummary(hash(token), () => !!endpoint());
+      const read = await remoteSummary(key, isOpen);
       if (read.status === 403) return deny();
       if (!("summary" in read)) return c.body(null, read.status === 429 ? 429 : 503);
       return result({ content: [{ type: "text", text: JSON.stringify(read.summary) }], structuredContent: read.summary });
@@ -229,14 +237,23 @@ async function rpc(c: Context) {
   }
 }
 
+const foreign = (c: Context) => !!(c.req.header("origin") || c.req.header("cookie") || c.req.header("x-api-key"));
+/** The same tools on the address of the management page. Only for connections by token. */
+export async function tokenMcp(c: Context, from: string | null) {
+  if (c.req.url.includes("?")) return c.body(null, 404);
+  if (foreign(c)) return c.body(null, 403);
+  try { return await rpc(c, from, true); }
+  catch (err) { return err instanceof InvalidBody ? c.json({ error: "invalid_request" }, 400) : c.json({ error: "unavailable" }, 503); }
+}
+
 // Only dispatched by the already authenticated HTTPS ingress, never the SPA.
-export async function remoteMcp(c: Context) {
+export async function remoteMcp(c: Context, from: string | null) {
   const path = c.req.path;
   const method = c.req.method;
   if (!endpoint() || (path !== "/oauth/authorize" && c.req.url.includes("?"))) return c.body(null, 404);
-  if (c.req.header("origin") || c.req.header("cookie") || c.req.header("x-api-key")) return c.body(null, 403);
+  if (foreign(c)) return c.body(null, 403);
   try {
-    if (path === "/mcp" || path === booksPath) return await rpc(c);
+    if (path === "/mcp" || path === booksPath) return await rpc(c, from);
     if (method === "GET") {
       if (path === metadata) return c.json({ issuer, authorization_endpoint: issuer + "/oauth/authorize",
         registration_endpoint: issuer + "/oauth/register", token_endpoint: issuer + "/oauth/token",

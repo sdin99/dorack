@@ -34,6 +34,14 @@ function parseWatch(input: unknown, there: string[]): WatchPolicy | null {
   return { usage, events, processes, uids: [...uids].sort() };
 }
 
+/** What a new connection may read from the start. Without anything to read about it is nothing yet. */
+export async function firstWatch(tx: Tx, uids: string[], { usage, events, zone }: { usage: boolean; events: boolean; zone: unknown }): Promise<WatchPolicy | null> {
+  const there = usage || events ? (await watched(tx, uids)).map(node => node.uid) : [], known = zoneOf(zone);
+  if (!there.length) return null;
+  if (known) await adoptZone(tx, known);
+  return { usage, events, processes: false, uids: there.sort() };
+}
+
 export async function manageMonitoring(action: string, body: Record<string, unknown>, owner: string, cookie: string, live: boolean) {
   const result = await db.transaction(async tx => {
     if (await lockSessionOwner(tx, cookie) !== owner) return null;

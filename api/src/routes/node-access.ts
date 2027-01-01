@@ -9,6 +9,7 @@ import { isIp, isText, KINDS, takesIp, TYPES, typeOf, type Kind, type Mode, type
 import { db } from "../db/index.js";
 import { nodes } from "../db/schema.js";
 import { emitEvent } from "../events.js";
+import { linkFrom } from "../lib/client-label.js";
 import { lockTopology } from "../lib/node-lifecycle.js";
 import { lockSessionOwner } from "../lib/session.js";
 import type { Tx } from "../lib/software-links.js";
@@ -98,15 +99,15 @@ export interface OpenChange { id: string; connection: string; app: string; reque
 export async function changesFor(owner: string, label: (uri: string) => string) {
   return db.transaction(async tx => {
     await expireOld(tx);
-    const open = await tx.execute<Row & { uri: string }>(sql`SELECT a.*, l.redirect_uri AS uri FROM inventory.ai_changes a JOIN auth.mcp_connections g ON g.id=a.connection_id JOIN auth.ai_links l ON l.connection_id=g.id
+    const open = await tx.execute<Row & { uri: string }>(sql`SELECT a.*, ${linkFrom} AS uri FROM inventory.ai_changes a JOIN auth.mcp_connections g ON g.id=a.connection_id JOIN auth.ai_links l ON l.connection_id=g.id
       WHERE g.issuer_id=${owner} AND a.state IN ('pending','waiting') ORDER BY a.created_at, a.position LIMIT 500`);
     const ends = new Map<string, number>();
     for (const connection of new Set(open.map(row => row.connection_id))) {
       for (const [uid, count] of await endedBy(tx, connection, open.flatMap(row => row.kind === "delete" && row.connection_id === connection && row.node_uid || []))) ends.set(connection + uid, count);
     }
-    const news = await tx.execute<{ id: string; connection: string; uri: string; kind: Kind; at: string; names: string[] }>(sql`SELECT min(a.id::text) AS id, a.connection_id AS connection, l.redirect_uri AS uri, a.kind, max(a.decided_at) AS at, array_agg(a.name ORDER BY a.position) AS names
+    const news = await tx.execute<{ id: string; connection: string; uri: string; kind: Kind; at: string; names: string[] }>(sql`SELECT min(a.id::text) AS id, a.connection_id AS connection, ${linkFrom} AS uri, a.kind, max(a.decided_at) AS at, array_agg(a.name ORDER BY a.position) AS names
       FROM inventory.ai_changes a JOIN auth.mcp_connections g ON g.id=a.connection_id JOIN auth.ai_links l ON l.connection_id=g.id
-      WHERE g.issuer_id=${owner} AND a.state='applied' AND a.direct AND a.decided_at > clock_timestamp() - interval '7 days' GROUP BY a.connection_id, a.request_hash, a.kind, l.redirect_uri ORDER BY at DESC LIMIT 5`);
+      WHERE g.issuer_id=${owner} AND a.state='applied' AND a.direct AND a.decided_at > clock_timestamp() - interval '7 days' GROUP BY a.connection_id, a.request_hash, a.kind, l.name, l.redirect_uri ORDER BY at DESC LIMIT 5`);
     return { open: open.map((row): OpenChange => ({ id: row.id, connection: row.connection_id, app: label(row.uri), request: row.request_hash, position: row.position, kind: row.kind, state: row.state as OpenChange["state"], byPerson: row.by_person,
       uid: row.node_uid, name: row.name, change: row.change, before: row.before, ends: row.kind === "delete" ? ends.get(row.connection_id + row.node_uid) : undefined, at: row.created_at })), news: news.map(({ uri, ...one }) => ({ ...one, app: label(uri) })) };
   });

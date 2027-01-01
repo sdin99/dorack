@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { nodes } from "../db/schema.js";
+import { linkFrom } from "../lib/client-label.js";
 import type { Tx } from "../lib/software-links.js";
 import { SUMMARY_POLICY_VERSION, SUMMARY_SCOPE, uidPattern } from "../lib/status-summary.js";
 import { summaryState } from "../lib/summary-control.js";
@@ -51,7 +52,7 @@ export async function activeLink(tx: Tx, who: { token: string } | { owner: strin
   const [row] = await tx.execute<OwnedLink>(sql`
     SELECT g.id, g.node_uids AS uids, l.generation, l.book_revision AS revision, l.book_policy AS policy,
       l.watch_policy AS watch, l.watch_revision AS "watchRevision", l.node_policy AS nodes, l.node_revision AS "nodeRevision",
-      u.id AS owner, u.username AS "ownerName", l.redirect_uri AS uri
+      u.id AS owner, u.username AS "ownerName", ${linkFrom} AS uri
     FROM auth.mcp_connections g JOIN auth.ai_links l ON l.connection_id=g.id
     JOIN auth.users u ON u.id=g.issuer_id AND u.role='admin' AND u.suspended_at IS NULL
     WHERE ${linkInUse}

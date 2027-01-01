@@ -2,13 +2,14 @@ import { TLSSocket } from "node:tls";
 import type { IncomingMessage } from "node:http";
 import type { MiddlewareHandler } from "hono";
 import { db } from "../db/index.js";
-import { plainAddress as address } from "../lib/client-address.js";
+import { anyToken, tokenAddress } from "../lib/ai-token.js";
+import { clientAddress, plainAddress as address } from "../lib/client-address.js";
 import { env } from "../lib/env.js";
 import { summaryState } from "../lib/summary-control.js";
 import { summaryStatus } from "../lib/summary-transport.js";
 import { SUMMARY_PREFIX } from "../lib/summary-access.js";
 import { externalSummary, recordDenial } from "../lib/summary-reads.js";
-import { remoteMcp, remotePaths } from "../routes/remote-mcp.js";
+import { remoteMcp, remotePaths, tokenMcp } from "../routes/remote-mcp.js";
 
 const path = "/api/v1/status-summary";
 const bearer = new RegExp("^Bearer (" + SUMMARY_PREFIX + "[A-Za-z0-9_-]{43})$");
@@ -34,18 +35,21 @@ function source(req: IncomingMessage) {
 
 // Pre-authentication load shedding per process, independent of the shared
 // PostgreSQL key quota. Keep at most one minute of accepted socket sources.
-const ingress: { at: number; source: string }[] = [];
-const perSource = 60;
-const perProcess = 300;
-function throttle(ip: string) {
-  const now = performance.now();
-  while (ingress.length && ingress[0].at <= now - 60_000) ingress.shift();
-  const bucket = ingress.filter(v => v.source === ip);
-  const oldest = bucket.length >= perSource ? bucket[0] : ingress.length >= perProcess ? ingress[0] : null;
-  if (oldest) return Math.ceil((oldest.at + 60_000 - now) / 1000);
-  ingress.push({ at: now, source: ip });
-  return 0;
+function shed(perSource: number, perProcess: number) {
+  const ingress: { at: number; source: string }[] = [];
+  return (ip: string) => {
+    const now = performance.now();
+    while (ingress.length && ingress[0].at <= now - 60_000) ingress.shift();
+    const bucket = ingress.filter(v => v.source === ip);
+    const oldest = bucket.length >= perSource ? bucket[0] : ingress.length >= perProcess ? ingress[0] : null;
+    if (oldest) return Math.ceil((oldest.at + 60_000 - now) / 1000);
+    ingress.push({ at: now, source: ip });
+    return 0;
+  };
 }
+const throttle = shed(60, 300);
+// Behind a proxy that nobody listed, all apps together are one source.
+const tokenThrottle = shed(300, 600);
 
 // This namespace terminates before CORS, logging, session auth and all
 // general API routes. Check the wire method even when Hono maps HEAD to GET.
@@ -63,6 +67,7 @@ export const summaryApi: MiddlewareHandler = async (c, next) => {
   // A bare Host on the HTTP socket means port 80, not the default TLS
   // port 443. Keep that management route available on single-host installs.
   const isolated = https || (env.SUMMARY_TRANSPORT === "direct" ? dedicated && /:\d+$/.test(host) : reserved);
+  const byToken = !isolated && c.req.path === "/mcp";
   if (!isolated && !remotePaths.has(c.req.path) &&
       c.req.path !== "/api/v1" && !c.req.path.startsWith("/api/v1/")) return next();
   c.header("Cache-Control", "no-store");
@@ -73,6 +78,16 @@ export const summaryApi: MiddlewareHandler = async (c, next) => {
   }
 
   try {
+    if (byToken) {
+      const { host: hosts, authorization } = req.headersDistinct;
+      if (!tokenAddress(host) || hosts?.length !== 1 || (authorization?.length ?? 0) > 1) return reject(404);
+      const peer = req.socket.remoteAddress, forwarded = c.req.header("x-forwarded-for"), ip = clientAddress(peer, forwarded, env.TRUSTED_PROXIES);
+      const wait = tokenThrottle(ip);
+      if (wait) return reject(429, wait);
+      if (!await anyToken()) return reject(404);
+      // Whoever is behind a proxy that nobody listed stays unknown.
+      return await tokenMcp(c, forwarded && ip === address(peer) ? null : ip);
+    }
     if (summaryStatus() !== "ready" || !dedicated) return reject(404);
     if (remotePaths.has(c.req.path)) {
       const ip = source(req);
@@ -81,7 +96,7 @@ export const summaryApi: MiddlewareHandler = async (c, next) => {
           (req.headersDistinct.origin?.length ?? 0) > 1) return reject(404);
       const wait = throttle(ip);
       if (wait) return reject(429, wait);
-      return remoteMcp(c);
+      return remoteMcp(c, ip);
     }
     if (c.req.path !== path) return reject(404);
     const ip = source(req);

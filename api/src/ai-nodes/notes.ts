@@ -2,7 +2,7 @@
 import { sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import type { Note } from "../lib/activity.js";
-import { clientLabel } from "../lib/client-label.js";
+import { clientLabel, linkFrom } from "../lib/client-label.js";
 import { nodeFields } from "../lib/node-notes.js";
 import type { Row } from "./changes.js";
 import type { Kind } from "./rules.js";
@@ -18,14 +18,14 @@ export function notesOf(rows: Pick<Row, "kind" | "name" | "change">[], via: stri
 }
 
 export async function appOf(connection: string) {
-  const [row] = await db.execute<{ uri: string }>(sql`SELECT redirect_uri AS uri FROM auth.ai_links WHERE connection_id=${connection}`);
+  const [row] = await db.execute<{ uri: string }>(sql`SELECT ${linkFrom} AS uri FROM auth.ai_links l WHERE l.connection_id=${connection}`);
   return row ? clientLabel(row.uri) : null;
 }
 type Named = Pick<Row, "kind" | "name" | "change"> & { uri: string };
 /** The ones a person has just approved, by app. */
 export async function approvedNotes(ids: string[]) {
   if (!ids.length) return [];
-  const rows = await db.execute<Named>(sql`SELECT a.kind, a.name, a.change, l.redirect_uri AS uri FROM inventory.ai_changes a JOIN auth.ai_links l ON l.connection_id=a.connection_id
+  const rows = await db.execute<Named>(sql`SELECT a.kind, a.name, a.change, ${linkFrom} AS uri FROM inventory.ai_changes a JOIN auth.ai_links l ON l.connection_id=a.connection_id
     WHERE a.id IN (${sql.join(ids.map(id => sql`${id}::uuid`), sql`, `)}) ORDER BY a.position`);
   return [...new Set(rows.map(row => row.uri))].flatMap(uri => notesOf(rows.filter(row => row.uri === uri), clientLabel(uri)));
 }
