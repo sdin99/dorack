@@ -31,11 +31,10 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: 400 16.5px/1.6
 :lang(ko) body { word-break: keep-all; }
 a { color: inherit; text-decoration: none; }
 button { font: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
-h1, h2, h3, p, ol, dl, dd, figure { margin: 0; padding: 0; }
-ol { list-style: none; }
+h1, h2, h3, p, ul, dl, dd, figure { margin: 0; padding: 0; }
+ul { list-style: none; }
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .wrap { width: 100%; max-width: 1320px; margin: 0 auto; padding-left: var(--gutter); padding-right: var(--gutter); }
-.keep { white-space: nowrap; }
 
 /* One image per theme. Hidden ones are lazy, so the browser does not fetch them. */
 :root:not([data-theme="light"]) .on-light, :root[data-theme="light"] .on-dark { display: none; }
@@ -144,26 +143,21 @@ h3 { font-size: 17.5px; line-height: 1.62; font-weight: 620; letter-spacing: -.0
 .three h2 { margin-top: 26px; font-size: clamp(22px, 1.9vw, 26px); }
 .three p { margin-top: 8px; max-width: 24em; color: var(--ink-2); text-wrap: pretty; }
 
-/* The recorded outage: the steps on the left choose the picture on the right.
-   Narrow screens show every step with its picture under it. */
-.record { --whole: calc(min(100vw, 1320px) - 2 * var(--gutter)); position: relative; margin-top: 40px; min-height: calc(var(--whole) * .72 * .625 + 2px); }
-.record li { width: 25.5%; border-top: 1px solid var(--line-2); }
-.record li:last-child { border-bottom: 1px solid var(--line-2); }
-.record button { display: grid; grid-template-columns: 80px minmax(0, 1fr); width: 100%; padding: 15px 0; text-align: left; line-height: 1.5; }
-.record .time { font: 400 14px/25px var(--mono); letter-spacing: -.03em; color: var(--ink-3); }
-.record .title { grid-column: 2; font-weight: 600; color: var(--ink-2); }
-.record button:hover .title { color: var(--blue); }
-.record .body { display: none; grid-column: 2; margin-top: 3px; font-size: 14.5px; color: var(--ink-2); }
-.record .now { border-top: 2px solid var(--ink); }
-.record .now .title { color: var(--ink); }
-.record .now .body { display: block; }
-.record figure { position: absolute; right: 0; top: 0; width: 72%; aspect-ratio: 1.6; visibility: hidden; overflow: hidden; border: 1px solid var(--frame); border-radius: 4px; background: var(--bg); }
-.record .now figure { visibility: visible; }
-.record img { width: 100%; height: 100%; object-fit: cover; object-position: top; vertical-align: top; }
-.message { display: block; margin: 10px 0 2px; padding: 10px 12px; max-width: 420px; border-left: 3px solid var(--red); background: var(--bg); color: var(--ink); font-size: 14px; line-height: 1.6; word-break: break-word; }
-.message b, .message > span { display: block; }
-.message b { font-weight: 600; }
-.message > .others { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+/* The features on the left choose the picture on the right. Narrow screens show
+   every feature with its picture under it. */
+.features { --whole: calc(min(100vw, 1320px) - 2 * var(--gutter)); position: relative; margin-top: 36px; min-height: calc(var(--whole) * .72 * .625 + 2px); }
+.features li { width: 25.5%; border-top: 1px solid var(--line-2); }
+.features li:last-child { border-bottom: 1px solid var(--line-2); }
+.features button { display: block; width: 100%; padding: 17px 0; text-align: left; line-height: 1.5; }
+.features .title { display: block; font-weight: 600; color: var(--ink-2); }
+.features button:hover .title { color: var(--blue); }
+.features .body { display: none; margin-top: 5px; padding-right: 8px; font-size: 15px; line-height: 1.6; color: var(--ink-2); text-wrap: pretty; }
+.features .now { border-top: 2px solid var(--ink); }
+.features .now .title { color: var(--ink); }
+.features .now .body { display: block; }
+.features figure { position: absolute; right: 0; top: 0; width: 72%; aspect-ratio: 1.6; visibility: hidden; overflow: hidden; border: 1px solid var(--frame); border-radius: 4px; background: var(--bg); }
+.features .now figure { visibility: visible; }
+.features img { width: 100%; height: 100%; object-fit: cover; object-position: top; vertical-align: top; }
 
 .split { display: grid; grid-template-columns: minmax(0, 3.3fr) minmax(0, 8.7fr); gap: 28px 56px; }
 .spec div { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 4px 30px; padding: 15px 0; border-top: 1px solid var(--line); }
@@ -209,13 +203,13 @@ h3 { font-size: 17.5px; line-height: 1.62; font-weight: 620; letter-spacing: -.0
   .three .small { grid-row: 1 / 3; }
   .three h2 { margin-top: 0; align-self: end; }
   .three p { align-self: start; }
-  .record { min-height: 0; }
-  .record li, .record .now { width: auto; border-top: 1px solid var(--line-2); padding-bottom: 22px; }
-  .record li:last-child { border-bottom: 0; padding-bottom: 0; }
-  .record button { cursor: default; }
-  .record .title, .record button:hover .title { color: var(--ink); }
-  .record .body { display: block; }
-  .record figure { position: static; visibility: visible; width: auto; margin-top: 4px; }
+  .features { min-height: 0; }
+  .features li, .features .now { width: auto; border-top: 1px solid var(--line-2); padding-bottom: 22px; }
+  .features li:last-child { border-bottom: 0; padding-bottom: 0; }
+  .features button { cursor: default; }
+  .features .title, .features button:hover .title { color: var(--ink); }
+  .features .body { display: block; }
+  .features figure { position: static; visibility: visible; width: auto; margin-top: 4px; }
   .split { grid-template-columns: minmax(0, 1fr); }
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 40px; }
 }
@@ -240,10 +234,9 @@ h3 { font-size: 17.5px; line-height: 1.62; font-weight: 620; letter-spacing: -.0
   .three > div { grid-template-columns: minmax(0, 1fr); }
   .three .small { grid-row: auto; max-width: 300px; }
   .three h2 { margin-top: 14px; }
-  .record button { grid-template-columns: 76px minmax(0, 1fr); }
-  /* The part of the picture that the step is about, large enough to read. */
-  .record figure { aspect-ratio: 1.25; }
-  .record img { object-position: var(--at); transform: scale(1.75); transform-origin: var(--at); }
+  /* The part of the picture that the feature is about, large enough to read. */
+  .features figure { aspect-ratio: 1.25; }
+  .features img { object-position: var(--at); transform: scale(1.75); transform-origin: var(--at); }
   .spec div { grid-template-columns: minmax(0, 1fr); padding: 13px 0; }
   .grid { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .not b { display: block; }

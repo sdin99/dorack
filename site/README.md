@@ -23,10 +23,9 @@ the display size from an app filled with `db:seed`. Replace all languages and
 themes of a name together. Use only sample data: this repository and the site
 are public.
 
-The `outage-*` pictures on the landing page come from one run per language: 40
-example nodes with real checks, where the storage server was stopped and started
-again. The times, durations and alert text in `src/i18n/landing.ts` are from the
-same runs, so replace them together with the pictures.
+The `feature-*` pictures of the landing page show the nodes of
+`src/lib/example.ts`, so that they match the drawing at the top. Their readings,
+events and reports are sample values.
 
 This is a standalone npm project (kept out of the repo's pnpm workspace).
 

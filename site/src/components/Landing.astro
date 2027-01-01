@@ -35,18 +35,15 @@ const text: StackText = {
   counts: [[t.networkOne, t.networkMany], [t.hostOne, t.hostMany], [t.vmOne, t.vmMany], [t.serviceOne, t.serviceMany]],
 };
 
-// Names such as san-01 do not break at the hyphen.
-const names = (s: string) => s.replace(/\b[a-z]+(?:-[a-z0-9]+)+\b/g, (name) => `<span class="keep">${name}</span>`);
 // "at" is the part of the picture to show on a phone.
-const steps = [
-  { time: t.step1Time, title: t.step1Title, body: t.step1Body, shot: "outage-impact", at: "right 92%" },
-  { time: t.step2Time, title: t.step2Title, body: t.step2Body, shot: "outage-topology", at: "right top" },
-  { time: t.step3Time, title: t.step3Title, body: t.step3Body, shot: "outage-live", at: "right top" },
-  { time: t.step4Time, title: t.step4Title, body: t.step4Body, shot: "outage-alert", at: "right top", message: true },
-  { title: t.step5Title, body: t.step5Body, shot: "outage-runbook", at: "40% top" },
-  { time: t.step6Time, title: t.step6Title, body: t.step6Body, shot: "outage-history", at: "0% 93%" },
+const features = [
+  { title: t.impactTitle, body: t.impactBody, shot: "feature-impact", at: "right 92%" },
+  { title: t.liveTitle, body: t.liveBody, shot: "feature-live", at: "left top" },
+  { title: t.groupingTitle, body: t.groupingBody, shot: "feature-alert", at: "right top" },
+  { title: t.booksTitle, body: t.booksBody, shot: "feature-runbook", at: "40% top" },
+  { title: t.causesTitle, body: t.causesBody, shot: "feature-history", at: "55% 75%" },
+  { title: t.reportsTitle, body: t.reportsBody, shot: "feature-report", at: "36% 7%" },
 ];
-const open = 3;
 
 const spec = [
   { page: "adapters/", term: t.checks, body: t.checksBody },
@@ -138,23 +135,18 @@ docker compose up -d --wait`;
 
   <section class="part band">
     <div class="wrap">
-      <h2>{t.recordTitle}</h2>
-      <p class="sub">{t.recordBody}</p>
-      <ol class="record">
-        {steps.map((step, i) => (
-          <li class:list={{ now: i === open }}>
-            <button type="button" aria-current={i === open ? "step" : undefined}>
-              {step.time && <span class="time">{step.time}</span>}
-              <span class="title">{step.title}</span>
-              <span class="body">
-                <Fragment set:html={names(step.body)} />
-                {step.message && <span class="message"><b>{t.messageTitle}</b><span>{t.messageCause}</span><span class="others" set:html={names(t.messageOthers)} /></span>}
-              </span>
+      <h2>{t.features}</h2>
+      <ul class="features">
+        {features.map((feature, i) => (
+          <li class:list={{ now: i === 0 }}>
+            <button type="button" aria-current={i === 0 ? "true" : undefined}>
+              <span class="title">{feature.title}</span>
+              <span class="body">{feature.body}</span>
             </button>
-            <figure style={`--at:${step.at}`}>{shots(step.shot, step.title).map((s) => <img {...s} loading="lazy" />)}</figure>
+            <figure style={`--at:${feature.at}`}>{shots(feature.shot, feature.title).map((s) => <img {...s} loading="lazy" />)}</figure>
           </li>
         ))}
-      </ol>
+      </ul>
     </div>
   </section>
 
@@ -262,12 +254,12 @@ docker compose up -d --wait`;
   drawing.parentElement!.addEventListener("focusin", (event) => { if (nodeAt(event.target)?.matches(":focus-visible")) peek(nodeAt(event.target)); });
   drawing.parentElement!.addEventListener("focusout", () => peek(null));
 
-  const steps = [...document.querySelectorAll<HTMLLIElement>(".record li")];
-  for (const step of steps) step.querySelector("button")!.addEventListener("click", () => {
-    for (const s of steps) {
-      s.classList.toggle("now", s === step);
-      if (s === step) s.querySelector("button")!.setAttribute("aria-current", "step");
-      else s.querySelector("button")!.removeAttribute("aria-current");
+  const features = [...document.querySelectorAll<HTMLLIElement>(".features li")];
+  for (const feature of features) feature.querySelector("button")!.addEventListener("click", () => {
+    for (const f of features) {
+      f.classList.toggle("now", f === feature);
+      if (f === feature) f.querySelector("button")!.setAttribute("aria-current", "true");
+      else f.querySelector("button")!.removeAttribute("aria-current");
     }
   });
 
