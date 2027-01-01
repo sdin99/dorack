@@ -53,12 +53,9 @@ const spec = [
   { page: "ai/", term: t.ai, body: t.aiBody },
 ];
 const security = [
+  { page: "backup/", title: t.data, body: t.dataBody },
   { page: "users/", title: t.roles, body: t.rolesBody },
-  { page: `users/#${t.activityAnchor}`, title: t.activity, body: t.activityBody },
   { page: "agent/", title: t.agent, body: t.agentSafety },
-  { page: `notifications/#${t.versionsAnchor}`, title: t.outside, body: t.outsideBody },
-  { page: "ai/", title: t.aiAccess, body: t.aiAccessBody },
-  { page: "backup/", title: t.updates, body: t.updatesBody },
 ];
 const commands = `mkdir -m 700 dorack && cd dorack
 curl -fsSLO ${repo}/releases/latest/download/compose.yaml
@@ -155,7 +152,7 @@ docker compose up -d --wait`;
   <section class="part" id="integrations">
     <div class="wrap split">
       <div><h2>{t.integrations}</h2><p class="sub">{t.integrationsBody}</p></div>
-      <dl class="spec">{spec.map((row) => <div><dt><a href={docs(row.page)}>{row.term}</a></dt><dd>{row.body}</dd></div>)}</dl>
+      <dl class="spec">{spec.map((row) => <div><dt><a href={docs(row.page)}>{row.term}</a></dt><dd>{row.body}</dd></div>)}<div><dt>{t.missing}</dt><dd>{t.missingBody}</dd></div></dl>
     </div>
   </section>
 
@@ -163,7 +160,6 @@ docker compose up -d --wait`;
     <div class="wrap">
       <h2>{t.security}</h2>
       <div class="grid">{security.map((item) => <div><h3><a href={docs(item.page)}>{item.title}</a></h3><p>{item.body}</p></div>)}</div>
-      <p class="not"><b>{t.missing}</b> {t.missingBody}</p>
     </div>
   </section>
 </main>

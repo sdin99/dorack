@@ -186,8 +186,6 @@ h3 { font-size: 17.5px; line-height: 1.62; font-weight: 620; letter-spacing: -.0
 .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px 56px; margin-top: 36px; }
 .grid div { border-top: 1px solid var(--ink); padding-top: 15px; }
 .grid p { margin-top: 6px; color: var(--ink-2); text-wrap: pretty; }
-.not { margin-top: 44px; padding-top: 15px; border-top: 1px solid var(--line); color: var(--ink-2); }
-.not b { margin-right: 22px; color: var(--ink); font-weight: 600; }
 
 /* Install and footer, dark in both themes */
 .close { background: var(--bg); color: var(--ink); }
@@ -257,7 +255,6 @@ h3 { font-size: 17.5px; line-height: 1.62; font-weight: 620; letter-spacing: -.0
   .features img { object-position: var(--at); transform: scale(1.75); transform-origin: var(--at); }
   .spec div { grid-template-columns: minmax(0, 1fr); padding: 13px 0; }
   .grid { grid-template-columns: minmax(0, 1fr); gap: 24px; }
-  .not b { display: block; }
   .command pre { font-size: 13px; }
 }
 @media (max-width: 380px) {
