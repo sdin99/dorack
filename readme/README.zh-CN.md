@@ -87,7 +87,7 @@ docker compose up -d --wait
 - [添加其他用户](https://dorack.dev/docs/users/)（管理员、编辑者或仅查看），并查看谁更改了什么
 - [开启两步验证](https://dorack.dev/docs/sign-in/)、[忘记管理员密码时](https://dorack.dev/docs/troubleshooting/#lost-the-admin-password)
 
-Dorack 尚未到 1.0 版本。更新前请先阅读[版本说明](https://github.com/sdin99/dorack/releases)。应用和文档目前提供英文和韩文，上面的截图是英文界面。
+Dorack 尚未到 1.0 版本。更新前请先阅读[版本说明](https://github.com/sdin99/dorack/releases)。应用目前提供英文和韩文，日文为 Beta 版；文档提供英文和韩文。上面的截图是英文界面。
 
 ## 参与
 
