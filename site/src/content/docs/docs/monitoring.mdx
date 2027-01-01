@@ -310,7 +310,7 @@ Dorack finds the cause by following the relationships in the topology.
 | Relationship | Grouped when |
 | --- | --- |
 | parent, runs on | The parent, or the node it runs on, has failed too. |
-| depends on | The node it needs has failed too. If the connection names software, the check of that software decides. |
+| depends on | The node it needs, or software on that node, has failed too. If the connection names software, only the check of that software decides. |
 | mounts | The node with the storage has failed too. |
 | routes to | Never. |
 

@@ -31,7 +31,8 @@ const APART_MS = 10 * 60_000;
 const keyOf = (nodeId: string, checkKey: string) => nodeId + "\n" + checkKey;
 
 // What has to work for something else: a node, and the checks that can tell.
-type Need = { nodeId: string; checks: string[] };
+// `programs`: any program on the node may be what it uses.
+type Need = { nodeId: string; checks: string[]; programs?: true };
 
 function index(nodes: Nodes, edges: LabEdge[]) {
   const from = new Map<string, LabEdge[]>(), holders = new Map<string, string[]>();
@@ -72,14 +73,23 @@ export function findOutages<F extends Failure>(nodes: Nodes, edges: LabEdge[], f
     else if (!known.row) known.since = Math.min(known.since, since);
     docker.set(key, { nodeId: host, checks: ["docker"] });
   }
+  const failingOn = new Map<string, Failure[]>();
+  for (const hit of failing.values()) {
+    const list = failingOn.get(hit.nodeId);
+    if (list) list.push(hit); else failingOn.set(hit.nodeId, [hit]);
+  }
 
   // What the source uses: the programs the connection names, or the node.
-  const used = ({ id, targetId }: LabEdge): Need[] => {
+  const used = ({ id, targetId, type }: LabEdge): Need[] => {
     const settings = (nodes[targetId].meta?.softwareSettings ?? {}) as Record<string, { edgeIds?: string[] } | null>;
     const programs = Object.keys(settings).filter(key => settings[key]?.edgeIds?.includes(id) && checks(targetId)[key]);
     if (programs.length) return programs.map(key => ({ nodeId: targetId, checks: [key] }));
     const primary = nodes[targetId].currentHealth?.primary;
-    return [{ nodeId: targetId, checks: [...new Set([...itself(targetId).checks, ...(primary ? [primary] : [])])] }];
+    // Few people name the program. A database that stops on a machine that
+    // answers is still why its services fail. A mount uses the storage, not
+    // whatever else runs there.
+    return [{ nodeId: targetId, checks: [...new Set([...itself(targetId).checks, ...(primary ? [primary] : [])])],
+      ...(type === "depends" && { programs: true }) }];
   };
   // Closest first. A program needs its own node, and that needs what holds it.
   const needs = (nodeId: string, checkKey: string): Need[] => {
@@ -103,8 +113,8 @@ export function findOutages<F extends Failure>(nodes: Nodes, edges: LabEdge[], f
   const above = (hit: Failure, seen: Set<string>): Failure | null =>
     climb(needs(hit.nodeId, hit.checkKey), hit, seen.add("hit\n" + keyOf(hit.nodeId, hit.checkKey)));
   function climb(list: Need[], hit: Failure, seen: Set<string>): Failure | null {
-    for (const { nodeId, checks: keys } of list) {
-      const id = keyOf(nodeId, keys.join("\n"));
+    for (const { nodeId, checks: keys, programs } of list) {
+      const id = keyOf(nodeId, keys.join("\n") + (programs ? "\n*" : ""));
       if (seen.has(id)) continue;
       seen.add(id);
       const found = keys.map(key => failing.get(keyOf(nodeId, key))).find(Boolean);
@@ -112,6 +122,10 @@ export function findOutages<F extends Failure>(nodes: Nodes, edges: LabEdge[], f
         if (seen.has("hit\n" + keyOf(found.nodeId, found.checkKey)) || !together(found, hit)) continue;
         return above(found, seen) ?? found;
       }
+      const [program] = programs ? (failingOn.get(nodeId) ?? [])
+        .filter(it => !seen.has("hit\n" + keyOf(it.nodeId, it.checkKey)) && together(it, hit))
+        .sort((a, b) => a.since - b.since || (a.checkKey < b.checkKey ? -1 : 1)) : [];
+      if (program) return above(program, seen) ?? program;
       if (keys.some(key => ["ok", "warn"].includes(checks(nodeId)[key]?.status))) continue;
       const higher = climb(needs(nodeId, keys[0] ?? "infra"), hit, seen);
       if (higher) return higher;

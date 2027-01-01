@@ -72,18 +72,36 @@ assert.deepEqual(at(["pve-01", "media-vm", "immich", "jellyfin"], { "media-vm": 
 
 // A program that failed on a machine that is fine may still miss its database.
 assert.deepEqual(outages([["app"], ["db"]], [["app", "depends", "db"]], { app: "ok", "app#web": "err", db: "err" }), { db: ["app#web"] });
+const pair = () => [["a", "depends", "b"], ["b", "depends", "a"]];
 // The connection names no program. The one that stands for the node counts.
 const primary = lab([["app"], ["db"]], [["app", "depends", "db"]], { app: "err", db: "ok", "db#postgresql": "err" });
 primary.nodes.db.currentHealth.primary = "postgresql";
 const [one] = findOutages(primary.nodes, primary.edges, [{ nodeId: "app", checkKey: "infra", since: 0 }, { nodeId: "db", checkKey: "postgresql", since: 0 }]);
 assert.deepEqual([one.cause.checkKey, one.others.length], ["postgresql", 1]);
+// Nor does it say so when the machine is fine and only a program on it has stopped.
+const uses = (...names) => names.map(name => [name, "depends", "db"]);
+assert.deepEqual(outages([["app"], ["web"], ["db"]], uses("app", "web"), { app: "err", web: "err", db: "ok", "db#postgresql": "err" }), { "db#postgresql": ["app", "web"] });
+// What that program needs is the cause of them all.
+assert.deepEqual(outages([["san"], ["db"], ["app"], ["web"]], [...uses("app"), ["web", "depends", "app"], ["db", "mounts", "san"]],
+  { san: "err", db: "ok", "db#postgresql": "err", app: "err", web: "err" }), { san: ["db#postgresql", "app", "web"] });
+// The machine itself comes first, and of its programs the first to fail.
+assert.deepEqual(outages([["app"], ["db"]], uses("app"), { app: "err", db: "err", "db#redis": "err" }), { db: ["db#redis", "app"] });
+const two = { app: "err", db: "ok", "db#postgresql": "err", "db#redis": "err" };
+assert.deepEqual(outages([["app"], ["db"]], uses("app"), two, { "db#postgresql": 2 }), { "db#redis": ["app"], "db#postgresql": [] });
+// One that has failed for days is not why the service fails today.
+assert.deepEqual(outages([["app"], ["db"]], uses("app"), two, { app: 3000, "db#postgresql": 3000 }), { "db#postgresql": ["app"], "db#redis": [] });
+assert.deepEqual(outages([["app"], ["db"]], uses("app"), { app: "err", db: "ok", "db#redis": "err" }, { app: 3000 }), { app: [], "db#redis": [] });
+// A connection that names a program means that one, and a mount means the storage.
+assert.deepEqual(outages([["app"], ["db"]], [["app", "depends", "db#postgresql"]], { app: "err", db: "ok", "db#postgresql": "ok", "db#redis": "err" }), { app: [], "db#redis": [] });
+assert.deepEqual(outages([["app"], ["nas"]], [["app", "mounts", "nas"]], { app: "err", nas: "ok", "nas#plex": "err" }), { app: [], "nas#plex": [] });
+// Two machines whose programs need each other.
+assert.deepEqual(outages([["a"], ["b"]], pair(), { a: "ok", "a#x": "err", b: "ok", "b#y": "err" }, { "a#x": 1 }), { "b#y": ["a#x"] });
 // The same program is named, but nobody checks it. Then the machine decides.
 assert.deepEqual(outages([["app"], ["db"]], [["app", "depends", "db#redis"]], { app: "err", db: "err" }), { db: ["app"] });
 
 // Two that need each other. The first to fail is the cause, and there is one.
-const pair = [["a", "depends", "b"], ["b", "depends", "a"]];
-assert.deepEqual(outages([["a"], ["b"], ["c", "b"]], pair, { a: "err", b: "err", c: "err" }, { a: 1 }), { b: ["c", "a"] });
-assert.deepEqual(outages([["a"], ["b"], ["c"]], [...pair, ["b", "depends", "c"]], { a: "err", b: "err", c: "err" }), { c: ["b", "a"] });
+assert.deepEqual(outages([["a"], ["b"], ["c", "b"]], pair(), { a: "err", b: "err", c: "err" }, { a: 1 }), { b: ["c", "a"] });
+assert.deepEqual(outages([["a"], ["b"], ["c"]], [...pair(), ["b", "depends", "c"]], { a: "err", b: "err", c: "err" }), { c: ["b", "a"] });
 
 // Kubernetes: a cluster on three machines, and one of them stops.
 const cluster = [["vm-1"], ["vm-2"], ["vm-3"], ["k8s"], ["media", "k8s"], ["sonarr", "media"]];
@@ -113,7 +131,7 @@ assert.deepEqual(impact(home(), links, "pve-01"), below);
 assert.deepEqual(impact(home().reverse(), links.toReversed(), "pve-01"), below);
 assert.deepEqual(impact(home(), links, "nas-01"), ["immich mounts nas-01", "jellyfin mounts nas-01"]);
 assert.deepEqual(impact(home(), links, "immich"), []);
-assert.deepEqual(impact([["a"], ["b"], ["c"]], pair, "a"), ["b depends a"]);
+assert.deepEqual(impact([["a"], ["b"], ["c"]], pair(), "a"), ["b depends a"]);
 // One machine of three: the cluster is touched, what runs on it is not.
 assert.deepEqual(impact(cluster, spread, "vm-1"), ["k8s runs_on vm-1 1/3"]);
 // All three are on one host, so the cluster goes with it.
