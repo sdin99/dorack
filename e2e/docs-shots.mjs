@@ -345,7 +345,7 @@ for (const lang of Object.keys(words)) {
 
   // The approval page, as an AI app opens it. External access is off here.
   const deadline = new Date(Date.now() + 8 * 60_000).toISOString();
-  await page.route("**/api/ai", route => route.fulfill({ json: { endpoint: "https://mcp.example.com/mcp", missing: [], generation: 1, locked: false, rows: [] } }));
+  await page.route("**/api/ai", route => route.fulfill({ json: { endpoint: "https://mcp.example.com/mcp", missing: [], tokens: true, generation: 1, locked: false, rows: [] } }));
   await page.route("**/api/ai/request", route => route.fulfill({ json: { books: false, app: "Local MCP", callback: "http://127.0.0.1:45678/callback", deadline } }));
   await page.setViewportSize({ width: 1280, height: 800 }); // the nodes and the summary side by side
   await page.goto("/settings/mcp#request=" + "A".repeat(43));
@@ -354,11 +354,29 @@ for (const lang of Object.keys(words)) {
   await page.mouse.move(0, 0);
   await each("ai", () => page.screenshot());
 
+  // What an app gets after its token was made. The address is the one of the guide, and the token is nobody's.
+  const link = { id: "7c1e90ab-0000-4000-8000-000000000001", name: null, client: null, seen: null, seenFrom: null, mine: true, maker: "admin", books: true, booksOn: false, monitoringOn: false, nodesOn: false,
+    usage: null, events: null, bookMode: null, nodeMode: null, proposals: 0, nodeProposals: 0, last: null, expires: new Date(now + 29 * DAY).toISOString(), pending: false, deadline, paused: false, suspended: false, revoked: false };
+  const links = (rows, endpoint = null) => page.route("**/api/ai", route => route.fulfill({ json: { endpoint, missing: [], tokens: true, generation: 1, locked: false, rows } }));
+  await links([]);
+  await page.route("**/api/ai/token", route => route.fulfill({ json: { id: link.id, token: "dorack_token_" + "EXAMPLE-".repeat(6).slice(0, 43), watched: 3 } }));
+  await page.goto("/settings/mcp");
+  await page.getByTestId("ai-cursor").click();
+  for (const name of ["db-01", "nas", "web-01"]) await page.locator(".sk-option").filter({ hasText: name }).locator("input").check();
+  await page.getByTestId("ai-password").fill("not-a-secret");
+  await links([{ ...link, app: "Cursor", name: "Cursor", client: "cursor", uids: ["db-01", "nas", "web-01"].map(name => uid[name]), monitoringOn: true, usage: true, events: true }]);
+  await page.getByTestId("ai-token-make").click();
+  await page.getByTestId("ai-wait").waitFor();
+  await page.getByTestId("ai-settings-text").evaluate(box => { box.textContent = box.textContent.replace(location.origin, "https://dorack.example.com"); });
+  await page.mouse.move(0, 0);
+  await each("ai-token", () => page.screenshot());
+
   const shared = [...Object.keys(busy).map(name => ({ uid: uid[name], name, server: true })), { uid: uid.router, name: "router", server: false }].sort((a, b) => a.name.localeCompare(b.name));
-  await page.route("**/api/ai", route => route.fulfill({ json: { endpoint: "https://mcp.example.com/mcp", missing: [], generation: 1, locked: false, rows: [{ id: "7c1e90ab-0000-4000-8000-000000000001", app: "Claude", books: true, booksOn: false, monitoringOn: false, proposals: 0, uids: shared.map(node => node.uid), last: null, expires: new Date(now + 29 * DAY).toISOString(), pending: false, deadline, paused: false, suspended: false, revoked: false }] } }));
+  await links([{ ...link, app: "Claude", uids: shared.map(node => node.uid) }], "https://mcp.example.com/mcp");
   await page.route("**/api/ai/monitoring", route => route.fulfill({ json: { revision: "one", policy: null, active: true, direct: false, nodes: shared, reads: { count: 0, latest: [] } } }));
   await page.goto("/settings/mcp");
-  await page.getByTestId("ai-monitoring").click();
+  await page.getByTestId("ai-manage-open").click();
+  await page.getByTestId("ai-link-monitoring").click();
   for (const id of ["usage", "events"]) await page.getByTestId("monitoring-" + id).check();
   for (const name of ["db-01", "nas", "web-01"]) await page.getByTestId("monitoring-nodes").getByRole("checkbox", { name, exact: true }).check();
   await page.mouse.move(0, 0);
@@ -366,7 +384,8 @@ for (const lang of Object.keys(words)) {
 
   await page.route("**/api/ai/nodes", route => route.fulfill({ json: { revision: "one", policy: null, active: true, nodes: shared.map(({ uid, name }) => ({ uid, name })), added: [], history: [], names: {} } }));
   await page.goto("/settings/mcp");
-  await page.getByTestId("ai-nodes").click();
+  await page.getByTestId("ai-manage-open").click();
+  await page.getByTestId("ai-link-nodes").click();
   for (const id of ["create-direct", "edit-propose", "delete-propose"]) await page.getByTestId("nodes-" + id).click();
   await page.getByTestId("nodes-targets").locator("summary").click();
   for (const name of ["db-01", "nas", "router", "web-01"]) await page.getByTestId("nodes-targets").getByRole("checkbox", { name, exact: true }).check();

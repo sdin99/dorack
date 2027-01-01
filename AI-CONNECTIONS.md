@@ -3,9 +3,26 @@
 This page is the reference for the MCP and OAuth endpoints. To set up the server and connect an app, follow the guide:
 [English](https://dorack.dev/docs/ai/) · [한국어](https://dorack.dev/ko/docs/ai/).
 
+## Tokens on the management hostname
+
+`POST /mcp` on the address of the web interface accepts tokens that an administrator creates in **Settings → AI
+connections**. It offers all the tools that the connection is allowed to use. It needs `DORACK_COOKIE_SECURE=true`, except
+on `localhost`, and none of the settings below.
+
+- The token goes into `Authorization: Bearer <token>` only. Requests with a cookie, an `Origin` or an `x-api-key` header
+  are refused.
+- Without a usable token on the server, the path returns `404`. A wrong, expired or stopped token gets `401` with a plain
+  `WWW-Authenticate: Bearer`. This address offers no OAuth discovery.
+- PostgreSQL keeps the SHA-256 hash of the token, the time of the first request, and the IP address of the last one. The IP
+  address is left out when an unlisted proxy forwarded the request. See
+  [`DORACK_TRUSTED_PROXIES`](https://dorack.dev/docs/configuration/).
+- A token lasts 7, 30 or 90 days. Renewing it keeps the nodes and the permissions and ends the earlier token.
+
+The MCP hostname below accepts the same tokens, on both of its paths.
+
 ## Operator setup
 
-External access is off by default. It needs a separate hostname for MCP, a persistent `DORACK_AUTH_SECRET`,
+OAuth and API keys are off by default. They need a separate hostname for MCP, a persistent `DORACK_AUTH_SECRET`,
 `DORACK_COOKIE_SECURE=true` and the settings in
 [Environment variables](https://dorack.dev/docs/configuration/#ai-connections-and-api-keys). Empty values and published
 example secrets keep it off. Use the same secret on every replica.
@@ -61,7 +78,8 @@ add `-f compose.mcp.yaml` after `-f compose.test.yaml`.
 | `check_node_request` | `request_id` of an earlier request. Returns how far each of its nodes is. |
 
 `/mcp` offers `get_status_summary` only. `/mcp/runbooks` adds the monitoring, runbook and node tools that the owner has allowed. The two
-resources have separate discovery, approval and token audiences, and neither accepts an API key.
+resources have separate discovery, approval and OAuth token audiences, and neither accepts an API key. A connection with a
+token gets all of its tools on `/mcp` too.
 
 Both runbook writes require the advertised `mode` (`propose` or `direct`) and a unique `request_id` of 8–80 letters, digits,
 underscores or hyphens. `pending` means the proposal awaits review, and `applied` means the change was saved. Do not retry
@@ -139,7 +157,8 @@ callback identifies a local process only.
 | 400 · `-32020` | The version and method headers must match the JSON body. A tool call also needs a matching `Mcp-Name`. Check for duplicate or stripped headers at the proxy. |
 | 400 · `-32022` | Select a revision from the supported versions in the response. |
 | `-32602` · 400 or legacy 200 | Check tool names and arguments against the latest tool list. Check client capabilities in `params._meta` for 2026 requests. |
-| 401 | Sign in, or check whether the grant expired, was paused or was revoked. |
+| 401 | Sign in or renew the token, or check whether the grant expired, was paused or was revoked. |
+| 404 on the management hostname | No token can be used, or Dorack is not set up for HTTPS. |
 | 405 | Send a POST. Dorack does not open a standalone GET stream. |
 | 415 | Send JSON with `Content-Type: application/json`. |
 | 429 | The connection reached its limit of six calls a minute. The monitoring and node tools do not count towards it. |
@@ -153,9 +172,10 @@ Keep tokens, headers and request bodies out of logs and support messages.
 | Access token | At most 5 minutes |
 | Refresh token | Rotates on use. Reuse revokes the connection. |
 | Grant | Up to 30 days |
+| Token that an administrator created | 7, 30 or 90 days |
 
 Emergency stop invalidates all grants, pending requests and API keys. Allowing new connections again leaves the old
-grants stopped.
+grants stopped. One with a token can be allowed again by its owner.
 
 ## Optional PC adapter
 

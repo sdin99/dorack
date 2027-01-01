@@ -1,18 +1,24 @@
 ---
 title: AI connections
-description: How to connect AI apps such as Claude and Codex to Dorack, and choose which nodes, monitoring and runbooks they can use or change.
+description: How to connect AI apps such as Cursor, Claude and Codex to Dorack, and choose which nodes, monitoring and runbooks they can use or change.
 ---
 
 import Shot from "../../../components/Shot.astro";
 
-Connect an AI app such as Claude or Codex over remote MCP so that it can check the status and the
-history of your nodes, read or write runbooks, and add or change nodes. External access is off by default: [set up the server](#set-up-the-server) first, then
-[connect an app](#connect-an-app).
+Connect an AI app over remote MCP so that it can check the status and the history of your nodes, read or write
+runbooks, and add or change nodes. There are two ways to connect:
+
+| | Apps | What the server needs |
+| --- | --- | --- |
+| [With a token](#connect-with-a-token) | Cursor, VS Code, Claude Code, Codex CLI, Gemini CLI, n8n, and any other app that takes an MCP URL and a token | A web interface that opens over HTTPS |
+| [By signing in](#connect-by-signing-in) | Claude on the web and desktop, Claude Code, Codex CLI | A [separate domain](#set-up-the-server) for MCP |
+
+Each connection has its own nodes and permissions:
 
 | Task | When you connect |
 | --- | --- |
-| Read the status counts of the nodes you choose | Allowed once you approve the connection |
-| Read usage, events and reports | Off. You [allow it separately](#monitoring-permissions) after connecting. |
+| Read the status counts of the nodes you choose | Always allowed |
+| Read usage, events and reports | With a token, you choose when you create it. After signing in, you [allow it separately](#monitoring-permissions). |
 | Search, read, create and edit runbooks | Off. You [allow it separately](#runbook-permissions) after connecting. |
 | Add, edit and delete nodes, and install agents | Off. You [allow it separately](#node-permissions) after connecting. |
 
@@ -24,7 +30,56 @@ The AI service can process and keep what it receives. Ending a connection does n
 sent.
 :::
 
+## Connect with a token
+
+The web interface must [open over HTTPS](/docs/reverse-proxy/) with `DORACK_COOKIE_SECURE=true`. The app must be able
+to open the same address, such as `https://dorack.example.com`. A private network or a VPN is enough when the app runs
+on your own computer or server.
+
+1. Open **Settings → AI connections** and choose the app. If there is a connection already, select **Add connection**
+   first.
+2. Enter a name, and choose when the token expires: after 7, 30 or 90 days.
+3. Choose the nodes and what the app can read.
+4. Enter your current password and select **Create token**.
+5. Copy the settings that Dorack shows into the app. They contain the address and the token.
+6. Ask the app the question on the page. The page shows **Connected** when the first request arrives.
+
+<Shot name="ai-token" alt="Ready-made settings for Cursor with the address and the token, and the first question to ask" />
+
+| App | Where the settings go |
+| --- | --- |
+| Cursor | `~/.cursor/mcp.json` |
+| VS Code | **MCP: Open User Configuration** in the Command Palette. VS Code asks for the token when it connects. |
+| Claude Code | One command in the terminal |
+| Codex CLI | `~/.codex/config.toml` |
+| Gemini CLI | `~/.gemini/settings.json` |
+| n8n | The MCP Client node, with **HTTP Streamable** and **Bearer Auth** |
+| Other apps | Choose Streamable HTTP as the transport and a bearer token as the authentication, or send the header `Authorization: Bearer <token>`. |
+
+:::caution[Keep the token secret]
+Anyone who has the token can read what you allowed until it expires. Dorack shows it only once and stores only its hash.
+Do not put it in a file that goes into a Git repository.
+:::
+
+### Manage a token
+
+The list shows when each token expires and when it was last used. Select **Manage** to see the IP address of the last
+request and to change the connection. If no IP address is shown, set
+[`DORACK_TRUSTED_PROXIES`](/docs/reverse-proxy/) to the address of your proxy.
+
+- **Renew**: gives the connection a new token with a new expiry. The nodes and permissions stay, and the earlier token
+  stops at once. Do this before a token expires, or when it may have leaked.
+- **Stop**: blocks the connection until you select **Allow again**. The same token works again.
+- **Revoke**: ends the connection for good.
+
+A token stops when the administrator who created it is suspended, deleted or gets another role.
+
+The address ends in `/mcp`. While no token can be used, it returns `404`.
+
 ## Set up the server
+
+Apps that connect by signing in, and [API keys](/docs/api/), need the setup below. External access is off by default.
+You can skip this section if you only use tokens.
 
 ### Prepare a domain
 
@@ -169,12 +224,12 @@ Open these paths of the MCP domain in a browser.
 | `/mcp` | `401` |
 | `/settings` | `404` |
 
-Open **Settings → AI connections** in the web interface and choose an app. It shows **Ready to connect**. If it
+Open **Settings → AI connections** in the web interface and choose Claude. It shows **Ready to connect**. If it
 shows **Not ready to connect**, open each item in the list to see the setting it needs.
 
-## Connect an app
+## Connect by signing in
 
-1. Choose the app in **Settings → AI connections**.
+1. Choose the app in **Settings → AI connections**. For Claude Code and Codex CLI, select **Sign in instead** next.
 2. To use the monitoring, runbooks or nodes too, select **With monitoring, runbooks and nodes**. It has a different address, so
    changing this later means connecting again.
 3. Add the address or run the command that Dorack shows, then sign in from the app.
@@ -203,8 +258,8 @@ Run `/mcp` in Claude Code to sign in.
 
 ### Apps without remote MCP
 
-Install Node.js 22 or later on the computer and download the file from **Settings → AI connections → PC
-launcher**. In the app's local MCP settings, enter `node` as the command, and the absolute path of the file and
+Install Node.js 22 or later on the computer. Open **Settings → AI connections → Add connection**, select **PC
+launcher** below the apps and download the file. In the app's local MCP settings, enter `node` as the command, and the absolute path of the file and
 the MCP address as two arguments. The launcher can read the status summary only, and you approve it again each
 time it restarts.
 
@@ -226,9 +281,10 @@ can make 6 requests a minute.
 
 ## Monitoring permissions
 
-You can allow this only for apps connected with **With monitoring, runbooks and nodes**. An app that you connected with **Status
-summary + runbooks** before does not have to connect again. Open **Settings → AI connections → My connections** and
-select **Monitoring permissions** on the connection.
+Open **Settings → AI connections**, select **Manage** on the connection and then **Change** next to **Monitoring**.
+
+An app that signs in must be connected with **With monitoring, runbooks and nodes**. One that you connected with
+**Status summary + runbooks** before does not have to connect again.
 
 | Permission | What the AI can read |
 | --- | --- |
@@ -238,8 +294,8 @@ select **Monitoring permissions** on the connection.
 
 <Shot name="ai-monitoring" alt="Monitoring permissions with usage, events and reports turned on and three servers selected" />
 
-1. Choose what the AI can read, and the servers. You can choose only from the nodes that you shared when you approved
-   the connection.
+1. Choose what the AI can read, and the servers. You can choose only from the nodes that you shared when you
+   connected the app.
 2. Select **Enter password and apply** and enter your current password.
 3. Refresh the tool list in the AI app or start a new conversation. Then ask, for example, "Read last week's report in
    Dorack and tell me what I should check."
@@ -257,8 +313,8 @@ that reads the monitoring, it is safer to keep runbook and node permissions on *
 
 ## Runbook permissions
 
-You can allow runbooks only for apps connected with **With monitoring, runbooks and nodes**. Open **Settings → AI
-connections → My connections** and select **Runbook permissions** on the connection.
+Open **Settings → AI connections**, select **Manage** on the connection and then **Change** next to **Runbooks**. An app
+that signs in must be connected with **With monitoring, runbooks and nodes**.
 
 | Permission | What the AI can do |
 | --- | --- |
@@ -288,9 +344,9 @@ After you change permissions, refresh the tool list in the AI app or start a new
 
 ## Node permissions
 
-You can let an AI app add, edit and delete nodes, and install agents. You can allow this only for apps connected with
-**With monitoring, runbooks and nodes**. Open **Settings → AI connections → My connections** and select **Node
-permissions** on the connection.
+You can let an AI app add, edit and delete nodes, and install agents. Open **Settings → AI connections**, select
+**Manage** on the connection and then **Change** next to **Nodes**. An app that signs in must be connected with **With
+monitoring, runbooks and nodes**.
 
 | Permission | What the AI can do |
 | --- | --- |
@@ -308,7 +364,7 @@ Choose a mode for each of the four:
 - **Save directly**, **Delete directly**, **Install directly**: it happens at once, without your approval.
 
 1. Choose the modes, and the nodes that the AI can edit, delete or install on. You can choose only from the nodes that you
-   shared when you approved the connection. Nodes that the connection added are always included.
+   shared when you connected the app. Nodes that the connection added are always included.
 2. Leave **Send IP addresses** off unless the AI needs them. When off, it gets only the name, type, place and tags.
 3. Select **Enter password and apply** and enter your current password.
 4. Refresh the tool list in the AI app or start a new conversation. Then ask, for example, "Add web-02 and web-03 on
@@ -383,29 +439,32 @@ the work that needs it, and choose only the nodes that belong to that work.
 
 | To | Do this |
 | --- | --- |
-| Pause one connection | Select **Pause connection** under **My connections**. To use it again, sign in from the app and approve it again. |
-| Remove one connection for good | Select **Revoke permanently** under **My connections**. |
+| Stop one connection | Select **Manage** on the connection and then **Stop**. With a token, select **Allow again** to use it again. Otherwise, sign in from the app and approve it again. |
+| Remove one connection for good | Select **Manage** on the connection and then **Revoke**. |
 | Block the monitoring only | Select **Turn all off** in **Monitoring permissions**. Status checks keep working. |
 | Block runbooks only | Select **Disable runbook access** in **Runbook permissions**. Status checks keep working. |
 | Block node changes only | Select **Turn all off** in **Node permissions**. Open proposals and install commands stop working too. |
-| Block all external access | Select **Stop external reads**. This stops every AI connection and [API key](/docs/api/). |
+| Block all external access | Select **Emergency stop** below the list. This stops every AI connection and [API key](/docs/api/). |
 
-To accept new connections after an emergency stop, select **Allow new connections** and enter your password.
-Earlier connections stay stopped.
+To accept new connections after an emergency stop, select **Allow new connections** and enter your password. Earlier
+connections stay stopped. To use a token again, select **Manage** and then **Allow again**.
 
-To turn the feature off, stop external reads first, then set `DORACK_SUMMARY_API_ENABLED=false` and remove the MCP
-domain from the proxy.
+To turn the separate domain off, select **Emergency stop** first, then set `DORACK_SUMMARY_API_ENABLED=false` and remove
+the domain from the proxy.
 
 ## When a connection fails
 
 | Symptom | What to check |
 | --- | --- |
+| The app gets `404` from `/mcp` on the address of the web interface | At least one token is valid. An expired, stopped or revoked token does not count. |
+| The app gets a web page instead of an answer | The proxy does not ask for a sign-in of its own on `/mcp`. |
+| Cursor asks you to sign in although it has a token | The address is that of the web interface. The MCP domain also offers sign-in, and Cursor can ignore the token there. |
 | Every address on the MCP domain returns `404` | `DORACK_SUMMARY_HOST` and `DORACK_SUMMARY_TRUSTED_PROXY_IP` match the real domain and the address of the proxy. Check the headers that the proxy sends too. |
 | Dorack does not open when you sign in from the app | `DORACK_MCP_UI_ORIGIN` is the address of the web interface, without a path or a trailing `/`. |
 | Only the Claude connector fails | The MCP domain can be reached from the internet. |
 | `access_denied` when you sign in | New connections are locked after an emergency stop. Select **Allow new connections**. |
 | The approval page says that the request expired | A request is valid for 10 minutes. Sign in from the app again. |
-| A connection that worked returns `401` | Its period ended or it was stopped. Sign in from the app again. |
+| A connection that worked returns `401` | Its period ended or it was stopped. With a token, select **Manage** and then **Renew**. Otherwise, sign in from the app again. |
 | `429` | The connection made more than 6 requests in a minute. Try again shortly. |
 | The monitoring tools are missing | You applied the **Monitoring permissions**, and the app is not connected with **Status summary**. Then refresh the tool list. |
 | The node tools are missing | You applied the **Node permissions**. A tool whose mode is **Off** is not in the list. Then refresh the tool list. |

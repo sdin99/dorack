@@ -10,7 +10,7 @@ AI apps use [AI connections](/docs/ai/) instead of API keys.
 
 ## Set up the server
 
-External access is off by default. It uses the same domain and settings as AI connections.
+External access is off by default. It uses the same domain and settings as AI apps that connect by signing in.
 
 1. Follow [Set up the server](/docs/ai/#set-up-the-server) for AI connections to prepare the domain, the proxy and the
    environment variables. If you use API keys only, you do not need `DORACK_MCP_UI_ORIGIN`.
@@ -89,7 +89,8 @@ Open a key to see its activity for the last 30 days.
 - **If a key leaks**: open the key and select **Revoke key**. The next request is blocked.
 
 **Pause all external reads** stops all API keys and AI connections at once. Select **Review access** and then **Resume
-reads** to let the API keys you allowed before work again. AI connections have to be approved again from the app.
+reads** to let the API keys you allowed before work again. For AI connections, see
+[Stop access](/docs/ai/#stop-access).
 
 ## Keys from earlier versions
 

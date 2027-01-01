@@ -64,13 +64,14 @@ Dorack의 서버 설정은 환경 변수로 정합니다. Docker Compose에서�
 
 ## AI 연결과 API 키
 
-[AI 연결](/ko/docs/ai/#서버-설정)과 [API 키](/ko/docs/api/#서버-설정)는 같은 설정을 사용합니다.
+로그인으로 연결하는 [AI 앱](/ko/docs/ai/#서버-설정)과 [API 키](/ko/docs/api/#서버-설정)는 같은 설정을 사용합니다.
+[토큰으로 연결](/ko/docs/ai/#토큰으로-연결)할 때는 필요하지 않습니다.
 
 | 변수 | 기본값 | 설명 |
 | --- | --- | --- |
 | `DORACK_SUMMARY_API_ENABLED` | `false` | `true`로 바꾸면 외부 조회를 켭니다. |
 | `DORACK_SUMMARY_HOST` | — | 외부 조회에만 사용하는 도메인. 예: `mcp.example.com`. 포트가 443이 아니면 포트까지 적습니다. |
-| `DORACK_MCP_UI_ORIGIN` | — | 관리 화면의 [주소](/ko/docs/ai/#dorack-설정). AI 연결에만 필요합니다. |
+| `DORACK_MCP_UI_ORIGIN` | — | 관리 화면의 [주소](/ko/docs/ai/#dorack-설정). API 키만 사용한다면 필요하지 않습니다. |
 | `DORACK_SUMMARY_TRANSPORT` | `proxy` | `proxy`는 리버스 프록시를 거치고, `direct`는 Dorack이 HTTPS로 직접 응답합니다. |
 | `DORACK_SUMMARY_TRUSTED_PROXY_IP` | — | 리버스 프록시의 IP 주소 하나. `proxy`에서 필수입니다. |
 | `DORACK_SUMMARY_TLS_DIR` | — | 인증서 `fullchain.pem`과 `privkey.pem`이 있는 폴더의 절대 경로. `direct`에서 필수입니다. |

@@ -64,13 +64,14 @@ it for you. If you run several copies of Dorack, use the same value for all of t
 
 ## AI connections and API keys
 
-[AI connections](/docs/ai/#set-up-the-server) and [API keys](/docs/api/#set-up-the-server) share these settings.
+[AI connections](/docs/ai/#set-up-the-server) that sign in and [API keys](/docs/api/#set-up-the-server) share these
+settings. Connections with a [token](/docs/ai/#connect-with-a-token) do not need them.
 
 | Variable | Default | Description |
 | --- | --- | --- |
 | `DORACK_SUMMARY_API_ENABLED` | `false` | Set it to `true` to turn on external access. |
 | `DORACK_SUMMARY_HOST` | — | Domain used only for external access, for example `mcp.example.com`. Add the port if it is not 443. |
-| `DORACK_MCP_UI_ORIGIN` | — | [Address](/docs/ai/#configure-dorack) of the web interface. Only AI connections need it. |
+| `DORACK_MCP_UI_ORIGIN` | — | [Address](/docs/ai/#configure-dorack) of the web interface. API keys do not need it. |
 | `DORACK_SUMMARY_TRANSPORT` | `proxy` | With `proxy`, requests come through a reverse proxy. With `direct`, Dorack answers over HTTPS itself. |
 | `DORACK_SUMMARY_TRUSTED_PROXY_IP` | — | One IP address, that of the reverse proxy. Required with `proxy`. |
 | `DORACK_SUMMARY_TLS_DIR` | — | Absolute path of the folder with `fullchain.pem` and `privkey.pem`. Required with `direct`. |
