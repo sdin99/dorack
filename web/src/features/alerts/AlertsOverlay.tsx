@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { ApiAlert, ChannelView, Job, Notifications } from "@/lib/data-source/api";
+import type { ChannelView, Job, Notifications } from "@/lib/data-source/api";
 import { ReadNotice } from "@/components/ReadNotice";
 import { useDorack } from "@/lib/data-source/DorackData";
 import type { BellNotice } from "@/lib/data-source/summary-keys";
@@ -13,11 +13,12 @@ import { program } from "@/features/lab/node-detail-schema";
 import { aiRequests, type AiChange, type AiNews } from "@/features/ai-changes/data";
 import { dockerDown } from "../../../../api/src/agents/policy";
 import { customId } from "../../../../api/src/lib/custom-software";
+import { groupPast, type Past } from "./past";
 
 type Tone = "err" | "warn" | "ok" | "info" | "muted";
-type Incident = ApiAlert & { active: boolean; paused: boolean; target: string | null };
+type Incident = Past & { active: boolean; paused: boolean };
 type Item = { id: string; at: number; tone: Tone; title: string; detail?: string; route?: string; testId?: string; pick?: () => void; href?: string;
-  others?: { id: string; name: string; pick: () => void }[] };
+  others?: { id: string; name: string; pick?: () => void }[]; together?: "together" | "backTogether" };
 
 export function noticeSeverity(notice?: BellNotice | null): Tone {
   switch (notice?.kind) {
@@ -47,7 +48,7 @@ export function AlertsOverlay({ jobs, onJob, notice, channels, mailEnds, version
   channels: ChannelView[]; mailEnds: ReturnType<typeof secretEnds>; version?: Notifications["version"]; onVersion: () => void; onSettings: () => void; onChannels: () => void; onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const { ALERTS, OUTAGES, NODES, alertsRead } = useDorack();
+  const { ALERTS, OUTAGES, NODES, EDGES, alertsRead } = useDorack();
   const { trouble } = useJobText();
   const [unfolded, setUnfolded] = useState<string[]>([]);
   const panel = useRef<HTMLDivElement>(null);
@@ -82,16 +83,24 @@ export function AlertsOverlay({ jobs, onJob, notice, channels, mailEnds, version
       detail: checkMessage(t, row ? reading?.message : dockerDown.message),
       others: others.map(a => ({ id: a.id, name: nameOf(a.nodeId, a.checkKey, a.detail), pick: () => onPick(a.nodeId) })) });
   }
-  for (const a of ALERTS as Incident[]) {
-    const kind = a.paused ? "paused" : a.eventKind;
-    if (a.active && kind) continue;
-    const group = a.active ? "open" : a.paused ? "paused" : "history";
-    const gone = a.nodeId && !NODES[a.nodeId] ? a.nodeId : null;
-    groups[group].push({ id: a.id, at: Date.parse(a.createdAt),
+  function rowOf(a: Incident): Item {
+    const kind = a.paused ? "paused" : a.eventKind, gone = a.nodeId && !NODES[a.nodeId] ? a.nodeId : null;
+    return { id: a.id, at: Date.parse(a.createdAt),
       title: kind ? t("alerts.row." + kind, { target: nameOf(a.target, a.checkKey ?? "", a.detail) }) : a.title,
       detail: kind ? gone ?? undefined : [a.detail, a.nodeId && (a.target ? NODES[a.target].name : gone ?? t("alerts.deleted"))].filter(Boolean).join(" · "),
       tone: a.closedAt || a.paused || kind === "ended" ? "muted" : a.severity,
-      pick: a.target ? () => onPick(a.target!) : undefined });
+      pick: a.target ? () => onPick(a.target!) : undefined };
+  }
+  const past: Incident[] = [];
+  for (const a of ALERTS as Incident[]) {
+    if (a.active && a.eventKind) continue;
+    const group = a.active ? "open" : a.paused ? "paused" : "history";
+    if (group === "history") past.push(a); else groups[group].push(rowOf(a));
+  }
+  for (const { id, kind, own, others, docker } of groupPast(past, NODES, EDGES)) {
+    const host = docker && Object.values(NODES).find(node => node.uid === docker);
+    groups.history.push({ ...rowOf(own), ...(docker && { title: t("alerts.row." + kind, { target: nameOf(host?.id, "docker") }), pick: host && (() => onPick(host.id)) }), id, together: kind === "recovered" ? "backTogether" : "together",
+      others: others.map(a => ({ id: a.id, name: a.target ? nameOf(a.target, a.checkKey ?? "", a.detail) : a.nodeId ?? t("alerts.deleted"), pick: a.target ? () => onPick(a.target!) : undefined })) });
   }
 
   for (const job of jobs) groups.open.push({ id: "job/" + job.id, testId: "job-notice", at: job.troubleSince!, tone: job.state === "failed" ? "err" : "warn", pick: () => onJob(job),
@@ -178,10 +187,10 @@ export function AlertsOverlay({ jobs, onJob, notice, channels, mailEnds, version
                 : <button className="alert-row" disabled={!row.pick} onClick={row.pick} data-testid={row.testId}>{content}</button>}
               {!!row.others?.length && <div className="alert-others">
                 <button aria-expanded={open} onClick={() => setUnfolded(open ? unfolded.filter(id => id !== row.id) : [...unfolded, row.id])}>
-                  {t("alerts.together", { count: row.others.length })}
+                  {t("alerts." + (row.together ?? "together"), { count: row.others.length })}
                   <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
                 </button>
-                {open && <ul>{row.others.map(other => <li key={other.id}><button onClick={other.pick}>{other.name}</button></li>)}</ul>}
+                {open && <ul>{row.others.map(other => <li key={other.id}><button disabled={!other.pick} onClick={other.pick}>{other.name}</button></li>)}</ul>}
               </div>}
             </div>;
           })}

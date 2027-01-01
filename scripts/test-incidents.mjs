@@ -20,6 +20,7 @@ const { alertsRoutes } = await import("./dist/routes/alerts.js");
 const { eventsRoutes } = await import("./dist/routes/events.js");
 const { eventBus } = await import("./dist/events.js");
 const { persist } = await import("./dist/health/collector.js");
+const { endMonitoring } = await import("./dist/health/incidents.js");
 const sql = db.$client;
 const id = "incident-" + randomUUID();
 const probe = { type: "tcp", host: "192.0.2.8", port: 5432 };
@@ -135,6 +136,21 @@ try {
   assert.equal(bell.length, 101);
   assert.equal(bell[0].id, active.id);
   assert.ok((await history()).length > 110);
+  // A recovery belongs to the outage of its failure, and the limit does not cut an outage in two.
+  const [outage] = await sql`insert into monitoring.outages (node_uid, check_key, opened) values (${uid}, 'infra', '{}') returning id`;
+  const before = (await history("/?view=bell")).filter(a => a.eventKind === "opened" && !a.closedAt).length;
+  await sql`insert into monitoring.alerts (node_uid, node_id, check_key, incident_id, event_kind, severity, title, outage_id, closed_at, created_at)
+    select ${uid}, ${id}, 'past-' || n, gen_random_uuid(), 'opened', 'err', 'Test failure', ${outage.id}, now(), (now() AT TIME ZONE 'UTC') + n * interval '1 second' from generate_series(1, 130) n`;
+  const whole = await history("/?view=bell");
+  assert.equal(whole.filter(a => a.outageId === outage.id).length, 130);
+  assert.ok(whole.filter(a => a.outageId).every(a => a.cause.nodeUid === uid && a.cause.checkKey === "infra") && whole.filter(a => !a.outageId).every(a => a.cause === null));
+  assert.equal(whole.length, before + 130);
+  await sql`insert into monitoring.alerts (node_uid, node_id, check_key, incident_id, event_kind, severity, title, outage_id, created_at)
+    values (${uid}, ${id}, 'linked', gen_random_uuid(), 'opened', 'err', 'Test failure', ${outage.id}, '2026-01-01')`;
+  await db.transaction(tx => endMonitoring(tx, { uid, id }, ["linked"]));
+  assert.deepEqual((await history()).filter(a => a.checkKey === "linked").map(a => [a.eventKind, a.outageId]), [["ended", outage.id], ["opened", outage.id]]);
+  await sql`delete from monitoring.alerts where outage_id = ${outage.id}`;
+  await sql`delete from monitoring.outages where id = ${outage.id}`;
   const { archivedAt } = await request(nodesRoutes, "/" + id, "DELETE");
   assert.equal((await open()).length, 1);
   await request(archiveRoutes, "/purge", "POST", { id, uid, archivedAt });

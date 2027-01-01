@@ -1886,6 +1886,8 @@
     },
     "together_one": "{{count}} Prüfung gleichzeitig fehlgeschlagen",
     "together_other": "{{count}} Prüfungen gleichzeitig fehlgeschlagen",
+    "backTogether_one": "{{count}} Prüfung gleichzeitig wieder in Ordnung",
+    "backTogether_other": "{{count}} Prüfungen gleichzeitig wieder in Ordnung",
     "title": "Alarme",
     "open": "Aktion erforderlich",
     "ai": "KI-Anfragen",

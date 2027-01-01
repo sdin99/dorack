@@ -1,6 +1,7 @@
 // Pure rules only: run after the api build. Which failure explains the others,
 // and what stops along with a node.
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import { affectedBy, findOutages } from "../api/dist/health/causes.js";
 
 const MIN = 60_000;
@@ -138,6 +139,37 @@ assert.deepEqual(impact(cluster, spread, "vm-1"), ["k8s runs_on vm-1 1/3"]);
 const onOne = cluster.map(([id, parent]) => id.startsWith("vm-") ? [id, "pve"] : [id, parent]);
 assert.deepEqual(impact([["pve"], ...onOne], spread, "pve"), ["vm-1 child pve", "k8s runs_on vm-1", "media child k8s", "sonarr child media", "vm-2 child pve", "vm-3 child pve"]);
 assert.deepEqual(impact([["vm"], ["k8s"], ["media", "k8s"]], [["k8s", "runs_on", "vm"]], "vm"), ["k8s runs_on vm", "media child k8s"]);
+
+// ── What is over, as the recent history lists it ──
+// The page takes these rules from their source. Here they are built already.
+registerHooks({ resolve: (path, from, next) => next(path.replace(/api\/src\/(.+)\.ts$/, "api/dist/$1.js"), from) });
+const { groupPast } = await import("../web/src/features/alerts/past.ts");
+// "db opened 12 o": what happened to the check of db after 12 seconds, and the outage it is part of.
+function past(places, rows, cause = {}) {
+  const { nodes, edges } = lab(places, [], Object.fromEntries(places.map(([id]) => [id, "ok"])));
+  return groupPast(rows.map((text, i) => {
+    const [node, eventKind, at, outageId = null] = text.split(" "), [incidentId, nth = ""] = node.split("'"), known = cause[outageId]?.split("#");
+    return { id: text + i, incidentId: incidentId + nth, nodeUid: "uid-" + incidentId, target: nodes[incidentId] ? incidentId : null, checkKey: "infra", eventKind, since: at * 1000,
+      outageId, cause: known ? { nodeUid: "uid-" + known[0], checkKey: known[1] ?? "infra" } : null };
+  }), nodes, edges).map(({ kind, own, others, docker }) => [own.nodeUid, ...others.map(row => row.nodeUid)].map(uid => uid.slice(4)).join("+") + " " + kind + (docker ? " docker" : ""));
+}
+const rack = [["pve"], ["db", "pve"], ["web", "pve"], ["nas"]];
+// Back within a minute: no outage was recorded, so the topology says what belongs together.
+const blink = ["db opened 0", "pve opened 2", "web opened 20", "nas opened 21", "web recovered 50", "pve recovered 51", "nas recovered 52", "db recovered 53"];
+assert.deepEqual(past(rack, blink), ["pve+db+web opened", "nas opened", "pve+db+web recovered", "nas recovered"]);
+assert.deepEqual(past(rack, blink.toReversed()).toSorted(), past(rack, blink).toSorted(), "the order of the rows must not matter");
+// Hours apart they are two failures, and so are two of the same check.
+assert.deepEqual(past(rack, ["pve opened 0", "db opened 9000"]), ["pve opened", "db opened"]);
+assert.deepEqual(past(rack, ["pve opened 0", "db opened 1", "db'2 opened 30"]), ["pve+db opened", "db opened"]);
+// Nothing holds both, so nothing says that they belong together.
+assert.deepEqual(past([["one"], ["two"]], ["one opened 0", "two opened 0"]), ["one opened", "two opened"]);
+// A recorded outage keeps its cause, whatever the topology says today.
+assert.deepEqual(past(rack, ["pve opened 0 o", "nas opened 1 o", "nas recovered 90 o", "pve recovered 99 o"], { o: "nas" }), ["nas+pve opened", "nas+pve recovered"]);
+// The cause is not back yet, and a host whose Docker had stopped has no row.
+assert.deepEqual(past(rack, ["db recovered 90 o", "web recovered 95 o"], { o: "pve" }), ["web+db recovered"]);
+assert.deepEqual(past(rack, ["db opened 0 o", "web opened 1 o"], { o: "pve#docker" }), ["db+db+web opened docker"]);
+// A node that is gone, the end of a check, and what older versions wrote.
+assert.deepEqual(past(rack, ["pve opened 0", "gone opened 1", "db ended 2", "web ended 2"]), ["pve opened", "gone opened", "db ended", "web ended"]);
 
 // A thousand failing nodes in one chain of hosts must not take minutes. They
 // take a second or two, and more on a busy computer with other tests running.

@@ -1837,6 +1837,7 @@
       "paused": "{{target}}の確認待ち"
     },
     "together": "一緒に失敗したチェック{{count}}件",
+    "backTogether": "一緒に復旧したチェック{{count}}件",
     "title": "アラート",
     "open": "対応が必要",
     "ai": "AIからのリクエスト",

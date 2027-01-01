@@ -1501,7 +1501,9 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 .alert-others ul { list-style: none; margin: 0; padding: 0; }
 .alert-others li button { display: flex; align-items: center; justify-content: flex-start; gap: 10px; width: 100%; font: 13px/20px var(--sans); color: var(--fg-2); }
 .alert-others li button::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--err); }
-.alert-others li button:hover { background: var(--hover-bg); color: var(--fg-1); }
+.alert-others li button:enabled:hover { background: var(--hover-bg); color: var(--fg-1); }
+.alert-others li button:disabled { cursor: default; }
+[data-alert-group=history] .alert-others li button::before { background: var(--fg-4); }
 @media (max-width: 767px) {
   .alerts-list .alert-row { padding: 14px 18px; }
   .alert-others { padding: 0 18px 12px 48px; }

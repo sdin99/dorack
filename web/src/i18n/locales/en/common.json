@@ -1886,6 +1886,8 @@
     },
     "together_one": "{{count}} check failed along with it",
     "together_other": "{{count}} checks failed along with it",
+    "backTogether_one": "{{count}} check recovered along with it",
+    "backTogether_other": "{{count}} checks recovered along with it",
     "title": "alerts",
     "open": "Action required",
     "ai": "AI requests",

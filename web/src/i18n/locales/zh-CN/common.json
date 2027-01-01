@@ -1837,6 +1837,7 @@
       "paused": "{{target}} 待确认"
     },
     "together": "{{count}} 个同时失败的检查",
+    "backTogether": "{{count}} 个同时恢复的检查",
     "title": "告警",
     "open": "待处理",
     "ai": "AI 请求",

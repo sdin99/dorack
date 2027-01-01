@@ -1837,6 +1837,7 @@
       "paused": "{{target}} 확인 대기"
     },
     "together": "함께 실패한 검사 {{count}}개",
+    "backTogether": "함께 복구된 검사 {{count}}개",
     "title": "알림",
     "open": "조치 필요",
     "ai": "AI 요청",
