@@ -95,7 +95,7 @@ Schlüssel für die Verschlüsselung.
 - [Zwei-Faktor-Authentifizierung einschalten](https://dorack.dev/docs/sign-in/), [Administratorpasswort verloren](https://dorack.dev/docs/troubleshooting/#lost-the-admin-password)
 
 Dorack hat Version 1.0 noch nicht erreicht. Lies vor einem Update die [Versionshinweise](https://github.com/sdin99/dorack/releases). Die App gibt es
-auf Englisch und Koreanisch, Japanisch ist in der Beta. Die Dokumentation gibt es auf Englisch und Koreanisch. Die Bilder oben zeigen die englische Oberfläche.
+auf Englisch und Koreanisch, Japanisch und vereinfachtes Chinesisch sind in der Beta. Die Dokumentation gibt es auf Englisch und Koreanisch. Die Bilder oben zeigen die englische Oberfläche.
 
 ## Mitmachen
 
