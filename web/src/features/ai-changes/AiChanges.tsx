@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { Gap } from "@/components/Gap";
 import { useQueryClient } from "@tanstack/react-query";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import { Dropdown } from "@/components/Dropdown";
@@ -12,6 +13,7 @@ import { useDorack } from "@/lib/data-source/DorackData";
 import { iconForType } from "@/lib/icon-map";
 import { clashOf, enteredIp, ipOf, isChecked, isIp, isServer, isText, sendsToken, takesIp, TYPES, type Edit } from "../../../../api/src/ai-nodes/rules";
 import { PlacePicker } from "../node-form/PlacePicker";
+import { fromNow } from "@/i18n/units";
 import { CODE_LASTS_MS, useAgentSetup } from "../lab/agent";
 import { InstallChoices, TimeLeft, useInstallCommand } from "../lab/AgentCheck";
 import { CommandText } from "../lab/AgentUpdate";
@@ -24,7 +26,7 @@ import "./AiChanges.css";
 const appName = (app: string, other: string) => app === "Claude" ? app : other;
 function ago(at: number, language: string) {
   const minutes = Math.max(1, Math.round((Date.now() - at) / 60_000)), [count, unit] = minutes < 60 ? [minutes, "minute"] as const : minutes < 1440 ? [Math.round(minutes / 60), "hour"] as const : [Math.round(minutes / 1440), "day"] as const;
-  return new Intl.RelativeTimeFormat(language).format(-count, unit);
+  return fromNow(language, -count, unit, {});
 }
 const Warning = ({ children }: { children: ReactNode }) => <p className="aic-warn"><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
   <path d="M8.5 3.6a1.74 1.74 0 0 1 3 0l6.5 11.2a1.7 1.7 0 0 1-1.5 2.5h-13A1.7 1.7 0 0 1 2 14.8ZM10 7.7v3.6M10 14.2v.1" /></svg><span>{children}</span></p>;
@@ -107,7 +109,7 @@ function NewNodes({ request, onClose, onInstall }: { request: AiRequest; onClose
   </Modal>;
   return <Modal wide title={t("aiNodes.window.create")} onCancel={onClose}>
     <div className="aic" data-testid="ai-create">
-      <p>{t("aiNodes.window.createIntro", { app: appName(request.app, t("ai.local")), ago: ago(request.at, i18n.language), count: rows.length })} {t("aiNodes.window.unchosen")}</p>
+      <p>{t("aiNodes.window.createIntro", { app: appName(request.app, t("ai.local")), ago: ago(request.at, i18n.language), count: rows.length })}<Gap />{t("aiNodes.window.unchosen")}</p>
       <ul className="aic-list">{rows.map(row => <li key={row.item.id} className={"aic-row" + (row.on ? "" : " aic-off")} data-name={row.item.name}>
         <input type="checkbox" checked={row.on} disabled={decision.busy} aria-label={row.name} onChange={() => fix(row.item.id, { on: !row.on })} />
         <NodeIcon kind={iconForType(row.type)} size={30} />
@@ -165,7 +167,7 @@ function Changes({ request, onClose }: { request: AiRequest; onClose: () => void
   }
   return <Modal wide title={t("aiNodes.window.change")} onCancel={onClose}>
     <div className="aic" data-testid="ai-change">
-      <p>{t("aiNodes.window.changeIntro", { app: appName(request.app, t("ai.local")), ago: ago(request.at, i18n.language), count: rows.length })} {t("aiNodes.window.unchosen")}</p>
+      <p>{t("aiNodes.window.changeIntro", { app: appName(request.app, t("ai.local")), ago: ago(request.at, i18n.language), count: rows.length })}<Gap />{t("aiNodes.window.unchosen")}</p>
       <ul className="aic-list">{rows.map(row => <li key={row.item.id} className={"aic-row aic-change" + (row.on ? "" : " aic-off")} data-name={row.item.name}>
         <input type="checkbox" checked={row.on} disabled={decision.busy || row.stale} aria-label={row.item.name} onChange={() => setPicked({ ...picked, [row.item.id]: !row.on })} />
         {row.node ? <NodeIcon node={row.node} size={30} /> : <i />}

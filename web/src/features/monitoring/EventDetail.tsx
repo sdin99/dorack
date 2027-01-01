@@ -21,7 +21,7 @@ const CHARTS = 5, PROCESSES = 5;
 interface Process { name: string; count: number; cpu: number; memory: number }
 
 export function EventDetail({ event, onTopology, onRunbook, onEvent }: { event: Detail; onTopology: (id: string) => void; onRunbook: (id: string) => void; onEvent: (id: string) => void }) {
-  const { t } = useTranslation(), { canEdit } = useAuth(), { NODES, RUNBOOKS } = useDorack(), { clock, lasted, moment } = useWhen(), text = useEventText(), spell = useSpell(), cache = useQueryClient();
+  const { t, i18n } = useTranslation(), { canEdit } = useAuth(), { NODES, RUNBOOKS } = useDorack(), { clock, lasted, moment } = useWhen(), text = useEventText(), spell = useSpell(), cache = useQueryClient();
   const [writing, setWriting] = useState(false), [saved, setSaved] = useState("");
   const place = text.idOf(event.uid), name = text.nameOf(event), node = place ? NODES[place] : undefined, { id, from, to, causes } = event;
   const label = useMutation({ mutationFn: (value: EventLabel | null) => labelEvent(id, value), onSuccess: ({ label }) => {
@@ -33,7 +33,7 @@ export function EventDetail({ event, onTopology, onRunbook, onEvent }: { event: 
     : today && dayOf(to) === dayOf(from) ? clock(from) + " – " + clock(to) : spell({ from, to });
   const books = Object.values(RUNBOOKS), own = books.filter(book => book.meta?.event === id), about = place ? books.filter(book => book.nodeRefs.includes(place) && !own.includes(book)) : [];
   const [first, ...others] = causes ?? [], processes = event.kept?.processes?.find(one => one.uid === event.own);
-  const day = (at: number) => dayOf(at) === dayOf(from) ? "" : new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "numeric" }) + " ";
+  const day = (at: number) => dayOf(at) === dayOf(from) ? "" : new Date(at).toLocaleDateString(i18n.language, { day: "numeric", month: "numeric" }) + " ";
   const link = (book: typeof books[number]) => <button type="button" key={book.id} data-book={book.id} onClick={() => onRunbook(book.id)}><Sign name="book" /><span>{book.title}</span></button>;
   const alike = (some: Detail["before"], title: string) => some.count > 0 && <section><h4>{title}</h4><p>{t("monitoring.history.alike", { count: some.count })}</p>
     <div className="hist-links">{some.events.map(one => <button type="button" className="mon-link" key={one.id} onClick={() => onEvent(one.id)}>{spell({ from: one.from, to: one.from + 1 })}{one.to !== null && one.to - one.from >= MINUTE && " · " + lasted(one.to - one.from)}</button>)}</div></section>;

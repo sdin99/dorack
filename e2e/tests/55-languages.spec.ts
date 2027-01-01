@@ -39,3 +39,29 @@ test("a page that is older than the server opens anew with the picked language",
   await expect(page.getByTestId("settings-window")).toBeVisible();
   expect(gone).toBe(2);
 });
+
+test.describe("in a browser in Japanese", () => {
+  test.use({ locale: "ja-JP" });
+  test("a beta language is used only when it is chosen", async ({ page }) => {
+    await login(page);
+    await page.goto("/settings/appearance");
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await page.getByRole("combobox", { name: "language" }).click();
+    await page.getByRole("option", { name: "日本語 (Beta)" }).click();
+    await expect(page.locator("html")).toHaveAttribute("lang", "ja");
+    await expect(page.getByRole("link", { name: "不自然な表現を報告" })).toHaveAttribute("href", /\/issues\/new\?template=bug\.yml/);
+    // The words in Japanese are not in the font of the app.
+    expect(await page.evaluate(() => getComputedStyle(document.body).fontFamily)).not.toContain("Pretendard");
+
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("lang", "ja");
+    await expect(page.getByRole("combobox", { name: "言語" })).toHaveText("日本語 (Beta)");
+
+    // The name fits under the login as well.
+    await page.context().clearCookies();
+    await page.goto("/");
+    const name = page.locator(".login-preferences .sd-dropdown-label");
+    await expect(name).toHaveText("日本語 (Beta)");
+    expect(await name.evaluate(label => label.scrollWidth - label.clientWidth)).toBe(0);
+  });
+});

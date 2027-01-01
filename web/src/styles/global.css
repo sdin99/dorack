@@ -875,6 +875,8 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 .nd-tag { font-family: var(--mono); font-size: 11px; color: var(--fg-1); background: var(--surface-3); border: 1px solid var(--border); padding: 2px 7px; border-radius: 3px; }
 .nd-desc { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; font-size: 13px; color: var(--fg-2); line-height: 1.55; }
 .nd-desc--empty { color: var(--fg-4); font-style: italic; }
+/* Japanese and Chinese have no italics. */
+:is(:lang(ja), :lang(zh)) :is(.spec-v--auto, .nd-desc--empty) { font-style: normal; }
 
 .nd-children { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 @media (max-width: 380px) { .nd-children { grid-template-columns: 1fr; } }
@@ -1015,7 +1017,7 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 }
 .login-err {
   font-size: var(--text-sm); color: var(--err);
-  margin-top: var(--space-3); text-align: center; word-break: keep-all; text-wrap: balance;
+  margin-top: var(--space-3); text-align: center; word-break: var(--words); text-wrap: balance;
 }
 .login-submit {
   width: 100%; min-height: 48px; margin-top: var(--space-5);
@@ -1029,7 +1031,8 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
   margin: var(--space-4) auto auto;
   flex: none; max-width: 100%; gap: var(--space-2);
 }
-.login-preferences .sd-dropdown { width: 100px; } /* the same in every language */
+.login-preferences .sd-dropdown { width: 100px; }
+:lang(ja) .login-preferences .sd-dropdown { width: 138px; } /* 日本語 (Beta) */
 .login-preferences .settings-seg { width: auto; }
 .login-preferences .settings-seg-btn { min-width: 44px; }
 .dorack-legal {
@@ -1084,7 +1087,7 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
   --settings-inset: clamp(24px, 2.2vw, 44px);
   padding: 0; margin: auto;
   width: min(100vw - 72px, clamp(1264px, 62vw, 1440px));
-  height: min(100dvh - 56px, clamp(742px, 70dvh, 840px));
+  height: min(100dvh - 56px, clamp(var(--settings-least), 70dvh, 840px)); --settings-least: 742px;
   max-width: none; max-height: none; overflow: hidden;
   border: 1px solid var(--border-strong); border-radius: 14px;
   color: var(--fg-1); background: var(--bg); box-shadow: var(--shadow-lg);
@@ -1093,6 +1096,7 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 .settings-view::backdrop { background: var(--scrim); }
 .settings-view[data-expanded=true] { width: 100vw; height: 100dvh; border: none; border-radius: 0; }
 .settings-shell { display: flex; height: 100%; }
+:root:not(:lang(ko)) .settings-view { --settings-least: 780px; } /* the links under the menu take two rows */
 .settings-nav, .settings-main {
   display: flex; flex-direction: column; min-width: 0; min-height: 0;
 }
@@ -1192,7 +1196,7 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
   border-radius: var(--radius-lg); color: var(--accent); background: var(--primary-soft);
 }
 .account-avatar svg { width: 22px; height: 22px; }
-.account-note { word-break: keep-all; text-wrap: pretty; border-top: 1px solid var(--border); padding-top: 16px; margin: 16px 0 0; color: var(--fg-2); font-size: 14px; line-height: 1.55; }
+.account-note { word-break: var(--words); text-wrap: pretty; border-top: 1px solid var(--border); padding-top: 16px; margin: 16px 0 0; color: var(--fg-2); font-size: 14px; line-height: 1.55; }
 .account-password .settings-subcard-actions { margin-top: 4px; }
 .account-password .settings-btn:disabled { opacity: 1; color: var(--fg-3); border-color: var(--border); }
 .account-password .settings-btn--primary:disabled { background: var(--primary-soft); }
@@ -1473,7 +1477,7 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 .alerts-list a.alert-row { color: inherit; text-decoration: none; }
 .alerts-list .alert-row:disabled { opacity: 1; cursor: default; }
 .fs-overlay--alerts :is(button, a):focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
-.alert-content { min-width: 0; overflow-wrap: anywhere; word-break: keep-all; }
+.alert-content { min-width: 0; overflow-wrap: anywhere; word-break: var(--words); }
 .alert-signal { margin-top: 2px; color: var(--fg-3); }
 .alert-signal--err { color: var(--err); }
 .alert-signal--warn { color: var(--warn); }
@@ -2463,7 +2467,7 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
   display: flex; gap: 12px; align-items: center; width: max-content; max-width: calc(100vw - 32px);
   padding: 10px 12px 10px 16px; border-radius: 8px; border: 1px solid var(--border-strong);
   background: var(--surface-1); color: var(--fg-1); box-shadow: 0 6px 24px #0002;
-  font-size: 13px; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere;
+  font-size: 13px; line-height: 1.5; word-break: var(--words); overflow-wrap: anywhere;
 }
 .node-write-notice button { color: var(--accent); flex: none; min-height: 36px; padding: 4px; font-weight: 600; }
 .node-write-notice button:last-child { color: var(--fg-2); font-size: 18px; width: 32px; }

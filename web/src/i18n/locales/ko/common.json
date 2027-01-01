@@ -1223,7 +1223,9 @@
     "inEnglish": "영어"
   },
   "lang": {
-    "label": "언어"
+    "label": "언어",
+    "beta": "베타 번역입니다.",
+    "report": "어색한 표현 알리기"
   },
   "auth": {
     "username": "아이디",

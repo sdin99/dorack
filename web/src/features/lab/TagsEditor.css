@@ -42,7 +42,7 @@
 .nt-editor h2, .nt-editor h3, .nt-editor p { margin: 0; }
 .nt-editor h2 { font-size: 17px; font-weight: 650; flex: 1; }
 .nt-editor h3 { font-size: 14px; margin: 12px 0 6px; }
-.nt-editor p { color: var(--fg-2); word-break: keep-all; overflow-wrap: anywhere; line-height: 1.6; }
+.nt-editor p { color: var(--fg-2); word-break: var(--words); overflow-wrap: anywhere; line-height: 1.6; }
 .nt-changes { list-style: none; margin: 12px 0 0; padding: 0; }
 .nt-changes li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); }
 .nt-changes li > span:first-child { flex: none; min-width: 60px; color: var(--fg-2); }

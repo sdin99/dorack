@@ -28,9 +28,12 @@ test("language menu stays anchored and keyboard focus returns to its trigger", a
   await expect(trigger).toBeFocused();
   const before = await trigger.innerText();
   await trigger.press("Enter");
+  // Past Japanese to Korean. Only the long Japanese name makes the menu wider.
+  await trigger.press("ArrowDown");
   await trigger.press("ArrowDown");
   await trigger.press("Enter");
   await expect(trigger).not.toHaveText(before);
+  await expect(trigger).toHaveText("한국어");
   await expect(trigger).toBeFocused();
   expect((await bounds(trigger)).width).toBe(initial.width);
 });

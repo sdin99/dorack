@@ -6,7 +6,7 @@ export const ko: Words = {
   lost: { failed: (what: string) => what + " 연결 끊김", recovered: (what: string) => what + " 연결 복구", down: (time: string) => "끊긴 시간 " + time, downLabel: "끊긴 시간" },
   others: (n: number) => `함께 실패한 노드 ${n}개`, alsoBack: (n: number) => `함께 복구된 노드 ${n}개`,
   remaining: (n: number) => `아직 복구되지 않은 노드 ${n}개`, more: (n: number) => `외 ${n}개`,
-  runbook: "런북", runbooks: "런북", open: "도락에서 열기", units: ["일", "시간", "분"], moment: "1분 미만",
+  runbook: "런북", runbooks: "런북", open: "도락에서 열기", units: ["일", "시간", "분"], between: " ", moment: "1분 미만",
   disks: {
     low: (server: string) => server + " 디스크 용량 부족", room: (server: string) => server + " 디스크 여유 확보",
     system: "시스템 디스크", used: (percent: string) => percent + " 사용", left: (size: string) => size + " 남음",

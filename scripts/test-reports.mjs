@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { reportMail } from "../api/dist/notify/report-mail.js";
 import { addDays, before, dayAt, daysOf, diskChange, dueAt, eventChanges, momentOf, onlyFor, periodOf, ranked, sinceWhen, usageChange } from "../api/dist/usage/report-rules.js";
+import { rangeText } from "../web/src/i18n/range.ts";
+import { fromNow, inUnits } from "../web/src/i18n/units.ts";
 import { eventNote, gapsText, periodName, signed, sizeOf, told } from "../api/dist/usage/report-text.js";
 const HOUR = 3_600_000, DAY = 24 * HOUR, iso = at => new Date(at).toISOString().slice(0, 16), seoul = "Asia/Seoul";
 
@@ -88,12 +90,19 @@ assert.equal(say({ what: "total", of: "mem", from: 2, total: 8 }).title, "nas의
 const often = [1, 2, 3, 4].map(n => ({ from: at - n * DAY, to: at - n * DAY + 6 * 60_000 }));
 assert.deepEqual(say({ what: "event", why: "often", id: "f", times: often }, "ko", [{ ...event, id: "f", kind: "failed", program: "Immich", boot: undefined, others: [], cause: null }]),
   { title: "nas의 Immich 검사가 한 주 동안 4번 실패했습니다", lines: ["모두 합쳐 24분이고 마지막은 12월 18일 (금) 03:24입니다."], cause: null });
-for (const lang of ["ko", "en"]) for (const why of ["open", "others", "often", "long"]) for (const kind of ["lost", "stopped", "quit", "failed", "boot"]) for (const program of [undefined, "Immich"]) {
+for (const lang of ["ko", "en", "ja"]) for (const why of ["open", "others", "often", "long"]) for (const kind of ["lost", "stopped", "quit", "failed", "boot"]) for (const program of [undefined, "Immich"]) {
   const { title, lines } = say({ what: "event", why, id: "x", times: often }, lang, [{ ...event, id: "x", kind, program, to: why === "open" ? null : event.to }]);
   for (const text of [title, ...lines]) assert.ok(text.includes("undefined") === false && !text.includes("NaN") && !text.includes("장애"), text);
 }
 assert.deepEqual([periodName(about("ko"), at), periodName({ kind: "week", day: "2026-11-30", lang: "ko" }, at), periodName({ kind: "month", day: "2026-11-01", lang: "ko" }, at)], ["12월 14일 ~ 20일", "11월 30일 ~ 12월 6일", "2026년 11월"]);
 assert.match(periodName({ kind: "week", day: "2025-12-29", lang: "ko" }, at), /2025년 12월 29일.*2026년 1월 4일/);
+assert.deepEqual([["week", "2026-12-14"], ["week", "2025-12-15"], ["week", "2025-12-29"], ["month", "2026-11-01"]].map(([kind, day]) => periodName({ kind, day, lang: "ja" }, at)), ["12月14日〜12月20日", "2025年12月15日〜12月21日", "2025年12月29日〜2026年1月4日", "2026年11月"]);
+// The same on the pages: no space before a unit in Japanese, and the year only once.
+{
+  const spelled = (lang, options, ...times) => rangeText(lang, options, ...times.map(time => +new Date(time))), full = { year: "numeric", month: "short", day: "numeric" }, hours = { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
+  assert.deepEqual([inUnits("ja", 30, "minute"), fromNow("ja", -9, "minute"), fromNow("ja", -1, "day"), inUnits("ko", 30, "minute"), fromNow("en", -9, "minute")], ["30分", "9分前", "昨日", "30분", "9 minutes ago"]);
+  assert.deepEqual([spelled("ja", full, "2026-12-21T00:00", "2026-12-27T00:00"), spelled("ja", full, "2026-12-31T00:00", "2027-01-01T00:00"), spelled("ja", hours, "2026-12-20T09:00", "2026-12-20T18:30")], ["2026年12月21日〜12月27日", "2026年12月31日〜2027年1月1日", "12月20日 09:00〜18:30"]);
+}
 assert.equal(eventNote(event, "ko"), "5분 · 재부팅 · 함께 실패: media-01, web-01 Immich");
 assert.deepEqual([signed(14), signed(-2), signed(0), signed(-.04, 1), signed(null)], ["+14", "−2", "0", "0", "–"]);
 assert.deepEqual([sizeOf(15.52), sizeOf(8), sizeOf(931), sizeOf(3726)], ["15.5\u00a0GB", "8\u00a0GB", "931\u00a0GB", "3.6\u00a0TB"]);

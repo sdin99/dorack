@@ -65,12 +65,12 @@ export const reasonText = (reason: Reason | null, lang: Lang) => reason && reaso
 export const QUIET_DAYS = 45;
 
 export function duration(ms: number, lang: Lang) {
-  const minutes = Math.floor(ms / 60_000), { units, moment } = textsOf(lang);
+  const minutes = Math.floor(ms / 60_000), { units, between, moment } = textsOf(lang);
   if (minutes < 1) return moment;
   const parts = [Math.floor(minutes / 1440), Math.floor(minutes / 60) % 24, minutes % 60];
   const first = parts.findIndex(n => n > 0);
   // Two units say enough: "3 d 2 h", "1 h 5 min".
-  return parts.map((n, i) => n > 0 && i >= first && i < first + 2 ? n + units[i] : "").filter(Boolean).join(" ");
+  return parts.map((n, i) => n > 0 && i >= first && i < first + 2 ? n + units[i] : "").filter(Boolean).join(between);
 }
 
 const calls = ({ name, program }: Named) => program ? name + " · " + program : name;

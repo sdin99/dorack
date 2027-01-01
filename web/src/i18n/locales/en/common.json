@@ -1261,7 +1261,9 @@
     "inEnglish": "in English"
   },
   "lang": {
-    "label": "language"
+    "label": "language",
+    "beta": "This translation is in beta.",
+    "report": "Report a mistake"
   },
   "auth": {
     "username": "username",

@@ -5,7 +5,7 @@
 .tf-recovery-input { font-family: var(--mono); }
 .login-field-input.tf-code-input { padding: 0; font-size: 22px; }
 .login-field-input.tf-recovery-input { padding-inline: var(--control-inset); }
-.tf-ask { text-align: center; margin-bottom: var(--space-5); word-break: keep-all; text-wrap: balance; }
+.tf-ask { text-align: center; margin-bottom: var(--space-5); word-break: var(--words); text-wrap: balance; }
 .tf-ask h2 { margin: 0 0 var(--space-1); font-size: 17px; line-height: 1.5; }
 .tf-ask p { margin: 0; font-size: var(--text-body); color: var(--fg-2); line-height: 1.55; }
 .tf-links { display: flex; justify-content: space-between; gap: var(--space-4); margin-top: var(--space-2); }
@@ -23,14 +23,14 @@
 }
 .tf-state[data-on=true]::before { background: var(--ok); }
 .tf-more { margin: var(--space-4) 0 0; padding-top: var(--space-4); border-top: 1px solid var(--border); }
-p.tf-more { color: var(--fg-2); font-size: 14px; line-height: 1.55; word-break: keep-all; text-wrap: pretty; }
-.tf-box > .settings-ok, .tf-box > .settings-err { margin: var(--space-3) 0 0; line-height: 1.55; word-break: keep-all; }
+p.tf-more { color: var(--fg-2); font-size: 14px; line-height: 1.55; word-break: var(--words); text-wrap: pretty; }
+.tf-box > .settings-ok, .tf-box > .settings-err { margin: var(--space-3) 0 0; line-height: 1.55; word-break: var(--words); }
 .tf-warn { color: var(--warn); }
 
 .tf-dialog {
   margin: auto; width: min(460px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 24px; overflow: auto;
   background: var(--surface-1); color: var(--fg-1); border: 1px solid var(--border-strong); border-radius: 10px;
-  box-shadow: var(--shadow-lg); text-align: left; word-break: keep-all; overflow-wrap: anywhere; overscroll-behavior: contain;
+  box-shadow: var(--shadow-lg); text-align: left; word-break: var(--words); overflow-wrap: anywhere; overscroll-behavior: contain;
 }
 .tf-dialog::backdrop { background: var(--scrim); }
 .tf-dialog form { display: grid; gap: var(--space-4); }

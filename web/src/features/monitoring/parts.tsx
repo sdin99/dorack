@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { gap, inUnits } from "@/i18n/units";
 import type { LiveValues } from "@/lib/data-source/api";
 import { HIGH } from "./live";
 
@@ -28,7 +29,7 @@ export const memoryOf = (bytes: number) => bytes >= 2 ** 30 ? (bytes / 2 ** 30).
 export const busiest = (live?: LiveValues) => live?.gpus?.length ? Math.max(...live.gpus.map(gpu => gpu.busy ?? 0)) : null;
 
 export function useWhen() {
-  const { t, i18n } = useTranslation(), lang = i18n.language;
+  const { t, i18n } = useTranslation(), lang = i18n.language, between = gap(lang);
   const clock = (at: number) => new Date(at).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const seconds = (at: number) => new Date(at).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
   const date = (at: number) => new Date(at).toLocaleDateString(lang, { month: "long", day: "numeric" });
@@ -36,11 +37,11 @@ export function useWhen() {
   /** 13:48 today, "yesterday 23:40", or the date. */
   const moment = (at: number) => day(at) === day(Date.now()) ? clock(at)
     : day(at) === day(Date.now() - 86_400_000) ? new Intl.RelativeTimeFormat(lang, { numeric: "auto" }).format(-1, "day") + " " + clock(at) : date(at);
-  const unit = (value: number, name: "minute" | "hour" | "day") => new Intl.NumberFormat(lang, { style: "unit", unit: name, unitDisplay: "long" }).format(value);
+  const unit = (value: number, name: "minute" | "hour" | "day") => inUnits(lang, value, name);
   function lasted(ms: number) {
     const minutes = Math.max(1, Math.round(ms / 60_000)), hours = Math.floor(minutes / 60), days = Math.floor(hours / 24);
-    if (days) return [unit(days, "day"), hours % 24 && days < 3 && unit(hours % 24, "hour")].filter(Boolean).join(" ");
-    return [hours && unit(hours, "hour"), (minutes % 60 || !hours) && hours < 10 && unit(minutes % 60, "minute")].filter(Boolean).join(" ");
+    if (days) return [unit(days, "day"), hours % 24 && days < 3 && unit(hours % 24, "hour")].filter(Boolean).join(between);
+    return [hours && unit(hours, "hour"), (minutes % 60 || !hours) && hours < 10 && unit(minutes % 60, "minute")].filter(Boolean).join(between);
   }
   return { clock, seconds, date, moment, lasted, since: (at: number) => t("monitoring.from", { time: moment(at) }) };
 }

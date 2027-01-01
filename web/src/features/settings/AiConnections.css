@@ -29,7 +29,7 @@
 .ai-status.sk-info strong { color: var(--fg-1); }
 .ai-status ul { list-style: none; margin: 8px 0 0; padding: 0; }
 .ai-status li { border-top: 1px solid var(--border); }
-.ai-status li p { margin: 0 0 8px 20px; color: var(--fg-2); line-height: 1.6; word-break: keep-all; }
+.ai-status li p { margin: 0 0 8px 20px; color: var(--fg-2); line-height: 1.6; word-break: var(--words); }
 .ai-status li code { margin: 0 0 12px 20px; padding: 8px 12px; white-space: pre-wrap; }
 .ai-status .settings-btn { margin-top: 12px; }
 :is(.ai-guide, .ai-status details) > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 10px; font-weight: 600; }
@@ -53,7 +53,7 @@
   .ai-settings .ai-setup span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .ai-choices { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
   .ai-choices .settings-btn:first-child, .ai-choices .settings-btn:last-child:nth-child(even) { grid-column: 1 / -1; }
-  .ai-choices .settings-btn { height: 100%; word-break: keep-all; }
+  .ai-choices .settings-btn { height: 100%; word-break: var(--words); }
   .ai-emergency button { width: 100%; }
   .ai-settings .settings-btn { min-height: 42px; white-space: normal; }
   .ai-buttons .settings-btn { flex: 1 1 auto; }

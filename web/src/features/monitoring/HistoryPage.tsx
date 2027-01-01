@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { inUnits } from "@/i18n/units";
 import { Dropdown } from "@/components/Dropdown";
 import { ReadNotice } from "@/components/ReadNotice";
 import { canonicalType } from "@/features/lab/node-detail-schema";
@@ -115,7 +116,7 @@ export function HistoryPage({ onClose, onSettings, onTopology, onRunbook }: { on
   };
   const oldest = found.data?.first, wider = () => take(oldest && oldest < now - 365 * DAY ? between(dayOf(oldest), now) : { range: "1y" });
   const more = <button type="button" className="mon-link" onClick={wider}>{t(oldest && oldest < now - 365 * DAY ? "monitoring.history.seeAll" : "monitoring.history.seeYear")}</button>;
-  const grainName = (minutes: number) => minutes >= 60 ? new Intl.NumberFormat(i18n.language, { style: "unit", unit: "hour", unitDisplay: "long" }).format(minutes / 60) : new Intl.NumberFormat(i18n.language, { style: "unit", unit: "minute", unitDisplay: "long" }).format(minutes);
+  const grainName = (minutes: number) => minutes >= 60 ? inUnits(i18n.language, minutes / 60, "hour") : inUnits(i18n.language, minutes, "minute");
   const nothing = searching && found.isSuccess && !count && !lanes.length;
   const empty = !servers.length && !searching && found.isSuccess && !count && !beyond;
   const panel = read.isError && !event ? <Note alert>{t("monitoring.history.eventFailed")} <button type="button" className="mon-link" onClick={() => void read.refetch()}>{t("usage.retry")}</button></Note>

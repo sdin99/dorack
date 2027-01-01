@@ -192,7 +192,7 @@
 .hist-record :is(textarea, section) { box-sizing: border-box; width: 100%; height: min(460px, 52vh); margin: 0; padding: 14px 16px; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg-1); }
 .hist-record textarea { resize: none; border-color: var(--border-strong); font: 13px/1.6 var(--mono); }
 .hist-record section .md-h { font-size: 15px; }
-.hist-git { flex: 1 1 240px; margin: 0; font-size: 13px; line-height: 1.5; color: var(--fg-3); word-break: keep-all; }
+.hist-git { flex: 1 1 240px; margin: 0; font-size: 13px; line-height: 1.5; color: var(--fg-3); word-break: var(--words); }
 
 @media (max-width: 940px) { .hist-range b + span { display: none; } }
 @media (max-width: 760px) {

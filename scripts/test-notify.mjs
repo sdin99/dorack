@@ -150,6 +150,7 @@ media-vm
 **Not recovered yet: 1 node**
 db-vm`);
 assert.deepEqual([30, 60, 720, 3600, 90_000, 266_400].map(s => duration(s * S, "ko")), ["1분 미만", "1분", "12분", "1시간", "1일 1시간", "3일 2시간"]);
+assert.deepEqual([30, 90_000].map(s => duration(s * S, "ja")), ["1分未満", "1日1時間"]);
 // A channel for some tags hears of an outage when one of them is in it, and names only those.
 assert.deepEqual([["db"], ["core"], ["web"], null].map(tags => concerns({ tags }, opened)), [true, true, false, true]);
 // A newer version may have saved a language that this one does not have.

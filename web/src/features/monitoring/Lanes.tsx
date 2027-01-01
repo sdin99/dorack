@@ -1,5 +1,6 @@
 import { memo, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { inUnits } from "@/i18n/units";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import type { HistoryMark, MonitoringEvent, MonitoringHistory } from "@/lib/data-source/api";
 import { axisTicks } from "@/features/lab/usage-view";
@@ -76,5 +77,5 @@ export function Lanes({ lanes: all, data, view, name, serverOf, event, narrow, l
     <p className="hist-legend" aria-hidden="true"><span>{name} 0% <i data-kind="heat" /> 100%</span>
       {Object.entries(SAID).filter(([kind]) => has(kind)).map(([kind, said]) => <span key={kind}><i data-kind={kind} />{t("monitoring.what." + said)}</span>)}
       {rows.some(row => row.peaks.includes(true)) && <span><i data-kind="peak" />{t("monitoring.history.peak")}</span>}
-      <em>{t("monitoring.history.grain", { time: new Intl.NumberFormat(i18n.language, { style: "unit", unit, unitDisplay: "long" }).format(steps) })}</em></p></>;
+      <em>{t("monitoring.history.grain", { time: inUnits(i18n.language, steps, unit) })}</em></p></>;
 }

@@ -31,7 +31,7 @@
 .node-monitor-name strong { font-weight: 600; color: var(--fg-1); }
 .node-monitor-name > span { font-size: 13px; line-height: 19px; color: var(--fg-3); }
 .node-monitor-row .node-monitor-name > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-.node-monitor-state { max-width: 32%; word-break: keep-all; text-align: right; color: var(--tone); font-size: 13px; font-weight: 550; }
+.node-monitor-state { max-width: 32%; word-break: var(--words); text-align: right; color: var(--tone); font-size: 13px; font-weight: 550; }
 .node-monitor-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: -4px; font-variant-numeric: tabular-nums; }
 .node-monitor-primary { font-size: 13px; color: var(--fg-2); }
 .node-monitor-primary .sd-dropdown { min-width: 0; max-width: 60%; min-height: 40px; }
@@ -59,7 +59,7 @@
 .check-settings-body > * { flex: none; }
 .check-settings-target .node-monitor-name strong { font-size: 18px; }
 .check-settings-reading, .check-settings-warning { border-radius: var(--radius-sm); border: 1px solid var(--border); padding: 12px 14px; }
-.check-settings-reading, .check-settings-warning { word-break: keep-all; overflow-wrap: anywhere; }
+.check-settings-reading, .check-settings-warning { word-break: var(--words); overflow-wrap: anywhere; }
 .check-settings-reading > strong { color: var(--tone); }
 .check-settings-reading p, .check-settings-warning p { margin-top: 4px; }
 .check-settings-reading[data-state=err], .check-settings-warning {
@@ -81,7 +81,7 @@
 .check-settings-single { grid-template-columns: minmax(0, 1fr); }
 .agent-check, .agent-check > section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .check-settings-fields > .agent-check:not(.check-settings-pair) { gap: 14px; }
-.agent-check { word-break: keep-all; overflow-wrap: anywhere; }
+.agent-check { word-break: var(--words); overflow-wrap: anywhere; }
 .agent-check > div:not([class]) { display: grid; gap: 6px; }
 .agent-card, .agent-command { padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
 .agent-check > .agent-card { gap: 6px; }

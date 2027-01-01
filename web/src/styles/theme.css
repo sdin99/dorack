@@ -16,6 +16,8 @@
   color-scheme: dark;
   --sans: Pretendard, system-ui, -apple-system, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, "SF Mono", monospace, var(--sans);
+  /* For word-break. Korean has spaces between its words, Japanese and Chinese do not. */
+  --words: keep-all;
   --text-sm: 13px;
   --text-body: 14px;
   --text-field: 16px;
@@ -78,8 +80,11 @@
 }
 /* Pretendard has kana but few of the characters in between, and two fonts in one
    word look broken. The fonts of the device have them all. */
-:root:lang(ja) { --sans: "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", "Noto Sans CJK JP", Meiryo, system-ui, sans-serif; }
-:root:lang(zh) { --sans: "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", "Noto Sans CJK SC", system-ui, sans-serif; }
+:root:lang(ja) { --sans: "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", "Noto Sans CJK JP", Meiryo, system-ui, sans-serif; --words: normal; }
+/* Lines break between phrases, not inside サービス. */
+:root:lang(ja) { word-break: var(--words); line-break: strict; }
+@supports (word-break: auto-phrase) { :root:lang(ja) { --words: auto-phrase; } }
+:root:lang(zh) { --sans: "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", "Noto Sans CJK SC", system-ui, sans-serif; --words: normal; }
 
 :root[data-theme="light"] {
   color-scheme: light;

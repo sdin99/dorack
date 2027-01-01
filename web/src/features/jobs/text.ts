@@ -1,6 +1,7 @@
 // How a job reads: when it runs, how it stands, and what went wrong.
 import { useTranslation } from "react-i18next";
 import type { Job, JobRun, Schedule } from "@/lib/data-source/api";
+import { inUnits } from "@/i18n/units";
 import { useWhen } from "@/features/monitoring/parts";
 import { myZone } from "./data";
 
@@ -17,7 +18,7 @@ export function useJobText() {
   }
   /** When it is due. The clock here may not be the one of the server. */
   const next = (times: number[], zone: string | null) => { const text = times.map(when).join(", "); return zone && zone !== myZone() ? t("jobs.here", { times: text }) : text; };
-  const length = (ms: number) => ms < 60_000 ? new Intl.NumberFormat(lang, { style: "unit", unit: "second", unitDisplay: "long" }).format(Math.max(1, Math.round(ms / 1000))) : lasted(ms);
+  const length = (ms: number) => ms < 60_000 ? inUnits(lang, Math.max(1, Math.round(ms / 1000)), "second") : lasted(ms);
   // The fourth of January 2026 is a Sunday.
   const weekday = (day: number) => new Date(Date.UTC(2026, 0, 4 + day)).toLocaleDateString(lang, { weekday: "long", timeZone: "UTC" });
   function schedule(one: Schedule): string {

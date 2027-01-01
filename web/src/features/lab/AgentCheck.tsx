@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Gap } from "@/components/Gap";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { useNow } from "@/lib/use-now";
 import { copyText } from "@/lib/copy-text";
@@ -54,7 +55,7 @@ function Command({ setup, name, os }: { setup: AgentSetup; name: string; os: unk
   const renew = <button type="button" className="nf-btn" disabled={busy} onClick={() => { setCopied(""); void setup.renew(); }}>
     {t(busy ? "agent.creating" : state === "none" ? "agent.create" : "agent.renew")}
   </button>;
-  const about = !setup.agent && <p>{t("agent.start")} {t("agent.other")}</p>;
+  const about = !setup.agent && <p>{t("agent.start")}<Gap />{t("agent.other")}</p>;
   if (!code || state !== "waiting") return <section className="agent-command" data-code={state}>
     {about}{state !== "none" && <p>{t("agent." + state)}</p>}
     <div className="agent-actions">{renew}</div>

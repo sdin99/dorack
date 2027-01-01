@@ -2,7 +2,7 @@
    names of the columns and the panel beside the table stay in sight. */
 .mon {
   position: fixed; inset: 0; z-index: 60; overflow: hidden auto; outline: none; overscroll-behavior: contain;
-  background: var(--bg); color: var(--fg-1); font-size: 14px; line-height: 1.5; word-break: keep-all;
+  background: var(--bg); color: var(--fg-1); font-size: 14px; line-height: 1.5; word-break: var(--words);
   --side: max(var(--panel-inset), var(--safe-l)); --wide: 1840px; --stuck: calc(var(--mon-head, 56px) + var(--mon-bar, 56px) - 1px);
   scroll-padding: calc(var(--stuck) + 52px) 0 calc(16px + var(--safe-b));
 }

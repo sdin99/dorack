@@ -11,7 +11,7 @@
 }
 .mc-tag, .mc-dialog > small { color: var(--accent); }
 .mc-tag { border-radius: 4px; padding: 4px 8px; background: var(--accent-soft); font-size: 12px; }
-.mc-demo > div { flex: 1 1 300px; word-break: keep-all; }
+.mc-demo > div { flex: 1 1 300px; word-break: var(--words); }
 .mc-demo .sd-dropdown { width: 172px; max-width: 100%; font-size: var(--text-sm); }
 .mc .sk-warning { margin: 0; }
 .mc-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: start; }

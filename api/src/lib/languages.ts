@@ -2,7 +2,7 @@
 // their readers use. A new one also needs web/src/i18n/locales/<code>/common.json
 // and api/src/notify/words/<code>.ts. See web/src/i18n/README.md.
 
-export const languages = { en: "English", ko: "한국어" } as const;
+export const languages = { en: "English", ja: "日本語", ko: "한국어" } as const;
 export type Lang = keyof typeof languages;
 
 export const isLang = (value: unknown): value is Lang => typeof value === "string" && Object.hasOwn(languages, value);

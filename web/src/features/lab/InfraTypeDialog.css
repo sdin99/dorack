@@ -115,7 +115,7 @@
   flex-direction: column;
   padding: var(--ic-inset) calc(var(--ic-inset) + 4px);
   gap: var(--space-4);
-  word-break: keep-all;
+  word-break: var(--words);
 }
 .ic-review > * { flex: none; }
 .ic-hero, .ic-pair, .ic-pair span, .ic-pair strong {
@@ -147,7 +147,7 @@
 }
 .ic-note svg { margin-top: 1px; }
 .ic-note strong { font-size: var(--text-body); font-weight: 600; }
-.ic-note p { margin-top: var(--space-1); color: var(--fg-2); word-break: keep-all; text-wrap: pretty; }
+.ic-note p { margin-top: var(--space-1); color: var(--fg-2); word-break: var(--words); text-wrap: pretty; }
 .ic-warning { color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, var(--surface-1)); }
 .ic-safe { color: var(--ok); background: color-mix(in srgb, var(--ok) 9%, var(--surface-1)); }
 .ic-review .ic-reset { color: var(--fg-3); font-size: var(--text-sm); margin-top: -8px; }
@@ -165,7 +165,7 @@
 .ic-confirm { width: min(490px, 100% - 32px); max-width: none; max-height: calc(100dvh - 32px); }
 .ic-confirm::backdrop { background: var(--scrim); }
 .ic-confirm-body { display: grid; gap: var(--space-4); padding: var(--ic-inset); }
-.ic-confirm .ic-pair { justify-content: center; word-break: keep-all; }
+.ic-confirm .ic-pair { justify-content: center; word-break: var(--words); }
 .ic-mobile { display: none; }
 @media (min-width: 1600px) {
   .ic-overlay { --ic-width: 960px; --ic-sidebar: 332px; }

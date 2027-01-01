@@ -3,9 +3,9 @@
 .ab .an-grid details[open] { max-height: none; overflow-y: visible; }
 .an-grid .ab-list { max-height: 272px; }
 .an-options { border-top: 1px dashed var(--border); padding-top: 10px; }
-.an-options > summary { word-break: keep-all; color: var(--fg-2); font-size: var(--text-sm); font-weight: 500; }
+.an-options > summary { word-break: var(--words); color: var(--fg-2); font-size: var(--text-sm); font-weight: 500; }
 .an-options > div { display: grid; gap: 12px; margin-top: 12px; font-size: var(--text-sm); }
-.an-options p { margin: 0; color: var(--fg-2); word-break: keep-all; }
+.an-options p { margin: 0; color: var(--fg-2); word-break: var(--words); }
 .an-options p[role=alert] { color: var(--err); }
 .an-address { display: grid; gap: 6px; color: var(--fg-2); }
 .an-options .agent-docker { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; cursor: pointer; }

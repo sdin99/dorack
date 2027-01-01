@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Dropdown } from "@/components/Dropdown";
 import { NodeIcon } from "@/components/icons/NodeIcon";
+import { fromNow } from "@/i18n/units";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { useDorack } from "@/lib/data-source/DorackData";
 import { categories, statuses, CategoryIcon, hasStatus, Glyph } from "./RunbookControls";
@@ -10,11 +11,10 @@ export function relativeTime(iso: string, locale: string) {
   const seconds = (Date.parse(iso) - Date.now()) / 1000;
   if (!Number.isFinite(seconds)) return "—";
   if (Math.abs(seconds) > 604800) return new Date(iso).toLocaleDateString(locale);
-  const fmt = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
   for (const [unit, size] of [["day", 86400], ["hour", 3600], ["minute", 60]] as const) {
-    if (Math.abs(seconds) >= size) return fmt.format(Math.trunc(seconds / size), unit);
+    if (Math.abs(seconds) >= size) return fromNow(locale, Math.trunc(seconds / size), unit);
   }
-  return fmt.format(0, "second");
+  return fromNow(locale, 0, "second");
 }
 
 type Facet = "category" | "status" | "nodes" | "tags";
