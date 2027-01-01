@@ -1033,6 +1033,7 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 }
 .login-preferences .sd-dropdown { width: 100px; }
 :lang(ja) .login-preferences .sd-dropdown { width: 138px; } /* 日本語 (Beta) */
+:lang(zh) .login-preferences .sd-dropdown { width: 152px; } /* 简体中文 (Beta) */
 .login-preferences .settings-seg { width: auto; }
 .login-preferences .settings-seg-btn { min-width: 44px; }
 .dorack-legal {

@@ -33,8 +33,9 @@ export function periodName({ kind, day, lang }: Pick<About, "kind" | "day" | "la
   if (kind === "month") return new Intl.DateTimeFormat(lang, { timeZone: "UTC", year: "numeric", month: "long" }).format(from);
   const { last } = periodOf(kind, day, "UTC");
   const format = new Intl.DateTimeFormat(lang, { timeZone: "UTC", month: "long", day: "numeric", ...(year && { year: "numeric" }) }), to = Date.parse(last);
-  // A range in Japanese comes as 12/14～12/20, whatever the options say.
-  return lang === "ja" ? format.format(from) + "〜" + format.format(to).replace(new RegExp(`^${day.slice(0, 4)}年`), "") : format.formatRange(from, to).replace(/\s*~\s*/, " ~ ");
+  // A range in Japanese or Chinese comes as 12/14～12/20, whatever the options say.
+  const until = lang === "ja" ? "〜" : lang === "zh-CN" ? "至" : null;
+  return until ? format.format(from) + until + format.format(to).replace(new RegExp(`^${day.slice(0, 4)}年`), "") : format.formatRange(from, to).replace(/\s*~\s*/, " ~ ");
 }
 
 /** What an event was, such as "Immich check failed". */

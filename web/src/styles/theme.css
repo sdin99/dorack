@@ -84,7 +84,7 @@
 /* Lines break between phrases, not inside サービス. */
 :root:lang(ja) { word-break: var(--words); line-break: strict; }
 @supports (word-break: auto-phrase) { :root:lang(ja) { --words: auto-phrase; } }
-:root:lang(zh) { --sans: "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", "Noto Sans CJK SC", system-ui, sans-serif; --words: normal; }
+:root:lang(zh) { --sans: "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", "Noto Sans CJK SC", system-ui, sans-serif; --words: normal; word-break: normal; line-break: strict; }
 
 :root[data-theme="light"] {
   color-scheme: light;

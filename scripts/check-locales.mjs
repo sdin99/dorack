@@ -70,7 +70,8 @@ const { TEMPLATES } = await import(new URL("api/src/runbooks/templates.ts", root
 for (const { id, markdown } of TEMPLATES) if (markdown && en.get("runbook.templates." + id) !== markdown) problems.push(`en runbook.templates.${id} differs from api/src/runbooks/templates.ts`);
 
 // ── Messages that go out. TypeScript checks that every part is there ──
-const words = await Promise.all(codes.map(async code => [code, (await import(new URL(`api/src/notify/words/${code}.ts`, root)))[code]]));
+// The file of zh-CN exports zhCN.
+const words = await Promise.all(codes.map(async code => [code, (await import(new URL(`api/src/notify/words/${code}.ts`, root)))[code.replace("-", "")]]));
 const reasons = words.find(([code]) => code === "en")[1].reasons;
 for (const [code, { reasons: texts }] of words) for (const [name, text] of Object.entries(reasons))
   if (marks(texts[name]).join() !== marks(text).join()) problems.push(`${code} message ${name}: ${texts[name]}`);

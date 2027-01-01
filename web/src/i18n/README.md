@@ -65,6 +65,7 @@ that is the signal to check it against rule 1.
 ## Adding a language
 
 1. `languages.ts` here and in `api/src/lib/`: the code, and the name its readers use.
+   A region only if the language is written in more than one way, as in `zh-CN`.
    `beta: true` until somebody who grew up with the language has read the texts. A beta
    language is used only when it is chosen, never because of the language of the browser.
 2. `locales/<code>/common.json`: a copy of the English file, translated. Give each

@@ -9,7 +9,7 @@ export const en = {
   others: (n: number) => `Failed along with it: ${n} ${n === 1 ? "node" : "nodes"}`,
   alsoBack: (n: number) => `Also recovered: ${n} ${n === 1 ? "node" : "nodes"}`,
   remaining: (n: number) => `Not recovered yet: ${n} ${n === 1 ? "node" : "nodes"}`, more: (n: number) => `and ${n} more`,
-  runbook: "Runbook", runbooks: "Runbooks", open: "Open in Dorack", units: [" d", " h", " min"], between: " ", moment: "less than a minute",
+  runbook: "Runbook", runbooks: "Runbooks", open: "Open in Dorack", units: [" d", " h", " min"], between: " ", gap: " ", moment: "less than a minute",
   disks: {
     low: (server: string) => server + " is low on disk space", room: (server: string) => server + " has disk space again",
     system: "System disk", used: (percent: string) => percent + " used", left: (size: string) => size + " left",

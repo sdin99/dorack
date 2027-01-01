@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { DismissOnBack } from "@/lib/DismissOnBack";
 import { Dropdown } from "@/components/Dropdown";
 import { NodeIcon } from "@/components/icons/NodeIcon";
+import { gap } from "@/i18n/units";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { useDorack } from "@/lib/data-source/DorackData";
 import { checkMessage } from "@/lib/check-message";
@@ -58,7 +59,7 @@ function Confirm({ title, message, busy, cancel, accept }: {
 
 export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose }: Props) {
   const node = useLiveNode(saved);
-  const { t, i18n } = useTranslation();
+  const { t, i18n } = useTranslation(), space = gap(i18n.language);
   const { isAdmin } = useAuth();
   const { NODES, EDGES, updateNode, collector } = useDorack();
   const installed = softwareIds(node);
@@ -669,8 +670,8 @@ export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose
         </footer>
       </div>
       {prompt && <Confirm title={t("sw." + prompt)} message={t("sw." + prompt + "Hint", { name: item.name }) +
-        (prompt === "remove" && initial.edgeIds.length ? " " + t("sw.unlink", { count: initial.edgeIds.length }) : "") +
-        (prompt === "remove" ? " " + t(removalHint(node, [id])) : "")}
+        (prompt === "remove" && initial.edgeIds.length ? space + t("sw.unlink", { count: initial.edgeIds.length }) : "") +
+        (prompt === "remove" ? space + t(removalHint(node, [id])) : "")}
         busy={busy} cancel={() => setPrompt(null)} accept={() => {
           if (prompt === "discard") {
             setPrompt(null);

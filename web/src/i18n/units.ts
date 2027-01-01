@@ -1,11 +1,14 @@
-/** Japanese has no space between a number and its unit, but the built-in formats put one there. */
-const close = (lang: string, text: string) => lang === "ja" ? text.replace(/(\d)\s(?=[^\x00-\x7f])/g, "$1") : text;
+/** In the texts of the app, Japanese has no space between a number and its unit, and
+ *  Chinese has one. The built-in formats do it the other way round. */
+const spaced = (lang: string, text: string) => lang === "ja" ? text.replace(/(\d)\s(?=[^\x00-\x7f])/g, "$1") : lang === "zh-CN" ? text.replace(/(\d)(?=[^\x00-\x7f])/g, "$1 ") : text;
 
 /** Between two sentences. */
-export const gap = (lang: string) => lang === "ja" ? "" : " ";
+export const gap = (lang: string) => lang === "ja" || lang === "zh-CN" ? "" : " ";
+/** Between two units of time: "1 day 2 hours". */
+export const unitGap = (lang: string) => lang === "ja" ? "" : " ";
 
 type Unit = "second" | "minute" | "hour" | "day";
 /** "9 minutes" */
-export const inUnits = (lang: string, value: number, unit: Unit) => close(lang, new Intl.NumberFormat(lang, { style: "unit", unit, unitDisplay: "long" }).format(value));
+export const inUnits = (lang: string, value: number, unit: Unit) => spaced(lang, new Intl.NumberFormat(lang, { style: "unit", unit, unitDisplay: "long" }).format(value));
 /** "9 minutes ago", "yesterday" */
-export const fromNow = (lang: string, value: number, unit: Unit, options: Intl.RelativeTimeFormatOptions = { numeric: "auto" }) => close(lang, new Intl.RelativeTimeFormat(lang, options).format(value, unit));
+export const fromNow = (lang: string, value: number, unit: Unit, options: Intl.RelativeTimeFormatOptions = { numeric: "auto" }) => spaced(lang, new Intl.RelativeTimeFormat(lang, options).format(value, unit));

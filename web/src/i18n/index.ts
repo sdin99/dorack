@@ -25,11 +25,10 @@ i18n.on("languageChanged", (language) => {
   document.documentElement.lang = i18n.resolvedLanguage ?? language;
 });
 
+// By the first part, because zh-TW would get the texts of zh-CN.
+const mainOf = (code: string) => code.split("-")[0], beta = (Object.keys(languages) as Lang[]).filter(isBeta).map(mainOf);
 const detector = new LanguageDetector();
-detector.addDetector({
-  name: "browser",
-  lookup: () => navigator.languages.find(code => { const [lang] = code.split("-"); return !Object.hasOwn(languages, lang) || !isBeta(lang as Lang); }) ?? "en",
-});
+detector.addDetector({ name: "browser", lookup: () => navigator.languages.find(code => !beta.includes(mainOf(code))) ?? "en" });
 
 /** Done when the texts of the chosen language are there. */
 export const ready = i18n

@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { gap } from "@/i18n/units";
 import { fetchUsage, type UsageHistory, type UsageSeries } from "@/lib/data-source/api";
 import { DismissOnBack } from "@/lib/DismissOnBack";
 import { RANGES, type Range } from "../../../../api/src/usage/samples";
@@ -120,7 +121,7 @@ export function UsageDialog({ uid, name, first, onClose }: { uid: string; name: 
             <span><i className="usage-key-line" />{t("usage.mean")}</span>
             <span><i className="usage-key-peak" />{t("usage.max")}</span>
             {(["silent", "maintenance", "away"] as const).filter(has).map(kind =>
-              <span key={kind}><i className={"usage-key-" + kind} />{t(`usage.marks.${kind}`)}{kind === "away" && " " + t("usage.awayWhy")}</span>)}
+              <span key={kind}><i className={"usage-key-" + kind} />{t(`usage.marks.${kind}`)}{kind === "away" && gap(i18n.language) + t("usage.awayWhy")}</span>)}
           </div>
           {data.since !== null && data.since > data.from + data.apart && <p className="usage-since">{t("usage.since", { time: day.format(data.since) })}</p>}
         </>}

@@ -2,7 +2,7 @@
 // locales/<code>/common.json and the messages that go out, in api/src/lib/languages.ts
 // and api/src/notify/words/<code>.ts. See README.md.
 
-export const languages = { en: { name: "English" }, ja: { name: "日本語", beta: true }, ko: { name: "한국어" } } as const;
+export const languages = { en: { name: "English" }, ja: { name: "日本語", beta: true }, ko: { name: "한국어" }, "zh-CN": { name: "简体中文", beta: true } } as const;
 export type Lang = keyof typeof languages;
 
 export const langOf = (value: string | undefined): Lang => value !== undefined && Object.hasOwn(languages, value) ? value as Lang : "en";

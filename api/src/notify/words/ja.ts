@@ -8,7 +8,7 @@ export const ja: Words = {
   lost: { failed: (what: string) => what + "の接続切れ", recovered: (what: string) => what + "の接続回復", down: (time: string) => "切断時間 " + time, downLabel: "切断時間" },
   others: (n: number) => `一緒に失敗したノード ${n}個`, alsoBack: (n: number) => `一緒に復旧したノード ${n}個`,
   remaining: (n: number) => `まだ復旧していないノード ${n}個`, more: (n: number) => `他${n}件`,
-  runbook: "ランブック", runbooks: "ランブック", open: "Dorackで開く", units: ["日", "時間", "分"], between: "", moment: "1分未満",
+  runbook: "ランブック", runbooks: "ランブック", open: "Dorackで開く", units: ["日", "時間", "分"], between: "", gap: "", moment: "1分未満",
   disks: {
     low: (server: string) => server + "のディスク容量不足", room: (server: string) => server + "のディスクに空きができました",
     system: "システムディスク", used: (percent: string) => percent + "使用", left: (size: string) => "残り" + size,

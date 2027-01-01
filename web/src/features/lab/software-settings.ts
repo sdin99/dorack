@@ -123,6 +123,9 @@ export function makeDraft(node: SoftwareNode, id: string, { dockerHost, namespac
 }
 export type Draft = ReturnType<typeof makeDraft>;
 
+/** Also as Japanese and Chinese keyboards write it. */
+const COMMA = /[,，、]/;
+
 // As it is saved: without spaces around it, and without what was left empty.
 export function cleanCustom({ name, version, icon, mcp }: CustomSoftware): CustomSoftware {
   const text = (value?: string) => value?.trim() || undefined;
@@ -167,7 +170,7 @@ export function endpoint(d: Draft): Probe {
   if (d.type === "http") {
     target.url = d.url.trim();
     if (d.expect.trim()) {
-      const codes = d.expect.split(",").map(Number);
+      const codes = d.expect.split(COMMA).map(Number);
       target.expect = codes.length === 1 ? codes[0] : codes;
     }
   }
@@ -186,7 +189,7 @@ export function validTarget(d: Draft, ip: string) {
     try {
       const u = new URL(d.url);
       return ["https:", "http:"].includes(u.protocol) && !u.username && !u.password &&
-        (!d.expect.trim() || d.expect.split(",").every(c => /^[1-5]\d\d$/.test(c.trim())));
+        (!d.expect.trim() || d.expect.split(COMMA).every(c => /^[1-5]\d\d$/.test(c.trim())));
     } catch { return false; }
   }
   // A database cluster is nothing but itself. The others may cover their namespace.

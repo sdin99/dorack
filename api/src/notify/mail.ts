@@ -76,8 +76,9 @@ function moment(at: number, lang: Lang, timeZone: string) {
   return `${new Intl.DateTimeFormat(lang, { timeZone, dateStyle: "long", timeStyle: "short" }).format(at)} (${offset})`;
 }
 
-/** The font, and where lines break: between words in Korean, anywhere in Japanese. */
+/** The font, and where lines break: between words in Korean, anywhere in Japanese and Chinese. */
 export const typeOf = (lang: Lang) => lang === "ja" ? "word-break:normal;font-family:-apple-system,'Hiragino Sans','Yu Gothic UI',Meiryo,sans-serif;"
+  : lang === "zh-CN" ? "word-break:normal;font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;"
   : "word-break:keep-all;font-family:-apple-system,'Segoe UI','Apple SD Gothic Neo','Malgun Gothic',sans-serif;";
 export const escape = (text: string) => text.replace(/[&<>"']/g, sign => `&#${sign.charCodeAt(0)};`);
 export const link = (text: string, url: string | undefined, style: string) => url ? `<a href="${escape(url)}" style="${style}">${escape(text)}</a>` : escape(text);

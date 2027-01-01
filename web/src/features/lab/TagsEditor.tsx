@@ -104,7 +104,7 @@ function TagDialog({ node, activeTags, onToggleFilter }: Props) {
     return [...usage.keys()].filter(tag => tag.toLowerCase().includes(q))
       .sort((a, b) => Number(b === term) - Number(a === term) || a.localeCompare(b));
   }, [term, usage]);
-  const additions = [...new Set(term.split(",").map(s => s.trim()).filter(s => s && !selected.has(s)))];
+  const additions = [...new Set(term.split(/[,，、]/).map(s => s.trim()).filter(s => s && !selected.has(s)))];
 
   useLayoutEffect(() => {
     const box = dialog.current!;
