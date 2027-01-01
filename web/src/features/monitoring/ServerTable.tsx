@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { NodeIcon } from "@/components/icons/NodeIcon";
 import type { Lines } from "@/lib/data-source/api";
 import { byValue, heldOrder, mbps, METRICS, sumOf, type Metric, type Server } from "./live";
-import { busiest, isHigh, Level, Path, percent, rate, Spark, useWhen } from "./parts";
+import { busiest, isHigh, Level, Path, percent, Spark, useSizes, useWhen } from "./parts";
 
 export type Order = Metric | "map";
 
@@ -27,7 +27,7 @@ function useHeldRows(servers: Server[], order: Order) {
 export function ServerTable({ servers, order, onOrder, lines, nested, selected, onSelect }: {
   servers: Server[]; order: Order; onOrder: (order: Order) => void; lines: Record<string, Lines>; nested: boolean; selected?: string; onSelect: (id: string) => void;
 }) {
-  const { t } = useTranslation(), silence = useSilence(), { rows, hold } = useHeldRows(servers, order);
+  const { t } = useTranslation(), silence = useSilence(), { rate } = useSizes(), { rows, hold } = useHeldRows(servers, order);
   const gpu = servers.some(server => server.live?.gpus?.length), names = { cpu: "CPU", mem: t("usage.names.mem"), disk: t("usage.names.disk") };
   const network = t("monitoring.network"), columns = 5 + Number(gpu);
   const cell = (label: string, value: ReactNode, chart: ReactNode, high = false, extra = false) =>

@@ -90,14 +90,17 @@ assert.equal(say({ what: "total", of: "mem", from: 2, total: 8 }).title, "nas의
 const often = [1, 2, 3, 4].map(n => ({ from: at - n * DAY, to: at - n * DAY + 6 * 60_000 }));
 assert.deepEqual(say({ what: "event", why: "often", id: "f", times: often }, "ko", [{ ...event, id: "f", kind: "failed", program: "Immich", boot: undefined, others: [], cause: null }]),
   { title: "nas의 Immich 검사가 한 주 동안 4번 실패했습니다", lines: ["모두 합쳐 24분이고 마지막은 12월 18일 (금) 03:24입니다."], cause: null });
-for (const lang of ["ko", "en", "ja", "zh-CN"]) for (const why of ["open", "others", "often", "long"]) for (const kind of ["lost", "stopped", "quit", "failed", "boot"]) for (const program of [undefined, "Immich"]) {
+for (const lang of ["ko", "en", "ja", "zh-CN", "de"]) for (const why of ["open", "others", "often", "long"]) for (const kind of ["lost", "stopped", "quit", "failed", "boot"]) for (const program of [undefined, "Immich"]) {
   const { title, lines } = say({ what: "event", why, id: "x", times: often }, lang, [{ ...event, id: "x", kind, program, to: why === "open" ? null : event.to }]);
   for (const text of [title, ...lines]) assert.ok(text.includes("undefined") === false && !text.includes("NaN") && !text.includes("장애"), text);
+  // A day in German ends with a period: "Fr., 18. Dez."
+  if (lang === "de") for (const text of [title, ...lines]) assert.ok(!/\.\.|\{\{/.test(text), text);
 }
 assert.deepEqual([periodName(about("ko"), at), periodName({ kind: "week", day: "2026-11-30", lang: "ko" }, at), periodName({ kind: "month", day: "2026-11-01", lang: "ko" }, at)], ["12월 14일 ~ 20일", "11월 30일 ~ 12월 6일", "2026년 11월"]);
 assert.match(periodName({ kind: "week", day: "2025-12-29", lang: "ko" }, at), /2025년 12월 29일.*2026년 1월 4일/);
 assert.deepEqual([["week", "2026-12-14"], ["week", "2025-12-15"], ["week", "2025-12-29"], ["month", "2026-11-01"]].map(([kind, day]) => periodName({ kind, day, lang: "ja" }, at)), ["12月14日〜12月20日", "2025年12月15日〜12月21日", "2025年12月29日〜2026年1月4日", "2026年11月"]);
 assert.deepEqual([["week", "2026-12-14"], ["week", "2025-12-15"], ["week", "2025-12-29"], ["month", "2026-11-01"]].map(([kind, day]) => periodName({ kind, day, lang: "zh-CN" }, at)), ["12月14日至12月20日", "2025年12月15日至12月21日", "2025年12月29日至2026年1月4日", "2026年11月"]);
+assert.deepEqual([["week", "2026-12-14"], ["week", "2025-12-29"], ["month", "2026-11-01"]].map(([kind, day]) => periodName({ kind, day, lang: "de" }, at).replace(/\s/g, " ")), ["14.–20. Dezember", "29. Dezember 2025 – 4. Januar 2026", "November 2026"]);
 // The same on the pages: no space before a unit in Japanese, one in Chinese, and the year only once.
 {
   const spelled = (lang, options, ...times) => rangeText(lang, options, ...times.map(time => +new Date(time))), full = { year: "numeric", month: "short", day: "numeric" }, hours = { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
@@ -108,7 +111,11 @@ assert.deepEqual([["week", "2026-12-14"], ["week", "2025-12-15"], ["week", "2025
 }
 assert.equal(eventNote(event, "ko"), "5분 · 재부팅 · 함께 실패: media-01, web-01 Immich");
 assert.deepEqual([signed(14), signed(-2), signed(0), signed(-.04, 1), signed(null)], ["+14", "−2", "0", "0", "–"]);
-assert.deepEqual([sizeOf(15.52), sizeOf(8), sizeOf(931), sizeOf(3726)], ["15.5\u00a0GB", "8\u00a0GB", "931\u00a0GB", "3.6\u00a0TB"]);
+assert.deepEqual([15.52, 8, 931, 3726].map(gb => sizeOf(gb, "ko")), ["15.5\u00a0GB", "8\u00a0GB", "931\u00a0GB", "3.6\u00a0TB"]);
+// A comma before the decimals in German.
+assert.deepEqual([15.52, 8, 3726].map(gb => sizeOf(gb, "de")), ["15,5\u00a0GB", "8\u00a0GB", "3,6\u00a0TB"]);
+assert.deepEqual(say(full, "de"), { title: "Datenträger von nas voraussichtlich um den 30. Januar voll", lines: ["/backup: 89% belegt, 37\u00a0GB frei.", "Zuwachs in den letzten 30 Tagen: 0,27 Prozentpunkte pro Tag."] });
+assert.deepEqual(say(usage, "de").lines, ["Seit Mi., 16. Dez. ist sie höher.", "Durchschnitt der 4 Wochen davor: 47%.", "Prozess mit dem höchsten RAM-Verbrauch: postgres."]);
 const server = (name, share) => ({ uid: name, id: name, name, depth: 0, cpu: null, mem: null, disk: null, share, away: 0 });
 assert.deepEqual(gapsText({ servers: [server("a", 1), server("win-01", .953)], deaf: 0 }, "ko"), ["평균은 기록이 있는 시간만으로 계산했습니다. 기록이 빠진 서버: win-01 95%."]);
 assert.deepEqual(gapsText({ servers: [server("a", 1)], deaf: 60_000 }, "ko"), []);

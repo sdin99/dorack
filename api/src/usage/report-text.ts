@@ -1,7 +1,7 @@
 // What a report says, in words. Pure, and shared with the web app, so that the
 // page, a mail, a runbook and an AI all read the same sentences.
 
-import type { Lang } from "../lib/languages.js";
+import { decimal, type Lang } from "../lib/languages.js";
 import { duration, reasonText } from "../notify/message.js";
 import { textsOf } from "../notify/words/index.js";
 import { daysOf, NEED, periodOf, type Change, type Report, type ReportEvent, type ReportKind, type ReportServer } from "./report-rules.js";
@@ -17,9 +17,9 @@ export const signed = (by: number | null, digits = 0) => {
   return Number(text) === 0 ? "0" : (by > 0 ? "+" : "−") + text;
 };
 /** In GB, as everywhere. */
-export function sizeOf(gb: number) {
+export function sizeOf(gb: number, lang: Lang) {
   const [value, unit] = gb >= 1000 ? [gb / 1024, "TB"] : [gb, "GB"];
-  return (value < 100 ? String(Math.round(value * 10) / 10) : Math.round(value)) + "\u00a0" + unit;
+  return (value < 100 ? decimal(lang, String(Math.round(value * 10) / 10)) : Math.round(value)) + "\u00a0" + unit;
 }
 export const dated = (options: Intl.DateTimeFormatOptions) => (at: number, { lang, zone }: Pick<About, "lang" | "zone">) => new Intl.DateTimeFormat(lang, { timeZone: zone, ...options }).format(at);
 /** 12월 18일 (금) 03:24 */
@@ -66,11 +66,11 @@ export function told(change: Change, { events }: Pick<Report, "events">, about: 
   switch (change.what) {
     case "full": {
       const days = Math.min(30, change.line.filter(value => value !== null).length);
-      return { title: t.full(name, date(change.full, about)), lines: [t.used(change.disk, percent(change.used), change.left === null ? null : sizeOf(change.left)), t.grew(days, change.perDay.toFixed(change.perDay < 1 ? 2 : 1))] };
+      return { title: t.full(name, date(change.full, about)), lines: [t.used(change.disk, percent(change.used), change.left === null ? null : sizeOf(change.left, lang)), t.grew(days, decimal(lang, change.perDay.toFixed(change.perDay < 1 ? 2 : 1)))] };
     }
     case "jump": return { title: t.diskMoved(name, percent(change.from), percent(change.used), change.used > change.from), lines: change.disk ? [t.diskName(change.disk)] : [] };
-    case "total": return change.of === "mem" ? { title: t.memSize(name, sizeOf(change.from), sizeOf(change.total), change.total > change.from), lines: [t.newSize] }
-      : { title: t.diskSize(name, sizeOf(change.from), sizeOf(change.total), change.total > change.from), lines: change.disk ? [t.diskName(change.disk)] : [] };
+    case "total": return change.of === "mem" ? { title: t.memSize(name, sizeOf(change.from, lang), sizeOf(change.total, lang), change.total > change.from), lines: [t.newSize] }
+      : { title: t.diskSize(name, sizeOf(change.from, lang), sizeOf(change.total, lang), change.total > change.from), lines: change.disk ? [t.diskName(change.disk)] : [] };
     case "usage": {
       const what = t[change.of], up = change.mean > change.from;
       return { title: t.moved(name, what, percent(change.from), percent(change.mean), up), lines: [

@@ -11,7 +11,7 @@ import { checkInfo } from "@/features/lab/Monitoring";
 import { checkName, program } from "@/features/lab/node-detail-schema";
 import { checksOf, type Attention, type LabNode, type Nodes, type Server } from "./live";
 import { useEventText } from "./event-text";
-import { size, useWhen } from "./parts";
+import { useSizes, useWhen } from "./parts";
 
 const NAMED = 3, ROWS = 8, CHECKS = 40, EVENTS = 5;
 
@@ -23,7 +23,7 @@ function Items({ items, limit }: { items: { key: string; tone?: "err" | "warn"; 
 }
 
 export function AttentionList({ items, servers, onPick, onJob }: { items: Attention[]; servers: Server[]; onPick: (nodeId: string) => void; onJob: (job: Job) => void }) {
-  const { t, i18n } = useTranslation(), { NODES } = useDorack(), { date, lasted, since } = useWhen(), { trouble } = useJobText();
+  const { t, i18n } = useTranslation(), { NODES } = useDorack(), { date, lasted, since } = useWhen(), { size } = useSizes(), { trouble } = useJobText();
   const machines = new Map(servers.map(server => [server.id, server]));
   const nameOf = ({ nodeId, checkKey }: { nodeId: string; checkKey: string }) =>
     [NODES[nodeId]?.name ?? nodeId, checkKey !== "infra" && (program(NODES[nodeId], checkKey)?.name ?? checkKey)].filter(Boolean).join(" ");

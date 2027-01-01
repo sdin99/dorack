@@ -11,7 +11,7 @@ import { useEventText } from "./event-text";
 import { EventRunbook } from "./EventRunbook";
 import { placed } from "./lane-rows";
 import { spotOf } from "./Lanes";
-import { memoryOf, Note, percent, rate, Sign, Spark, useWhen } from "./parts";
+import { Note, percent, Sign, Spark, useSizes, useWhen } from "./parts";
 import { explained } from "./record";
 import { mbps } from "./live";
 import { dayOf, MINUTE } from "./range";
@@ -21,7 +21,7 @@ const CHARTS = 5, PROCESSES = 5;
 interface Process { name: string; count: number; cpu: number; memory: number }
 
 export function EventDetail({ event, onTopology, onRunbook, onEvent }: { event: Detail; onTopology: (id: string) => void; onRunbook: (id: string) => void; onEvent: (id: string) => void }) {
-  const { t, i18n } = useTranslation(), { canEdit } = useAuth(), { NODES, RUNBOOKS } = useDorack(), { clock, lasted, moment } = useWhen(), text = useEventText(), spell = useSpell(), cache = useQueryClient();
+  const { t, i18n } = useTranslation(), { canEdit } = useAuth(), { NODES, RUNBOOKS } = useDorack(), { clock, lasted, moment } = useWhen(), text = useEventText(), spell = useSpell(), { memoryOf, rate } = useSizes(), cache = useQueryClient();
   const [writing, setWriting] = useState(false), [saved, setSaved] = useState("");
   const place = text.idOf(event.uid), name = text.nameOf(event), node = place ? NODES[place] : undefined, { id, from, to, causes } = event;
   const label = useMutation({ mutationFn: (value: EventLabel | null) => labelEvent(id, value), onSuccess: ({ label }) => {
@@ -65,7 +65,7 @@ export function EventDetail({ event, onTopology, onRunbook, onEvent }: { event: 
       <div className="hist-more">
         {processes && <section><h4>{t("monitoring.history.processes", { name: event.kept!.servers.find(one => one.uid === event.own)?.name })}</h4><p>{t("monitoring.history.lastValues", { time: day(processes.at) + clock(processes.at) })}</p>
           <table className="mon-processes"><thead><tr><th scope="col">{t("monitoring.process")}</th><th scope="col">CPU</th><th scope="col">{t("usage.names.mem")}</th></tr></thead>
-            <tbody>{(processes.list as Process[]).slice(0, PROCESSES).map(({ name, count, cpu, memory }, i) => <tr key={name + i}><td>{name}{count > 1 && <small> ×{count}</small>}</td><td>{cpu < 10 ? Math.round(cpu * 10) / 10 : Math.round(cpu)}%</td><td>{memoryOf(memory)}</td></tr>)}</tbody></table></section>}
+            <tbody>{(processes.list as Process[]).slice(0, PROCESSES).map(({ name, count, cpu, memory }, i) => <tr key={name + i}><td>{name}{count > 1 && <small> ×{count}</small>}</td><td>{rate(cpu)}%</td><td>{memoryOf(memory)}</td></tr>)}</tbody></table></section>}
         {alike(event.before, t("monitoring.history.before"))}{alike(event.after, t("monitoring.history.after"))}
         {own.length + about.length > 0 && <section className="mon-books"><h4>{t("runbook.title")}</h4>{own.map(link)}{about.slice(0, 5).map(link)}</section>}
       </div>
@@ -77,7 +77,7 @@ export function EventDetail({ event, onTopology, onRunbook, onEvent }: { event: 
 const COUNT = { cpu: 0, mem: 1, disk: 2, gpu: 3, vram: 4, netIn: 5, netOut: 6 } as const;
 /** The minutes around it, of the server and of those it has to do with, under one line. */
 function Charts({ event }: { event: Detail }) {
-  const { t } = useTranslation(), { clock } = useWhen(), text = useEventText(), { kept, own, marks, causes } = event;
+  const { t } = useTranslation(), { clock } = useWhen(), { rate } = useSizes(), text = useEventText(), { kept, own, marks, causes } = event;
   const [part, setPart] = useState(0), [at, setAt] = useState<number | null>(null), span = kept?.spans[Math.min(part, kept.spans.length - 1)];
   const cause = causes?.find(one => ["memory", "oom", "cpu", "disk"].includes(one.key))?.key;
   const charts = useMemo(() => {

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { GuideLink } from "@/components/GuideLink";
 import type { Disk } from "@/lib/data-source/api";
-import { isHigh, Level, percent, size, useWhen } from "./parts";
+import { isHigh, Level, percent, useSizes, useWhen } from "./parts";
 
 const MOST = 5;
 /** Closed to services by systemd. Anything else that an agent cannot see was mounted after it started. */
@@ -12,7 +12,7 @@ export const diskName = ({ path, label }: Pick<Disk, "path" | "label">) => /^[a-
 
 /** Every disk of a server, the fullest first. How full they are changes too slowly for a line over an hour. */
 export function Disks({ disks, older }: { disks: Disk[]; older: boolean }) {
-  const { t } = useTranslation(), { date } = useWhen(), [all, setAll] = useState(false), shown = all || disks.length <= MOST ? disks : disks.slice(0, MOST - 1);
+  const { t } = useTranslation(), { date } = useWhen(), { size } = useSizes(), [all, setAll] = useState(false), shown = all || disks.length <= MOST ? disks : disks.slice(0, MOST - 1);
   const said = ({ path, state, goneSince, left, total }: Disk) => goneSince ? t("monitoring.disks.gone", { date: date(goneSince) }) : state ? t("monitoring.disks." + (state === "hidden" && !CLOSED.test(path) ? "restart" : state))
     : left !== null && total !== null ? t("monitoring.disks.left", { left: size(left), total: size(total) }) : "";
   return <section className="mon-disks" data-testid="disks">

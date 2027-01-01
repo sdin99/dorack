@@ -7,7 +7,7 @@ import { useDorack } from "@/lib/data-source/DorackData";
 import { isAgentProbe } from "../../../../api/src/agents/policy";
 import { Disks } from "./Disks";
 import { mbps, sumOf, type Server } from "./live";
-import { amount, isHigh, memoryOf, Note, percent, rate, Sign, Spark } from "./parts";
+import { isHigh, Note, percent, Sign, Spark, useSizes } from "./parts";
 import { useSilence } from "./ServerTable";
 
 const LINKED = 4;
@@ -15,7 +15,7 @@ const LINKED = 4;
 export function ServerPanel({ server, paused, onClose, onTopology, onRunbook, onHistory }: {
   server: Server; paused: boolean; onClose: () => void; onTopology: (id: string) => void; onRunbook: (id: string) => void; onHistory: () => void;
 }) {
-  const { t } = useTranslation(), { NODES, EDGES, RUNBOOKS } = useDorack(), silence = useSilence();
+  const { t } = useTranslation(), { NODES, EDGES, RUNBOOKS } = useDorack(), silence = useSilence(), { amount, memoryOf, rate } = useSizes();
   const title = useRef<HTMLHeadingElement>(null);
   // Chosen in the list that stood here: what had the focus is gone.
   useLayoutEffect(() => { if (document.activeElement === document.body) title.current?.focus({ preventScroll: true }); }, []);
@@ -54,7 +54,7 @@ export function ServerPanel({ server, paused, onClose, onTopology, onRunbook, on
     {agent && data && state !== "silent" && (data.processes?.length ? <table className="mon-processes">
       <thead><tr><th scope="col">{t("monitoring.process")}</th><th scope="col">CPU</th><th scope="col">{t("usage.names.mem")}</th></tr></thead>
       <tbody>{data.processes.map(({ name, count, cpu, memory }, i) => <tr key={name + i}>
-        <td>{name}{count > 1 && <small> ×{count}</small>}</td><td>{cpu < 10 ? Math.round(cpu * 10) / 10 : Math.round(cpu)}%</td><td>{memoryOf(memory)}</td></tr>)}</tbody>
+        <td>{name}{count > 1 && <small> ×{count}</small>}</td><td>{rate(cpu)}%</td><td>{memoryOf(memory)}</td></tr>)}</tbody>
     </table> : data.allowed === "off" ? <Note>{t("monitoring.processesOff")}</Note> : data.allowed === "hidden" ? <Note>{t("agent.processes.hidden")}</Note> : null)}
     {runbooks.length > 0 && <section className="mon-books"><h3>{t("runbook.title")}</h3>
       {runbooks.slice(0, 5).map(book => <button type="button" key={book.id} onClick={() => onRunbook(book.id)}><Sign name="book" /><span>{book.title}</span></button>)}</section>}

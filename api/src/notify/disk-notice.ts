@@ -23,7 +23,7 @@ export function diskNotice(channel: Pick<Channel, "lang" | "baseUrl">, { id, own
   const day = (at: number) => new Intl.DateTimeFormat(lang, { timeZone: zone, month: "long", day: "numeric", ...(year(at) !== year(now) && { year: "numeric" }) }).format(at);
   const title = easedAt === null ? t.low(node.name) : t.room(node.name);
   const rows = [...disks].sort((a, b) => b.used - a.used).map(({ path, system, used, left, fullAt }) => ({
-    name: system || !path ? t.system : path, text: [t.used(Math.round(used) + "%"), left !== null && t.left(sizeOf(left))].filter(Boolean).join(" · "),
+    name: system || !path ? t.system : path, text: [t.used(Math.round(used) + "%"), left !== null && t.left(sizeOf(left, lang))].filter(Boolean).join(" · "),
     ...(easedAt === null && fullAt !== null && { more: t.full(day(fullAt)) }) }));
   return { tone: easedAt === null ? "warn" : "ok", title, at: easedAt ?? since, line: "", brief: "", rows, lists: [], runbooks: [], id, own,
     url: linkTo(channel.baseUrl, "/monitoring?server=" + encodeURIComponent(node.id)),

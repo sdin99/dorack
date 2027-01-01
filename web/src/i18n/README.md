@@ -55,7 +55,8 @@ that is the signal to check it against rule 1.
   or plural forms that differ.
 - Write texts into the files, not into the components. That includes `title`,
   `aria-label` and `placeholder`. Product names and commands stay as they are.
-- Dates and numbers get the language: `toLocaleString(i18n.language)`.
+- Dates and numbers get the language: `toLocaleString(i18n.language)`. A number that is
+  written out already goes through `decimal`, for languages with a comma before the decimals.
 - Words of other languages are longer. `e2e/tests/54-long-words.spec.ts` opens the
   screens with every text about a third longer than English.
 - Vocabulary: our own credentials are **API keys**. A GitHub personal access

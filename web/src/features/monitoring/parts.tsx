@@ -2,6 +2,7 @@ import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { inUnits, unitGap } from "@/i18n/units";
 import type { LiveValues } from "@/lib/data-source/api";
+import { decimal } from "../../../../api/src/lib/languages";
 import { HIGH } from "./live";
 
 export function useMedia(query: string) {
@@ -17,15 +18,20 @@ export function useMedia(query: string) {
 
 export const percent = (value: number | null | undefined) => value === null || value === undefined ? "–" : Math.round(value) + "%";
 export const isHigh = (value: number | null | undefined) => (value ?? 0) >= HIGH;
-export const rate = (value: number | null) => value === null ? "–" : value < 10 ? String(Math.round(value * 10) / 10) : String(Math.round(value));
 /** Sizes are kept in GB, as the gauges of a node show them. */
-export const size = (gb: number) => gb >= 1000 ? (gb / 1024).toFixed(1) + "\u00a0TB" : gb.toFixed(gb < 100 ? 1 : 0) + "\u00a0GB";
-export function amount(share: number | null | undefined, total: number | null | undefined) {
-  if (share === null || share === undefined || !total) return "";
-  const [whole, unit] = total >= 1000 ? [total / 1024, "TB"] : [total, "GB"];
-  return `${(share / 100 * whole).toFixed(1)} / ${whole.toFixed(1)} ${unit}`;
+export function useSizes() {
+  const { i18n } = useTranslation(), fixed = (value: number, digits = 1) => decimal(i18n.language, value.toFixed(digits));
+  /** One decimal for a small number, if it has any. */
+  const rate = (value: number | null) => value === null ? "–" : value < 10 ? decimal(i18n.language, String(Math.round(value * 10) / 10)) : String(Math.round(value));
+  const size = (gb: number) => gb >= 1000 ? fixed(gb / 1024) + "\u00a0TB" : fixed(gb, gb < 100 ? 1 : 0) + "\u00a0GB";
+  const memoryOf = (bytes: number) => bytes >= 2 ** 30 ? fixed(bytes / 2 ** 30) + " GB" : Math.round(bytes / 2 ** 20) + " MB";
+  function amount(share: number | null | undefined, total: number | null | undefined) {
+    if (share === null || share === undefined || !total) return "";
+    const [whole, unit] = total >= 1000 ? [total / 1024, "TB"] : [total, "GB"];
+    return `${fixed(share / 100 * whole)} / ${fixed(whole)} ${unit}`;
+  }
+  return { rate, size, memoryOf, amount };
 }
-export const memoryOf = (bytes: number) => bytes >= 2 ** 30 ? (bytes / 2 ** 30).toFixed(1) + " GB" : Math.round(bytes / 2 ** 20) + " MB";
 export const busiest = (live?: LiveValues) => live?.gpus?.length ? Math.max(...live.gpus.map(gpu => gpu.busy ?? 0)) : null;
 
 export function useWhen() {

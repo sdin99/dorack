@@ -908,6 +908,7 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 .nd-rel-del:hover { color: var(--err); background: color-mix(in oklab, var(--err) 14%, transparent); }
 
 .nd-runbook { display: grid; grid-template-columns: 80px 1fr auto; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--border); background: var(--surface-2); border-radius: var(--radius-sm); text-align: left; min-height: var(--touch); }
+:lang(de) .nd-runbook { grid-template-columns: 120px 1fr auto; } /* Arbeitsanweisung */
 .nd-runbook:hover { border-color: var(--border-strong); }
 .nd-rb-cat { font-family: var(--mono); font-size: 10px; color: var(--fg-3); text-transform: uppercase; letter-spacing: 0.08em; }
 .nd-rb-title { font-size: 13px; color: var(--fg-1); }
@@ -1032,9 +1033,10 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
   flex: none; max-width: 100%; gap: var(--space-2);
 }
 .login-preferences .sd-dropdown { width: 100px; }
+:lang(de) .login-preferences .sd-dropdown { width: 152px; } /* Deutsch (Beta) */
 :lang(ja) .login-preferences .sd-dropdown { width: 138px; } /* 日本語 (Beta) */
 :lang(zh) .login-preferences .sd-dropdown { width: 152px; } /* 简体中文 (Beta) */
-.login-preferences .settings-seg { width: auto; }
+.login-preferences .settings-seg { width: auto; min-width: 0; }
 .login-preferences .settings-seg-btn { min-width: 44px; }
 .dorack-legal {
   display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px;
@@ -1263,10 +1265,10 @@ kbd { font-family: var(--mono); font-size: 11px; background: var(--surface-3); b
 .settings-field-hint { font-size: var(--text-sm); color: var(--fg-3); line-height: var(--control-line); }
 .settings-link { min-height: 0; min-width: 0; padding: 2px 0; font: inherit; font-weight: 600; color: var(--accent); }
 .settings-link:hover { text-decoration: underline; text-underline-offset: 3px; }
-.settings-seg, .settings-select.sd-dropdown { width: 176px; max-width: 100%; }
-.settings-seg { display: flex; }
+.settings-select.sd-dropdown { width: 176px; max-width: 100%; }
+.settings-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; width: max-content; min-width: 176px; max-width: 100%; }
 .settings-seg-btn {
-  flex: 1; color: var(--fg-3); background: var(--surface-2);
+  color: var(--fg-3); background: var(--surface-2); white-space: nowrap;
   border-radius: var(--radius) 0 0 var(--radius);
 }
 .settings-seg-btn + .settings-seg-btn { margin-left: -1px; border-radius: 0 var(--radius) var(--radius) 0; }

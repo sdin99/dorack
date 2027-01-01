@@ -40,9 +40,11 @@ test("a page that is older than the server opens anew with the picked language",
   expect(gone).toBe(2);
 });
 
-for (const [locale, lang, name, label, report] of [
-  ["ja-JP", "ja", "日本語 (Beta)", "言語", "不自然な表現を報告"],
-  ["zh-CN", "zh-CN", "简体中文 (Beta)", "语言", "反馈翻译问题"],
+for (const [locale, lang, name, label, report, own] of [
+  ["de-DE", "de", "Deutsch (Beta)", "Sprache", "Übersetzungsfehler melden", ""],
+  // Their characters are not in the font of the app.
+  ["ja-JP", "ja", "日本語 (Beta)", "言語", "不自然な表現を報告", "fonts of the device"],
+  ["zh-CN", "zh-CN", "简体中文 (Beta)", "语言", "反馈翻译问题", "fonts of the device"],
 ]) test.describe("in a browser in " + locale, () => {
   test.use({ locale });
   test("a beta language is used only when it is chosen", async ({ page }) => {
@@ -53,8 +55,7 @@ for (const [locale, lang, name, label, report] of [
     await page.getByRole("option", { name }).click();
     await expect(page.locator("html")).toHaveAttribute("lang", lang);
     await expect(page.getByRole("link", { name: report })).toHaveAttribute("href", /\/issues\/new\?template=bug\.yml/);
-    // Its characters are not in the font of the app.
-    expect(await page.evaluate(() => getComputedStyle(document.body).fontFamily)).not.toContain("Pretendard");
+    expect(await page.evaluate(() => getComputedStyle(document.body).fontFamily.includes("Pretendard"))).toBe(!own);
 
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("lang", lang);

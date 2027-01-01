@@ -5,7 +5,7 @@
 import { desc, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { events, nodes } from "../db/schema.js";
-import type { Lang } from "../lib/languages.js";
+import { decimal, type Lang } from "../lib/languages.js";
 import { reasonText } from "../notify/message.js";
 import { programName } from "../notify/programs.js";
 import { textsOf } from "../notify/words/index.js";
@@ -22,13 +22,14 @@ export interface Asked { from: number; to: number; conditions: Conditions; zone:
 
 type Cell = string | number | null | undefined;
 /** Names come from servers. A spreadsheet must not take one of them for a formula. */
-const cell = (value: Cell) => {
+const cell = (lang: Lang) => (value: Cell) => {
   if (value === null || value === undefined) return "";
-  if (typeof value === "number") return String(Math.round(value * 10) / 10);
+  if (typeof value === "number") return decimal(lang, String(Math.round(value * 10) / 10));
   const text = /^[=+\-@\t\r]/.test(value) ? "'" + value : value;
-  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  return /[",;\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 };
-const line = (cells: Cell[]) => cells.map(cell).join(",") + "\r\n";
+/** Excel in German has a comma before the decimals, and so takes only a semicolon between two columns. */
+const lines = (lang: Lang) => (cells: Cell[]) => cells.map(cell(lang)).join(lang === "de" ? ";" : ",") + "\r\n";
 const clock = (zone: string) => {
   const format = new Intl.DateTimeFormat("sv-SE", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
   return (at: number) => format.format(at);
@@ -50,7 +51,7 @@ async function chosen({ from, to, conditions }: Asked) {
 }
 
 async function* usageLines(asked: Asked) {
-  const t = textsOf(asked.lang).csv, at = clock(asked.zone), { seconds, rows, during } = parts(asked);
+  const t = textsOf(asked.lang).csv, line = lines(asked.lang), at = clock(asked.zone), { seconds, rows, during } = parts(asked);
   const [{ gpus }] = await db.execute<{ gpus: boolean }>(sql`SELECT EXISTS (SELECT 1 FROM monitoring.usage WHERE gpu > 0 AND ${during}) AS gpus`);
   yield line([t.time(asked.zone), t.server, t.average("CPU") + " (%)", t.highest("CPU") + " (%)", t.average(t.memory) + " (%)", t.highest(t.memory) + " (%)", t.size(t.memory) + " (GB)",
     ...[t.received, t.sent, t.read, t.written].map(name => name + " (B/s)"), ...(gpus ? [t.average("GPU") + " (%)", t.average("VRAM") + " (%)"] : [])]);
@@ -67,7 +68,7 @@ async function* usageLines(asked: Asked) {
 }
 
 async function* diskLines(asked: Asked) {
-  const t = textsOf(asked.lang).csv, at = clock(asked.zone), { now, source, seconds, rows, during } = parts(asked);
+  const t = textsOf(asked.lang).csv, line = lines(asked.lang), at = clock(asked.zone), { now, source, seconds, rows, during } = parts(asked);
   const extra = diskRowsFor(source, now);
   yield line([t.time(asked.zone), t.server, t.disk, t.used + " (%)", t.size(t.disk) + " (GB)"]);
   for (const { uid, name } of await chosen(asked)) {
@@ -83,7 +84,7 @@ async function* diskLines(asked: Asked) {
 
 const BATCH = 500;
 async function* eventLines(asked: Asked) {
-  const { report, csv: t } = textsOf(asked.lang), { lang } = asked, at = clock(asked.zone), names = new Map((await db.select({ uid: nodes.uid, name: nodes.name }).from(nodes)).map(one => [one.uid, one.name]));
+  const { report, csv: t } = textsOf(asked.lang), { lang } = asked, line = lines(lang), at = clock(asked.zone), names = new Map((await db.select({ uid: nodes.uid, name: nodes.name }).from(nodes)).map(one => [one.uid, one.name]));
   yield line([t.start(asked.zone), t.end, t.minutes, t.node, t.event, t.reason, t.restarted, report.also, report.cause, t.sureness, t.marked]);
   const ids = await idsOf(asked.from, asked.to, asked.conditions);
   for (let i = 0; i < ids.length; i += BATCH) {
@@ -97,19 +98,19 @@ async function* eventLines(asked: Asked) {
   }
 }
 
-const LINES = { usage: usageLines, disks: diskLines, events: eventLines };
+const KINDS = { usage: usageLines, disks: diskLines, events: eventLines };
 /** With a mark in front, without which Excel takes the letters of most languages for others. */
 export function exported(kind: ExportKind, asked: Asked) {
-  const lines = LINES[kind](asked), encoder = new TextEncoder();
+  const rows = KINDS[kind](asked), encoder = new TextEncoder();
   let begun = false;
   return new ReadableStream<Uint8Array>({
     async pull(controller) {
-      const { value, done } = await lines.next();
+      const { value, done } = await rows.next();
       if (done) return controller.close();
       controller.enqueue(encoder.encode((begun ? "" : "\ufeff") + value));
       begun = true;
     },
-    async cancel() { await lines.return(undefined); },
+    async cancel() { await rows.return(undefined); },
   });
 }
 export const exportName = (kind: ExportKind, { from, to, zone }: Asked) => {

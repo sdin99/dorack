@@ -21,6 +21,7 @@ import { FreshnessField } from "./FreshnessField";
 import { inventoryTone, toneColor } from "@/lib/node-status";
 import { canonicalType, program } from "./node-detail-schema";
 import type { LoadedModel } from "../../../../api/src/lib/program-apis";
+import { decimal } from "../../../../api/src/lib/languages";
 import { customId, customOf } from "../../../../api/src/lib/custom-software";
 import { mcpInfo, transportNames } from "./mcp";
 import { newDuplicate, serviceType } from "../../../../api/src/lib/service-software";
@@ -521,6 +522,7 @@ function fmtVal(v) {
 // { used, total, unit? } or { pct }. Renders "—" gracefully if partial.
 // `calm` never turns red: a GPU that is full and busy is a GPU in use.
 function MetricGauge({ label, m, calm = false, sub = undefined, place = undefined }) {
+  const { i18n } = useTranslation(), said = (value: number) => decimal(i18n.language, String(value));
   const pct = typeof m?.pct === 'number'
     ? Math.round(m.pct)
     : (m && typeof m.used === 'number' && m.total ? Math.round((m.used / m.total) * 100) : null);
@@ -533,7 +535,7 @@ function MetricGauge({ label, m, calm = false, sub = undefined, place = undefine
       </div>
       <div className="nd-gauge-track"><div className="nd-gauge-fill" style={{ width: `${pct ?? 0}%` }} /></div>
       {(m && typeof m.used === 'number' && typeof m.total === 'number') && (
-        <div className="nd-gauge-sub">{m.used} / {m.total}{m.unit ? ` ${m.unit}` : ''}</div>
+        <div className="nd-gauge-sub">{said(m.used)} / {said(m.total)}{m.unit ? ` ${m.unit}` : ''}</div>
       )}
       {sub && <div className="nd-gauge-sub">{sub}</div>}
     </div>
@@ -889,12 +891,12 @@ function NamespaceServices({ services, onJumpNode }) {
 // What an AI server holds in memory now. None is normal: it lets a model go
 // once nobody asks for it. An old answer would say nothing about now.
 function LoadedModels({ node, id, working }: { node: any; id: string; working: boolean }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const models: LoadedModel[] | undefined = node.meta?.observed?.software?.[id]?.loadedModels;
   if (!working || !models) return null;
   return <CollectedRow k={t('sw.loadedModels')}>{!models.length ? t('sw.noModels') : models.map(m =>
     <div key={m.name}>{m.name}
-      <small className="sw-reading">{[m.size && (m.size / 1e9).toFixed(1) + ' GB', 'GPU ' + m.gpu + '%'].filter(Boolean).join(' · ')}</small>
+      <small className="sw-reading">{[m.size && decimal(i18n.language, (m.size / 1e9).toFixed(1)) + ' GB', 'GPU ' + m.gpu + '%'].filter(Boolean).join(' · ')}</small>
     </div>)}</CollectedRow>;
 }
 
