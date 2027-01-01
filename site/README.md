@@ -4,8 +4,8 @@ Marketing site + documentation for [Dorack](https://github.com/sdin99/dorack),
 built with [Astro](https://astro.build) + [Starlight](https://starlight.astro.build)
 and deployed to Cloudflare Pages.
 
-- `/`, `/ja/`, `/ko/` and `/zh-cn/` — landing page in the languages of the app. All render
-  `src/components/Landing.astro` with the strings in `src/i18n/landing.ts` and
+- `/`, `/de/`, `/ja/`, `/ko/` and `/zh-cn/` — landing page in the languages of the app. All
+  render `src/components/Landing.astro` with the strings in `src/i18n/landing.ts` and
   the screenshots in `src/assets/shots/`. The build fails if a key or a picture is
   missing in one language. The docs are in English and Korean, and the other
   languages link to the English ones. The drawing at the top is made by `src/lib/stack.ts` from the

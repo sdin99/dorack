@@ -1,7 +1,7 @@
 // Strings for the landing page (src/components/Landing.astro).
 //
 // All languages share one component, so the only things that differ between /,
-// /ja/, /ko/ and /zh-cn/ are this file and the screenshots in src/assets/shots.
+// /de/, /ja/, /ko/ and /zh-cn/ are this file and the screenshots in src/assets/shots.
 // Everything here is plain text. {n}, {all} and {bad} become numbers.
 //
 // Korean follows site/STYLE.md. Node names stay in English on every page. The
@@ -9,6 +9,110 @@
 // and say so.
 
 export const landing = {
+  de: {
+    lang: "de",
+    title: "Dorack: Infrastruktur auf einen Blick",
+    description:
+      "Dorack verbindet Topologie, Monitoring und Runbooks in einem Werkzeug für den IT-Betrieb. Bei einem Ausfall sehen Sie Ursache, Auswirkungen und die nächsten Schritte. Open Source und selbst gehostet.",
+    docsHref: "/docs/",
+    homeAria: "Dorack-Startseite",
+    navAria: "Auf dieser Seite",
+    navProduct: "Produkt",
+    navDocs: "Dokumentation",
+    langLabel: "Sprache",
+    themeLabel: "Zwischen hell und dunkel wechseln",
+
+    heroTitle1: "Infrastruktur",
+    heroTitle2: "auf einen Blick",
+    heroLede1: "Topologie, Monitoring und Runbooks, verbunden in einem Werkzeug für den IT-Betrieb.",
+    heroLede2: "Bei einem Ausfall sehen Sie Ursache, Auswirkungen und die nächsten Schritte.",
+    drawingAria: "Beispielknoten und ihre Abhängigkeiten. Wählen Sie einen Knoten aus, um zu sehen, was mit ihm ausfällt.",
+    drawingHint: "Ein Beispiel. Wählen Sie einen Block aus, um die Auswirkungen dieses Knotens zu sehen.",
+    floorNetwork: "Netzwerk",
+    floorHost: "Hosts",
+    floorVm: "VMs",
+    floorService: "Dienste",
+    kindNetwork: "Netzwerkgerät",
+    kindHost: "Host",
+    kindVm: "VM",
+    kindService: "Dienst",
+    floorCount: "{n}",
+    floorHit: "{bad} von {all}",
+    stopped: "Ausgefallen",
+    affected: "Betroffen",
+    affectedCount: "{n}",
+    affectedNone: "Keine",
+    affectedNoneMore: "Kein weiterer Knoten fällt aus",
+    networkOne: "{n} Netzwerkgerät",
+    networkMany: "{n} Netzwerkgeräte",
+    hostOne: "{n} Host",
+    hostMany: "{n} Hosts",
+    vmOne: "{n} VM",
+    vmMany: "{n} VMs",
+    serviceOne: "{n} Dienst",
+    serviceMany: "{n} Dienste",
+    alerts: "Alarme",
+    alertCount: "1",
+    alertSeparate: "{n} ohne Gruppierung",
+    alertAlone: "Nichts zu gruppieren",
+
+    topology: "Topologie",
+    topologyBody: "Server, VMs, Dienste und ihre Abhängigkeiten in einer Ansicht verwalten.",
+    monitoring: "Monitoring",
+    monitoringBody: "Auslastung der Server und Status der Dienste prüfen und aufzeichnen.",
+    runbooks: "Runbooks",
+    runbooksLinked: "Anleitungen für Betrieb und Wiederherstellung schreiben und mit Knoten verknüpfen.",
+
+    features: "Funktionen",
+    impactTitle: "Auswirkungen",
+    impactBody: "Vor einem Neustart oder einer Wartung sehen, welche VMs und Dienste vom Ausfall eines Knotens betroffen sind.",
+    liveTitle: "Live-Monitoring",
+    liveBody: "CPU, RAM, Datenträger und Netzwerk werden alle 5 Sekunden aktualisiert. Auffälligkeiten stehen in einer eigenen Liste.",
+    groupingTitle: "Gruppierte Alarme",
+    groupingBody: "Prüfungen, die gemeinsam fehlschlagen, werden zu einem Alarm für den verursachenden Knoten zusammengefasst.",
+    booksTitle: "Runbooks",
+    booksBody: "Ein Alarm zeigt die Runbooks des betroffenen Knotens. Runbooks werden in Markdown geschrieben und versioniert.",
+    causesTitle: "Mögliche Ursachen",
+    causesBody: "Zu jedem Ereignis zeigt Dorack den zeitlichen Ablauf und eine mögliche Ursache mit Belegen.",
+    reportsTitle: "Berichte",
+    reportsBody: "Änderungen der Woche und des Monats, auch wann ein Datenträger voraussichtlich voll ist. Per E-Mail oder als PDF.",
+
+    integrations: "Integrationen",
+    integrationsBody: "Der Agent wird nur dort installiert, wo er gebraucht wird.",
+    checks: "Statusprüfungen",
+    checksBody: "HTTP, TCP, Proxmox VE, Kubernetes, PostgreSQL, node_exporter",
+    agent: "Agent",
+    agentBody: "CPU, RAM, Datenträger und GPU von Linux- und Windows-Servern",
+    channels: "Benachrichtigungen",
+    channelsBody: "Slack, Microsoft Teams, Discord, Telegram, ntfy, E-Mail, Webhook",
+    runbooksBody: "Markdown, Synchronisierung mit einem Git-Repository",
+    ai: "KI-Verbindungen",
+    aiBody: "Claude, Codex (MCP)",
+
+    security: "Sicherheit und Betrieb",
+    roles: "Konten und Rollen",
+    rolesBody: "Administrator, Bearbeiter und Betrachter. Zwei-Faktor-Authentifizierung mit TOTP wird unterstützt.",
+    activity: "Aktivitäten",
+    activityAnchor: "see-who-changed-what",
+    activityBody: "Anmeldungen und Änderungen werden ein Jahr lang aufbewahrt.",
+    agentSafety: "Er öffnet keinen eingehenden Port, signiert die gesendeten Daten und nimmt keine beliebigen Befehle an.",
+    outside: "Verbindungen nach außen",
+    versionsAnchor: "new-versions",
+    outsideBody: "Dorack erfasst keine Nutzungsdaten. Auch die Suche nach neuen Versionen ist standardmäßig ausgeschaltet.",
+    aiAccess: "KI-Zugriff",
+    aiAccessBody: "Standardmäßig ausgeschaltet. Knoten und Berechtigungen werden für jede Verbindung einzeln festgelegt.",
+    updates: "Updates",
+    updatesBody: "Releases sind signiert. Startet die neue Version nicht, kehrt Dorack zur vorherigen zurück.",
+    missing: "Nicht unterstützt",
+    missingBody: "SSO (SAML, OIDC), SNMP, öffentliche Statusseiten",
+
+    install: "Installation",
+    installBody: "Läuft mit Docker Compose oder auf Kubernetes.",
+    installDocs: "Installationsanleitung",
+    copy: "Kopieren",
+    copied: "Kopiert",
+    license: "Lizenz AGPL-3.0",
+  },
   en: {
     lang: "en",
     title: "Dorack: your infrastructure at a glance",
@@ -431,6 +535,7 @@ export type Lang = keyof typeof landing;
 
 /** `note` goes behind a link to the docs, where they are in another language. */
 export const pages: { lang: Lang; name: string; href: string; note?: string }[] = [
+  { lang: "de", name: "Deutsch", href: "/de/", note: " (Englisch)" },
   { lang: "en", name: "English", href: "/" },
   { lang: "ja", name: "日本語", href: "/ja/", note: "（英語）" },
   { lang: "ko", name: "한국어", href: "/ko/" },

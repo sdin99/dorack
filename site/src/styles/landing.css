@@ -67,6 +67,7 @@ ul { list-style: none; }
 .hero > .wrap { display: grid; grid-template-columns: minmax(0, 4.6fr) minmax(0, 8.4fr); align-items: center; padding-top: 22px; }
 h1 { font-size: clamp(50px, 6.4vw, 92px); line-height: 1.1; letter-spacing: -.045em; font-weight: 650; }
 :lang(en) h1 { font-size: clamp(42px, 4.6vw, 66px); line-height: 1.12; letter-spacing: -.04em; }
+:lang(de) h1 { font-size: clamp(40px, 4.2vw, 60px); line-height: 1.12; letter-spacing: -.035em; }
 :lang(ja) h1 { font-size: clamp(44px, 5.2vw, 76px); line-height: 1.18; letter-spacing: -.02em; }
 :lang(zh) h1 { font-size: clamp(48px, 5.6vw, 82px); line-height: 1.18; letter-spacing: 0; }
 h1 span, .lede span { display: block; }
@@ -149,7 +150,7 @@ h1 span, .lede span { display: block; }
 .band { background: var(--band); }
 #security { padding-top: 0; }
 h2 { font-size: clamp(27px, 2.7vw, 38px); line-height: 1.25; letter-spacing: -.042em; font-weight: 640; text-wrap: balance; }
-:lang(en) h2 { letter-spacing: -.03em; }
+:is(:lang(en), :lang(de)) h2 { letter-spacing: -.03em; }
 h3 { font-size: 17.5px; line-height: 1.62; font-weight: 620; letter-spacing: -.02em; }
 .sub { margin-top: 12px; max-width: 38em; color: var(--ink-2); text-wrap: pretty; }
 .sub a { color: var(--blue); font-weight: 600; }
@@ -212,6 +213,7 @@ h3 { font-size: 17.5px; line-height: 1.62; font-weight: 620; letter-spacing: -.0
   .top nav { display: none; }
   .hero > .wrap { grid-template-columns: minmax(0, 1fr); gap: 30px; padding-top: 44px; }
   :lang(en) h1 { font-size: clamp(42px, 7vw, 66px); }
+  :lang(de) h1 { font-size: clamp(40px, 7vw, 60px); }
   .lede { max-width: 30em; }
   .numbers { grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 0; }
   .three { grid-template-columns: minmax(0, 1fr); gap: 44px; }
