@@ -1,6 +1,7 @@
 ---
 title: 외부 알림
 description: 노드의 상태와 정기 작업, 디스크 용량 알림을 Discord, Telegram, Slack, Microsoft Teams, ntfy, 메일, Webhook으로 받고, Dorack이 멈췄을 때도 알림을 받는 방법.
+sourceCommit: 5cc3d670ce60a571aa2ca4c70b1a543a9bb8e704
 ---
 
 노드에 장애가 발생하거나, [정기 작업](/ko/docs/jobs/)이 실패하거나 실행되지 않거나, 디스크 용량이 부족해지면 Discord,
