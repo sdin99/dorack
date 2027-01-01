@@ -94,7 +94,7 @@ docker compose up -d --wait
 - [2차 인증 켜기](https://dorack.dev/ko/docs/sign-in/), [관리자 비밀번호를 잃어버렸을 때](https://dorack.dev/ko/docs/troubleshooting/#관리자-비밀번호를-잃어버렸다)
 
 Dorack은 아직 1.0 버전 전입니다. 업데이트하기 전에 [릴리스 노트](https://github.com/sdin99/dorack/releases)를
-확인합니다. 앱은 한국어와 영어, 일본어(베타), 중국어 간체(베타)로 제공하고, 문서는 한국어와 영어로 제공합니다.
+확인합니다. 앱은 한국어와 영어, 독일어(베타), 일본어(베타), 중국어 간체(베타)로 제공하고, 문서는 한국어와 영어로 제공합니다.
 
 ## 참여하기
 

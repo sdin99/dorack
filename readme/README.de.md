@@ -5,7 +5,7 @@
   <img src="../site/src/assets/dorack-light.svg" alt="Dorack" width="190">
 </picture>
 
-# Die Topologie deiner Infrastruktur auf einen Blick
+# Die Topologie der Infrastruktur auf einen Blick
 
 Dorack zeigt Status, Verbindungen und Runbooks für Server, VMs, Kubernetes und Apps an einem Ort.<br>
 Open Source und selbst gehostet.
@@ -22,31 +22,31 @@ Open Source und selbst gehostet.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/map-en-dark.webp">
-  <img src="images/map-en-light.webp" alt="Eine Topologie mit einem Router, drei Hosts, Freigaben, einer virtuellen Maschine und Containern. Rechts stehen die Prüfungen des ausgewählten Hosts und seine Auslastung von CPU, Arbeitsspeicher und Datenträger.">
+  <img src="images/map-en-light.webp" alt="Eine Topologie mit einem Router, drei Hosts, Freigaben, einer virtuellen Maschine und Containern. Rechts stehen die Prüfungen des ausgewählten Hosts und die Auslastung von CPU, RAM und Datenträger.">
 </picture>
 
 ## Was Dorack kann
 
 ### Sehen, was wovon abhängt
 
-Füge Hosts, virtuelle Maschinen, Container, Freigaben und Apps zur Topologie hinzu und verbinde sie. Öffne einen Knoten, und
-unter **Impact** steht alles, was von seinem Ausfall betroffen ist.
+Hosts, virtuelle Maschinen, Container, Freigaben und Apps lassen sich zur Topologie hinzufügen und verbinden. Öffnen Sie
+einen Knoten, steht unter **Auswirkungen** alles, was von seinem Ausfall betroffen ist.
 
-### Ein Ausfall, eine Nachricht
+### Ein Ausfall, ein Alarm
 
-Wenn ein Server andere mitreißt, nennt Dorack die Ursache und führt die übrigen darunter auf. Du bekommst die Nachricht in
+Wenn ein Server andere mitreißt, nennt Dorack die Ursache und führt die übrigen darunter auf. Die Benachrichtigung kommt über
 Discord, Telegram, Slack, Microsoft Teams, ntfy oder per E-Mail. Mit einem Webhook geht sie an ein anderes Programm.
 
 ### Die Lösung steht neben dem Knoten
 
-Schreibe Runbooks in Markdown und verknüpfe sie mit Knoten. Öffnest du einen ausgefallenen Knoten, ist sein Runbook gleich
-da. Runbooks lassen sich mit einem Git-Repository synchronisieren, und frühere Versionen bleiben einsehbar.
+Runbooks werden in Markdown geschrieben und mit Knoten verknüpft. Öffnen Sie einen ausgefallenen Knoten, ist sein Runbook
+gleich da. Runbooks lassen sich mit einem Git-Repository synchronisieren, und frühere Versionen bleiben einsehbar.
 
 <div align="center">
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/alerts-en-dark.webp">
-  <img src="images/alerts-en-light.webp" alt="Eine Meldung: Das NAS ist ausgefallen, und vier weitere Prüfungen sind mit ihm fehlgeschlagen" width="49%">
+  <img src="images/alerts-en-light.webp" alt="Ein Alarm: Das NAS ist ausgefallen, und vier weitere Prüfungen sind mit ihm fehlgeschlagen" width="49%">
 </picture>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/runbook-en-dark.webp">
@@ -55,24 +55,24 @@ da. Runbooks lassen sich mit einem Git-Repository synchronisieren, und frühere 
 
 </div>
 
-### KI sieht nur die Knoten, die du auswählst
+### KI sieht nur die Knoten, die Sie auswählen
 
-Verbinde Claude oder Codex über MCP. Du legst fest, welche Knoten du wie lange teilst und ob die KI nur lesen oder
-auch Runbooks und Knoten ändern darf, mit oder ohne deine Freigabe. Alles ist ausgeschaltet, bis du es einschaltest.
+Claude und Codex werden über MCP verbunden. Sie legen fest, welche Knoten Sie wie lange teilen und ob die KI nur lesen oder
+auch Runbooks und Knoten ändern darf, mit oder ohne Ihre Genehmigung. Alles ist ausgeschaltet, bis Sie es einschalten.
 
 ## Was Dorack prüfen kann
 
 | Was | Wie |
 | --- | --- |
-| **Linux- und Windows-Server** | [dorack-agent](https://dorack.dev/docs/agent/) sendet alle 5 Sekunden die Auslastung von CPU, Arbeitsspeicher, Datenträgern und GPU. Dorack bewahrt [den Verlauf eines Jahres](https://dorack.dev/docs/monitoring/#usage-history) auf. Der Agent öffnet keinen Port und führt keine Befehle von Dorack aus. |
+| **Linux- und Windows-Server** | [dorack-agent](https://dorack.dev/docs/agent/) sendet alle 5 Sekunden die Auslastung von CPU, RAM, Datenträgern und GPU. Dorack bewahrt [den Verlauf eines Jahres](https://dorack.dev/docs/monitoring/#usage-history) auf. Der Agent öffnet keinen Port und führt keine Befehle von Dorack aus. |
 | **Geräte ohne Agent** | TCP- und HTTP-Prüfungen zeigen, ob sie antworten. |
 | **Plattformen** | [Kubernetes, Proxmox VE, PostgreSQL, CloudNativePG und node_exporter](https://dorack.dev/docs/adapters/) |
 | **KI-Server** | [Ollama, vLLM, llama.cpp, ComfyUI und sieben weitere](https://dorack.dev/docs/ai-servers/), nur anhand ihrer Adresse. Auch MCP-Server lassen sich eintragen. |
-| **Geplante Aufgaben** | Eine Zertifikatserneuerung oder ein Datenbank-Dump [meldet sich am Ende](https://dorack.dev/docs/jobs/). Dorack gibt Bescheid, wenn sie fehlschlägt oder die Meldung ausbleibt. |
+| **Geplante Aufgaben** | Eine Zertifikatserneuerung oder ein Datenbank-Dump [sendet am Ende ein Signal](https://dorack.dev/docs/jobs/). Dorack gibt Bescheid, wenn sie fehlschlägt oder das Signal ausbleibt. |
 
 ## Installation
 
-Du brauchst einen Server (x86-64 oder ARM64) mit Docker und Docker Compose v2.
+Sie brauchen einen Server (x86-64 oder ARM64) mit Docker und Docker Compose v2.
 
 ```bash
 mkdir -m 700 dorack && cd dorack
@@ -81,37 +81,38 @@ docker compose run --rm init >> .env
 docker compose up -d --wait
 ```
 
-Öffne <http://localhost:18301> auf dem Server und melde dich als `admin` an. Das Passwort ist der Wert von
-`DORACK_ADMIN_PASSWORD` in der Datei `.env`. Um dieselbe Adresse auf deinem eigenen Computer zu öffnen, führe dort zuerst
+Öffnen Sie <http://localhost:18301> auf dem Server und melden Sie sich als `admin` an. Das Passwort ist der Wert von
+`DORACK_ADMIN_PASSWORD` in der Datei `.env`. Um dieselbe Adresse auf Ihrem eigenen Computer zu öffnen, führen Sie dort zuerst
 `ssh -L 18301:localhost:18301 user@server` aus.
 
-Bewahre `.env` sicher zusammen mit deinen Backups auf, denn die Datei enthält auch die
+Bewahren Sie `.env` sicher zusammen mit Ihren Backups auf, denn die Datei enthält auch die
 Schlüssel für die Verschlüsselung.
 
 - [Von anderen Computern aus öffnen](https://dorack.dev/docs/compose/#open-from-other-computers)
 - [Unter Windows](https://dorack.dev/docs/compose/#install-on-windows) oder [auf Kubernetes installieren](https://dorack.dev/docs/kubernetes/)
 - [Sichern und aktualisieren](https://dorack.dev/docs/backup/)
-- [Weitere Personen hinzufügen](https://dorack.dev/docs/users/), als Administrator, mit Bearbeitungsrechten oder nur zum Ansehen, und sehen, wer was geändert hat
+- [Weitere Personen hinzufügen](https://dorack.dev/docs/users/), als Administrator, Bearbeiter oder Betrachter, und sehen, wer was geändert hat
 - [Zwei-Faktor-Authentifizierung einschalten](https://dorack.dev/docs/sign-in/), [Administratorpasswort verloren](https://dorack.dev/docs/troubleshooting/#lost-the-admin-password)
 
-Dorack hat Version 1.0 noch nicht erreicht. Lies vor einem Update die [Versionshinweise](https://github.com/sdin99/dorack/releases). Die App gibt es
-auf Englisch und Koreanisch, Japanisch und vereinfachtes Chinesisch sind in der Beta. Die Dokumentation gibt es auf Englisch und Koreanisch. Die Bilder oben zeigen die englische Oberfläche.
+Dorack hat Version 1.0 noch nicht erreicht. Lesen Sie vor einem Update die [Versionshinweise](https://github.com/sdin99/dorack/releases). Die App gibt es
+auf Englisch und Koreanisch, dazu in der Beta auf Deutsch, Japanisch und vereinfachtem Chinesisch. Deutsch wählen Sie unter
+„Einstellungen → Design und Sprache“. Die Dokumentation gibt es auf Englisch und Koreanisch. Die Bilder oben zeigen die
+englische Oberfläche.
 
 ## Mitmachen
 
-Stelle Fragen oder zeig, wie du Dorack nutzt, in den [Discussions](https://github.com/sdin99/dorack/discussions). Melde Probleme und
-Funktionswünsche in einem [Issue](https://github.com/sdin99/dorack/issues/new/choose). Lass Passwörter, Tokens und Adressen aus deinem
-Netzwerk weg. Sicherheitslücken melde bitte [vertraulich](../SECURITY.md) (Englisch).
+Fragen und Erfahrungen gehören in die [Discussions](https://github.com/sdin99/dorack/discussions), Probleme und Funktionswünsche
+in ein [Issue](https://github.com/sdin99/dorack/issues/new/choose). Lassen Sie Passwörter, Tokens und Adressen aus Ihrem Netzwerk weg.
+Sicherheitslücken melden Sie bitte [vertraulich](../SECURITY.md) (Englisch).
 
-Wenn du
-Dorack bauen oder ändern willst, beginne mit [Developing Dorack](../DEVELOPMENT.md) (Englisch).
+Wenn Sie Dorack bauen oder ändern möchten, beginnen Sie mit [Developing Dorack](../DEVELOPMENT.md) (Englisch).
 
-Diese deutsche Fassung wurde nicht von Muttersprachlern geprüft. Wenn etwas unnatürlich klingt, sag uns in einem Issue
-Bescheid.
+Das Deutsch dieser Seite und der App wurde nicht von Muttersprachlern geprüft. Wenn etwas unnatürlich klingt, geben Sie uns in
+einem Issue Bescheid.
 
 ## Lizenz
 
 Für den Server, die Web-App und den entfernten MCP-Server gilt ausschließlich die [GNU AGPL, Version 3](../LICENSE). Der
-eigenständige [PC-Adapter](../web/public/dorack-pc.mjs) steht unter [Apache 2.0](../LICENSES/Apache-2.0.txt). Lies die
-[Lizenzhinweise](../LICENSING.md), bevor du ein Image veröffentlichst oder eine geänderte Version als Dienst anbietest. Für
+eigenständige [PC-Adapter](../web/public/dorack-pc.mjs) steht unter [Apache 2.0](../LICENSES/Apache-2.0.txt). Lesen Sie die
+[Lizenzhinweise](../LICENSING.md), bevor Sie ein Image veröffentlichen oder eine geänderte Version als Dienst anbieten. Für
 Name und Logo gelten die [Markenrichtlinien](../TRADEMARKS.md).

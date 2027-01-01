@@ -93,7 +93,7 @@ Keep a private copy of `.env` with your backups: it holds the encryption keys.
 - [Turn on two-factor authentication](https://dorack.dev/docs/sign-in/), or [get back in](https://dorack.dev/docs/troubleshooting/#lost-the-admin-password) without the password
 
 Dorack has not reached version 1.0 yet. Read the [release notes](https://github.com/sdin99/dorack/releases) before you
-update. The app is in English and Korean, with Japanese and Simplified Chinese in beta. The documentation is in English and Korean.
+update. The app is in English and Korean, with German, Japanese and Simplified Chinese in beta. The documentation is in English and Korean.
 
 ## Take part
 

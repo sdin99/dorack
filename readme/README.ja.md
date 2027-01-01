@@ -88,7 +88,7 @@ docker compose up -d --wait
 - [ほかのユーザーを追加する](https://dorack.dev/docs/users/)（管理者、編集者、閲覧のみ）。誰が何を変更したかも確認できます
 - [2要素認証を有効にする](https://dorack.dev/docs/sign-in/)、[管理者のパスワードをなくしたとき](https://dorack.dev/docs/troubleshooting/#lost-the-admin-password)
 
-Dorackはまだバージョン1.0に達していません。更新する前に[リリースノート](https://github.com/sdin99/dorack/releases)を確認してください。アプリは英語、韓国語、日本語（Beta）、簡体字中国語（Beta）で、ドキュメントは英語と韓国語で提供しています。日本語は設定の「表示と言語」で選べます。上の画面は英語版です。
+Dorackはまだバージョン1.0に達していません。更新する前に[リリースノート](https://github.com/sdin99/dorack/releases)を確認してください。アプリは英語、韓国語、ドイツ語（Beta）、日本語（Beta）、簡体字中国語（Beta）で、ドキュメントは英語と韓国語で提供しています。日本語は設定の「表示と言語」で選べます。上の画面は英語版です。
 
 ## 参加する
 
