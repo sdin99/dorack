@@ -7,8 +7,9 @@ and deployed to Cloudflare Pages.
 - `/` and `/ko/` — landing page, English and Korean. Both render
   `src/components/Landing.astro` with the strings in `src/i18n/landing.ts` and
   the screenshots in `src/assets/shots/`. The build fails if a key is missing in
-  either language. The map at the top is drawn by `src/lib/hero-map.ts`, at build
-  time and again in the browser when a node is selected.
+  either language. The drawing at the top is made by `src/lib/stack.ts` from the
+  example nodes in `src/lib/example.ts`, at build time and again in the browser
+  when a node is selected. `src/lib/pillars.ts` draws the three small ones.
 - `/docs/*` — documentation in English (Starlight, `src/content/docs/docs/`)
 - `/ko/docs/*` — the same documentation in Korean (`src/content/docs/ko/docs/`)
 - Colors and fonts of the app are in `src/styles/tokens.css`, for the landing
@@ -17,11 +18,15 @@ and deployed to Cloudflare Pages.
 
 ### Screenshots
 
-`<name>-<lang>-<theme>.webp` in `src/assets/shots/`: `sum` and `check` (a node
-with a connected agent), `runbook` and `scope` (AI sharing). They are captured at
-twice the display size from an app filled with `db:seed`. Replace all languages
-and themes of a name together. Use only the sample data: this repository and the
-site are public.
+`<name>-<lang>-<theme>.webp` in `src/assets/shots/`. Most are captured at twice
+the display size from an app filled with `db:seed`. Replace all languages and
+themes of a name together. Use only sample data: this repository and the site
+are public.
+
+The `outage-*` pictures on the landing page come from one run per language: 40
+example nodes with real checks, where the storage server was stopped and started
+again. The times, durations and alert text in `src/i18n/landing.ts` are from the
+same runs, so replace them together with the pictures.
 
 This is a standalone npm project (kept out of the repo's pnpm workspace).
 
