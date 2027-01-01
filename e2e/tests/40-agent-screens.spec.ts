@@ -120,8 +120,8 @@ test("choosing the agent gives a command, and the host that runs it takes over t
     expect(await agent.report()).toBe(200);
     await page.locator("[data-tab=summary]").click();
     const row = (label: string) => page.locator(".spec").filter({ has: page.locator(".spec-k", { hasText: new RegExp("^" + label + "$") }) });
-    await expect(row("uptime")).toContainText("1d 1h");
-    await expect(markOf(row("uptime"))).toBeVisible();
+    await expect(row("Uptime")).toContainText("1d 1h");
+    await expect(markOf(row("Uptime"))).toBeVisible();
     await expect(markOf(row("OS"))).toHaveCount(0);
     await expect(row("OS")).toContainText("typed by hand");
     await expect(row("OS")).toContainText("수집값 Debian GNU/Linux 12");
@@ -181,10 +181,10 @@ test("what an agent reports fills the empty fields, and a new check starts with 
 
     // An empty field shows whether it can fill itself.
     await page.locator(".nd-section").filter({ has: row("IP") }).getByRole("button", { name: "전체 보기" }).click();
-    await expect(row("role").locator(".spec-v")).toHaveText("—");
-    await expect(row("role").getByRole("img")).toHaveCount(0);
-    await expect(row("kernel").locator(".spec-v")).toHaveText("—");
-    await expect(markOf(row("kernel"), "수집되면 자동으로 채워집니다")).toBeVisible();
+    await expect(row("Role").locator(".spec-v")).toHaveText("—");
+    await expect(row("Role").getByRole("img")).toHaveCount(0);
+    await expect(row("Kernel").locator(".spec-v")).toHaveText("—");
+    await expect(markOf(row("Kernel"), "수집되면 자동으로 채워집니다")).toBeVisible();
 
     // Its version stands in the settings too, and a typed one goes first.
     await software.locator('[data-check="postgresql"]').click();

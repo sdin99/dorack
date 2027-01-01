@@ -302,7 +302,7 @@ Dorack sends one request for each message. Every request has the same fields, in
   "event": "outage",
   "id": "3f0c1c7e-6a0e-4a52-9d2a-7c1b5f0e8a11",
   "title": "pve-01 is down",
-  "text": "For 1 min · No response in time\nFailed along with it: 2 nodes: media-vm, db-vm",
+  "text": "For 1 min · No response in time\nFailed along with it (2): media-vm, db-vm",
   "node": { "id": "pve-01", "name": "pve-01", "tags": ["core"], "program": null },
   "reason": { "code": "timeout", "text": "No response in time" },
   "since": "2026-12-25T05:22:00.000Z",

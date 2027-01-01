@@ -5,6 +5,7 @@ import { Dropdown } from "@/components/Dropdown";
 import { copyText } from "@/lib/copy-text";
 import { WriteError, type Role } from "@/lib/data-source/api";
 import { actOn, addPerson, changePerson, fetchActivity, fetchPeople, GROUPS, makeLink, peopleKey, ROLES, type Did, type PasswordLink, type Person } from "@/lib/data-source/users";
+import { capital } from "@/i18n/units";
 import { useNow } from "@/lib/use-now";
 import "@/features/auth/two-factor.css";
 import "./Users.css";
@@ -222,7 +223,7 @@ function Activity({ tabs }: { tabs: ReactNode }) {
     const ago = daysBetween(day, now);
     if (ago > 1) return new Date(day).toLocaleDateString(lang, { month: "long", day: "numeric", weekday: "long", ...(new Date(day).getFullYear() !== new Date(now).getFullYear() && { year: "numeric" }) });
     const word = new Intl.RelativeTimeFormat(lang, { numeric: "auto" }).format(-ago, "day");
-    return word[0].toLocaleUpperCase(lang) + word.slice(1);
+    return capital(lang, word);
   };
   const more = ({ action, detail, via }: Did) => [via && t("users.via", { app: via }), detail?.role && t("users.role." + detail.role),
     detail?.fields?.map(field => t(`activity.field.${action.split(".")[0]}.${field}`)).join(", "), detail?.text].filter(Boolean).join(" · ");

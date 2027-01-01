@@ -665,7 +665,7 @@ function FieldRows({ node, fieldDefs, setManual, showAll, swId }: { node: any; f
         // It wins over a reading. Delete is offered only when there's something
         // the user owns to remove — you can't "delete" a reading.
         const overridden = isFieldSet(node?.meta?.manual?.[def.key]);
-        const name = swId && def.label === 'version' ? t('sw.version') : def.named ? t('field.name.' + def.key) : def.label;
+        const name = swId && def.label === 'Version' ? t('sw.version') : def.named ? t('field.name.' + def.key) : def.label;
         const text = has ? `${overridden ? fmtVal(val) : readable(def, val, t, i18n.language)}${def.unit ? ` ${def.unit}` : ''}` : undefined;
         // A typed value stays until someone chooses the collected one.
         const collected = collectedValue(node, def, swId);

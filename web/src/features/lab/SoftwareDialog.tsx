@@ -431,7 +431,7 @@ export function SoftwareDialog({ node: saved, initialId, view = "basic", onClose
       {fieldsFor(id).filter(def => !def.selectable).map(def => {
         const reading = collectedValue(node, def, id);
         return <label className="sw-field" key={def.key}>
-          {def.label === "version" ? t("sw.version") : fieldHint(t, def)}
+          {def.label === "Version" ? t("sw.version") : fieldHint(t, def)}
           <input className="nf-input" value={draft.fields[def.key]}
             placeholder={reading == null ? undefined : t("sw.mode.collected", { value: reading })} onChange={e =>
             edit({ fields: { ...draft.fields, [def.key]: e.target.value } })} />

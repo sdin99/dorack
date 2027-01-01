@@ -10,5 +10,7 @@ export const unitGap = (lang: string) => lang === "ja" ? "" : " ";
 type Unit = "second" | "minute" | "hour" | "day";
 /** "9 minutes" */
 export const inUnits = (lang: string, value: number, unit: Unit) => spaced(lang, new Intl.NumberFormat(lang, { style: "unit", unit, unitDisplay: "long" }).format(value));
+/** "today 04:30" at the start of a line: "Today 04:30" */
+export const capital = (lang: string, text: string) => text && text[0].toLocaleUpperCase(lang) + text.slice(1);
 /** "9 minutes ago", "yesterday" */
 export const fromNow = (lang: string, value: number, unit: Unit, options: Intl.RelativeTimeFormatOptions = { numeric: "auto" }) => spaced(lang, new Intl.RelativeTimeFormat(lang, options).format(value, unit));

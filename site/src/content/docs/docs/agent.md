@@ -189,7 +189,7 @@ mounts `/proc` with the `hidepid` option. The agent respects that.
 ## GPUs
 
 From version 0.3.0 the agent finds GPUs on its own. Their use, VRAM, temperature,
-and power are shown under **resources** in the overview of the node.
+and power are shown under **Resources** in the overview of the node.
 
 | GPU | System | How it is read |
 | --- | --- | --- |

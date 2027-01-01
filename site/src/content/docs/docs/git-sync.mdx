@@ -22,8 +22,8 @@ procedures are not public.
 ## Connect a repository
 
 1. Open **Settings → Runbook storage** and choose **Git sync**.
-2. Enter the HTTPS address in **remote URL** and the access token in **token**. If the branch is not `main`,
-   change **branch** too. For GitHub, leave **username** empty.
+2. Enter the HTTPS address in **Remote URL** and the access token in **Token**. If the branch is not `main`,
+   change **Branch** too. For GitHub, leave **Username** empty.
 3. Select **Save and enable Git sync**. If the address or the token does not work, Dorack shows the reason.
 4. Select the button that matches where your runbooks are.
 
@@ -40,17 +40,17 @@ one side and try again.
 ## Send changes
 
 Saving a runbook does not commit it. When the top of the runbook page shows **n dirty**, select
-**commit & push** and enter a message. All changed runbooks and attachments go into one commit.
+**Commit & push** and enter a message. All changed runbooks and attachments go into one commit.
 
-If the push fails, the commit stays on the server. Fix the cause that Dorack shows, then select **push**.
+If the push fails, the commit stays on the server. Fix the cause that Dorack shows, then select **Push**.
 
 ## Receive changes from the remote
 
 Dorack checks the remote every 5 minutes. When there are new commits, it shows **n behind**.
 
 1. Commit any changes that are not committed yet.
-2. Select **pull**. If the server has new commits too, Dorack merges both sides.
-3. To send the merged result to the remote, select **push**.
+2. Select **Pull**. If the server has new commits too, Dorack merges both sides.
+3. To send the merged result to the remote, select **Push**.
 
 If both sides changed different parts of the same runbook, Dorack merges them and names the runbook. Check that
 the result reads correctly.

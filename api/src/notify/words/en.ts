@@ -6,9 +6,9 @@ export const en = {
   since: "Since {{time}}", ago: (time: string) => "For " + time, now: "Since just now", back: "{{time}}", down: (time: string) => "Down for " + time,
   /** For a host whose agent went silent. */
   lost: { failed: (what: string) => what + " lost connection", recovered: (what: string) => what + " reconnected", down: (time: string) => "Disconnected for " + time, downLabel: "Disconnected for" },
-  others: (n: number) => `Failed along with it: ${n} ${n === 1 ? "node" : "nodes"}`,
-  alsoBack: (n: number) => `Also recovered: ${n} ${n === 1 ? "node" : "nodes"}`,
-  remaining: (n: number) => `Not recovered yet: ${n} ${n === 1 ? "node" : "nodes"}`, more: (n: number) => `and ${n} more`,
+  others: (n: number) => `Failed along with it (${n})`,
+  alsoBack: (n: number) => `Also recovered (${n})`,
+  remaining: (n: number) => `Not recovered yet (${n})`, more: (n: number) => `and ${n} more`,
   runbook: "Runbook", runbooks: "Runbooks", open: "Open in Dorack", units: [" d", " h", " min"], between: " ", gap: " ", moment: "less than a minute",
   disks: {
     low: (server: string) => server + " is low on disk space", room: (server: string) => server + " has disk space again",

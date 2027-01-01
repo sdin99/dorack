@@ -157,6 +157,6 @@ export function RunbookList({ id, hidden, recent, onOpen, onCreate, nodeLabel }:
       </div>}
     </div>
     {id ? <button className="rw-table-link" onClick={() => onOpen("")}><Glyph name="panels" />{ui("table")}<Glyph name="next" /></button>
-      : !!all.length && <footer><span>{t("runbook.ui.count", { n: rows.length })}</span><span>{ui("noStatus")}</span></footer>}
+      : !!all.length && <footer><span>{t("runbook.ui.count", { count: rows.length })}</span><span>{ui("noStatus")}</span></footer>}
   </section>;
 }

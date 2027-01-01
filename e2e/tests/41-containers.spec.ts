@@ -32,7 +32,7 @@ test("containers are listed with their versions, and only a picked one becomes a
     expect(await agent.enroll(await host.code())).toMatchObject({ status: 200 });
     expect(await agent.report({ docker: { state: "off" } })).toBe(200);
     await open(page, host.id, isMobile);
-    await expect(spec(page, "uptime")).toContainText("1d 1h");
+    await expect(spec(page, "Uptime")).toContainText("1d 1h");
     await expect(page.locator(".containers")).toHaveCount(0);
     expect(await agent.report({ docker: { state: "on", engine: "28.4.0", total: containers.length, containers } })).toBe(200);
     expect(await agent.report()).toBe(200); // sent only when it changed

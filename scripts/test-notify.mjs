@@ -144,10 +144,10 @@ const closed = { recovered: [node("media-vm")], remaining: [node("db-vm", { tags
 assert.equal(text(discordMessage([noticeOf({ ...ko, lang: "en", baseUrl: null }, "o1", opened, { closed, at: opened.since + 65 * 60_000 })], "en")), `pve-01 reconnected
 <t:1766644020:f> · Disconnected for 1 h 5 min
 
-**Also recovered: 1 node**
+**Also recovered (1)**
 media-vm
 
-**Not recovered yet: 1 node**
+**Not recovered yet (1)**
 db-vm`);
 assert.deepEqual([30, 60, 720, 3600, 90_000, 266_400].map(s => duration(s * S, "ko")), ["1분 미만", "1분", "12분", "1시간", "1일 1시간", "3일 2시간"]);
 assert.deepEqual([30, 90_000].map(s => duration(s * S, "ja")), ["1分未満", "1日1時間"]);
@@ -232,10 +232,10 @@ media-vm, db-vm
 assert.equal(telegramMessage([noticeOf({ ...ko, lang: "en", baseUrl: null }, "o1", opened, { closed, at: opened.since + 65 * 60_000 })], "en").html, `🟢 <b>pve-01 reconnected</b>
 <tg-time unix="1766644020" format="Dt">December 25, 2025 at 06:27 UTC</tg-time> · Disconnected for 1 h 5 min
 
-<b>Also recovered: 1 node</b>
+<b>Also recovered (1)</b>
 media-vm
 
-<b>Not recovered yet: 1 node</b>
+<b>Not recovered yet (1)</b>
 db-vm`);
 assert.equal(telegramMessage([testNotice("ko")], "ko").html, "<b>테스트 알림</b>\n알림을 이곳으로 보냅니다.");
 const odd = telegramMessage([noticeOf(ko, "o1", { ...opened, cause: { ...opened.cause, name: '</b><a href="https://example.com">x</a> & {{time}}' } })], "ko").html;
@@ -302,9 +302,9 @@ assert.deepEqual(ntfyMessage(phone, noticeOf(ko, "o1", opened, undefined, later)
   message: "2분 전부터 · 에이전트 연결 끊김\n함께 실패한 노드 2개: media-vm, db-vm", tags: ["red_circle"], priority: 4, click: "https://dorack.example.com/?node=pve%2001",
   actions: [{ action: "view", label: "도락에서 열기", url: "https://dorack.example.com/?node=pve%2001" }, { action: "view", label: "서버가 응답하지 않을 때", url: "https://dorack.example.com/runbooks/host-down" }] });
 assert.deepEqual(ntfyMessage(phone, noticeOf(english, "o1", opened, undefined, later), "en"), { topic: phone.topic, title: "pve-01 lost connection",
-  message: "For 2 min · Agent signal lost\nFailed along with it: 2 nodes: media-vm, db-vm\nRunbooks: 서버가 응답하지 않을 때", tags: ["red_circle"], priority: 4 });
+  message: "For 2 min · Agent signal lost\nFailed along with it (2): media-vm, db-vm\nRunbooks: 서버가 응답하지 않을 때", tags: ["red_circle"], priority: 4 });
 assert.deepEqual(ntfyMessage(phone, noticeOf(english, "o1", opened, done), "en"), { topic: phone.topic, title: "pve-01 reconnected",
-  message: "Disconnected for 1 h 5 min\nAlso recovered: 1 node: media-vm\nNot recovered yet: 1 node: db-vm", tags: ["green_circle"], priority: 3 });
+  message: "Disconnected for 1 h 5 min\nAlso recovered (1): media-vm\nNot recovered yet (1): db-vm", tags: ["green_circle"], priority: 3 });
 assert.equal(noticeOf(ko, "o1", opened, undefined, opened.since + 5 * S).brief, "방금부터 · 에이전트 연결 끊김");
 // Somebody may have switched off a host that is silent. A check that got an answer, or none, failed for certain.
 {
@@ -518,8 +518,8 @@ assert.equal(over.text, `pve-01 reconnected
 
 Recovered: December 25, 2025 at 6:27 AM (GMT+0)
 Disconnected for: 1 h 5 min
-Also recovered: 1 node: media-vm
-Not recovered yet: 1 node: db-vm
+Also recovered (1): media-vm
+Not recovered yet (1): db-vm
 
 --\x20
 Sent by the connection "My email" in Dorack. Change it in Settings → Notifications.`);
