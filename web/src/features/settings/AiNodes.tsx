@@ -3,10 +3,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Gap } from "@/components/Gap";
 import { agentAddress } from "../../../../api/src/agents/command";
 import { KINDS, type Edit, type Kind, type Mode, type NodePolicy } from "../../../../api/src/ai-nodes/rules";
 import { useShown } from "../ai-changes/AiChanges";
 import { AllowedOption } from "../lab/AgentUpdate";
+import { nameOfLink } from "./ai-links";
 import { useMcp } from "./McpScope";
 import "./AiRunbooks.css";
 import "./AiMonitoring.css";
@@ -15,7 +17,7 @@ import "./AiNodes.css";
 type Node = { uid: string; name: string };
 type Group = { id: string; kind: Kind; state: string; direct: boolean; at: string; undo: boolean; items: { name: string; uid: string | null; change: Edit; before: (Edit & { links?: number }) | null }[] };
 type State = { revision: string; policy: NodePolicy | null; active: boolean; nodes: Node[]; added: Node[]; history: Group[]; names: Record<string, string> };
-type Props = { id?: string; link?: { app: string; expires: string }; api: <T>(path: string, body: object) => Promise<T>; update: () => void };
+type Props = { id?: string; link?: { app: string; name?: string | null; expires: string }; api: <T>(path: string, body: object) => Promise<T>; update: () => void };
 const MODES = ["off", "propose", "direct"] as const, FEW = 10;
 const nothing = (): NodePolicy => ({ create: "off", edit: "off", delete: "off", install: "off", ip: false, uids: [], install_options: { url: agentAddress(location.origin)?.local ? "" : location.origin, docker: false, processes: true, updates: true } });
 
@@ -95,8 +97,8 @@ export function AiNodes({ id, link, api, update }: Props) {
   const log = all ? state.history : state.history.slice(0, FEW);
   return <div className="ab" data-testid="nodes-panel" data-leave={busy ? "busy" : id && dirty ? "draft" : undefined}>
     <div className="sk-top">
-      <div><h2 tabIndex={-1}>{link ? label("titleOf", { app: link.app === "Claude" ? link.app : t("ai.local") }) : label("title")}</h2>
-        {link && <p>Remote MCP · {id?.slice(0, 8)} · {t("ai.until")} {time(Date.parse(link.expires))}</p>}</div>
+      <div><h2 tabIndex={-1}>{link ? label("titleOf", { app: nameOfLink(t, link.app) }) : label("title")}</h2>
+        {link && <p>{link.name ? t("aiToken.token") : "Remote MCP · " + id?.slice(0, 8)} · {t("ai.until")} {time(Date.parse(link.expires))}</p>}</div>
       {id && state.policy && <button className="settings-btn mc-danger" data-testid="nodes-off" disabled={busy} onClick={() => void act("off")}>{t("aiMonitoring.allOff")}</button>}
     </div>
     {!id && <p className="sk-info">{t("books.demo")}</p>}
@@ -125,7 +127,7 @@ export function AiNodes({ id, link, api, update }: Props) {
       </div></section>
     </fieldset>
     <div className="am-end">
-      <p>{label("caution")}</p>
+      <p>{label("caution")}{link?.name && KINDS.some(kind => policy[kind] === "direct") && <><Gap />{t("aiToken.direct")}</>}</p>
       {editable && id && (asking ? <form className="ai-buttons" onSubmit={event => { event.preventDefault(); void act("apply", { policy, password }); }}>
         <input ref={field} className="ab-input" type="password" autoComplete="current-password" aria-label={t("ai.password")} placeholder={t("ai.password")} data-leave={password ? "draft" : undefined}
           value={password} onChange={event => setPassword(event.target.value)} />

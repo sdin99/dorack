@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { nameOfLink } from "./ai-links";
 import { useMcp } from "./McpScope";
 import "./AiRunbooks.css";
 
@@ -10,7 +11,7 @@ type State = {
   history: { id: string; kind: "create" | "edit"; state: string; created: string; current: boolean;
     title: string; original: string; replacement: string }[];
 };
-type Props = { id?: string; link?: {app:string;expires:string};
+type Props = { id?: string; link?: {app:string;name?:string|null;expires:string};
   api: <T>(path: string, body: object) => Promise<T>; update: () => void };
 const empty: Policy = {read:false,create:"off",edit:"off",auto:false,uids:[],exclude:[]};
 const primary = "settings-btn settings-btn--primary";
@@ -89,8 +90,8 @@ export function AiRunbooks({ id, link, api, update }: Props) {
   }
   return <div className="ab" data-testid="books-panel" data-leave={busy ? "busy" : dirty ? "draft" : undefined}>
     <div className="sk-top">
-      <div><h2 tabIndex={-1}>{link ? t("books.titleOf", { app: link.app === "Claude" ? link.app : t("ai.local") }) : label("title")}</h2>
-        {link && <p>Remote MCP · {id?.slice(0,8)} · {t("ai.until")} {time(Date.parse(link.expires))}</p>}</div>
+      <div><h2 tabIndex={-1}>{link ? t("books.titleOf", { app: nameOfLink(t, link.app) }) : label("title")}</h2>
+        {link && <p>{link.name ? t("aiToken.token") : "Remote MCP · " + id?.slice(0,8)} · {t("ai.until")} {time(Date.parse(link.expires))}</p>}</div>
       {id && state.policy && <button className="settings-btn mc-danger" disabled={busy}
         onClick={() => void act("off")}>{label("disable")}</button>}
     </div>
@@ -141,7 +142,7 @@ export function AiRunbooks({ id, link, api, update }: Props) {
       </section>
     </fieldset>
     <p className={direct ? "sk-warning" : "sk-info"}>
-      {label(direct ? "directHint" : "proposeHint")}{direct && " " + label("clientApproval")}{direct && state.monitoring && " " + t("aiMonitoring.direct")}
+      {label(direct ? "directHint" : "proposeHint")}{direct && " " + label("clientApproval")}{direct && state.monitoring && " " + t("aiMonitoring.direct")}{direct && link?.name && " " + t("aiToken.direct")}
     </p>
     <div className="ab-result" ref={result}>
     {message && <p role="status">{message}</p>}

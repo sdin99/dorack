@@ -26,13 +26,16 @@ test("AI setup keeps credentials out of the prompt and shares only the explicit 
     endpoint: "https://mcp.example.com/mcp", missing: [], rows: [], locked: false, generation: 0,
   } }));
   await page.goto("/settings/mcp");
-  await expect(get("status")).toHaveAttribute("data-state", "ready");
   await get("codex").click();
+  await get("login").click();
+  await expect(get("status")).toHaveAttribute("data-state", "ready");
   await page.getByText("설정 프롬프트 복사", { exact: true }).click();
   const prompt = await page.locator("body").getAttribute("data-copied");
   expect(prompt).toContain("Codex CLI");
   expect(prompt).not.toMatch(/https?:|dorack_ai_|worker-a|Bearer/);
   await page.goto("/settings/mcp");
+  await get("claude").click();
+  await get("before").locator("summary").click();
   await get("scope").click();
   await expect(get("preview")).toBeDisabled();
   await get("branch").click();
@@ -67,6 +70,10 @@ test("setup says what is missing and stays a preview until a connection can work
   expect(real.endpoint).toBeNull();
   expect(real.missing).toEqual(["receiver", "cookie", "origin"]);
   await page.goto("/settings/mcp");
+  // Only signing in needs all of this, so the first page does not ask for it.
+  await expect(get("cursor")).toBeVisible();
+  await expect(status).toHaveCount(0);
+  await get("claude").click();
   await expect(status).toHaveCount(1);
   await expect(status).toHaveAttribute("data-state", "off");
   await expect(status.getByRole("listitem")).toHaveCount(3);
@@ -77,8 +84,9 @@ test("setup says what is missing and stays a preview until a connection can work
   await expect(help.nth(1).locator("code")).toBeHidden();
   await help.nth(1).locator("summary").click();
   await expect(help.nth(1).locator("p")).toContainText("HTTPS");
-  await expect(page.locator(".ai-emergency button")).toBeVisible();
+  await page.goto("/settings/mcp");
   await get("codex").click();
+  await get("login").click();
   await expect(status).toHaveCount(1);
   await expect(page.locator(".ai-text")).toBeHidden();
   await get("guide").locator("summary").click();
@@ -90,11 +98,15 @@ test("setup says what is missing and stays a preview until a connection can work
     endpoint: "https://mcp.example.com/mcp", missing: [], rows: [], locked, generation: 1,
   } }));
   await page.goto("/settings/mcp");
-  await expect(status).toHaveAttribute("data-state", "locked");
+  await expect(get("locked")).toBeVisible();
   await get("claude").click();
+  await expect(status).toHaveAttribute("data-state", "locked");
   await expect(copy).toHaveCount(0);
   await status.getByRole("button", { name: "신규 연결 허용" }).click();
-  await expect(page.locator('.ai-settings input[type="password"]')).toBeVisible();
+  await expect(get("unlock-dialog").locator('input[type="password"]')).toBeVisible();
+  await expect(get("confirm")).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(get("unlock-dialog")).toHaveCount(0);
   locked = false;
   await page.goto("/settings/mcp");
   await get("claude").click();

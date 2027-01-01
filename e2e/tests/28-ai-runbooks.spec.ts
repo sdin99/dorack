@@ -12,6 +12,8 @@ test("preview a live saved draft from settings without authorizing any AI client
   const path = "/api/runbooks/"+(await book.json()).id;
   try {
     await page.goto("/settings/mcp");
+    await page.getByTestId("ai-claude").click();
+    await page.getByTestId("ai-before").locator("summary").click();
     await page.getByTestId("ai-books").click();
     const get=(id:string)=>page.getByTestId("books-"+id);
     await expect(get("preview")).toBeDisabled();
@@ -71,15 +73,19 @@ test("configure a connected client, invalidate a preview, reauthenticate and dis
     return route.fulfill({json:{revision:"one",nodes:[{name:"Demo",uid:"node"}],active:true,history:policy ? [edit] : [],policy}});
   });
   await page.goto("/settings/mcp");
-  await page.getByTestId("ai-codex").click();
+  await page.getByTestId("ai-add").click();
+  await page.getByTestId("ai-claude").click();
   await page.getByTestId("ai-book-url").click();
   await expect(page.getByTestId("ai-connect")).toContainText("Your AI app may still ask for confirmation");
   await expect(page.getByTestId("ai-connect")).toContainText("https://mcp.example.com/mcp/runbooks");
   const back = isMobile ? page.locator(".settings-subpage button") :
-    page.getByTestId("ai-connect").locator(".ai-navigation button").first();
-  await expect(back).toBeVisible();
-  await back.click();
-  await page.getByTestId("ai-books").click();
+    page.getByTestId("ai-connect").locator(".nc-back");
+  for (const to of [/Add connection/, /AI connections/]) {
+    await expect(back).toHaveText(to);
+    await back.click();
+  }
+  await page.getByTestId("ai-manage-open").click();
+  await page.getByTestId("ai-link-books").click();
   const get=(id:string)=>page.getByTestId("books-"+id);
   await get("read").click();
   await get("preview").click();

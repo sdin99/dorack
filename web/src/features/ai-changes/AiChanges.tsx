@@ -23,7 +23,7 @@ import { aiChangesKey, aiRequests, decide, useAiChanges, type AiChange, type AiR
 import "../node-form/CreateNode.css";
 import "./AiChanges.css";
 
-const appName = (app: string, other: string) => app === "Claude" ? app : other;
+const appName = (app: string, other: string) => app === "Local MCP" ? other : app;
 function ago(at: number, language: string) {
   const minutes = Math.max(1, Math.round((Date.now() - at) / 60_000)), [count, unit] = minutes < 60 ? [minutes, "minute"] as const : minutes < 1440 ? [Math.round(minutes / 60), "hour"] as const : [Math.round(minutes / 1440), "day"] as const;
   return fromNow(language, -count, unit, {});

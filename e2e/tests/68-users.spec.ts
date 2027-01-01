@@ -201,14 +201,17 @@ test("what another administrator connected can be stopped, not used", async ({ p
   await page.route("**/api/ai", route => route.fulfill({ json: { endpoint: "https://mcp.example.com/mcp", missing: [], locked: false, generation: 0, rows: [
     { ...link, id: "own-link", mine: true, maker: ADMIN_USER }, { ...link, id: "their-link", mine: false, maker: "sujin" }, { ...link, id: "gone-link", mine: false, maker: null, suspended: new Date().toISOString() }] } }));
   await page.goto("/settings/mcp");
-  await page.getByRole("button", { name: /^My connections/ }).click();
-  const rows = page.locator(".ai-row");
+  const rows = page.getByTestId("ai-row"), dialog = page.getByTestId("ai-manage");
   await expect(rows).toHaveCount(3);
-  await expect(rows.nth(0).getByRole("button")).toHaveCount(5);
   await expect(rows.nth(1)).toContainText("sujin");
-  await expect(rows.nth(1).getByRole("button")).toHaveText([/pause/i, /revoke/i]);
-  await expect(rows.nth(2)).toContainText("Deleted user · Suspended");
-  await expect(rows.nth(2).getByRole("button")).toHaveText([/revoke/i]);
+  await expect(rows.nth(2)).toContainText("Deleted user · Stopped because a node was archived");
+  // The question to try it with, three kinds of rights, stopping it, and the way out.
+  for (const [i, buttons] of [[/change/i, /change/i, /change/i, /copy/i, /stop/i, /revoke/i, /close/i], [/stop/i, /revoke/i, /close/i], [/revoke/i, /close/i]].entries()) {
+    await rows.nth(i).getByRole("button").click();
+    await expect(dialog.getByRole("button")).toHaveText(buttons);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  }
 });
 
 test("the pages for users have room for longer words", async ({ page, browser }, info) => {

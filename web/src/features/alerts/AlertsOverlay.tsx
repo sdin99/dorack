@@ -123,7 +123,7 @@ export function AlertsOverlay({ jobs, onJob, notice, channels, mailEnds, version
     detail: t(mailEnds.over ? "notify.m365.overHint" : "notify.m365.soonHint", { date: mailEnds.date.toLocaleDateString(i18n.language, { dateStyle: "medium" }) }) });
   if (version?.newer) groups.info.push({ id: "version", testId: "version-notice", tone: "info", at: Date.parse(version.newer.publishedAt), route: t("alerts.changes"),
     pick: onVersion, title: t("alerts.newVersion", { version: version.newer.version }), detail: t("alerts.ownVersion", { version: version.own }) });
-  const appName = (app: string) => app === "Claude" ? app : t("ai.local"), some = (names: string[]) => names.slice(0, 3).join(", ") + (names.length > 3 ? " +" + (names.length - 3) : "");
+  const appName = (app: string) => app === "Local MCP" ? t("ai.local") : app, some = (names: string[]) => names.slice(0, 3).join(", ") + (names.length > 3 ? " +" + (names.length - 3) : "");
   for (const { key, type, app, at, items } of aiRequests(ai?.open)) {
     const deletes = items.every(item => item.kind === "delete"), names = some(items.map(item => item.name));
     groups.ai.push({ id: key, testId: "ai-request", tone: "muted", at, pick: () => onRequest(key), title: t("aiNodes.bell." + (type === "change" && deletes ? "delete" : type), { count: items.length }),

@@ -2,6 +2,7 @@
 // of which servers. Nothing is on at first, and applying it takes the password.
 
 import { useEffect, useRef, useState } from "react";
+import { nameOfLink } from "./ai-links";
 import { useMcp } from "./McpScope";
 import "./AiRunbooks.css";
 import "./AiMonitoring.css";
@@ -10,7 +11,7 @@ const KINDS = ["usage", "events", "processes"] as const;
 type Policy = Record<typeof KINDS[number], boolean> & { uids: string[] };
 type Node = { uid: string; name: string; server: boolean };
 type State = { revision: string; policy: Policy | null; active: boolean; direct: boolean; nodes: Node[]; reads: { count: number; latest: { tool: string; at: string }[] } };
-type Props = { id?: string; link?: { app: string; expires: string }; api: <T>(path: string, body: object) => Promise<T>; update: () => void };
+type Props = { id?: string; link?: { app: string; name?: string | null; expires: string }; api: <T>(path: string, body: object) => Promise<T>; update: () => void };
 const nothing: Policy = { usage: false, events: false, processes: false, uids: [] };
 const FEW = 6, SEARCH = 12;
 
@@ -77,8 +78,8 @@ export function AiMonitoring({ id, link, api, update }: Props) {
   const ready = !!policy.uids.length && (policy.usage || policy.events);
   return <div className="ab" data-testid="monitoring-panel" data-leave={busy ? "busy" : id && dirty ? "draft" : undefined}>
     <div className="sk-top">
-      <div><h2 tabIndex={-1}>{link ? label("titleOf", { app: link.app === "Claude" ? link.app : t("ai.local") }) : label("title")}</h2>
-        {link && <p>Remote MCP · {id?.slice(0, 8)} · {t("ai.until")} {time(Date.parse(link.expires))}</p>}</div>
+      <div><h2 tabIndex={-1}>{link ? label("titleOf", { app: nameOfLink(t, link.app) }) : label("title")}</h2>
+        {link && <p>{link.name ? t("aiToken.token") : "Remote MCP · " + id?.slice(0, 8)} · {t("ai.until")} {time(Date.parse(link.expires))}</p>}</div>
       {id && state.policy && <button className="settings-btn mc-danger" data-testid="monitoring-off" disabled={busy} onClick={() => void act("off")}>{label("allOff")}</button>}
     </div>
     {!id && <p className="sk-info">{t("books.demo")}</p>}

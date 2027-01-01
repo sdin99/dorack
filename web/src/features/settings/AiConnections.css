@@ -8,18 +8,7 @@
 }
 .ai-settings .sk-info code { margin: 12px 0; }
 .ai-buttons, .ai-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.ai-copy small, .ai-row small { color: var(--fg-2); font-size: var(--text-sm); }
-.ai-row { display: flex; align-items: center; gap: 16px; padding: 16px; border-bottom: 1px solid var(--border); }
-.ai-row > :first-child:not(svg), .ai-apps .ai-row > span:first-of-type { flex: 1; min-width: 0; }
-.ai-apps { border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
-.ai-apps .ai-row { width: 100%; background: var(--surface-1); color: inherit; text-align: left; cursor: pointer; }
-.ai-apps .ai-row:last-child { border-bottom: 0; }
-.ai-apps .ai-row:hover { background: var(--hover-bg); }
-.ai-apps .ai-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
-.ai-apps .ai-row small { display: block; margin-top: 4px; line-height: 1.55; }
-.ai-apps .ai-row svg { color: var(--accent); background: var(--accent-soft); border-radius: 8px; flex-shrink: 0; }
-.ai-apps .ai-row:not(.ai-codex) svg { color: #d18459; background: #d1885a20; }
-.ai-apps .ai-row > :last-child { color: var(--accent); font-size: var(--text-sm); }
+.ai-copy small { color: var(--fg-2); font-size: var(--text-sm); }
 .ai-filters { display:grid; gap:10px; grid-template-columns: repeat(2,minmax(0,1fr)); }
 .ai-filters > * { min-width: 0; width: 100%; }
 .ai-list { max-height: 210px; overflow: auto; }
@@ -36,26 +25,82 @@
 :is(.ai-guide, .ai-status details) > summary::before { content: "›"; color: var(--fg-3); font-size: 20px; font-weight: 400; }
 :is(.ai-guide, .ai-status details)[open] > summary::before { transform: rotate(90deg); }
 :is(.ai-guide, .ai-status details) > summary::-webkit-details-marker { display: none; }
-.ai-setup { display: inline-flex; align-items: center; gap: 12px; white-space: nowrap; }
-.ai-setup b { font-size: 20px; font-weight: 400; }
-.ai-emergency { border-top: 1px solid var(--border); padding-top: 16px; }
-@media (max-width: 759px) {
-  .ai-navigation > button:first-child, .ai-navigation:not(:has(button:nth-child(2))) { display: none; }
-}
 .ai-settings .mc-stack, .ai-settings .sk-top, .ai-settings .sk-pick { min-width: 0; }
 @container (width < 700px) {
-  .ai-settings > .ai-row { flex-direction: column; align-items: stretch; }
-  .ai-settings .ai-row { padding: 14px 12px; gap: 10px; }
   .ai-settings.sk { gap: 16px; }
   .ai-settings .sk-top { flex-wrap: wrap; gap: 8px; }
-  .ai-settings .ai-title .settings-btn { padding-inline: 10px; }
   .ai-settings .ai-status { padding: 12px 14px; }
-  .ai-settings .ai-setup span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .ai-choices { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
-  .ai-choices .settings-btn:first-child, .ai-choices .settings-btn:last-child:nth-child(even) { grid-column: 1 / -1; }
-  .ai-choices .settings-btn { height: 100%; word-break: var(--words); }
-  .ai-emergency button { width: 100%; }
   .ai-settings .settings-btn { min-height: 42px; white-space: normal; }
   .ai-buttons .settings-btn { flex: 1 1 auto; }
   .ai-settings .sk-choices { max-height: 34dvh; }
+}
+
+/* The list, the apps and the steps. They share the look of the page for notifications. */
+.aix-list strong { margin-right: 8px; font-weight: 650; }
+.aix-list li small { display: inline-block; color: var(--fg-3); font-size: var(--text-sm); }
+.aix-list p { margin: 2px 0 0; color: var(--fg-3); font-size: var(--text-sm); line-height: 1.55; }
+.aix-list p b, .aix-rows small b { color: var(--warn); font-weight: 600; }
+.aix-list li[data-off] strong { color: var(--fg-3); }
+.aix-can { flex: none; width: 168px; font-size: 14px; color: var(--fg-1); word-break: var(--words); }
+.aix-over > summary { display: flex; align-items: center; gap: 8px; min-height: 48px; color: var(--fg-3); font-size: var(--text-sm); cursor: pointer; }
+.aix-over > summary::before { content: "›" / ""; font-size: 18px; }
+.aix-over[open] > summary::before { transform: rotate(90deg); }
+.aix-over > summary::-webkit-details-marker { display: none; }
+.aix-stop { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 0 4px; }
+.aix-stop b { font-size: var(--text-body); font-weight: 650; }
+.aix-stop p { margin-top: 2px; color: var(--fg-3); font-size: var(--text-sm); line-height: 1.55; }
+.aix-stop .settings-btn { flex: none; }
+.aix-pc { padding-top: 20px; color: var(--fg-3); font-size: var(--text-sm); line-height: 1.6; }
+
+.aix-form { display: grid; gap: 22px; max-width: 640px; padding-top: 22px; }
+.aix-form .settings-seg, .aix-address .settings-seg { max-width: 320px; font-weight: 400; }
+.aix-form .tf-field { min-width: 0; gap: 8px; }
+.aix-form small { font-weight: 400; word-break: var(--words); }
+.aix-pick { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; }
+.aix-pick > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.aix-pick b { display: block; font-size: var(--text-body); font-weight: 600; }
+.aix-pick small { color: var(--fg-3); font-size: var(--text-sm); font-weight: 400; }
+.aix-pick .settings-btn { flex: none; }
+.aix-picker { padding: 14px; border: 1px solid var(--border); border-radius: 10px; font-weight: 400; }
+.aix-picker .sk-choices { max-height: 260px; }
+.aix .aix-leaves { margin-top: 10px; }
+.aix-go { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.aix-go > .nc-link { margin-right: auto; }
+.aix-go--end { max-width: 760px; padding-top: 24px; }
+.aix-steps { gap: 24px; max-width: 760px; }
+.aix-steps > li > div > * { width: 100%; box-sizing: border-box; }
+.aix .aix-lead { max-width: 760px; margin-top: 20px; font-size: var(--text-sm); line-height: 1.6; color: var(--fg-2); }
+.aix-address { padding-top: 20px; }
+.aix-copy { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.aix-copy code { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); color: var(--fg-1); font: 13px/1.6 var(--mono); overflow-wrap: anywhere; user-select: text; }
+.aix-copy code[data-words] { font: 14px/1.65 var(--sans); word-break: var(--words); }
+.aix-copy .settings-btn { align-self: start; }
+.aix-copy .settings-err { grid-row: 2; grid-column: 1 / -1; }
+.aix-steps .aix-warn, .aix .aix-warn { padding: 10px 12px; border: 1px solid var(--border); border-left: 3px solid var(--warn); border-radius: var(--radius); color: var(--fg-1); }
+.aix-steps .aix-ok { color: var(--fg-2); }
+.aix-ok b::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--ok); }
+.aix-ok b { color: var(--fg-1); }
+.aix-https { display: grid; gap: 10px; justify-items: start; max-width: 640px; padding-top: 22px; }
+.aix-https b { font-size: var(--text-body); font-weight: 650; }
+.aix-https p { color: var(--fg-2); font-size: var(--text-sm); line-height: 1.65; }
+.aix-https code { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); font: 13px/1.6 var(--mono); user-select: text; }
+.aix-dialog { width: min(540px, calc(100vw - 32px)); }
+.aix-dialog .tf-head h2 { overflow-wrap: anywhere; }
+.aix-dialog .tf-head + p { margin-top: 6px; }
+.aix-dialog .tf-head + p::first-letter { text-transform: uppercase; }
+.aix-rows { margin: 18px 0; }
+.aix-rows .settings-btn { justify-content: center; min-width: 76px; }
+.aix-dialog .aix-note { margin-bottom: 18px; }
+.aix-dialog .aix-step { margin-top: 14px; }
+.ai-guide > p { margin-bottom: 12px; }
+@media (min-width: 760px) { .ai-settings > .nc-back + .settings-panel-head { margin-top: -20px; } }
+@container (width < 700px) {
+  .aix-can { display: none; }
+  .aix-stop { flex-direction: column; align-items: stretch; }
+}
+@media (max-width: 759px) {
+  .aix-form .settings-seg, .aix-address .settings-seg { max-width: none; }
+  .aix-go .settings-btn, .aix-copy .settings-btn { min-height: 44px; }
+  .aix-go .settings-btn { flex: 1; }
+  .aix-go > .nc-link { flex-basis: 100%; justify-content: center; }
 }

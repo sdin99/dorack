@@ -1,5 +1,6 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router-dom";
 import { Gap } from "@/components/Gap";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -7,39 +8,29 @@ import { fetchInventory } from "@/lib/data-source/api";
 import { GuideLink } from "@/components/GuideLink";
 import { LicenseLinks } from "@/components/LicenseLinks";
 import { pauseSummary } from "@/lib/data-source/summary-keys";
+import { fromNow } from "@/i18n/units";
 import { GuardSettings } from "./SettingsGuard";
 import { McpPreview } from "./McpPreview";
 import { useMcp } from "./McpScope";
+import { api, endsSoon, nameOfApp, nameOfLink, standingOf, wayOfLink, TOKEN_APPS, type Link, type Made, type State, type TokenApp } from "./ai-links";
+import { AiAsk, AiManage, type Rights } from "./AiManage";
 import { AiScope, type ScopeReview } from "./AiScope";
 import { AiMonitoring } from "./AiMonitoring";
 import { AiNodes } from "./AiNodes";
 import { AiRunbooks } from "./AiRunbooks";
+import { AppIcon, TokenForm, TokenMade } from "./AiTokens";
+import { dateOf, daysBetween, sinceWhen } from "./when";
+import "@/features/auth/two-factor.css";
+import "./Notifications.css";
+import "./Users.css";
 import "./AiConnections.css";
 
-type Link = { books: boolean; booksOn: boolean; monitoringOn: boolean; nodesOn: boolean; proposals: number; nodeProposals: number; id: string; app: string; uids: string[]; last: string | null; expires: string;
-  pending: boolean; deadline: string; paused: boolean; suspended: boolean; revoked: boolean;
-  /** Whose it is. Only they decide what it may do, but every administrator can stop it. */
-  mine: boolean; maker: string | null };
-type State = { endpoint: string | null; missing: string[]; generation: number; locked: boolean; rows: Link[] };
 type RequestInfo = { books: boolean; app: string; callback: string; deadline: string };
-type Page = "choose" | "books" | "monitoring" | "nodes" | "manage" | "claude" | "codex" | "code" | "scope" | "demo" | "stop" | "unlock" | "revoke" | "pc";
-const primary = "settings-btn settings-btn--primary";
-const danger = "settings-btn mc-danger";
-const withStatus: Page[] = ["choose", "claude", "codex", "code", "pc", "manage"];
+/** "claude", "codex" and "code" are the ways in by signing in. */
+type Page = "list" | "pick" | "token" | "made" | Rights | "claude" | "codex" | "code" | "scope" | "demo" | "pc";
 const apps = { claude: "Claude", codex: "Codex CLI", code: "Claude Code" } as const;
-
-async function api<T>(path = "", body?: object): Promise<T> {
-  const res = await fetch("/api/ai" + path, {
-    method: body ? "POST" : "GET", cache: "no-store", credentials: "same-origin", redirect: "error",
-    headers: { "X-Dorack-UI": "ai", ...(body && { "Content-Type": "application/json" }) },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  if (!res.ok) {
-    const { error } = await res.json().catch(() => ({})) as { error?: string };
-    throw new Error(res.status === 409 ? "changed" : error === "reauth" || error === "limit" ? error : "error");
-  }
-  return res.json();
-}
+/** The pages that the list, the apps and the steps are on. The others are older and have a look of their own. */
+const fresh: Page[] = ["list", "pick", "token", "made"];
 
 function Copy({ text, title }: { text: string; title: string }) {
   const { t } = useMcp();
@@ -106,7 +97,6 @@ function Setup({ app, url: endpoint, ready }: { app: keyof typeof apps; url: str
       <p className="sk-info">{t("ai.internal")}</p></div>}
   </div>;
   return <>
-    <div className="sk-top"><h2>{apps[app]}</h2><span className="mc-tag">Remote MCP</span></div>
     <div className="ab-modes" role="group" aria-label={t("books.kind")}>
       <button aria-pressed={!books} onClick={() => setBooks(false)}>{t("books.summary")}</button>
       <button data-testid="ai-book-url" aria-pressed={books} onClick={() => setBooks(true)}>{t("books.both")}</button>
@@ -119,51 +109,38 @@ function Setup({ app, url: endpoint, ready }: { app: keyof typeof apps; url: str
   </>;
 }
 
-function LinkRow({ row, action, busy, permissions }: {
-  row: Link; permissions: (of: "books" | "monitoring" | "nodes") => void; action: (kind: "pause" | "revoke") => void; busy: boolean;
-}) {
-  const { t, label, time } = useMcp();
-  const state = row.revoked ? label("revoked") : row.suspended ? t("ai.suspended")
-    : Date.parse(row.expires) <= Date.now() || (row.pending && Date.parse(row.deadline) <= Date.now())
-    ? label("expired") : row.paused ? label("paused") : row.pending ? t("ai.pending") : label("active");
-  return <div className="ai-row">
-    <div><strong>{row.app === "Claude" ? row.app : t("ai.local")} · {row.id.slice(0, 8)}</strong>
-      <p>{t("restricted.count", { count: row.uids.length })} · {t("ai.until")} {time(Date.parse(row.expires))}</p>
-      <small>{!row.mine && (row.maker ?? t("users.gone")) + " · "}{state} · {row.last ? label("last") + " " + time(Date.parse(row.last)) : label("noReads")}</small>
-    </div>
-    <div className="ai-buttons">
-      {row.mine && row.books && <button className="settings-btn" disabled={busy} onClick={() => permissions("monitoring")} data-testid="ai-link-monitoring">
-        {t("aiMonitoring.title")} · {t(row.monitoringOn ? "aiMonitoring.on" : "aiMonitoring.off")}</button>}
-      {row.mine && row.books && <button className="settings-btn" disabled={busy} onClick={() => permissions("books")} data-testid="ai-link-books">
-        {t("books.title")} · {t(row.booksOn ? "books.on" : "books.off")}
-        {!!row.proposals && " · " + t("books.pending") + " " + row.proposals}</button>}
-      {row.mine && row.books && <button className="settings-btn" disabled={busy} onClick={() => permissions("nodes")} data-testid="ai-link-nodes">
-        {t("aiNodes.title")} · {t(row.nodesOn ? "books.on" : "books.off")}
-        {!!row.nodeProposals && " · " + t("books.pending") + " " + row.nodeProposals}</button>}
-      {!row.paused && !row.revoked && !row.suspended &&
-        <button className="settings-btn" disabled={busy} onClick={() => action("pause")}>{label("pause")}</button>}
-      {!row.revoked && <button className={danger} disabled={busy} onClick={() => action("revoke")}>{label("revoke")}</button>}
-    </div>
-  </div>;
+function LinkRow({ row, onManage }: { row: Link; onManage: () => void }) {
+  const { t } = useMcp(), { i18n } = useTranslation(), now = Date.now(), ends = Date.parse(row.expires), standing = standingOf(row, now), on = standing === "active";
+  const can = [t(row.monitoringOn || row.booksOn ? "aiToken.can.read" : "aiToken.can.counts"), ...(row.bookMode && row.bookMode !== "read" ? [t("aiToken.can.books_" + row.bookMode)] : []), ...(row.nodeMode && row.nodeMode !== "read" ? [t("aiToken.can.nodes_" + row.nodeMode)] : [])].join(", ");
+  const waiting = row.proposals + row.nodeProposals, last = row.last ?? row.seen;
+  return <li data-off={!on || undefined} data-testid="ai-row" data-standing={standing}>
+    <AppIcon app={row.client ?? (row.app === "Claude" ? "claude" : "code")} />
+    <div><strong>{nameOfLink(t, row.app)}</strong><small>{wayOfLink(t, row)}</small>
+      <p>{!row.mine && (row.maker ?? t("users.gone")) + " · "}{on ? <>{t("aiToken.nodeCount", { count: row.uids.length })} · {endsSoon(row, now) ? <b>{t("aiToken.ends", { when: fromNow(i18n.language, Math.max(0, daysBetween(now, ends)), "day") })}</b> : t("aiToken.ends", { when: dateOf(ends, now, i18n.language) })}
+        {" · "}{last ? t("aiToken.last", { when: sinceWhen(Date.parse(last), now, i18n.language) }) : t("aiToken.never")}{!!waiting && <b> · {t("aiToken.waiting", { count: waiting })}</b>}</>
+        : <>{t("aiToken.standing." + standing)}{standing === "expired" && " · " + dateOf(ends, now, i18n.language)}</>}</p></div>
+    {on && <span className="aix-can">{can}</span>}
+    <button className="settings-btn" data-testid="ai-manage-open" aria-label={t("aiToken.manageOf", { name: nameOfLink(t, row.app) })} onClick={onManage}>{t(standing === "revoked" ? "aiToken.view" : "aiToken.manage.title")}</button>
+  </li>;
 }
 
 export function AiConnections({ backSlot }: { backSlot: HTMLElement | null }) {
-  const { t, label, time } = useMcp();
+  const { t, time } = useMcp(), { i18n } = useTranslation();
   const guard = useContext(GuardSettings);
   const client = useQueryClient();
   const [ticket] = useState(() => new URLSearchParams(location.hash.slice(1)).get("request") ?? "");
   // From a notification about what a connection did.
   const [nodesOf] = useState<string>((useLocation().state as { nodesOf?: string } | null)?.nodesOf ?? "");
-  const [page, setPage] = useState<Page>(ticket ? "scope" : nodesOf ? "nodes" : "choose");
+  const [page, setPage] = useState<Page>(ticket ? "scope" : nodesOf ? "nodes" : "list");
   const [review, setReview] = useState<ScopeReview>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [password, setPassword] = useState("");
   const [selected, setSelected] = useState(nodesOf);
+  const [app, setApp] = useState<TokenApp>("cursor"), [made, setMade] = useState<Made>(), [managed, setManaged] = useState(""), [asking, setAsking] = useState<"stop" | "unlock" | "">("");
   const root = useRef<HTMLElement>(null);
   const state = useQuery({ queryKey: ["ai-connections"], queryFn: () => api<State>(), retry: false,
-    refetchInterval: page === "demo" ? false : 15000, enabled: page !== "demo" });
-  const inventory = useQuery({ queryKey: ["inventory"], queryFn: fetchInventory, enabled: page === "scope" });
+    refetchInterval: page === "demo" ? false : page === "made" ? 3000 : 15000, enabled: page !== "demo" });
+  const inventory = useQuery({ queryKey: ["inventory"], queryFn: fetchInventory, enabled: page === "scope" || page === "token" });
   const [request, setRequest] = useState<RequestInfo>();
   const [expired, setExpired] = useState(false);
   useEffect(() => {
@@ -184,7 +161,7 @@ export function AiConnections({ backSlot }: { backSlot: HTMLElement | null }) {
   }, [page, review]);
 
   function open(p: Page) {
-    setPassword(""); setError(""); setReview(undefined); setPage(p);
+    setError(""); setReview(undefined); setPage(p);
   }
   async function run(task: () => Promise<void>, failure?: string) {
     if (busy) return;
@@ -196,12 +173,7 @@ export function AiConnections({ backSlot }: { backSlot: HTMLElement | null }) {
       setError(failure || (changed ? "changed" : "error"));
     } finally { setBusy(false); }
   }
-  async function refresh() {
-    await client.invalidateQueries({ queryKey: ["summary-keys"] });
-    const result = await state.refetch();
-    if (result.isError) throw new Error();
-    open("manage");
-  }
+  const reload = () => state.refetch();
   function finish(kind: "approve" | "deny", data: object) {
     void run(async () => {
       const result = await api<{ url: string }>("/" + kind, { ...data, ticket });
@@ -218,56 +190,67 @@ export function AiConnections({ backSlot }: { backSlot: HTMLElement | null }) {
     <button className="settings-btn" onClick={() => void state.refetch()}>{t("ai.again")}</button>}</section>;
   const url = info.endpoint;
   const ready = !!url && !info.locked;
-  const status = <Status info={info} unlock={ticket ? undefined : () => open("unlock")} />;
-  const app = page === "claude" || page === "codex" || page === "code" ? page : null;
-  const ofLink = (page === "books" || page === "monitoring" || page === "nodes") && selected;
-  const toManage = ofLink || ["unlock", "stop", "revoke"].includes(page);
-  const back = () => guard(() => open(toManage ? "manage" : "choose"));
-  return <section ref={root} className="sk mc ai-settings" data-testid="ai-connect"
+  const status = <Status info={info} unlock={ticket ? undefined : () => setAsking("unlock")} />;
+  const signIn = page === "claude" || page === "codex" || page === "code" ? page : null;
+  const rights = page === "books" || page === "monitoring" || page === "nodes", ofLink = rights && selected;
+  // With nothing connected yet, the first thing to see is what can be.
+  const picking = page === "pick" || page === "list" && !info.rows.length, isList = page === "list" && !picking;
+  const from: Page = page === "token" || page === "pc" || page === "claude" ? "pick" : page === "codex" || page === "code" ? "token" : page === "scope" || rights && !selected ? "claude" : "list";
+  const to = from === "pick" && info.rows.length ? t("aiToken.add") : from === "token" ? nameOfApp(t, app) : from === "claude" ? "Claude" : t("mcp.title");
+  const back = () => guard(() => open(from));
+  const row = info.rows.find(item => item.id === managed), rows = [...info.rows].sort((a, b) => Number(standingOf(b) === "active") - Number(standingOf(a) === "active"));
+  const over = rows.filter(item => standingOf(item) === "revoked" || !item.name && standingOf(item) === "expired"), here = rows.filter(item => !over.includes(item));
+  const list = (items: Link[]) => <ul className="nc-list aix-list">{items.map(item => <LinkRow key={item.id} row={item} onManage={() => setManaged(item.id)} />)}</ul>;
+  return <section ref={root} className={fresh.includes(page) ? "settings-panel nc aix" : "sk mc ai-settings"} data-testid="ai-connect"
     data-leave={busy ? "busy" : undefined}>
-    {page !== "choose" && !ticket && backSlot && createPortal(
-      <button disabled={busy} onClick={back}>← {t(toManage ? "ai.manage" : "mcp.title")}</button>, backSlot)}
-    {page !== "choose" && !ticket && <div className="ai-buttons ai-navigation">
-      <button className="settings-btn" disabled={busy} onClick={back}>← {t("ai.back")}</button>
-      {app && <button className="settings-btn" onClick={() => open("manage")}>{t("ai.manage")}</button>}
-    </div>}
+    {page !== "list" && !ticket && <>{backSlot && createPortal(<button disabled={busy} onClick={back}>← {to}</button>, backSlot)}
+      <button className="nc-back" disabled={busy} onClick={back}>← {to}</button></>}
     {error && <p role="alert" className="settings-err">{t("ai." + error)}</p>}
-    {page !== "choose" && (withStatus.includes(page) || (!ready && (ticket || ofLink))) && status}
-    {page === "choose" && <>
-      <div className="sk-top ai-title"><h2 tabIndex={-1}>{t("mcp.title")}</h2>
-        <GuideLink page="ai/" />
-        <button className="settings-btn" onClick={() => open("manage")}>{t("ai.manage")} · {info.rows.length}</button></div>
-      {status}
-      <div className="ai-apps" role="group" aria-label={t("ai.choose")}>
-        {(["claude","codex","code"] as const).map(k => <button key={k} className={"ai-row ai-" + k}
-          data-testid={"ai-" + k} onClick={() => open(k)}>
-          <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
-            <path fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"
-              d={k === "claude" ? "M8 9h20v15H14l-6 5zM13 14h10m-10 5h6" : k === "codex" ?
-                "M7 9h22v18H7zM12 15l3 3-3 3m6 0h5" : "M13 13l-6 5 6 5m10-10 6 5-6 5M20 9l-4 18"} />
-          </svg>
-          <span><strong>{apps[k]}</strong><small>{t("ai." + (k === "codex" ? "terminal" : k))}</small></span>
-          <span className="ai-setup"><span>{t("ai.setup")}</span><b aria-hidden="true">›</b></span>
-        </button>)}
-      </div>
-      <div className="ai-buttons ai-choices"><button className={primary} data-testid="ai-scope" onClick={() => open("scope")}>
-        {t("ai.scope")}</button>
-        {(["monitoring", "books", "nodes"] as const).map(of => <button key={of} className="settings-btn" data-testid={"ai-" + of} onClick={() => {
-          const links = info.rows.filter(item => item.books && !item.revoked);
-          if (links.length > 1) return open("manage");
-          setSelected(links[0]?.id ?? ""); open(of);
-        }}>{t(of === "books" ? "books.title" : of === "nodes" ? "aiNodes.title" : "aiMonitoring.title")}</button>)}
-        <button className="settings-btn" data-testid="ai-pc" onClick={() => open("pc")}>{t("ai.pc")}</button>
-      </div>
-      <div className="ai-emergency"><button className={danger} onClick={() => open("stop")}>{label("stop")}</button></div>
+    {(signIn || fresh.includes(page)) && <div className="settings-panel-title settings-panel-head"><h2 tabIndex={-1}>{signIn ? t("aiToken.title", { app: apps[signIn] }) : page === "token" ? app === "other" ? t("aiToken.otherTitle") : t("aiToken.title", { app: nameOfApp(t, app) })
+      : page === "made" && made ? made.again ? t("aiToken.renewed", { name: made.name }) : made.app === "other" ? t("aiToken.otherTitle") : t("aiToken.title", { app: nameOfApp(t, made.app) }) : t(page === "pick" && info.rows.length ? "aiToken.add" : "mcp.title")}</h2>
+      <GuideLink page="ai/" /></div>}
+    {(signIn || page === "pc" || (!ready && (ticket || ofLink && !info.rows.find(item => item.id === selected)?.name))) && status}
+    {fresh.includes(page) && page !== "made" && info.locked && <div className="nc-chat nc-ends" role="alert" data-testid="ai-locked"><div><b>{t("ai.locked")}</b><small>{t("ai.lock")}</small></div>
+      <button className="settings-btn" data-testid="ai-unlock" onClick={() => setAsking("unlock")}>{t("ai.unlock")}</button></div>}
+    {picking && <>
+      <h3 className="nc-ask">{t("aiToken.pick")}</h3>
+      <ul className="nc-tiles">{([...TOKEN_APPS.slice(0, -1), "claude", "other"] as const).map(one => <li key={one}>
+        <button className="nc-tile" data-testid={"ai-" + one} onClick={() => { if (one === "claude") return open("claude"); setApp(one); open("token"); }}>
+          <AppIcon app={one} /><span><b>{one === "claude" ? "Claude" : nameOfApp(t, one)}</b><small>{t("aiToken.kind." + one)}</small></span>
+        </button></li>)}</ul>
+      <p className="aix-pc">{t("aiToken.pc")}<Gap /><button className="nc-link" data-testid="ai-pc" onClick={() => open("pc")}>{t("ai.pc")}</button></p>
     </>}
+    {isList && <>
+      <div className="nc-top"><h3>{t("aiToken.connections")} <span>{here.length}</span></h3>
+        <button className="settings-btn settings-btn--primary" data-testid="ai-add" onClick={() => open("pick")}>{t("aiToken.add")}</button></div>
+      {list(here)}
+      {!!over.length && <details className="aix-over" data-testid="ai-over"><summary>{t("aiToken.over", { count: over.length })}</summary>{list(over)}</details>}
+      <div className="aix-stop"><div><b>{t("aiToken.stop")}</b><p>{t("aiToken.stopHint")}</p></div>
+        <button className="settings-btn us-bad" data-testid="ai-stop" onClick={() => setAsking("stop")}>{t("aiToken.stopNow")}</button></div>
+    </>}
+    {page === "token" && (!info.tokens ? <div className="aix-https" data-testid="ai-https"><b>{t("aiToken.https")}</b><p>{t("aiToken.httpsHint")}</p><code>DORACK_COOKIE_SECURE=true</code>
+        {(app === "code" || app === "codex") && <button className="nc-link" data-testid="ai-login" onClick={() => open(app)}>{t("aiToken.byLogin")}</button>}</div>
+      : inventory.isError ? <p role="alert"><button className="settings-btn" onClick={() => void inventory.refetch()}>{t("ai.again")}</button></p>
+      : inventory.data && <TokenForm key={app} app={app} nodes={inventory.data.nodes} onCancel={back} login={app === "code" || app === "codex" ? () => guard(() => open(app)) : undefined}
+          onMade={one => { setMade(one); void reload(); open("made"); }} />)}
+    {page === "made" && made && <TokenMade made={made} row={info.rows.find(item => item.id === made.id)} endpoint={url} onDone={() => { setMade(undefined); open("list"); }} />}
+    {row && <AiManage row={row} since={at => sinceWhen(Date.parse(at), Date.now(), i18n.language)} reload={reload} onClose={() => setManaged("")}
+      onRights={of => { setManaged(""); setSelected(row.id); open(of); }} onMade={one => { setManaged(""); setMade(one); open("made"); }} />}
+    {asking === "stop" && <AiAsk testId="ai-stop-dialog" bad title={t("aiToken.stop")} text={t("ai.confirmStop")} answer={t("aiToken.stopNow")} onClose={() => setAsking("")}
+      run={async () => { await pauseSummary(); await client.invalidateQueries({ queryKey: ["summary-keys"] }); await reload(); }} />}
+    {asking === "unlock" && <AiAsk testId="ai-unlock-dialog" password title={t("ai.unlock")} text={t("ai.unlockHelp")} answer={t("aiToken.manage.allow")} onClose={() => setAsking("")}
+      run={async password => { await api("/unlock", { generation: info.generation, password }); await reload(); }} />}
     {page === "books" && <AiRunbooks id={selected || undefined} api={api}
       link={info.rows.find(item=>item.id===selected)} update={() => void state.refetch()} />}
     {page === "monitoring" && <AiMonitoring id={selected || undefined} api={api}
       link={info.rows.find(item=>item.id===selected)} update={() => void state.refetch()} />}
     {page === "nodes" && <AiNodes id={selected || undefined} api={api}
       link={info.rows.find(item=>item.id===selected)} update={() => void state.refetch()} />}
-    {app && <Setup key={app} app={app} url={url} ready={ready} />}
+    {signIn && <><Setup key={signIn} app={signIn} url={url} ready={ready} />
+      {signIn === "claude" && <details className="ai-guide" data-testid="ai-before"><summary>{t("aiToken.tryRights")}</summary>
+        <p>{t("aiToken.tryRightsHint")}</p>
+        <div className="ai-buttons">{(["scope", "monitoring", "books", "nodes"] as const).map(of => <button key={of} className="settings-btn" data-testid={"ai-" + of} onClick={() => { setSelected(""); open(of); }}>
+          {t(of === "scope" ? "ai.scope" : of === "books" ? "books.title" : of === "nodes" ? "aiNodes.title" : "aiMonitoring.title")}</button>)}</div></details>}</>}
     {page === "pc" && <>
       <div className="sk-top"><h2>{t("ai.pc")}</h2><span className="mc-tag">{t("ai.session")}</span></div>
       <div className="sk-start">
@@ -291,7 +274,7 @@ export function AiConnections({ backSlot }: { backSlot: HTMLElement | null }) {
         {!ticket && <span className="mc-tag">{t("ai.scope")}</span>}</div>
       {!ticket && <p className="sk-info">{t("ai.previewOnly")}</p>}
       {ticket && (expired || info.locked || !url ? <p role="alert">{t("ai.expired")}</p> : request ?
-        <div className="sk-info"><strong>{request.app === "Claude" ? "Claude" : t("ai.local")} · {time(Date.parse(request.deadline))}</strong>
+        <div className="sk-info"><strong>{nameOfLink(t, request.app)} · {time(Date.parse(request.deadline))}</strong>
           <code>{request.callback}</code><p>{t("ai.request")}</p>{request.books && <p>{t("books.request")}</p>}<LicenseLinks /></div> : "…")}
       {inventory.isError && <button className="settings-btn" onClick={() => void inventory.refetch()}>{t("ai.again")}</button>}
       {(!ticket || (request && !expired && !info.locked && url)) && inventory.data && !inventory.isError &&
@@ -303,40 +286,6 @@ export function AiConnections({ backSlot }: { backSlot: HTMLElement | null }) {
           })} />}
       {ticket && <button className="settings-btn" disabled={busy}
         onClick={() => expired || !request ? location.replace("/settings/mcp") : finish("deny", {})}>{t("ai.deny")}</button>}
-    </>}
-    {page === "manage" && <>
-      <div className="sk-top"><h2>{t("ai.manage")}</h2>
-        <button className={danger} onClick={() => open("stop")}>{label("stop")}</button></div>
-      <div className="ai-buttons">
-        <button className="settings-btn" onClick={() => void state.refetch()}>{t("ai.again")}</button>
-      </div>
-      {!info.rows.length && <p>{t("ai.noRecords")}</p>}
-      {info.rows.some(row => !row.books) && <p>{t("books.reconnect")}</p>}
-      {info.rows.map(row => <LinkRow key={row.id} row={row} permissions={of => { setSelected(row.id); open(of); }} busy={busy} action={kind => {
-        if (kind === "revoke") { setSelected(row.id); open(kind); }
-        else void run(async () => { await api("/pause", { id: row.id }); await refresh(); }, "unconfirmed");
-      }} />)}
-      {info.rows.some(row => row.paused) && <p>{t("ai.paused")}</p>}
-      <p>{label("readHint")}</p>
-      <section className="sk-block"><h3>{t("ai.first")}</h3><p>{t("ai.askHelp")}</p>
-        <div className="ai-text">{t("ai.ask")}</div><Copy title={t("ai.copyAsk")} text={t("ai.ask")} />
-        {info.rows.some(row => row.monitoringOn) && <><p>{t("aiMonitoring.askHelp")}</p>
-          <div className="ai-text" data-testid="ai-ask-monitoring">{t("aiMonitoring.question")}</div><Copy title={t("ai.copyAsk")} text={t("aiMonitoring.question")} /></>}</section>
-    </>}
-    {["stop","revoke","unlock"].includes(page) && <>
-      <h2>{page === "stop" ? label("stop") : t("ai." + page)}</h2>
-      {page === "stop" && <p className="sk-warning">{t("ai.confirmStop")}</p>}
-      {page === "revoke" && <code>{selected}</code>}
-      {page === "unlock" && <><p>{t("ai.unlockHelp")}</p>
-        <input type="password" autoComplete="current-password" className="settings-input" value={password}
-          onChange={e => setPassword(e.target.value)} aria-label={t("ai.password")} placeholder={t("ai.password")} /></>}
-      <button className={page === "unlock" ? primary : danger} disabled={busy || (page === "unlock" && !password)}
-        onClick={() => void run(async () => {
-          setPassword("");
-          if (page === "stop") await pauseSummary();
-          else await api("/" + page, page === "unlock" ? { generation: info.generation, password } : { id: selected });
-          await refresh();
-        }, page === "unlock" ? "error" : "unconfirmed")}>{t("ai.confirm")}</button>
     </>}
   </section>;
 }

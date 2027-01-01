@@ -200,7 +200,8 @@ test("choose what an AI connection may change of the nodes, with the password, a
     return route.fulfill({ json: { revision: "one", policy, active: true, nodes, added: [], history: past, names: { gone: "pve-09" } } });
   });
   await page.goto("/settings/mcp");
-  await page.getByTestId("ai-nodes").click();
+  await page.getByTestId("ai-manage-open").click();
+  await page.getByTestId("ai-link-nodes").click();
   const get = (id: string) => page.getByTestId("nodes-" + id), panel = get("panel");
   for (const kind of ["create", "edit", "delete", "install"]) await expect(get(kind + "-off")).toHaveAttribute("aria-pressed", "true");
   await expect(get("ip")).not.toBeChecked();
@@ -276,7 +277,8 @@ test("the node permissions and the windows have room for longer words", async ({
     await expect(page.getByTestId(name)).toHaveCount(0);
   }
   await page.goto("/settings/mcp");
-  await page.getByTestId("ai-nodes").click();
+  await page.getByTestId("ai-manage-open").click();
+  await page.getByTestId("ai-link-nodes").click();
   await page.getByTestId("nodes-options").locator("summary").click();
   await page.getByTestId("nodes-targets").locator("summary").click();
   expect(await misfits(page)).toEqual([]);

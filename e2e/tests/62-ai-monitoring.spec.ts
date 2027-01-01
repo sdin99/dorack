@@ -20,7 +20,8 @@ test("choose what an AI connection reads of the monitoring, with the password, a
     return route.fulfill({ json: { revision: "one", policy, active: true, direct: true, nodes, reads: { count: 1, latest: [{ tool: "get_report", at: new Date().toISOString() }] } } });
   });
   await page.goto("/settings/mcp");
-  await page.getByTestId("ai-monitoring").click();
+  await page.getByTestId("ai-manage-open").click();
+  await page.getByTestId("ai-link-monitoring").click();
   const get = (id: string) => page.getByTestId("monitoring-" + id), panel = get("panel");
   await expect(panel).toContainText("Servers 0 / 14");
   await expect(get("processes")).toBeDisabled();
@@ -68,7 +69,8 @@ test("the monitoring permissions have room for longer words", async ({ page }) =
     reads: { count: 1500, latest: ["list_servers", "get_usage_history", "list_events", "get_report"].map(tool => ({ tool, at: new Date().toISOString() })) } } }));
   await openLonger(page);
   await page.goto("/settings/mcp");
-  await page.getByTestId("ai-monitoring").click();
+  await page.getByTestId("ai-manage-open").click();
+  await page.getByTestId("ai-link-monitoring").click();
   await page.getByTestId("monitoring-more").click();
   await page.getByTestId("monitoring-reads").locator("summary").click();
   expect(await misfits(page), "the permissions").toEqual([]);
