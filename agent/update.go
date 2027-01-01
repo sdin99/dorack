@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"slices"
 	"time"
 )
 
@@ -35,13 +36,19 @@ type attempts struct {
 	Result  string               `json:"result,omitempty"`
 	At      time.Time            `json:"at"`
 	Failed  map[string]time.Time `json:"failed,omitempty"`
+	Step    int                  `json:"step,omitempty"`  // of an update of Dorack
+	Tries   int                  `json:"tries,omitempty"` // to finish that one
+	file    string
 }
 
-func readAttempts() attempts {
+func readAttempts() attempts { return attemptsIn(attemptsFile) }
+
+func attemptsIn(file string) attempts {
 	var a attempts
-	if raw, err := os.ReadFile(attemptsFile); err != nil || json.Unmarshal(raw, &a) != nil {
-		return attempts{}
+	if raw, err := os.ReadFile(file); err != nil || json.Unmarshal(raw, &a) != nil {
+		a = attempts{}
 	}
+	a.file = file
 	return a
 }
 
@@ -52,7 +59,7 @@ func (a *attempts) save(version, result string) error {
 	}
 	maps.DeleteFunc(a.Failed, func(_ string, at time.Time) bool { return time.Since(at) >= banned })
 	switch result {
-	case doesNotRun, doesNotReach:
+	case doesNotRun, doesNotReach, notPutBack:
 		// Or a Dorack in the wrong hands could have it installed over and over.
 		a.Failed[version] = a.At
 	case updated:
@@ -62,7 +69,7 @@ func (a *attempts) save(version, result string) error {
 	if err != nil {
 		return err
 	}
-	return insist(func() error { return replace(attemptsFile, raw, 0o644) })
+	return insist(func() error { return replace(a.file, raw, 0o644) })
 }
 
 // insist tries again for a while. On Windows a file cannot be replaced while
@@ -89,18 +96,38 @@ func private(address string) bool {
 	if err != nil {
 		return false
 	}
-	return u.Scheme == "https" || u.Hostname() == "localhost" || net.ParseIP(u.Hostname()).IsLoopback()
+	return u.Scheme == "https" || u.Hostname() == "localhost" || here(net.ParseIP(u.Hostname()))
 }
 
-func (c config) updates() string {
+// here tells whether an address is one of this host. What goes there never
+// leaves it.
+func here(ip net.IP) bool {
+	if ip.IsLoopback() {
+		return true
+	}
+	own, _ := net.InterfaceAddrs()
+	return ip != nil && slices.ContainsFunc(own, func(one net.Addr) bool {
+		network, ok := one.(*net.IPNet)
+		return ok && network.IP.Equal(ip)
+	})
+}
+
+func (c config) updates() string { return c.may(c.Updates) }
+
+// may tells what becomes of a permission to update something.
+func (c config) may(allowed bool) string {
 	switch {
-	case !c.Updates || releaseKeys == "":
+	case !allowed || releaseKeys == "":
 		return "off"
 	case !private(c.URL):
 		return "http"
 	}
 	return "on"
 }
+
+// moved tells whether the way to Dorack is another one now. A host may get its
+// address only after the agent has started, or a new one later.
+func moved(before, now string) bool { return now != "off" && now != before }
 
 // updating is where the agent is with the last request.
 type updating struct {
@@ -109,10 +136,11 @@ type updating struct {
 	began   time.Time
 	started bool
 	outcome chan string
+	config  config
 }
 
 func newUpdating(c config) updating {
-	u := updating{updateInfo: updateInfo{State: c.updates()}}
+	u := updating{updateInfo: updateInfo{State: c.updates()}, config: c}
 	// It may be this very process that was put back.
 	if last := readAttempts(); last.Version != version && last.Result != trying {
 		u.Version, u.Result = last.Version, last.Result
@@ -159,6 +187,11 @@ func (u *updating) start(ctx context.Context) {
 }
 
 func (u *updating) look() {
+	if u.outcome == nil {
+		if state := u.config.updates(); moved(u.State, state) {
+			u.State = state
+		}
+	}
 	select {
 	case u.Result = <-u.outcome:
 		log.Printf("the update to %s ended: %s", u.Version, u.Result)

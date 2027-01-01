@@ -8,7 +8,8 @@ import { FORGET, GAP, hasRoom, LASTS, planDisks } from "../api/dist/notify/disk-
 import { mailMessage } from "../api/dist/notify/mail.js";
 import { testNotice } from "../api/dist/notify/message.js";
 import { ntfyMessage } from "../api/dist/notify/ntfy.js";
-import { lookUp, newestOf } from "../api/dist/notify/releases.js";
+import { digestIn, lookUp, newestOf } from "../api/dist/notify/releases.js";
+import { installationOf } from "../api/dist/lib/installation.js";
 import { canGet, getsOf } from "../api/dist/notify/send.js";
 import { sendPulse } from "../api/dist/notify/signal.js";
 import { slackMessage } from "../api/dist/notify/slack.js";
@@ -193,17 +194,33 @@ assert.deepEqual(newestOf([release("agent-v9.0.0"), release("v0.9.0"), release("
   { version: "0.17.1", publishedAt: "2026-12-29T01:02:03.000Z" });
 assert.equal(newestOf([release("v1.0.0", { published_at: null }), null, 3]), null);
 assert.equal(newestOf({ message: "rate limited" }), null);
+assert.equal(newestOf([release("v1.0.0", { assets: [{ name: "compose.yaml" }, { name: "dorack-release.txt" }] })]).signed, true);
+for (const assets of [undefined, [], "dorack-release.txt", [null, { name: "update.sh" }]]) assert.equal("signed" in newestOf([release("v1.0.0", { assets })]), false);
 const asked = [], github = createServer((request, response) => {
   asked.push(request.headers);
+  if (request.url === "/v0.18.0/compose.yaml") return response.end(compose("0.18.0"));
+  if (request.url.startsWith("/nowhere")) return response.writeHead(404).end();
   response.writeHead(request.url === "/limited" ? 403 : 200, { "Content-Type": "application/json" }).end(JSON.stringify(request.url === "/limited" ? { message: "rate limited" } : [release("agent-v0.5.0"), release("v0.18.0")]));
 }).listen(0, "127.0.0.1");
 await new Promise(done => github.once("listening", done));
 const list = `http://127.0.0.1:${github.address().port}`;
-assert.equal((await lookUp(list + "/releases")).version, "0.18.0");
-await assert.rejects(lookUp(list + "/limited"), /status 403/);
+const digest = "sha256:" + "a1".repeat(32), compose = version => `services:\n  dorack:\n\nx-dorack: &dorack\n  image: ghcr.io/sdin99/dorack:${version}@${digest}\n`;
+assert.equal(digestIn(compose("0.18.0"), "0.18.0"), digest);
+assert.equal(digestIn(compose("0.17.1"), "0.18.0"), undefined, "the image of another version");
+assert.equal(digestIn("  image: ghcr.io/sdin99/dorack:0.18.0\n", "0.18.0"), undefined);
+assert.deepEqual(await lookUp(false, list + "/releases", list), { version: "0.18.0", publishedAt: "2026-12-29T01:02:03.000Z" });
+assert.equal(asked.length, 1, "only Kubernetes needs the second request");
+assert.equal((await lookUp(true, list + "/releases", list)).digest, digest);
+assert.equal((await lookUp(true, list + "/releases", list + "/nowhere")).digest, undefined);
+await assert.rejects(lookUp(false, list + "/limited"), /status 403/);
+assert.equal(installationOf({ KUBERNETES_SERVICE_HOST: "192.0.2.1", DORACK_ENV_FILE: "stack.env" }, "6.8.0-generic"), "kubernetes");
+assert.equal(installationOf({ DORACK_ENV_FILE: "stack.env" }, "6.8.0-generic"), "portainer");
+assert.deepEqual(["6.8.0-generic", "6.6.87.2-microsoft-standard-WSL2", "6.10.14-linuxkit"].map(kernel => installationOf({}, kernel)), ["compose", "windows", "mac"]);
 // Nothing about this installation goes along.
-assert.deepEqual(Object.keys(asked[0]).filter(name => !["host", "connection", "accept-language", "sec-fetch-mode", "accept-encoding"].includes(name)).sort(), ["accept", "user-agent"]);
-assert.equal(asked[0]["user-agent"], "Dorack (https://dorack.dev)");
+for (const headers of asked) {
+  assert.deepEqual(Object.keys(headers).filter(name => !["host", "connection", "accept-language", "sec-fetch-mode", "accept-encoding"].includes(name)).sort(), ["accept", "user-agent"]);
+  assert.equal(headers["user-agent"], "Dorack (https://dorack.dev)");
+}
 github.close();
 github.closeAllConnections();
 console.log("disk alerts, signal and version: ok");

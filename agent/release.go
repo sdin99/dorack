@@ -89,6 +89,38 @@ func sshSigned(message string) []byte {
 	return signed
 }
 
+// A release of Dorack itself is signed in the same way. It is one script, which
+// has everything else in it: the file for Docker Compose, and there the image
+// by its digest. See packaging/update.sh and scripts/release-app.mjs.
+//
+//	dorack 0.23.0 update.sh=<sha256> <signature>
+const (
+	appReleaseFile = "dorack-release.txt"
+	appScript      = "update.sh"
+	appScriptBytes = 1 << 20
+)
+
+var appReleaseLine = regexp.MustCompile(`^(dorack (\d{1,4}\.\d{1,4}\.\d{1,4}) update\.sh=([0-9a-f]{64})) ([A-Za-z0-9+/]{86}==)$`)
+
+type appRelease struct{ version, sum string }
+
+func readAppRelease(line string) (appRelease, error) {
+	m := appReleaseLine.FindStringSubmatch(line)
+	if m == nil {
+		return appRelease{}, errors.New("this is not a release of Dorack")
+	}
+	signature, _ := base64.StdEncoding.DecodeString(m[4])
+	if !releasedBy(m[1], signature) {
+		return appRelease{}, errors.New("the release is not signed with a known key")
+	}
+	return appRelease{m[2], m[3]}, nil
+}
+
+func (r appRelease) matches(script []byte) bool {
+	sum := sha256.Sum256(script)
+	return r.sum == hex.EncodeToString(sum[:])
+}
+
 func (r release) matches(program []byte) bool {
 	sum := sha256.Sum256(program)
 	return r.sums[platform] == hex.EncodeToString(sum[:])
@@ -121,6 +153,11 @@ const (
 	doesNotRun   = "stopped" // so the version before runs again
 	doesNotReach = "silent"  // likewise
 	otherTrouble = "error"
+	// Only for Dorack itself, see dorack.go.
+	changedByHand = "changed"
+	diskFull      = "disk"
+	needsPostgres = "postgres"
+	notPutBack    = "lost" // neither version runs
 )
 
 // fetch gets a release from the one place it can come from, and checks it.
@@ -154,6 +191,32 @@ func fetch(ctx context.Context, wanted string) (line string, program []byte, res
 		return "", nil, badSignature, errors.New("the program is not the one that was signed")
 	}
 	return line, program, "", nil
+}
+
+// fetchApp does the same for a release of Dorack.
+func fetchApp(ctx context.Context, wanted string) (line string, script []byte, result string, err error) {
+	ctx, stop := context.WithTimeout(ctx, 2*time.Minute)
+	defer stop()
+	from := releases + "/v" + wanted + "/"
+	raw, err := download(ctx, from+appReleaseFile, releaseBytes)
+	if err != nil {
+		return "", nil, badDownload, err
+	}
+	line = strings.TrimSuffix(string(raw), "\n")
+	r, err := readAppRelease(line)
+	if err == nil && r.version != wanted {
+		err = fmt.Errorf("asked for %s, got %s", wanted, r.version)
+	}
+	if err != nil {
+		return "", nil, badSignature, err
+	}
+	if script, err = download(ctx, from+appScript, appScriptBytes); err != nil {
+		return "", nil, badDownload, err
+	}
+	if !r.matches(script) {
+		return "", nil, badSignature, errors.New("the script is not the one that was signed")
+	}
+	return line, script, "", nil
 }
 
 func download(ctx context.Context, address string, most int64) ([]byte, error) {

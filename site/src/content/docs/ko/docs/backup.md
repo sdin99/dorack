@@ -55,24 +55,60 @@ docker compose up -d --wait
 
 ## 업데이트
 
-새 버전이 나온 것을 종 버튼에서 확인하려면 [새 버전 알림](/ko/docs/notifications/#새-버전-알림)을 켭니다.
+**설정 → 외부 알림 → 새 버전 알림**에서 **지금 확인**을 누르면 새 버전이 나왔는지 확인합니다.
+[새 버전 알림](/ko/docs/notifications/#새-버전-알림)을 켜면 종 버튼에도 표시됩니다. 새 버전이 있으면 설치한 방법에 맞는
+업데이트 방법이 나옵니다. 같은 서버의 에이전트에 [허용하면](/ko/docs/agent/#도락-업데이트) 이 창에서 바로 업데이트할 수 있습니다.
 
-1. 먼저 [백업](#백업)합니다.
-2. [릴리스 페이지](https://github.com/sdin99/dorack/releases)에서 바뀐 내용을 확인합니다.
-3. 새 `compose.yaml`을 내려받아 적용합니다.
+Linux 서버에서는 [릴리스 페이지](https://github.com/sdin99/dorack/releases)에서 바뀐 내용을 확인하고 다음 명령을 실행합니다.
+
+```bash
+curl -fsSLO https://github.com/sdin99/dorack/releases/latest/download/update.sh
+sh update.sh
+```
+
+스크립트는 다음 순서로 진행합니다.
+
+1. Dorack이 실행되는 동안 새 버전을 내려받습니다.
+2. Dorack을 멈추고 데이터베이스, 런북, `compose.yaml`을 `backups` 폴더에 백업합니다.
+3. `compose.yaml`을 바꾸고 새 버전을 시작합니다. 데이터베이스는 시작할 때 새 버전에 맞게 자동으로 바뀝니다.
+4. 새 버전이 시작되지 않으면 이전 버전과 데이터로 되돌립니다. 새 버전이 남긴 로그는 백업 폴더의 `dorack.log`에 있습니다.
+
+업데이트하는 동안 몇 초 정도 접속이 끊깁니다. 데이터베이스가 크면 더 걸립니다. `.env`는 그대로 유지됩니다. 백업은 최근 3개를
+보관하며, `.env`는 백업에 들어가지 않습니다. 다른 서버에 보관할 백업은 [백업](#백업)의 명령으로 만듭니다.
+
+업데이트하는 도중에 서버가 꺼졌다면 스크립트를 다시 실행합니다. 중단된 업데이트를 먼저 마치거나 되돌립니다.
+
+에이전트는 [따로 업데이트](/ko/docs/agent/#에이전트-업데이트와-제거)합니다.
+
+### 스크립트가 멈춘 경우
+
+다음 메시지가 나오면 바뀐 것은 없습니다.
+
+| 메시지 | 해결 방법 |
+| --- | --- |
+| `compose.yaml was changed by hand` | 고친 내용을 `compose.override.yaml`로 옮깁니다. Docker Compose가 이 파일도 함께 읽습니다. 그런 다음 메시지에 나온 명령으로 원래 `compose.yaml`을 내려받습니다. |
+| `Dorack was started from …, not from this folder` | 메시지에 나온 폴더로 이동합니다. Portainer를 사용하면 [스택에서 업데이트](/ko/docs/compose/#portainer에-설치)합니다. |
+| `Dorack was started with more files than this would use` | 메시지에 나온 줄을 `.env`에 추가합니다. 그러면 업데이트할 때도 함께 지정했던 파일을 사용합니다. |
+| `Docker does not answer` | `sudo`를 붙이거나 Docker를 사용할 수 있는 계정으로 실행합니다. |
+| `needs a new major version of PostgreSQL` | 해당 릴리스의 안내를 따릅니다. |
+
+### Windows와 macOS
+
+먼저 [백업](#백업)합니다. 그런 다음 새 `compose.yaml`을 내려받아 적용합니다. Windows PowerShell에서는 `curl` 대신
+`curl.exe`를 사용합니다.
 
 ```bash
 curl -fsSLO https://github.com/sdin99/dorack/releases/latest/download/compose.yaml
 docker compose up -d --wait
 ```
 
-`.env`와 데이터는 그대로 유지됩니다. 데이터베이스는 시작할 때 새 버전에 맞게 자동으로 바뀝니다.
-에이전트는 [따로 업데이트](/ko/docs/agent/#에이전트-업데이트와-제거)합니다.
-
 ## 이전 버전으로 되돌리기
 
-새 버전이 데이터베이스를 바꿨을 수 있으므로 버전과 데이터를 함께 되돌립니다. 업데이트하기 전에 백업한
-`compose.yaml`을 다시 넣고 [복원](#복원) 명령을 실행합니다. 백업한 뒤에 바뀐 내용은 사라집니다.
+새 버전이 데이터베이스를 바꿨을 수 있으므로 버전과 데이터를 함께 되돌립니다. 백업한 뒤에 바뀐 내용은 사라집니다.
+
+1. 업데이트하기 전에 만든 백업에서 `compose.yaml`, `dorack.dump`, `runbooks.tar`를 Dorack 폴더로 복사합니다. 스크립트가
+   만든 백업은 `backups` 폴더에 있고, 이름에 날짜와 이전 버전이 들어 있습니다.
+2. [복원](#복원) 명령을 실행합니다.
 
 ## 쿠버네티스
 
@@ -100,4 +136,42 @@ kubectl exec -i -n dorack statefulset/dorack-postgres -- pg_restore -U dorack -d
 kubectl scale -n dorack deploy/dorack --replicas=1
 ```
 
-업데이트할 때는 백업한 뒤 오버레이의 `ref`와 이미지 `digest`를 새 버전으로 바꾸고 다시 적용합니다.
+업데이트하는 방법은 쿠버네티스 문서의 [업데이트](/ko/docs/kubernetes/#업데이트)에 있습니다.
+
+### 업데이트 직전 백업
+
+오버레이에 다음 컴포넌트를 추가합니다. 버전은 base와 같게 맞춥니다.
+
+```yaml
+components:
+  - github.com/sdin99/dorack//deploy/backup?ref=<version>
+```
+
+이후에는 다른 버전이 시작되기 직전에 데이터베이스와 런북을 `dorack-backups` 볼륨에 저장하고, 최근 3개를 보관합니다. 백업에 실패하면 새 버전이
+시작되지 않습니다. Secret은 포함하지 않으므로 위의 방법으로 따로 보관합니다.
+
+컴포넌트를 추가하는 업데이트에서는 백업하지 않고, 그다음 업데이트부터 백업합니다.
+
+- **저장 공간.** 볼륨은 5GiB이고 클러스터의 기본 스토리지 클래스를 사용합니다. 바꾸려면 [예시](/ko/docs/kubernetes/#3-오버레이-작성)의
+  `dorack-runbooks`처럼 오버레이에서 PersistentVolumeClaim `dorack-backups`를 패치합니다.
+- **PostgreSQL 18 이상.** 컴포넌트에는 PostgreSQL 17의 도구가 들어 있어 더 새로운 서버를 백업할 수 없습니다. 이미지를 서버의 버전에
+  맞춥니다.
+
+  ```yaml
+  images:
+    - name: postgres
+      newTag: 18-alpine
+  ```
+
+다음 업데이트 때 백업할 수 있는지는 Dorack의 새 버전 창에 나옵니다. 마지막 백업의 결과는 다음 명령으로 확인합니다.
+
+```bash
+kubectl logs -n dorack deploy/dorack -c backup
+```
+
+복원하려면 먼저 백업을 컴퓨터로 복사한 뒤, 위의 복원 명령을 실행합니다.
+
+```bash
+kubectl exec -n dorack deploy/dorack -c dorack -- ls /backups
+kubectl exec -n dorack deploy/dorack -c dorack -- tar -C /backups/<folder> -cf - . | tar -xf -
+```

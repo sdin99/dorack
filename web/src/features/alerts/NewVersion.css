@@ -1,0 +1,36 @@
+.nv { display: grid; gap: var(--space-4); margin-top: var(--space-2); }
+.nv p { margin: 0; }
+.nv .agent-command { display: grid; gap: 12px; }
+.nv .agent-command pre { margin: 0; }
+.nv .nv-other { font-size: 13px; color: var(--fg-3); }
+.nv dl { margin: 0; border-top: 1px solid var(--border); }
+.nv dl > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 14px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.nv dt { font-size: 14px; font-weight: 550; }
+.nv dd { grid-row: 2; margin: 0; font: 13px/1.6 var(--mono); overflow-wrap: anywhere; }
+.nv dd.nv-missing { grid-column: 1 / -1; font-family: inherit; color: var(--fg-3); }
+.nv dl .nv-copy { grid-row: 1 / 3; grid-column: 2; flex-direction: column; align-items: flex-end; }
+.nv-copy { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 13px; color: var(--fg-3); }
+.nv-copy > span:empty { display: none; }
+.nv form { display: grid; gap: var(--space-4); }
+.nv .nv-facts > div { grid-template-columns: minmax(0, 1fr); }
+.nv .nv-facts dd { font: inherit; font-size: 13px; line-height: 1.55; color: var(--fg-3); }
+.nv-steps { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: 14px; }
+.nv-steps li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 12px; align-items: center; font-size: 14px; line-height: 1.5; }
+.nv-steps li[data-state=next] { color: var(--fg-3); }
+.nv-steps em { font-style: normal; font-size: 13px; color: var(--fg-3); }
+.nv-steps svg { width: 20px; height: 20px; fill: none; stroke: var(--border-strong); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.nv-steps [data-state=done] svg { stroke: var(--ok); }
+.nv-steps [data-state=now] path { stroke: var(--accent); }
+.nv-steps [data-state=now] svg { animation: auth-spinner-spin 1s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .nv-steps [data-state=now] svg { animation: none; } }
+.nv a.settings-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.nv-setup small { font-size: 13px; font-weight: 400; line-height: 1.5; color: var(--fg-3); }
+.nv-setup small.settings-err { color: var(--err); }
+.nv-setup .agent-command code { font: 12px/1.65 var(--mono); }
+.nv-setup .agent-command p > code { display: block; margin-top: 2px; color: var(--fg-1); user-select: all; }
+.nv-setup .agent-command pre { max-height: 220px; overflow: auto; overscroll-behavior: contain; white-space: pre; overflow-wrap: normal; }
+.nv-setup .nv-off { margin-right: auto; color: var(--err); }
+.nv-setup { margin-top: var(--space-4); }
+/* Easy to hit, and still a word in its line. */
+.nv :is(p, dd) .nc-link { margin-block: -6px; }
+@media (max-width: 760px) { .nv :is(p, dd) .nc-link { margin-block: -12px; } }

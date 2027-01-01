@@ -3,7 +3,7 @@
 
 import { gibFromBytes, humanizeUptime } from "../health/adapters/system.js";
 import { DOCKER_STATES, versionsOf, type DockerFacts } from "./containers.js";
-import { UPDATE_RESULTS, type UpdateFacts } from "./release.js";
+import { DORACK_RESULTS, UPDATE_RESULTS, type DorackFacts, type UpdateFacts } from "./release.js";
 import { DISK_STATES, freshDisks, fullestOf, MOST_DISKS, mostOf, type Disk } from "../usage/disks.js";
 import { sampleOf } from "../usage/samples.js";
 
@@ -68,6 +68,8 @@ export interface AgentReport {
   disks?: Disk[];
   // Whenever it changed. An agent before 0.4.0 has none.
   update?: UpdateFacts;
+  // From 0.6.0 on, and not on Windows.
+  dorack?: DorackFacts;
   // In the last report before the agent, or its whole host, is stopped.
   stopping?: "agent" | "host";
 }
@@ -166,8 +168,17 @@ function diskFacts(value: unknown): Disk[] | undefined {
 function updateFacts(value: unknown): UpdateFacts | undefined {
   const u = bag(value), state = (["on", "off", "http"] as const).find(state => state === u.state);
   if (!state) return undefined;
-  const version = typeof u.version === "string" && /^\d{1,5}(\.\d{1,5}){2}$/.test(u.version) ? u.version : undefined;
+  const version = plain(u.version);
   return present({ state, version, result: version ? UPDATE_RESULTS.find(result => result === u.result) : undefined });
+}
+const plain = (value: unknown) => typeof value === "string" && /^\d{1,5}(\.\d{1,5}){2}$/.test(value) ? value : undefined;
+
+function dorackFacts(value: unknown): DorackFacts | undefined {
+  const d = bag(value), state = (["on", "off", "http"] as const).find(state => state === d.state);
+  if (!state) return undefined;
+  const version = plain(d.version), result = version ? DORACK_RESULTS.find(result => result === d.result) : undefined;
+  return present({ state, id: typeof d.id === "string" && /^\d{5,20}$/.test(d.id) ? d.id : undefined, version, result,
+    step: result === "trying" ? [1, 2, 3, 4].find(step => step === d.step) : undefined });
 }
 
 export function readReport(value: unknown): AgentReport | null {
@@ -185,7 +196,7 @@ export function readReport(value: unknown): AgentReport | null {
       netIn: amount(m.netIn), netOut: amount(m.netOut), diskRead: amount(m.diskRead), diskWrite: amount(m.diskWrite),
       oomKills: amount(m.oomKills),
     }),
-    processes: processFacts(r.processes), disks: diskFacts(r.disks), update: updateFacts(r.update),
+    processes: processFacts(r.processes), disks: diskFacts(r.disks), update: updateFacts(r.update), dorack: dorackFacts(r.dorack),
     stopping: (["agent", "host"] as const).find(what => what === r.stopping),
   });
 }

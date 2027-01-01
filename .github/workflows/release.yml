@@ -4,8 +4,14 @@
 #   push to main  → sha-<short>   — what a homelab overlay pins day to day
 #   push of v*    → v1.2.3        — release tags
 #
-# A release tag also publishes a GitHub release with the compose.yaml that
-# people download. It names the image of that release by digest.
+# A release tag also leaves a draft of a GitHub release with the compose.yaml
+# that people download, and the update.sh that brings an installation to it.
+# Both name the image of that release by digest.
+#
+# Whoever owns the key then compares and signs the draft on their own computer
+# and publishes it, with scripts/release-app.mjs. An agent only updates Dorack to
+# a release that is signed. One that is published as it is works too, but Dorack
+# then shows the command instead of the button.
 #
 # The image is for x86-64 and ARM64. Each is built, installed and scanned on a
 # runner of its own kind, and only then do both get their common tag.
@@ -36,10 +42,13 @@ on:
       - compose.yaml
       - scripts/check-compose-hardening.py
       - scripts/test-compose-install.mjs
+      - scripts/test-update.mjs
+      - scripts/test-previous-version.mjs
       - scripts/check-base-versions.mjs
       - scripts/scan-image.sh
       - scripts/join-images.sh
       - "deploy/postgres/**"
+      - "deploy/backup/**"
       - .github/workflows/release.yml
       - LICENSE
       - "LICENSES/**"
@@ -139,6 +148,9 @@ jobs:
           # GitHub Actions cache keeps the pnpm install layer warm between
           # runs; without it every build re-resolves the whole workspace.
           cache-from: type=gha,scope=image-${{ matrix.arch }}
+          # A release gets the packages of Alpine as they are now. That is also
+          # what allows it to be compared, see scripts/release-app.mjs.
+          no-cache-filters: ${{ github.ref_type == 'tag' && 'runtime' || '' }}
           cache-to: type=gha,mode=max,scope=image-${{ matrix.arch }}
 
       - id: pushed
@@ -163,6 +175,16 @@ jobs:
           grep -xF "  image: $IMAGE" dist/compose.yaml
           node scripts/test-compose-install.mjs dist/compose.yaml
 
+      # On Kubernetes that is the way back when an update goes wrong.
+      - name: The version before works on the database of this one
+        if: matrix.arch == 'amd64' && github.ref_type != 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ${{ github.event_name == 'pull_request' && fromJSON(steps.meta.outputs.json).tags[0] || format('ghcr.io/{0}@{1}', github.repository, steps.build.outputs.digest) }}
+        run: |
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern compose.yaml --output previous.yaml
+          node scripts/test-previous-version.mjs "$(sed -n 's|^  image: \(ghcr\.io/.*\)$|\1|p' previous.yaml)" "$IMAGE"
+
       # The lock files name neither Alpine nor Node.js. Not on a tag: a flaw
       # made public that minute would leave the version without a release.
       - name: Known vulnerabilities in the image
@@ -177,6 +199,23 @@ jobs:
           node scripts/check-base-versions.mjs --image "$IMAGE" || rc=1
           bash scripts/scan-image.sh "$IMAGE" "$PLATFORM" || rc=1
           exit $rc
+
+  # An image that is not pushed has no digest, so a pull request tries the script
+  # with two releases.
+  update:
+    name: update.sh
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Update from one release to another
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.21.1 --repo "$GITHUB_REPOSITORY" --pattern compose.yaml --output before.yaml
+          gh release download v0.22.0 --repo "$GITHUB_REPOSITORY" --pattern compose.yaml --output after.yaml
+          node scripts/test-update.mjs before.yaml after.yaml
 
   # One name for both images. Docker picks the one for its own processor.
   publish:
@@ -212,6 +251,18 @@ jobs:
           grep -xF "  image: $IMAGE" dist/compose.yaml
           node scripts/test-compose-install.mjs dist/compose.yaml
 
+      # From the release that people have now to this image, and back where it goes
+      # wrong. On main it has no version yet, so it gets one that is newer.
+      - name: Update with update.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'v9999.0.0' }}
+        run: |
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern compose.yaml --output before.yaml
+          sed "s|/dorack:[^@]*@|/dorack:${VERSION#v}@|" dist/compose.yaml > after.yaml
+          node scripts/test-update.mjs before.yaml after.yaml
+          node packaging/make-update.mjs "${VERSION#v}" after.yaml dist/update.sh
+
       - if: github.ref_type == 'tag'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -219,23 +270,30 @@ jobs:
           path: dist
           retention-days: 7
 
-  # Releases the file that was just installed.
+  # A draft of the files that were just tried. Nobody else sees it until it is
+  # published, see the top. After that it cannot be changed any more.
   release:
     needs: publish
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
-      contents: write # create the release; nothing else runs in this job
+      contents: write # create the draft; nothing else runs in this job
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: compose
           path: dist
 
-      # Fails if the release exists: a published version is never replaced.
-      - name: Publish the release
+      # A published version is never replaced, and a second draft with the same
+      # name would only be confusing: delete the first one to try again.
+      - name: Make a draft of the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
+          set -euo pipefail
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::error::There is a release or a draft for $GITHUB_REF_NAME already"
+            exit 1
+          fi
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
             --title "Dorack ${GITHUB_REF_NAME#v}" --generate-notes

@@ -115,6 +115,12 @@ assert.deepEqual(said({ state: "on", version: "0.5.0", result: "fine" }), { stat
 assert.equal(said({ state: "always" }), undefined);
 assert.deepEqual([["0.10.0", "0.9.9"], ["1.0.0", "0.99.99"], ["0.4.0", "0.4.0"], ["0.4.0", "0.5.0"], ["0.4", "0.3.0"], ["0.4.0", "dev"], ["0.4.0", undefined], ["0.4.0-rc1", "0.3.0"]]
   .map(([a, b]) => newer(a, b)), [true, true, false, false, false, false, false, false]);
+const here = dorack => readReport({ ...good, dorack }).dorack, id = "7500000000000000001";
+assert.deepEqual(here({ state: "on", id, version: "0.23.0", result: "trying", step: 3, folder: "/srv/dorack" }), { state: "on", id, version: "0.23.0", result: "trying", step: 3 });
+assert.deepEqual(here({ state: "on", id: "1; DROP", version: "latest", result: "stopped", step: 2 }), { state: "on" });
+assert.deepEqual(here({ state: "off", id: 7, version: "0.23.0", result: "made up", step: 9 }), { state: "off", version: "0.23.0" });
+assert.deepEqual(here({ state: "on", id, version: "0.23.0", result: "stopped", step: 4 }), { state: "on", id, version: "0.23.0", result: "stopped" });
+for (const wrong of [undefined, null, "on", {}, { state: "yes" }]) assert.equal(here(wrong), undefined);
 assert.equal(wayToUpdate({ version: AGENT_VERSION, update: { state: "on" } }), null);
 assert.deepEqual([{ state: "on" }, { state: "off" }, { state: "http" }, undefined].map(update => wayToUpdate({ version: "0.3.0", update })), ["button", "command", "command", "command"]);
 
@@ -170,4 +176,4 @@ const policy = { enabled: true, intervalMs: 30_000, freshnessMultiplier: 2 };
 assert.equal(currentHealth({ probe: agent, observed: { health } }, policy, now).status, "ok");
 assert.equal(currentHealth({ probe: follow, observed: { health } }, policy, now).status, "ok");
 assert.equal(currentHealth({ probe: { type: "system" }, observed: { health } }, policy, now).reason, "stale");
-console.log("ok: silence, restarts, copied keys, untrusted reports, updates, containers, versions, observed shape and freshness");
+console.log("ok: silence, restarts, copied keys, untrusted reports, updates of the agent and of Dorack, containers, versions, observed shape and freshness");

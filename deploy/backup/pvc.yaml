@@ -1,0 +1,13 @@
+# The last three backups. Like dorack-runbooks it has no storage class: the
+# overlay picks one, and the size that fits the database.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: dorack-backups
+  labels:
+    app: dorack
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 5Gi

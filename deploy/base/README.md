@@ -66,6 +66,27 @@ patches:
         value: <your-storage-class>
 ```
 
+## Back up before each update
+
+`deploy/backup` is a component that saves the database and the runbooks right
+before another version starts, and keeps the last three. The new version does
+not start without it. Pin it to the same `ref` as the base:
+
+```yaml
+components:
+  - github.com/sdin99/dorack//deploy/backup?ref=<version>
+```
+
+See the [guide](https://dorack.dev/docs/backup/#back-up-before-each-update) for
+the storage, for PostgreSQL 18 or later, and for how to restore.
+
+## Update by pull request
+
+`packaging/update-overlay` is an action for the repository that holds the
+overlay. It opens a pull request that changes `ref` and `digest` to the newest
+signed release. Dorack shows the workflow file to copy. See the
+[guide](https://dorack.dev/docs/kubernetes/#update-pull-requests).
+
 ## Notes that bit us, so they are written down
 
 - **Probes hit `/api/health`, not the TCP port.** The failure this catches is

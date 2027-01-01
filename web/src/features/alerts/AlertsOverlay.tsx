@@ -39,12 +39,12 @@ function Signal({ tone }: { tone: Tone }) {
   </svg>;
 }
 
-export function AlertsOverlay({ jobs, onJob, notice, channels, mailEnds, version, ai, failed, checking, retry, onPick, onSettings, onChannels, onRequest, onChanges, onClose }: {
+export function AlertsOverlay({ jobs, onJob, notice, channels, mailEnds, version, onVersion, ai, failed, checking, retry, onPick, onSettings, onChannels, onRequest, onChanges, onClose }: {
   ai?: { open: AiChange[]; news: AiNews[] }; onRequest: (key: string) => void; onChanges: (connection: string) => void;
   /** Those that went wrong. */
   jobs: Job[]; onJob: (job: Job) => void; checking: boolean; retry: () => void;
   notice?: BellNotice | null; failed: boolean; onPick: (id: string) => void;
-  channels: ChannelView[]; mailEnds: ReturnType<typeof secretEnds>; version?: Notifications["version"]; onSettings: () => void; onChannels: () => void; onClose: () => void;
+  channels: ChannelView[]; mailEnds: ReturnType<typeof secretEnds>; version?: Notifications["version"]; onVersion: () => void; onSettings: () => void; onChannels: () => void; onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const { ALERTS, OUTAGES, NODES, alertsRead } = useDorack();
@@ -113,7 +113,7 @@ export function AlertsOverlay({ jobs, onJob, notice, channels, mailEnds, version
     title: t(mailEnds.over ? "notify.m365.over" : "notify.m365.soon"),
     detail: t(mailEnds.over ? "notify.m365.overHint" : "notify.m365.soonHint", { date: mailEnds.date.toLocaleDateString(i18n.language, { dateStyle: "medium" }) }) });
   if (version?.newer) groups.info.push({ id: "version", testId: "version-notice", tone: "info", at: Date.parse(version.newer.publishedAt), route: t("alerts.changes"),
-    href: "https://github.com/sdin99/dorack/releases/tag/v" + version.newer.version, title: t("alerts.newVersion", { version: version.newer.version }), detail: t("alerts.ownVersion", { version: version.own }) });
+    pick: onVersion, title: t("alerts.newVersion", { version: version.newer.version }), detail: t("alerts.ownVersion", { version: version.own }) });
   const appName = (app: string) => app === "Claude" ? app : t("ai.local"), some = (names: string[]) => names.slice(0, 3).join(", ") + (names.length > 3 ? " +" + (names.length - 3) : "");
   for (const { key, type, app, at, items } of aiRequests(ai?.open)) {
     const deletes = items.every(item => item.kind === "delete"), names = some(items.map(item => item.name));

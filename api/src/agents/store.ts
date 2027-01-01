@@ -12,7 +12,7 @@ import {
   agentState, agentStatus, DEFAULT_LOST_AFTER_MS, DUPLICATE_FOR_MS, isAgentProbe, SAVE_EVERY_MS, takesTurns, type AgentState,
 } from "./policy.js";
 import { PROCESS_LIFETIME } from "../usage/samples.js";
-import type { UpdateResult } from "./release.js";
+import type { DorackResult, UpdateResult } from "./release.js";
 import { readReport, type AgentReport, type HostMetrics, type ProcessFacts } from "./report.js";
 
 type Row = typeof agents.$inferSelect;
@@ -33,6 +33,8 @@ export interface Live {
   unread: { at: number; metrics: HostMetrics; oom?: number; processes?: ProcessFacts }[];
   /** The version it is being asked to install, see agents/updates.ts. */
   asked?: { version: string; until: number; tried: boolean; result?: UpdateResult };
+  /** The same for Dorack itself, see agents/dorack.ts. */
+  askedDorack?: { version: string; tried: boolean; result?: DorackResult; /** It may have said how it ended before anybody listened. */ again?: true };
   instances: Map<string, number>;
   duplicateUntil: number;
   port?: { at: number; target: string; open: boolean };
@@ -90,6 +92,7 @@ export function forget(id: string) {
 
 export const agentOf = (nodeUid: string) => byNode.get(nodeUid);
 export const agentById = (id: string) => live.get(id);
+export const liveAgents = () => [...live.values()];
 
 export async function loadAgents() {
   for (const row of await db.select().from(agents).where(isNull(agents.revokedAt))) {
@@ -119,21 +122,27 @@ export async function acceptReport(id: string, number: string, signature: string
 
   const now = clock(), last = agent.report;
   if (takesTurns(agent.instances, last.instance, report.instance, now)) agent.duplicateUntil = now + DUPLICATE_FOR_MS;
-  const differs = (key: "host" | "docker" | "update") => report[key] && JSON.stringify(report[key]) !== JSON.stringify(last[key]);
-  if (report.version !== last.version || differs("host") || differs("docker") || differs("update") || report.stopping) agent.changed = true;
+  const differs = (key: "host" | "docker" | "update" | "dorack") => report[key] && JSON.stringify(report[key]) !== JSON.stringify(last[key]);
+  if (report.version !== last.version || differs("host") || differs("docker") || differs("update") || differs("dorack") || report.stopping) agent.changed = true;
   // One that has just started says in its first report what it is allowed to do.
   const same = report.instance === last.instance;
   agent.report = { ...report, host: report.host ?? last.host, docker: report.docker ?? last.docker,
     processes: report.processes ? { state: report.processes.state } : same ? last.processes : undefined,
-    disks: report.disks ?? (same ? last.disks : undefined), update: report.update ?? (same ? last.update : undefined) };
-  const { asked } = agent, said = report.update;
+    disks: report.disks ?? (same ? last.disks : undefined), update: report.update ?? (same ? last.update : undefined),
+    dorack: report.dorack ?? (same ? last.dorack : undefined) };
+  const { asked, askedDorack } = agent, said = report.update;
   if (asked && said?.version === asked.version) {
     if (said.result === "trying") asked.tried = true;
     // Before that, it may still be telling how an earlier try ended.
     else if (asked.tried) asked.result = said.result;
   }
+  if (askedDorack && report.dorack?.version === askedDorack.version) {
+    if (report.dorack.result === "trying") askedDorack.tried = true;
+    else if (askedDorack.tried) askedDorack.result = report.dorack.result;
+  }
   // What it said just before a restart may not have been saved.
-  const full = !agent.report.host || (agent.seenAt === undefined && !report.host);
+  const full = !agent.report.host || (agent.seenAt === undefined && !report.host) || !!askedDorack?.again;
+  delete askedDorack?.again;
   agent.seenAt = now;
   agent.lastSeenAt = new Date();
   if (report.processes || !same) {
@@ -147,7 +156,8 @@ export async function acceptReport(id: string, number: string, signature: string
   delete agent.port;
   // A number and nothing else. What comes of it is up to that host.
   const update = asked && Date.now() < asked.until && !asked.tried && !report.stopping ? asked.version : undefined;
-  return { status: 200, body: { next: agent.number, ...(full && { full: true }), ...(update && { update }) } };
+  const dorack = askedDorack && !askedDorack.tried && !report.stopping ? askedDorack.version : undefined;
+  return { status: 200, body: { next: agent.number, ...(full && { full: true }), ...(update && { update }), ...(dorack && { dorack }) } };
 }
 
 export function currentProcesses(agent: Live | undefined, now: number) {

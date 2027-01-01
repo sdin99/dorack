@@ -17,14 +17,14 @@ const root = fileURLToPath(new URL("..", import.meta.url)), api = join(root, "ap
 const rules = ["agent-reports", "ai-view", "causes", "check-messages", "compose-setup", "current-health", "custom-software",
   "database-clusters", "disk-alerts", "disks", "events", "history", "jobs", "map-collapse", "map-collapse --self-test",
   "mcp-check", "mcp-protocol", "monitoring-page", "node-icons", "node-icons --self-test", "notify", "outages",
-  "platform-tier-and-runson", "platform-tier-and-runson --self-test", "renamed-settings", "reports", "service-software",
-  "sign-in", "slug", "software-policy", "status-summary", "summary-tls-notice", "usage", "validate", "web-branding",
+  "platform-tier-and-runson", "platform-tier-and-runson --self-test", "release-app", "renamed-settings", "reports", "service-software",
+  "sign-in", "slug", "software-policy", "status-summary", "summary-tls-notice", "update-backup", "update-overlay", "update-script", "usage", "validate", "web-branding",
   "web-branding --self-test"];
 
 // piped: read from standard input inside api/. server: talks to a running Dorack.
 const piped = { piped: true, database: "node_retry_test" }, summary = { piped: true, database: "summary_c1_test" };
 const database = {
-  "agent-queue": piped, "ai-monitoring": piped, "ai-nodes": piped, "disk-alerts-api": piped, "disks-api": piped,
+  "agent-queue": piped, "ai-monitoring": piped, "ai-nodes": piped, "disk-alerts-api": piped, "disks-api": piped, "dorack-update": piped,
   "health-api": piped, "history-api": piped, "incidents": piped, "process-retention": piped, "reports-api": piped,
   "access": { ...piped, server: true }, "jobs-api": { ...piped, server: true }, "node-retry": { ...piped, server: true }, "topology-history": { ...piped, server: true },
   "node-archive": { database: "node_archive_test", server: true }, "summary-keys": { database: "summary_keys_test", server: true },
@@ -33,8 +33,8 @@ const database = {
 };
 
 const elsewhere = {
-  "agent-install": "agent workflow", "agent-install-windows": "agent workflow", "agent-update": "agent workflow",
-  "compose-install": "release workflow", "k8s-shapes": "needs a cluster",
+  "agent-dorack": "agent workflow", "agent-install": "agent workflow", "agent-install-windows": "agent workflow", "agent-update": "agent workflow",
+  "compose-install": "release workflow", "previous-version": "release workflow", "update": "release workflow", "k8s-shapes": "needs a cluster",
   "summary-direct": "scripts/summary-access.md", "summary-https": "scripts/summary-access.md", "summary-rotation": "scripts/summary-access.md",
   ...Object.fromEntries(["completion", "first-read", "issuer", "permissions", "pickup", "proof", "recovery", "registration", "transport"]
     .map(name => ["mcp-" + name, "scripts/mcp-lab"])),

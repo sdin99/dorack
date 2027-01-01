@@ -1,6 +1,6 @@
 // The release of dorack-agent that goes with this Dorack. The install command
 // and the updates both use it. Pure, and shared with the web app.
-export const AGENT_VERSION = "0.5.0";
+export const AGENT_VERSION = "0.6.0";
 
 /** Where one host stands while several are updated. */
 export type UpdateState = "queued" | "sent" | "done" | "failed" | "stopped";
@@ -16,7 +16,44 @@ export interface UpdateFacts {
 }
 
 /** A newer Dorack that was found (notify/version.ts). */
-export interface AppRelease { version: string; publishedAt: string }
+export interface AppRelease {
+  version: string;
+  publishedAt: string;
+  /** Of its image, for those who write it into a file. */
+  digest?: string;
+  /** An agent may install it. It still looks at the signature itself. */
+  signed?: true;
+}
+
+/** What an agent says of an update of the Dorack on its host. After "stopped" the version from before runs again, after "lost" neither. */
+export const DORACK_RESULTS = ["trying", "updated", "download", "signature", "older", "failed_before", "stopped", "changed", "disk", "postgres", "lost", "error"] as const;
+export type DorackResult = typeof DORACK_RESULTS[number];
+export interface DorackFacts {
+  state: UpdateFacts["state"];
+  // Which one: the number that PostgreSQL gave its data.
+  id?: string;
+  version?: string;
+  result?: DorackResult;
+  /** Of four: get it, back up, start it, see that it works. */
+  step?: number;
+}
+/** The last update from the page (agents/dorack.ts). */
+export interface DorackUpdate {
+  agentId: string;
+  from: string;
+  to: string;
+  by: string;
+  at: string;
+  state: "sent" | "done" | "failed";
+  reason?: Exclude<DorackResult, "trying" | "updated"> | "no_answer";
+  /** The agent has begun with it. */
+  tried?: true;
+}
+
+/** How Dorack was installed. "windows" and "mac" are Docker Desktop. */
+export type Installation = "compose" | "windows" | "mac" | "portainer" | "kubernetes";
+/** On Kubernetes, whether an update backs up first (lib/update-backup.ts). "unable" when it is set up, but would stop there. */
+export type UpdateBackup = "off" | "on" | "unable";
 
 const numbers = (version: unknown) => typeof version === "string" && /^\d{1,5}(\.\d{1,5}){2}$/.test(version) ? version.split(".").map(Number) : null;
 

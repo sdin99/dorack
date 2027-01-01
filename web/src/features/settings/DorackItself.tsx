@@ -4,8 +4,10 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { GuideLink } from "@/components/GuideLink";
-import { connectPulse, disconnectPulse, notificationsKey, saveVersionCheck, type Notifications } from "@/lib/data-source/api";
+import { connectPulse, disconnectPulse, lookForVersion, notificationsKey, saveVersionCheck, type Notifications } from "@/lib/data-source/api";
 import { channelError } from "@/lib/channel-error";
+import { OverlayName, OverlaySetup } from "@/features/alerts/ClusterUpdate";
+import { NewVersion as NewVersionDialog } from "@/features/alerts/NewVersion";
 import { codeOf } from "./ConnectParts";
 
 const own = ["absent", "timeout", "server", "unreachable", "rejected", "stuck", "unreadable"];
@@ -55,14 +57,34 @@ export function Pulse({ saved, available, when }: { saved: Notifications["pulse"
 export function NewVersion({ version }: { version: Notifications["version"] }) {
   const { t } = useTranslation(), qc = useQueryClient();
   const save = useMutation({ mutationFn: saveVersionCheck, onSettled: () => qc.invalidateQueries({ queryKey: notificationsKey }) });
-  const on = save.isPending ? save.variables : version.on;
-  return <div className="settings-field nc-version">
+  const look = useMutation({ mutationFn: lookForVersion, onSuccess: () => qc.invalidateQueries({ queryKey: notificationsKey }) }), [open, setOpen] = useState(false);
+  const on = save.isPending ? save.variables : version.on, ask = useRef<HTMLButtonElement>(null);
+  return <><div className="settings-field nc-version">
     <div className="settings-field-text">
       <div className="settings-field-label">{t("notify.version.title")}</div>
       <div className="settings-field-hint">{version.own ? t("notify.version.hint", { version: version.own }) : t("notify.version.unknown")}</div>
       {save.isError && <p role="alert" className="settings-err">{t("notify.error.failed")}</p>}
+      {look.isError && <p role="alert" className="settings-err">{t("notify.version.failed")}</p>}
+      <p role="status" className="settings-field-hint">{look.data && !look.data.newer && t("notify.version.latest")}</p>
     </div>
+    {version.own && <button type="button" ref={ask} className="settings-btn" disabled={look.isPending} data-testid="version-look"
+      onClick={() => look.mutate(undefined, { onSuccess: found => setOpen(!!found.newer) })}>{t(look.isPending ? "notify.version.looking" : "notify.version.look")}</button>}
     <button type="button" className="sw-switch" role="switch" aria-checked={on && !!version.own} aria-label={t("notify.version.title")} disabled={!version.own || save.isPending} data-testid="version-check"
       onClick={() => save.mutate(!on)}><span /></button>
+    {open && look.data?.newer && <NewVersionDialog version={version} newer={look.data.newer} onClose={() => { setOpen(false); ask.current?.focus(); }} />}
+  </div>
+  {version.own && version.installation === "kubernetes" && <DeployedFrom version={version} />}</>;
+}
+
+/** Where a cluster is deployed from, so that updates can be proposed there. */
+function DeployedFrom({ version }: { version: Notifications["version"] }) {
+  const { t } = useTranslation(), [open, setOpen] = useState(false), change = useRef<HTMLButtonElement>(null);
+  return <div className="settings-field nc-overlay" data-testid="overlay">
+    <div className="settings-field-text">
+      <div className="settings-field-label">{t("newVersion.pull.repo")}</div>
+      <div className="settings-field-hint">{version.overlay ? <OverlayName overlay={version.overlay} /> : t("newVersion.pull.hint")}</div>
+    </div>
+    <button type="button" ref={change} className="settings-btn" onClick={() => setOpen(true)}>{t(version.overlay ? "newVersion.pull.change" : "notify.connect")}</button>
+    {open && <OverlaySetup version={version} onClose={() => { setOpen(false); change.current?.focus(); }} />}
   </div>;
 }

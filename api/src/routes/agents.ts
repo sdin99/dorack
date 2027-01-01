@@ -6,6 +6,7 @@ import { getCookie } from "hono/cookie";
 import { CODE_MINUTES } from "../agents/command.js";
 import { containerFacts } from "../agents/containers.js";
 import { isAgentProbe } from "../agents/policy.js";
+import { dorackUpdating } from "../agents/dorack.js";
 import { AGENT_VERSION } from "../agents/release.js";
 import { observedFrom } from "../agents/report.js";
 import { agentOf, agentView, codeHash, forget, newCode } from "../agents/store.js";
@@ -50,7 +51,7 @@ agentsRoutes.post("/updates", async c => {
   if (body!.version !== AGENT_VERSION) return c.json({ error: "version" }, 409);
   const user = c.get("user");
   if (!await twoFactorOf(user.id)) return c.json({ error: "two_factor_off" }, 409);
-  if (updatesRunning()) return c.json({ error: "running" }, 409);
+  if (updatesRunning() || dorackUpdating()) return c.json({ error: "running" }, 409);
   const chosen = updatable(ids as string[]);
   if (!chosen) return c.json({ error: "unavailable" }, 409);
   const { result, left } = await confirmByCode(user.id, getCookie(c, SESSION_COOKIE)!, body!.code);

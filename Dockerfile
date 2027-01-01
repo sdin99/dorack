@@ -12,7 +12,9 @@
 # (:3001) with hot reload. See deploy/dev/ and the docs.
 
 # ── build ────────────────────────────────────────────────────────────
-FROM node:22.24.0-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS build
+# On the processor of whoever builds. What comes out is JavaScript, the same for
+# every other one, and scripts/release-app.mjs compares it.
+FROM --platform=$BUILDPLATFORM node:22.24.0-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS build
 WORKDIR /src
 
 RUN corepack enable
@@ -55,7 +57,7 @@ RUN pnpm --filter dorack-api --prod deploy \
 
 # ── runtime ──────────────────────────────────────────────────────────
 # Same digest as the build stage — one base to track, one Renovate bump.
-FROM node:22.24.0-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
+FROM node:22.24.0-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS runtime
 WORKDIR /app
 LABEL org.opencontainers.image.licenses="AGPL-3.0-only AND Apache-2.0"
 

@@ -6,7 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"strings"
+	"path/filepath"
 )
 
 // The name of the service and of the account it runs as.
@@ -48,7 +48,7 @@ func install(args []string) error {
 			return errors.New("--code needs --url as well")
 		}
 		saved, err = enroll(context.Background(), *address, *code)
-		saved.NoGPU, saved.Processes, saved.Updates, saved.Home = before.NoGPU, before.Processes, before.Updates, before.Home
+		saved.NoGPU, saved.Processes, saved.Updates, saved.Home, saved.Dorack = before.NoGPU, before.Processes, before.Updates, before.Home, before.Dorack
 	} else if *address != "" {
 		saved.URL = *address // Dorack moved
 	}
@@ -64,10 +64,10 @@ func install(args []string) error {
 		return fmt.Errorf("%w\nThe connection is saved. After fixing this, %s", err, retry)
 	}
 	fmt.Println("This host now reports to", saved.URL)
-	if strings.HasPrefix(saved.URL, "http://") {
+	if !private(saved.URL) {
 		fmt.Println("Note: over http others on the network can read the reports, though not forge them.")
 	}
-	return errors.Join(finish(*docker), settleUpdates(saved))
+	return errors.Join(finish(*docker), settleUpdates(saved), settleDorack(saved))
 }
 
 // settleUpdates adds or removes the service that installs a release.
@@ -126,8 +126,26 @@ var switches = map[string]func([]string) error{
 func replace(path string, content []byte, mode os.FileMode) error {
 	next := path + ".next"
 	defer os.Remove(next)
-	if err := errors.Join(os.WriteFile(next, content, mode), os.Chmod(next, mode)); err != nil {
+	if err := errors.Join(writeThrough(next, content, mode), os.Chmod(next, mode)); err != nil {
 		return err
 	}
-	return os.Rename(next, path)
+	if err := os.Rename(next, path); err != nil {
+		return err
+	}
+	// The new name too. Windows does not do this for a folder, and need not.
+	if folder, err := os.Open(filepath.Dir(path)); err == nil {
+		folder.Sync()
+		folder.Close()
+	}
+	return nil
+}
+
+// writeThrough returns when it is on the disk, where a power cut leaves it.
+func writeThrough(path string, content []byte, mode os.FileMode) error {
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
+	if err != nil {
+		return err
+	}
+	_, err = file.Write(content)
+	return errors.Join(err, file.Sync(), file.Close())
 }

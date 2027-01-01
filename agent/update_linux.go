@@ -57,11 +57,11 @@ WantedBy=multi-user.target
 `}
 
 const socketUnit = `[Unit]
-Description=Dorack agent, takes requests to update it
+Description=Dorack agent, takes requests to update %s
 Documentation=https://github.com/sdin99/dorack
 
 [Socket]
-ListenStream=` + updateSocket + `
+ListenStream=%s
 SocketUser=` + account + `
 SocketMode=0600
 RemoveOnStop=yes
@@ -71,41 +71,45 @@ TriggerLimitBurst=0
 WantedBy=sockets.target
 `
 
-var socketFile = "/etc/systemd/system/" + updater.name + ".socket"
+func (s service) socket() string { return "/etc/systemd/system/" + s.name + ".socket" }
 
 func allowUpdates() error {
 	if err := prove(); err != nil {
 		return err
 	}
-	// It is run once to see whether it can start here. Without a request it
-	// ends at once.
-	status := ""
-	for _, sandbox := range []string{updater.sandbox(), ""} {
-		unit := updater.unit
+	return onRequest(updater, updater.sandbox(), "it", updateSocket)
+}
+
+// onRequest sets a service up that runs when the agent asks for it. It is run
+// once to see whether it can start here. Without a request it ends soon.
+func onRequest(s service, sandbox, what, socket string) error {
+	for _, sandbox := range []string{sandbox, ""} {
+		unit := s.unit
 		if sandbox == "" {
 			unit = strings.Replace(unit, "PrivateNetwork=yes\n", "", 1) // it needs a namespace too
 		}
-		if err := errors.Join(replace(updater.file(), fmt.Appendf(nil, unit, sandbox), 0o644), replace(socketFile, []byte(socketUnit), 0o644)); err != nil {
+		if err := errors.Join(replace(s.file(), fmt.Appendf(nil, unit, sandbox), 0o644), replace(s.socket(), fmt.Appendf(nil, socketUnit, what, socket), 0o644)); err != nil {
 			return err
 		}
-		for _, args := range [][]string{{"daemon-reload"}, {"enable", "--quiet", updater.name + ".service", updater.name + ".socket"},
-			{"restart", updater.name + ".socket"}, {"restart", updater.name + ".service"}} {
+		for _, args := range [][]string{{"daemon-reload"}, {"enable", "--quiet", s.name + ".service", s.name + ".socket"},
+			{"restart", s.name + ".socket"}, {"restart", s.name + ".service"}} {
 			if err := command("systemctl", args...); err != nil {
 				return err
 			}
 		}
-		if status = ended(updater.name); status == "0" {
+		status := ended(s.name)
+		if status == "0" {
 			return nil
 		}
 		if status != namespaceFailed {
 			break
 		}
 	}
-	return errors.New("the service for updates does not start; see: journalctl -u " + updater.name)
+	return errors.New("the service for updates does not start; see: journalctl -u " + s.name)
 }
 
 func ended(name string) (status string) {
-	for range 20 {
+	for range 60 {
 		time.Sleep(500 * time.Millisecond)
 		out, _ := exec.Command("systemctl", "show", "--property=ActiveState,ExecMainStatus", name).Output()
 		if strings.Contains(string(out), "ActiveState=inactive\n") || strings.Contains(string(out), "ActiveState=failed\n") {
@@ -118,18 +122,25 @@ func ended(name string) (status string) {
 }
 
 func forbidUpdates() error {
-	if exists(socketFile) {
-		if err := command("systemctl", "disable", "--now", "--quiet", updater.name+".socket"); err != nil {
+	err := noLonger(updater, updateFolder)
+	if e := os.Remove(proven); !errors.Is(e, os.ErrNotExist) {
+		err = errors.Join(err, e)
+	}
+	return err
+}
+
+// noLonger removes what onRequest set up, and the folder of the service.
+func noLonger(s service, folder string) error {
+	if exists(s.socket()) {
+		if err := command("systemctl", "disable", "--now", "--quiet", s.name+".socket"); err != nil {
 			return err
 		}
 	}
-	err := remove(updater)
-	for _, path := range []string{socketFile, proven} {
-		if e := os.Remove(path); !errors.Is(e, os.ErrNotExist) {
-			err = errors.Join(err, e)
-		}
+	err := remove(s)
+	if e := os.Remove(s.socket()); !errors.Is(e, os.ErrNotExist) {
+		err = errors.Join(err, e)
 	}
-	return errors.Join(err, os.RemoveAll(updateFolder), command("systemctl", "daemon-reload"))
+	return errors.Join(err, os.RemoveAll(folder), command("systemctl", "daemon-reload"))
 }
 
 // pass fetches the release and hands it to the other service. An empty result
@@ -139,7 +150,11 @@ func pass(ctx context.Context, wanted string) (string, error) {
 	if err != nil {
 		return result, err
 	}
-	connection, err := net.DialTimeout("unix", updateSocket, 5*time.Second)
+	return handOver(updateSocket, line, content)
+}
+
+func handOver(socket, line string, content []byte) (string, error) {
+	connection, err := net.DialTimeout("unix", socket, 5*time.Second)
 	if err != nil {
 		return otherTrouble, err
 	}
@@ -171,11 +186,7 @@ func reaches(wanted string) bool {
 
 // applyUpdate is all the other service does.
 func applyUpdate() error {
-	if os.Getenv("LISTEN_FDS") != "1" {
-		return errors.New("this is started by systemd when Dorack asks for an update")
-	}
-	socket := os.NewFile(3, "socket")
-	listener, err := net.FileListener(socket)
+	listener, err := listening()
 	if err != nil {
 		return err
 	}
@@ -188,12 +199,8 @@ func applyUpdate() error {
 			return err
 		}
 	}
-	listener.(*net.UnixListener).SetDeadline(time.Now().Add(time.Second))
-	connection, err := listener.Accept()
-	if errors.Is(err, os.ErrDeadlineExceeded) {
-		return nil
-	}
-	if err != nil {
+	connection, err := requested(listener)
+	if connection == nil {
 		return err
 	}
 	r, content, result, err := receive(connection)
@@ -216,14 +223,49 @@ func applyUpdate() error {
 	return conclude(&last, r.version)
 }
 
-func receive(connection net.Conn) (r release, content []byte, result string, err error) {
+// listening is the socket that systemd passes on.
+func listening() (*net.UnixListener, error) {
+	if os.Getenv("LISTEN_FDS") != "1" {
+		return nil, errors.New("this is started by systemd when Dorack asks for an update")
+	}
+	syscall.CloseOnExec(3)
+	listener, err := net.FileListener(os.NewFile(3, "socket"))
+	if err != nil {
+		return nil, err
+	}
+	return listener.(*net.UnixListener), nil
+}
+
+// requested is nil if nobody asks for anything.
+func requested(listener *net.UnixListener) (net.Conn, error) {
+	listener.SetDeadline(time.Now().Add(time.Second))
+	connection, err := listener.Accept()
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return connection, nil
+}
+
+// named reads the one line that is taken from anybody.
+func named(connection net.Conn) (string, *bufio.Reader, error) {
 	connection.SetDeadline(time.Now().Add(10 * time.Second))
 	reader := bufio.NewReaderSize(connection, releaseBytes+1)
 	line, err := reader.ReadSlice('\n')
 	if err != nil {
-		return r, nil, "", fmt.Errorf("no release was named: %w", err)
+		return "", nil, fmt.Errorf("no release was named: %w", err)
 	}
-	if r, err = readRelease(strings.TrimSuffix(string(line), "\n")); err != nil {
+	return strings.TrimSuffix(string(line), "\n"), reader, nil
+}
+
+func receive(connection net.Conn) (r release, content []byte, result string, err error) {
+	line, reader, err := named(connection)
+	if err != nil {
+		return r, nil, "", err
+	}
+	if r, err = readRelease(line); err != nil {
 		return r, nil, "", err
 	}
 	if !newer(r.version, version) {

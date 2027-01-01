@@ -56,18 +56,24 @@ export function UpdateAction({ agent, updates, className = "settings-btn", inPan
 }
 
 // Opened from within a form as well, so it does not belong to what is around it.
-function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null), id = useId();
-  useEffect(() => ref.current?.showModal(), []);
+  useEffect(() => {
+    ref.current?.showModal();
+    // Where there is a code to type, that comes first, whatever is above it.
+    ref.current?.querySelector<HTMLElement>(".tf-code-input")?.focus();
+  }, []);
   return createPortal(<dialog ref={ref} className="tf-dialog agent-update" aria-labelledby={id} onClose={onClose}
     onKeyDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}>
     <h2 id={id}>{title}</h2>{children}
   </dialog>, document.body);
 }
 
-export function UpdateDialog({ agents, onClose }: { agents: Named[]; onClose: () => void }) {
+/** What is about to be updated, and the code that it takes. */
+export function UpdateForm({ send, onSent, onRefused, onClose, unavailable = "agent.update.error.unavailable", children }: {
+  send: (code: string) => Promise<void>; onSent: () => unknown; onRefused: () => void; onClose: () => void; unavailable?: string; children: React.ReactNode;
+}) {
   const { t } = useTranslation();
-  const client = useQueryClient();
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -78,33 +84,40 @@ export function UpdateDialog({ agents, onClose }: { agents: Named[]; onClose: ()
     setBusy(true);
     setError("");
     try {
-      await updateAgents(agents.map(agent => agent.id), AGENT_VERSION, code);
-      await client.invalidateQueries({ queryKey: updatesKey });
-      onClose();
+      await send(code);
+      await onSent();
     } catch (e) {
       const { code: why, left } = e instanceof UpdateRefused ? e : { code: "unreachable", left: undefined };
-      const known = ["code_invalid", "code_used", "code_unreadable", "two_factor_off", "version", "running", "unavailable"];
-      setError(t("agent.update.error." + (known.includes(why) ? why : "unreachable"), { count: left }));
+      const known = ["code_invalid", "code_used", "code_unreadable", "two_factor_off", "version", "running"];
+      setError(t(why === "unavailable" ? unavailable : "agent.update.error." + (known.includes(why) ? why : "unreachable"), { count: left }));
       setCode("");
       setBusy(false);
       input.current?.focus();
-      void client.invalidateQueries({ queryKey: updatesKey });
+      onRefused();
     }
   }
+  return <form onSubmit={submit}>
+    {children}
+    <label className="tf-field">{t("agent.update.code")}
+      <CodeInput ref={input} recovery={false} className="settings-input" value={code} onChange={setCode} autoFocus required /></label>
+    {error && <p role="alert" className="settings-err">{error}</p>}
+    <div className="tf-actions">
+      <button type="button" className="settings-btn" onClick={onClose}>{t("action.cancel")}</button>
+      <button className="settings-btn settings-btn--primary" disabled={busy || code.length < 6}>{t("agent.update.do")}</button>
+    </div>
+  </form>;
+}
+
+export function UpdateDialog({ agents, onClose }: { agents: Named[]; onClose: () => void }) {
+  const { t } = useTranslation();
+  const client = useQueryClient(), again = () => client.invalidateQueries({ queryKey: updatesKey });
   return <Dialog title={t("agent.update.title")} onClose={onClose}>
-    <form onSubmit={submit}>
+    <UpdateForm send={code => updateAgents(agents.map(agent => agent.id), AGENT_VERSION, code)} onSent={() => again().then(onClose)} onRefused={() => void again()} onClose={onClose}>
       <p>{t("agent.update.confirm", { count: agents.length, version: AGENT_VERSION })}</p>
       <ul className="agent-update-list" tabIndex={agents.length > 5 ? 0 : undefined}>{agents.map(agent =>
         <li key={agent.id}><b>{agent.nodeName}</b><span>{agent.version} → {AGENT_VERSION}</span></li>)}</ul>
       <p>{t("agent.update.confirmHint")}</p>
-      <label className="tf-field">{t("agent.update.code")}
-        <CodeInput ref={input} recovery={false} className="settings-input" value={code} onChange={setCode} autoFocus required /></label>
-      {error && <p role="alert" className="settings-err">{error}</p>}
-      <div className="tf-actions">
-        <button type="button" className="settings-btn" onClick={onClose}>{t("action.cancel")}</button>
-        <button className="settings-btn settings-btn--primary" disabled={busy || code.length < 6}>{t("agent.update.do")}</button>
-      </div>
-    </form>
+    </UpdateForm>
   </Dialog>;
 }
 

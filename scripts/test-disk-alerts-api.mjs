@@ -3,14 +3,17 @@
 // what arrives at a webhook. Then the signal and the settings around them.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 assert.equal(process.env.POSTGRES_DB, "node_retry_test");
 assert.equal(process.env.DORACK_HEALTH_ENABLED, "false");
 const { db } = await import("./dist/db/index.js"), { and, eq, inArray, isNull } = await import("drizzle-orm");
 const { channels, diskAlerts, diskDeliveries, nodes, notifySettings, usage } = await import("./dist/db/schema.js");
 const { disksSoon, watchDisks } = await import("./dist/notify/disks.js"), { sendDisks } = await import("./dist/notify/runtime.js");
 const { beat } = await import("./dist/notify/pulse.js"), { versionView } = await import("./dist/notify/version.js");
-const { notificationsRoutes } = await import("./dist/routes/notifications.js");
+const { notificationsRoutes } = await import("./dist/routes/notifications.js"), { noteForBackup, updateBackup } = await import("./dist/lib/update-backup.js");
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR, key = randomUUID().slice(0, 8), T0 = Math.floor(Date.now() / MIN) * MIN;
 const call = async (path, status = 200, method = "GET", data) => {
   const answer = await notificationsRoutes.request(path, { method, ...(data && { body: JSON.stringify(data), headers: { "Content-Type": "application/json" } }) });
@@ -172,7 +175,10 @@ try {
   assert.deepEqual([got.length, (await call("/")).pulse], [0, null]);
 
   // ── The version ──
-  assert.deepEqual((await call("/")).version, { on: false, own: null, newer: null });
+  const { installation, ...version } = (await call("/")).version;
+  assert.deepEqual(version, { on: false, own: null, newer: null, commit: null, overlay: null, backup: "off" });
+  assert(["compose", "windows", "mac"].includes(installation), installation);
+  assert.equal((await call("/version", 409, "POST")).error, "version");
   assert.equal((await call("/settings", 409, "PATCH", { versionCheck: true })).error, "version", "an image without a version has nothing to compare with");
   await call("/settings", 200, "PATCH", { baseUrl: "https://dorack.example.com" });
   assert.equal((await call("/")).baseUrl, "https://dorack.example.com");
@@ -182,6 +188,30 @@ try {
   assert.equal(versionView({ versionCheck: true, versionFound: found }, "0.18.0").newer, null, "gone after the update");
   assert.equal(versionView({ versionCheck: false, versionFound: found }, "0.17.1").newer, null);
   assert.equal(versionView(undefined, "0.17.1").on, false);
+
+  // Where a cluster is deployed from. The other settings stay as they are.
+  const at = "/version/overlay";
+  assert.deepEqual(await call(at, 200, "POST", { repo: "https://github.com/example/cluster.git", path: "/apps/dorack/" }), { overlay: { repo: "example/cluster", path: "apps/dorack" } });
+  assert.equal((await call(at, 400, "POST", { repo: "https://gitlab.com/example/cluster", path: "" })).error, "repo");
+  assert.equal((await call(at, 400, "POST", { repo: "example/cluster", path: "../x" })).error, "path");
+  const kept = await call("/");
+  assert.deepEqual([kept.version.overlay, kept.baseUrl], [{ repo: "example/cluster", path: "apps/dorack" }, "https://dorack.example.com"]);
+  await call(at, 200, "DELETE");
+  assert.equal((await call("/")).version.overlay, null);
+
+  // What the backup before the next update needs to know.
+  const folder = mkdtempSync(join(tmpdir(), "dorack-backup-"));
+  try {
+    await noteForBackup(undefined);
+    assert.equal(updateBackup(), "off");
+    for (const [client, state] of [[null, "unable"], ["16", "unable"], ["17", "on"], ["18", "on"]]) {
+      if (client) writeFileSync(join(folder, "pg_dump"), client + "\n");
+      await noteForBackup(folder, "0.23.0");
+      assert.equal(updateBackup(), state, "pg_dump " + client);
+    }
+    assert.deepEqual(readFileSync(join(folder, "running"), "utf8").split("\n"), ["0.23.0", process.env.POSTGRES_HOST, process.env.POSTGRES_PORT ?? "5432", process.env.POSTGRES_DB, ""]);
+    assert.equal((await call("/")).version.backup, "on");
+  } finally { rmSync(folder, { recursive: true, force: true }); }
   console.log("ok: disks from the readings to the messages, the signal and the version");
 } catch (e) {
   console.error(e);

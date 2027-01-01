@@ -83,7 +83,7 @@ test("the signal is tried first, its address is not shown again, and it can be t
   expect((await read(page)).pulse).toBeNull();
 });
 
-const plain = { available: true, baseUrl: null, mail: null, reports: { on: true, hour: 8 }, channels: [], pulse: null, version: { on: false, own: "0.17.1", newer: null } };
+const plain = { available: true, baseUrl: null, mail: null, reports: { on: true, hour: 8 }, channels: [], pulse: null, version: { on: false, own: "0.17.1", installation: "compose", newer: null } };
 test("a signal that does not arrive says since when and why", async ({ page }) => {
   await page.route("**" + api, route => route.fulfill({ json: { ...plain, pulse: { host: "hc-ping.com", sentAt: null, failing: { since: new Date().toISOString(), error: "timeout" } } } }));
   await page.goto("/settings/notifications");
@@ -96,12 +96,12 @@ test("a newer version is a dot at the bell and a line in the list, until Dorack 
   await expect(page.getByTestId("version-check")).toBeDisabled();
   await expect(page.locator(".nc-version")).toContainText("버전 번호가 없어");
 
-  let version: { on: boolean; own: string; newer: { version: string; publishedAt: string } | null } = { on: false, own: "0.17.1", newer: null };
+  let version: { on: boolean; own: string; installation: string; newer: { version: string; publishedAt: string } | null } = { on: false, own: "0.17.1", installation: "compose", newer: null };
   const asked: unknown[] = [];
   await page.route("**" + api, route => route.fulfill({ json: { ...plain, version } }));
   await page.route("**" + api + "/settings", route => {
     asked.push(route.request().postDataJSON());
-    version = { on: true, own: "0.17.1", newer: { version: "0.18.0", publishedAt: "2026-12-30T01:00:00.000Z" } };
+    version = { on: true, own: "0.17.1", installation: "compose", newer: { version: "0.18.0", publishedAt: "2026-12-30T01:00:00.000Z" } };
     return route.fulfill({ json: { version } });
   });
   await page.goto("/settings/notifications");
@@ -121,7 +121,6 @@ test("a newer version is a dot at the bell and a line in the list, until Dorack 
   const row = page.getByTestId("version-notice");
   await expect(row).toContainText("도락 0.18.0 버전이 나왔습니다");
   await expect(row).toContainText("지금 버전 0.17.1");
-  await expect(row).toHaveAttribute("href", "https://github.com/sdin99/dorack/releases/tag/v0.18.0");
   await expect(page.locator('[data-alert-group="info"] h3')).toHaveText("안내");
   // The keyboard gets to it and does not leave the list.
   await page.keyboard.press("Shift+Tab");
@@ -134,4 +133,55 @@ test("a newer version is a dot at the bell and a line in the list, until Dorack 
   await bell.click();
   await expect(row).toBeVisible();
   await expect(dot).toHaveCount(0);
+  // It opens the way to update, and closing that leads back to the bell.
+  await row.click();
+  const window = page.getByRole("dialog", { name: "새 버전 0.18.0" });
+  await expect(window).toContainText("지금 버전은 0.17.1입니다.");
+  await expect(window.getByRole("link", { name: "바뀐 내용 보기" })).toHaveAttribute("href", "https://github.com/sdin99/dorack/releases/tag/v0.18.0");
+  await expect(window.locator("pre")).toHaveText("curl -fsSLO https://github.com/sdin99/dorack/releases/download/v0.18.0/update.sh\nsh update.sh");
+  await page.keyboard.press("Escape");
+  await expect(window).toHaveCount(0);
+  await expect(bell).toBeFocused();
+});
+
+test("the window shows the way that goes with the installation", async ({ page }) => {
+  const digest = "sha256:" + "4c".repeat(32), newer = { version: "0.18.0", publishedAt: "2026-12-30T01:00:00.000Z" };
+  let version: object = {}, answer: { status?: number; json: object } = { json: { newer: null } };
+  await page.route("**" + api, route => route.fulfill({ json: { ...plain, version } }));
+  await page.route("**" + api + "/version", route => route.fulfill(answer));
+  const files = "https://github.com/sdin99/dorack/releases/download/v0.18.0/", window = page.getByRole("dialog", { name: "새 버전 0.18.0" }), look = page.getByTestId("version-look");
+  async function open(installation: string, found: object = newer) {
+    version = { on: false, own: "0.17.1", installation, newer: null, commit: null, overlay: null, backup: "off" };
+    answer = { json: { newer: found } };
+    await page.goto("/settings/notifications");
+    await look.click();
+    await expect(window).toBeVisible();
+  }
+  await open("windows");
+  await expect(window.locator("pre")).toHaveText(`curl.exe -fsSLO ${files}compose.yaml\ndocker compose up -d --wait`);
+  await expect(window.getByRole("link", { name: "백업 방법" })).toHaveAttribute("href", "https://dorack.dev/ko/docs/backup/#백업");
+  await open("mac");
+  await expect(window.locator("pre")).toHaveText(`curl -fsSLO ${files}compose.yaml\ndocker compose up -d --wait`);
+  await open("portainer");
+  await expect(window.locator("pre")).toHaveCount(0);
+  await expect(window.getByRole("link", { name: "compose.yaml 받기" })).toHaveAttribute("href", files + "compose.yaml");
+  await open("kubernetes");
+  await expect(window.locator("dl")).toContainText("digest를 받지 못했습니다.");
+  await open("kubernetes", { ...newer, digest });
+  await expect(window.locator("dd")).toHaveText(["v0.18.0", digest]);
+  await page.evaluate(() => { document.execCommand = () => true; });
+  await window.getByRole("button", { name: "digest 복사" }).click();
+  await expect(window.getByRole("status").last()).not.toBeEmpty();
+  expect(await window.evaluate(box => box.scrollWidth <= box.clientWidth)).toBe(true);
+  await window.getByRole("button", { name: "닫기" }).click();
+  await expect(look).toBeFocused();
+
+  // Nothing newer, and GitHub that does not answer.
+  answer = { json: { newer: null } };
+  await look.click();
+  await expect(page.locator(".nc-version")).toContainText("최신 버전을 사용하고 있습니다.");
+  await expect(window).toHaveCount(0);
+  answer = { status: 502, json: { error: "unreachable" } };
+  await look.click();
+  await expect(page.locator(".nc-version").getByRole("alert")).toContainText("GitHub에서 새 버전을 확인하지 못했습니다.");
 });

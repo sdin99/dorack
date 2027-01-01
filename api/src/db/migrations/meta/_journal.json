@@ -246,6 +246,20 @@
       "when": 1798530000000,
       "tag": "0034_users",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1798540000000,
+      "tag": "0035_dorack_update",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798740000000,
+      "tag": "0036_overlay",
+      "breakpoints": true
     }
   ]
 }

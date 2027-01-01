@@ -1615,6 +1615,7 @@
       "channel-edit": "Edited notification",
       "channel-delete": "Deleted notification",
       "notify": "Changed notification settings",
+      "dorack-update": "Updated Dorack",
       "pulse-on": "Connected signal for outages of Dorack",
       "pulse-off": "Disconnected signal for outages of Dorack",
       "key-add": "Issued API key",
@@ -1626,7 +1627,9 @@
       "ai-pause": "Paused AI connection",
       "ai-revoke": "Revoked AI connection",
       "ai-rights": "Changed rights of AI connection",
-      "ai-unlock": "Unlocked new AI connections"
+      "ai-unlock": "Unlocked new AI connections",
+      "overlay": "Connected deployment repository",
+      "overlay-off": "Disconnected deployment repository"
     },
     "user": {
       "add": "Added user",
@@ -1894,6 +1897,110 @@
     "newVersion": "Dorack {{version}} is out",
     "ownVersion": "This is version {{version}}",
     "changes": "What changed and how to update"
+  },
+  "newVersion": {
+    "title": "Version {{version}}",
+    "own": "This is version {{version}}.",
+    "changes": "See what changed",
+    "command": "Update command",
+    "copy": "Copy",
+    "copyCommand": "Copy the update command",
+    "copyValue": "Copy {{name}}",
+    "run": "On the server, go to the folder that contains compose.yaml and run:",
+    "runWindows": "In PowerShell, go to the folder that contains compose.yaml and run:",
+    "runMac": "In Terminal, go to the folder that contains compose.yaml and run:",
+    "promise": "It backs up first. If the new version does not start, it puts this version and its data back.",
+    "backUp": "Back up before you update.",
+    "howToBackUp": "How to back up",
+    "overlay": "Change these two values in your overlay and apply it again.",
+    "noDigest": "Dorack could not get the digest. It is in the image line of this file:",
+    "stack": "In Portainer, open the Editor tab of the stack, replace its contents with the new compose.yaml, and select Update the stack.",
+    "getFile": "Get compose.yaml",
+    "other": "If you installed Dorack another way, see the guide.",
+    "guide": "How to update",
+    "fact": {
+      "access": "Access",
+      "accessHint": "Dorack is away for a moment. This page reconnects by itself.",
+      "backup": "Backup",
+      "backupHint": "Saved on the server right before the update. The last 3 are kept.",
+      "return": "If the new version doesn't start",
+      "returnHint": "The current version and its data are put back."
+    },
+    "unavailable": "The agent on the server isn't connected, or can't install this version now. Close this window and open it again.",
+    "allow": "Allow it for the agent on the server, and you can update right here.",
+    "howToAllow": "How to allow it",
+    "updating": "Updating to {{version}}",
+    "step": {
+      "get": "Download the new version",
+      "back": "Back up",
+      "start": "Start the new version",
+      "works": "Check that it works"
+    },
+    "state": {
+      "done": "Done",
+      "now": "In progress",
+      "next": "Waiting"
+    },
+    "away": "Reconnecting",
+    "goesOn": "It goes on if you close this window.",
+    "updated": "Updated to {{version}}",
+    "kept": "The backup of {{version}} is in the backups folder on the server. Reload to use the new page.",
+    "reload": "Reload",
+    "failed": "The update didn't work",
+    "waits": "You can try again after 24 hours.",
+    "log": "The server's log tells why.",
+    "logCommand": "Command that shows the log",
+    "copyLog": "Copy the command that shows the log",
+    "reason": {
+      "stopped": "{{version}} didn't start, so {{from}} was put back. The data is what it was right before the update.",
+      "failed_before": "This version failed here less than 24 hours ago, so it wasn't installed.",
+      "download": "The server couldn't download the new version. {{own}} keeps running.",
+      "signature": "It doesn't match the official signature, so it wasn't installed.",
+      "older": "It isn't newer than the installed version, so it wasn't installed.",
+      "changed": "The compose.yaml on this server was edited, so nothing was updated. Update on the server yourself, so that your edits aren't overwritten.",
+      "disk": "The server doesn't have enough disk space, so nothing was updated. Free some space and try again.",
+      "postgres": "This update brings a new major version of PostgreSQL. It has to be done on the server.",
+      "lost": "The update didn't work, and the version from before couldn't be put back completely. The backup from right before the update is in the backups folder on the server.",
+      "error": "The server couldn't finish the update. {{own}} is running now.",
+      "no_answer": "The agent on the server didn't say how it ended. {{own}} is running now."
+    },
+    "checking": "Checking…",
+    "byHand": "Update with a command",
+    "pull": {
+      "repo": "Deployment repository",
+      "in": "{{path}} in {{repo}}",
+      "merge": "Merge the update pull request in your deployment repository to apply it to the cluster.",
+      "access": "Dorack is away for a moment while it is applied.",
+      "return": "This page does not open either. Revert the pull request on GitHub to go back to {{version}}.",
+      "backup": {
+        "on": "Saved in the cluster right before the new version starts. The last 3 are kept.",
+        "off": "There is no automatic backup. Back up before you update.",
+        "unable": "The current setup cannot back up. If you update like this, the new version does not start.",
+        "check": "Check the backup setup"
+      },
+      "daily": "The pull request is made once a day.",
+      "now": "Make it now",
+      "open": "Open the pull request",
+      "unsigned": "This version has no official signature, so no pull request is made for it.",
+      "hint": "If your deployment repository is on GitHub, it can open a pull request for each new version.",
+      "change": "Change"
+    },
+    "setup": {
+      "title": "Connect your deployment repository",
+      "repo": "GitHub repository",
+      "repoHint": "The one with the manifests of your cluster.",
+      "repoWrong": "Check the address of the GitHub repository.",
+      "path": "Overlay folder",
+      "pathHint": "Leave it empty to search the whole repository.",
+      "pathWrong": "Check the path. It can have letters, digits, dots, underscores and hyphens.",
+      "file": "Add this file to the repository.",
+      "copy": "Copy the file",
+      "allow": "In the settings of the repository, allow GitHub Actions to create pull requests.",
+      "settings": "Open the Actions settings",
+      "noToken": "Dorack only stores the address. It needs no token.",
+      "guide": "How to connect",
+      "disconnect": "Disconnect"
+    }
   },
   "runbook": {
     "versions": {
@@ -2488,7 +2595,11 @@
     "version": {
       "title": "New versions",
       "hint": "Looks for a new version on GitHub once a day and shows it in the notifications. This is version {{version}}.",
-      "unknown": "An image that you built yourself has no version number, so Dorack cannot tell whether there is a newer one."
+      "unknown": "An image that you built yourself has no version number, so Dorack cannot tell whether there is a newer one.",
+      "look": "Check now",
+      "looking": "Checking",
+      "latest": "You have the newest version.",
+      "failed": "Dorack could not look for a new version on GitHub. Try again in a moment."
     }
   },
   "agent": {

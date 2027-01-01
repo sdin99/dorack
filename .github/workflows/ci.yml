@@ -283,13 +283,19 @@ jobs:
               -schema-location default \
               -ignore-filename-pattern '(^|/)kustomization\.ya?ml$'
 
-      - name: deploy/base hardening
+      - name: deploy/base and deploy/backup hardening
         id: hardening
         continue-on-error: true
         run: |
           set -uo pipefail
           pip install --no-cache-dir pyyaml
           kubectl kustomize deploy/base | python3 scripts/check-deploy-hardening.py
+          # A component only renders as a part of something.
+          mkdir deploy/both
+          printf 'resources: [../base]\ncomponents: [../backup]\n' > deploy/both/kustomization.yaml
+          kubectl kustomize deploy/both > both.yaml
+          grep -q 'name: backup$' both.yaml
+          python3 scripts/check-deploy-hardening.py < both.yaml
 
       - name: actions pinned to a commit SHA (POLICY 5.1)
         id: pinned

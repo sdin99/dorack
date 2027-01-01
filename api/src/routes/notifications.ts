@@ -4,11 +4,15 @@
 import { randomUUID } from "node:crypto";
 import { asc, count, eq } from "drizzle-orm";
 import { Hono } from "hono";
+import { getCookie } from "hono/cookie";
+import { cannotUpdateDorack, dorackUpdateView, startDorackUpdate } from "../agents/dorack.js";
 import { db } from "../db/index.js";
 import { channels, notifySettings } from "../db/schema.js";
 import { note } from "../lib/activity.js";
+import { clearSessionCookie, SESSION_COOKIE } from "../lib/cookie.js";
 import { env } from "../lib/env.js";
 import { rateLimit } from "../lib/ratelimit.js";
+import { confirmByCode, twoFactorOf } from "../lib/two-factor.js";
 import { discordWebhook } from "../notify/discord.js";
 import { isLang, langOf } from "../lib/languages.js";
 import { testNotice } from "../notify/message.js";
@@ -21,7 +25,8 @@ import { canGet, GETS, getsOf, isKind, isReport, webAddress, type Gets, type Kin
 import { slackWebhook } from "../notify/slack.js";
 import { teamsWebhook } from "../notify/teams.js";
 import { botToken, chatId, chatOf, findChat, readBot, readChat, readTarget } from "../notify/telegram.js";
-import { checkVersion, ownVersion, switchVersionCheck, versionView } from "../notify/version.js";
+import { overlayOf } from "../notify/overlay.js";
+import { checkVersion, lookNow, ownVersion, switchVersionCheck, versionView } from "../notify/version.js";
 import { headerName, headerValue, readWebhook, webhookUrl } from "../notify/webhook.js";
 import type { Tx } from "../lib/software-links.js";
 import { adoptZone, reportSettings, reportsSoon } from "../usage/reports.js";
@@ -288,6 +293,57 @@ notificationsRoutes.patch("/settings", async c => {
   await db.insert(notifySettings).values({ id: 1, baseUrl: address }).onConflictDoUpdate({ target: notifySettings.id, set: { baseUrl: address } });
   note(c, "settings.notify", null, { fields: ["address"] });
   return c.json({ baseUrl: address });
+});
+
+notificationsRoutes.post("/version", async c => {
+  if (!ownVersion) return c.json({ error: "version" }, 409);
+  if (!rateLimit("notify-version", { windowMs: 60_000, max: 5 })) return c.json({ error: "limited" }, 429);
+  try { return c.json({ newer: await lookNow() }); } catch (e) {
+    console.warn("[version] could not look for a newer version:", (e as Error).message);
+    return c.json({ error: "unreachable" }, 502);
+  }
+});
+
+// ── Dorack, updated by the agent on the same host ──
+// The page of the version from before asks the new one, so this answer has to
+// keep its shape: own, and last with to, state and reason.
+notificationsRoutes.get("/version/update", async c => {
+  const view = await dorackUpdateView();
+  return view ? c.json(view) : c.json({ error: "starting" }, 503);
+});
+
+// It replaces what runs here, so it takes a code each time, like updating agents.
+notificationsRoutes.post("/version/update", async c => {
+  const body = await c.req.json<{ version?: unknown; code?: unknown }>().catch(() => null);
+  if (typeof body?.version !== "string" || typeof body.code !== "string") return c.json({ error: "invalid" }, 400);
+  const user = c.get("user");
+  if (!await twoFactorOf(user.id)) return c.json({ error: "two_factor_off" }, 409);
+  const { version, code } = body, why = await cannotUpdateDorack(version);
+  if (why) return c.json({ error: why }, 409);
+  const { result, left } = await confirmByCode(user.id, getCookie(c, SESSION_COOKIE)!, code);
+  if (result === "signed_out") {
+    clearSessionCookie(c);
+    return c.json({ error: result }, 401);
+  }
+  if (result !== "ok") return c.json({ error: result, left }, 403);
+  if (!await startDorackUpdate(version, user.username)) return c.json({ error: "running" }, 409);
+  note(c, "settings.dorack-update", null, { text: version });
+  return c.json({ ok: true }, 202);
+});
+
+// ── The repository that a cluster is deployed from ──
+notificationsRoutes.post("/version/overlay", async c => {
+  const { repo, path } = await c.req.json<{ repo?: unknown; path?: unknown }>().catch(() => ({ repo: undefined, path: undefined })), overlay = overlayOf(repo, path);
+  if (typeof overlay === "string") return c.json({ error: overlay }, 400);
+  await db.insert(notifySettings).values({ id: 1, overlay }).onConflictDoUpdate({ target: notifySettings.id, set: { overlay } });
+  note(c, "settings.overlay", null, { text: overlay.repo });
+  return c.json({ overlay });
+});
+
+notificationsRoutes.delete("/version/overlay", async c => {
+  await db.update(notifySettings).set({ overlay: null }).where(eq(notifySettings.id, 1));
+  note(c, "settings.overlay-off");
+  return c.json({ ok: true });
 });
 
 // ── The service that notices when Dorack itself stops ──
