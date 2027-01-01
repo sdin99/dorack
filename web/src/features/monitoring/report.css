@@ -66,7 +66,7 @@ h3 + .rep-new { margin-top: 12px; border-top: 1px solid var(--border); }
 .rep-page table { width: 100%; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; }
 .rep-page thead th { padding: 7px 0 7px 14px; font-size: 12.5px; font-weight: 500; color: var(--fg-3); text-align: right; white-space: nowrap; }
 /* The words of a column give way before the last column leaves the page. */
-.rep-page thead tr:last-child th { vertical-align: bottom; white-space: normal; word-break: keep-all; }
+.rep-page thead tr:last-child th { vertical-align: bottom; white-space: normal; word-break: var(--words); }
 .rep-page thead tr:first-child th { padding: 0 0 0 14px; font-weight: 600; color: var(--fg-2); }
 .rep-page thead th[colspan] span { display: block; padding: 5px 0; border-bottom: 1px solid var(--border-strong); text-align: center; }
 .rep-page thead tr:last-child { border-bottom: 1px solid var(--border-strong); }

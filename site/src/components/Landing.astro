@@ -1,32 +1,62 @@
 ---
-// The landing page, in one copy. src/pages/index.astro (English) and
-// src/pages/ko/index.astro (Korean) render this with a language. The words are
-// in src/i18n/landing.ts and the screenshots in src/assets/shots.
+// The landing page, in one copy. src/pages/index.astro (English) and the
+// index.astro of each other language render this. The words are in
+// src/i18n/landing.ts and the screenshots in src/assets/shots.
 import type { ImageMetadata } from "astro";
 import "@fontsource-variable/pretendard/dynamic-subset.css";
 import "@fontsource-variable/jetbrains-mono";
 import "../styles/landing.css";
 import logoDark from "../assets/dorack-dark.svg?url";
 import logoLight from "../assets/dorack-light.svg?url";
-import { strings, type Lang } from "../i18n/landing";
-import { mapHtml, mapText, panelHtml, start } from "../lib/hero-map";
-import { icon, palette, type Kind } from "../lib/node-icons";
+import { pages, strings, type Lang } from "../i18n/landing";
+import { first } from "../lib/example";
+import { pillars } from "../lib/pillars";
+import { drawNumbers, drawStack, viewBox, type StackText } from "../lib/stack";
 
 interface Props { lang: Lang }
 const { lang } = Astro.props;
 const t = strings(lang);
+const here = pages.find((page) => page.lang === lang)!;
 const repo = "https://github.com/sdin99/dorack";
 const files = import.meta.glob<{ default: ImageMetadata }>("../assets/shots/*.webp", { eager: true });
 const shots = (name: string, alt: string) => (["dark", "light"] as const).map((theme) => {
   const { src, width, height } = files[`../assets/shots/${name}-${lang}-${theme}.webp`].default;
   return { src, width, height, alt, class: `on-${theme}` };
 });
-// Side by side at the scale of the app, whatever the width of each capture.
-const sum = shots("sum", t.agentShotSum), check = shots("check", t.agentShotCheck);
 const logo = [{ src: logoDark, class: "on-dark" }, { src: logoLight, class: "on-light" }];
-const marker = (kind: Kind, label: string) => ({ icon: icon(kind), style: palette(kind), label });
-const agent = marker("host", t.navAgent), runbook = marker("runbook", t.navRunbook);
-const ai = marker("external", t.navAi), install = marker("container", t.navInstall);
+const docs = (page: string) => t.docsHref + page;
+
+const text: StackText = {
+  floors: [t.floorNetwork, t.floorHost, t.floorVm, t.floorService],
+  kinds: [t.kindNetwork, t.kindHost, t.kindVm, t.kindService],
+  floorCount: t.floorCount, floorHit: t.floorHit,
+  stopped: t.stopped, affected: t.affected, affectedCount: t.affectedCount, affectedNone: t.affectedNone, affectedNoneMore: t.affectedNoneMore,
+  alerts: t.alerts, alertCount: t.alertCount, alertSeparate: t.alertSeparate, alertAlone: t.alertAlone,
+  counts: [[t.networkOne, t.networkMany], [t.hostOne, t.hostMany], [t.vmOne, t.vmMany], [t.serviceOne, t.serviceMany]],
+};
+
+// "at" is the part of the picture to show on a phone.
+const features = [
+  { title: t.impactTitle, body: t.impactBody, shot: "feature-impact", at: "right 92%" },
+  { title: t.liveTitle, body: t.liveBody, shot: "feature-live", at: "left top" },
+  { title: t.groupingTitle, body: t.groupingBody, shot: "feature-alert", at: "right top" },
+  { title: t.booksTitle, body: t.booksBody, shot: "feature-runbook", at: "40% top" },
+  { title: t.causesTitle, body: t.causesBody, shot: "feature-history", at: "55% 75%" },
+  { title: t.reportsTitle, body: t.reportsBody, shot: "feature-report", at: "36% 7%" },
+];
+
+const spec = [
+  { page: "adapters/", term: t.checks, body: t.checksBody },
+  { page: "agent/", term: t.agent, body: t.agentBody },
+  { page: "notifications/", term: t.channels, body: t.channelsBody },
+  { page: "git-sync/", term: t.runbooks, body: t.runbooksBody },
+  { page: "ai/", term: t.ai, body: t.aiBody },
+];
+const security = [
+  { page: "backup/", title: t.data, body: t.dataBody },
+  { page: "users/", title: t.roles, body: t.rolesBody },
+  { page: "agent/", title: t.agent, body: t.agentSafety },
+];
 const commands = `mkdir -m 700 dorack && cd dorack
 curl -fsSLO ${repo}/releases/latest/download/compose.yaml
 docker compose run --rm init >> .env
@@ -39,8 +69,7 @@ docker compose up -d --wait`;
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>{t.title}</title>
 <meta name="description" content={t.description} />
-<link rel="alternate" hreflang="en" href="https://dorack.dev/" />
-<link rel="alternate" hreflang="ko" href="https://dorack.dev/ko/" />
+{pages.map((page) => <link rel="alternate" hreflang={page.lang} href={`https://dorack.dev${page.href}`} />)}
 <link rel="alternate" hreflang="x-default" href="https://dorack.dev/" />
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 <!-- Before the first paint. The docs share this choice. -->
@@ -58,158 +87,192 @@ docker compose up -d --wait`;
   <div class="wrap">
     <a class="logo" href="#top" aria-label={t.homeAria}>{logo.map((l) => <img {...l} alt="" width="220" height="64" />)}</a>
     <nav aria-label={t.navAria}>
-      <a href="#agent">{t.navAgent}</a>
-      <a href="#runbook">{t.navRunbook}</a>
-      <a href="#ai">{t.navAi}</a>
-      <a href="#install">{t.navInstall}</a>
+      <a href="#product">{t.navProduct}</a>
+      <a href="#integrations">{t.integrations}</a>
+      <a href="#security">{t.security}</a>
+      <a href="#install">{t.install}</a>
     </nav>
     <div class="end">
-      <a href={t.docsHref}>{t.navDocs}</a>
+      <a href={t.docsHref}>{t.navDocs}<span class="note">{here.note}</span></a>
       <a class="github" href={repo}>GitHub</a>
-      <a href={t.langSwitchHref} lang={lang === "en" ? "ko" : "en"}>{t.langSwitchLabel}</a>
-      <span class="segments" role="group" aria-label={t.themeLabel}>
-        <button type="button" data-set-theme="light" aria-label={t.themeLight} aria-pressed="false">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" /></svg>
-        </button>
-        <button type="button" data-set-theme="dark" aria-label={t.themeDark} aria-pressed="false">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z" /></svg>
-        </button>
-      </span>
+      <details class="lang">
+        <summary aria-label={`${t.langLabel}: ${here.name}`}>{here.name}</summary>
+        <ul>{pages.map((page) => <li><a href={page.href} lang={page.lang} hreflang={page.lang} aria-current={page.lang === lang ? "page" : undefined}>{page.name}</a></li>)}</ul>
+      </details>
+      <button class="theme" type="button" aria-label={t.themeLabel}>
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="M8 1.8a6.2 6.2 0 0 1 0 12.4z" fill="currentColor" /></svg>
+      </button>
     </div>
   </div>
 </header>
 
 <main id="top">
-  <div class="wrap hero">
-    <h1><span>{t.heroTitle1}</span> <span>{t.heroTitle2}</span></h1>
-    <div>
-      <p class="lede">{t.heroLede}</p>
-      <div class="cta">
-        <a class="btn main" href="#install">{t.ctaInstall}</a>
-        <a class="btn plain" href={t.docsHref}>{t.ctaDocs}</a>
-      </div>
-    </div>
-  </div>
-  <div class="stage" data-text={JSON.stringify(mapText(t))}>
+  <div class="hero play" data-text={JSON.stringify(text)}>
     <div class="wrap">
-      <div class="canvas">
-        <div class="situation">
-          <span class="segments" role="group" aria-label={t.mapAria}>
-            <button type="button" data-down="false" aria-pressed="false">{t.mapNormal}</button>
-            <button type="button" data-down="true" aria-pressed="true">{t.mapDown}</button>
-          </span>
-          <span>{t.mapHint}</span>
-        </div>
-        <div class="map wide" data-map="wide" set:html={mapHtml("wide", start, t)} />
-        <div class="map narrow" data-map="narrow" set:html={mapHtml("narrow", start, t)} />
+      <div>
+        <h1><span>{t.heroTitle1}</span> <span>{t.heroTitle2}</span></h1>
+        <p class="lede"><span>{t.heroLede1}</span> <span>{t.heroLede2}</span></p>
+        <div class="go"><a href="#install">{t.install}</a><a href={repo}>GitHub</a></div>
       </div>
-      <aside class="panel" aria-live="polite" set:html={panelHtml(start, t)} />
+      <div class="drawing">
+        <svg class="stack main" viewBox={viewBox} role="group" aria-label={t.drawingAria} set:html={drawStack(first, text)} />
+      </div>
+      <div class="numbers">
+        <dl aria-live="polite" set:html={drawNumbers(first, text)} />
+        <p>{t.drawingHint}</p>
+      </div>
     </div>
   </div>
 
-  <div class="wrap tree">
-    <section class="section" id="agent">
-      <div class="rail"><div class="marker" style={agent.style}><Fragment set:html={agent.icon} />{agent.label}</div></div>
-      <div>
-        <h2>{t.agentTitle}</h2>
-        <p class="text">{t.agentBody}</p>
-        <div class="figure pair" style={`--columns:${sum[0].width}fr ${check[0].width}fr`}>
-          <div class="frame">{sum.map((s) => <img {...s} loading="lazy" />)}</div>
-          <div class="frame">{check.map((s) => <img {...s} loading="lazy" />)}</div>
-        </div>
-        <ul class="facts">
-          <li><b>{t.agentFact1}</b>{t.agentFact1Body}</li>
-          <li><b>{t.agentFact2}</b>{t.agentFact2Body}</li>
-          <li><b>{t.agentFact3}</b>{t.agentFact3Body}</li>
-        </ul>
-      </div>
-    </section>
-    <section class="section" id="runbook">
-      <div class="rail"><div class="marker" style={runbook.style}><Fragment set:html={runbook.icon} />{runbook.label}</div></div>
-      <div>
-        <h2>{t.runbookTitle}</h2>
-        <p class="text">{t.runbookBody}</p>
-        <div class="figure frame crop">{shots("runbook", t.runbookShot).map((s) => <img {...s} loading="lazy" />)}</div>
-      </div>
-    </section>
-    <section class="section" id="ai">
-      <div class="rail"><div class="marker" style={ai.style}><Fragment set:html={ai.icon} />{ai.label}</div></div>
-      <div>
-        <h2>{t.aiTitle}</h2>
-        <p class="text">{t.aiBody}</p>
-        <div class="figure frame crop">{shots("scope", t.aiShot).map((s) => <img {...s} loading="lazy" />)}</div>
-      </div>
-    </section>
-    <section class="section" id="install">
-      <div class="rail"><div class="marker" style={install.style}><Fragment set:html={install.icon} />{install.label}</div></div>
-      <div>
-        <h2>{t.installTitle}</h2>
-        <p class="text">{t.installBody}</p>
-        <div class="command">
-          <div>Docker Compose<button type="button" data-copied={t.installCopied}>{t.installCopy}</button></div>
-          <pre tabindex="0">{commands}</pre>
-        </div>
-        <p class="text">{t.installAfterPre}<code>http://localhost:18301</code>{t.installAfterMid}<code>.env</code>{t.installAfterPost}</p>
-        <p class="text">{t.installMorePre}<a href={t.docsHref}>{t.installMoreLink}</a>{t.installMorePost}</p>
-      </div>
-    </section>
-  </div>
+  <section class="part" id="product" aria-label={t.navProduct}>
+    <div class="wrap three">
+      <div><Fragment set:html={pillars.topology} /><h2>{t.topology}</h2><p>{t.topologyBody}</p></div>
+      <div><Fragment set:html={pillars.monitoring} /><h2>{t.monitoring}</h2><p>{t.monitoringBody}</p></div>
+      <div><Fragment set:html={pillars.runbook} /><h2>{t.runbooks}</h2><p>{t.runbooksLinked}</p></div>
+    </div>
+  </section>
+
+  <section class="part band">
+    <div class="wrap">
+      <h2>{t.features}</h2>
+      <ul class="features">
+        {features.map((feature, i) => (
+          <li class:list={{ now: i === 0 }}>
+            <button type="button" aria-current={i === 0 ? "true" : undefined}>
+              <span class="title">{feature.title}</span>
+              <span class="body">{feature.body}</span>
+            </button>
+            <figure style={`--at:${feature.at}`}>{shots(feature.shot, feature.title).map((s) => <img {...s} loading="lazy" />)}</figure>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+
+  <section class="part" id="integrations">
+    <div class="wrap split">
+      <div><h2>{t.integrations}</h2><p class="sub">{t.integrationsBody}</p></div>
+      <dl class="spec">{spec.map((row) => <div><dt><a href={docs(row.page)}>{row.term}</a></dt><dd>{row.body}</dd></div>)}<div><dt>{t.missing}</dt><dd>{t.missingBody}</dd></div></dl>
+    </div>
+  </section>
+
+  <section class="part" id="security">
+    <div class="wrap">
+      <h2>{t.security}</h2>
+      <div class="grid">{security.map((item) => <div><h3><a href={docs(item.page)}>{item.title}</a></h3><p>{item.body}</p></div>)}</div>
+    </div>
+  </section>
 </main>
 
-<footer>
-  <div class="wrap">
-    <span class="logo">{logo.map((l) => <img {...l} alt="Dorack" width="220" height="64" />)}</span>
-    <a href={t.docsHref}>{t.navDocs}</a>
-    <a href={repo}>GitHub</a>
-    <a href={`${repo}/blob/main/LICENSING.md`}>{t.footLicense}</a>
-    <a href={t.langSwitchHref} lang={lang === "en" ? "ko" : "en"}>{t.langSwitchLabel}</a>
-  </div>
-</footer>
+<div class="close">
+  <section class="wrap split" id="install">
+    <div>
+      <h2>{t.install}</h2>
+      <p class="sub">{t.installBody}</p>
+      <p class="sub"><a href={t.docsHref}>{t.installDocs}{here.note}</a></p>
+    </div>
+    <div class="command">
+      <div>Docker Compose<button type="button" data-copied={t.copied}>{t.copy}</button></div>
+      <pre tabindex="0">{commands}</pre>
+    </div>
+  </section>
+  <footer class="wrap">
+    <div class="foot">
+      <span class="logo"><img src={logoDark} alt="Dorack" width="220" height="64" /></span>
+      <a href={t.docsHref}>{t.navDocs}<span class="note">{here.note}</span></a>
+      <a href={repo}>GitHub</a>
+      <a href={`${repo}/blob/main/LICENSING.md`}>{t.license}</a>
+    </div>
+  </footer>
+</div>
 
 <script>
-  import { isNode, mapHtml, panelHtml, start, type MapText } from "../lib/hero-map";
+  import { drawNumbers, drawStack, flag, isNode, neighbor, type StackText } from "../lib/stack";
 
-  const all = <T extends HTMLElement>(selector: string) => [...document.querySelectorAll<T>(selector)];
+  const find = <T extends Element>(selector: string) => document.querySelector<T>(selector)!;
   const root = document.documentElement;
 
-  const themes = all<HTMLButtonElement>("[data-set-theme]");
-  const showTheme = () => themes.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.setTheme === root.dataset.theme)));
-  for (const b of themes) b.addEventListener("click", () => {
-    root.dataset.theme = b.dataset.setTheme;
-    try { localStorage.setItem("starlight-theme", b.dataset.setTheme!); } catch {}
-    showTheme();
+  find(".theme").addEventListener("click", () => {
+    const theme = root.dataset.theme === "dark" ? "light" : "dark";
+    root.dataset.theme = theme;
+    try { localStorage.setItem("starlight-theme", theme); } catch {}
   });
-  showTheme();
 
-  const stage = document.querySelector<HTMLElement>(".stage")!;
-  const text: MapText = JSON.parse(stage.dataset.text!);
-  const panel = stage.querySelector<HTMLElement>(".panel")!;
-  const switches = all<HTMLButtonElement>("[data-down]");
-  let state = start;
-  function draw() {
-    for (const map of all("[data-map]")) map.innerHTML = mapHtml(map.dataset.map as "wide" | "narrow", state, text);
-    panel.innerHTML = panelHtml(state, text);
-    switches.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.down === String(state.down))));
+  const languages = find<HTMLDetailsElement>(".lang");
+  document.addEventListener("click", (event) => { if (!languages.contains(event.target as Node)) languages.open = false; });
+  languages.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !languages.open) return;
+    languages.open = false;
+    languages.querySelector("summary")!.focus();
+  });
+
+  // The drawing. One node is in the tab order, and the arrow keys move from there.
+  // The focus events are on the element around it: an SVG element that listens
+  // for them becomes a tab stop itself.
+  const hero = find<HTMLElement>(".hero");
+  const drawing = find<SVGSVGElement>(".main");
+  const text: StackText = JSON.parse(hero.dataset.text!);
+  const nodeAt = (target: EventTarget | null) => (target as Element | null)?.closest<SVGGElement>(".block") ?? null;
+  const block = (id: string) => drawing.querySelector<SVGGElement>(`[data-node="${id}"]`)!;
+
+  let timer: ReturnType<typeof setTimeout>;
+  const stopPlaying = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => hero.classList.remove("play"), 3200);
+  };
+  stopPlaying();
+
+  function select(id: string, focus: boolean) {
+    hero.classList.remove("play");
+    void hero.offsetWidth; // Starts the animation again.
+    hero.classList.add("play");
+    drawing.innerHTML = drawStack(id, text);
+    find(".numbers dl").innerHTML = drawNumbers(id, text);
+    if (focus) block(id).focus({ preventScroll: true });
+    stopPlaying();
   }
-  stage.addEventListener("click", (event) => {
-    const at = event.target as Element;
-    const id = at.closest<HTMLElement>("[data-node]")?.dataset.node;
-    const down = at.closest<HTMLElement>("[data-down]")?.dataset.down;
-    if (isNode(id)) {
-      state = { ...state, selected: id };
-      draw();
-      // The button that had the focus was drawn again.
-      all(`.node[data-node="${id}"]`).find((n) => n.offsetParent)?.focus({ preventScroll: true });
-    } else if (down) {
-      state = { selected: down === "true" ? "nas" : state.selected, down: down === "true" };
-      draw();
+  function peek(node: SVGGElement | null) {
+    drawing.querySelector(".peek")?.remove();
+    if (node && !node.classList.contains("cause")) drawing.insertAdjacentHTML("beforeend", flag(node.dataset.node!, "tag peek"));
+  }
+
+  drawing.addEventListener("click", (event) => {
+    const id = nodeAt(event.target)?.dataset.node;
+    if (isNode(id)) select(id, false);
+  });
+  drawing.addEventListener("keydown", (event) => {
+    const id = nodeAt(event.target)?.dataset.node;
+    if (!isNode(id)) return;
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      select(id, true);
+    } else if (event.key.startsWith("Arrow")) {
+      event.preventDefault();
+      const next = neighbor(id, event.key);
+      if (!next) return;
+      block(id).setAttribute("tabindex", "-1");
+      block(next).setAttribute("tabindex", "0");
+      block(next).focus({ preventScroll: true });
+    }
+  });
+  drawing.addEventListener("pointerover", (event) => { if (event.pointerType === "mouse") peek(nodeAt(event.target)); });
+  drawing.addEventListener("pointerout", () => peek(null));
+  drawing.parentElement!.addEventListener("focusin", (event) => { if (nodeAt(event.target)?.matches(":focus-visible")) peek(nodeAt(event.target)); });
+  drawing.parentElement!.addEventListener("focusout", () => peek(null));
+
+  const features = [...document.querySelectorAll<HTMLLIElement>(".features li")];
+  for (const feature of features) feature.querySelector("button")!.addEventListener("click", () => {
+    for (const f of features) {
+      f.classList.toggle("now", f === feature);
+      if (f === feature) f.querySelector("button")!.setAttribute("aria-current", "true");
+      else f.querySelector("button")!.removeAttribute("aria-current");
     }
   });
 
-  const copy = document.querySelector<HTMLButtonElement>("[data-copied]")!;
+  const copy = find<HTMLButtonElement>("[data-copied]");
   const label = copy.textContent;
   copy.addEventListener("click", async () => {
-    const pre = document.querySelector(".command pre")!;
+    const pre = find(".command pre");
     try {
       await navigator.clipboard.writeText(pre.textContent!);
       copy.textContent = copy.dataset.copied!;

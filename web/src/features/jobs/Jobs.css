@@ -11,11 +11,11 @@
 /* The time below a weekday or a date has the row to itself, and so has a line of cron with its choice. */
 .job-when > div:has(+ label > .nf-input--mono), .job-when > label:nth-child(3), .job-when > label:has(.nf-input--mono), .job-when > small { grid-column: 1 / -1; }
 .job-when > small:empty { display: none; }
-.job-form small, .job-signal small { color: var(--fg-3); font-size: 13px; line-height: 20px; word-break: keep-all; overflow-wrap: anywhere; }
+.job-form small, .job-signal small { color: var(--fg-3); font-size: 13px; line-height: 20px; word-break: var(--words); overflow-wrap: anywhere; }
 .job-form .job-wrong { color: var(--err); }
 .job-form .nf-input--mono { font-size: 14px; }
 
-.job-signal { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; word-break: keep-all; overflow-wrap: anywhere; }
+.job-signal { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; word-break: var(--words); overflow-wrap: anywhere; }
 .check-settings .job-signal p { color: var(--fg-2); }
 .check-settings .job-signal .agent-warning { color: var(--warn); }
 .job-signal .settings-seg { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; }

@@ -79,7 +79,7 @@ export function resolveFieldMode(mode: FieldMode | undefined, manual: unknown, c
 // container. It belongs to the one field that holds the version. What a program
 // says about itself when it is checked goes first.
 export function foundVersion(node: any, id: string, key: string): string | undefined {
-  const def = SOFTWARE[id]?.entries.find(e => !isWidget(e) && e.label === "version" && e.key === key);
+  const def = SOFTWARE[id]?.entries.find(e => !isWidget(e) && e.label === "Version" && e.key === key);
   const observed = node?.meta?.observed;
   return def && ((programApi(id) && observed?.software?.[id]?.[key]) ?? observed?.versions?.[id]);
 }
@@ -128,92 +128,92 @@ export function fillsItself(node: any, def: FieldDef, swId?: string): boolean {
 // hidden until populated.
 export const TYPE_DETAIL: Record<string, DetailEntry[]> = {
   host: [
-    { key: "role", label: "role", source: "manual", hint: "host.role" },
-    { key: "hostname", label: "hostname", source: "manual", agent: true, hint: "host.hostname" },
+    { key: "role", label: "Role", source: "manual", hint: "host.role" },
+    { key: "hostname", label: "Hostname", source: "manual", agent: true, hint: "host.hostname" },
     { key: "ip", label: "IP", source: "manual", agent: true, hint: "any.ip" },
-    { key: "vendor", label: "vendor", source: "manual", hint: "host.vendor" },
+    { key: "vendor", label: "Vendor", source: "manual", hint: "host.vendor" },
     { key: "gpu", label: "GPU", source: "manual", agent: "maybe", hint: "any.gpu" },
     { key: "vram", label: "VRAM", source: "manual", agent: "maybe", hint: "any.vram" },
     // host-axis identity + metrics, from the agent or node_exporter.
     // Deliberately NOT sourced from "proxmox" — proxmox is a software, and
     // host info must survive swapping software in and out.
     { key: "os", label: "OS", source: "system", hint: "host.os" },
-    { key: "kernel", label: "kernel", source: "system", hint: "host.kernel" },
-    { key: "uptime", label: "uptime", source: "system", hint: "any.uptime" },
+    { key: "kernel", label: "Kernel", source: "system", hint: "host.kernel" },
+    { key: "uptime", label: "Uptime", source: "system", hint: "any.uptime" },
     { widget: "gauges", header: "nd.widget.resources", source: "system", metrics: ["cpu", "mem", "disk"] },
   ],
   vm: [
-    { key: "role", label: "role", source: "manual", hint: "vm.role" },
+    { key: "role", label: "Role", source: "manual", hint: "vm.role" },
     { key: "vmId", label: "VMID", source: "manual", hint: "vm.vmId" },
     { key: "ip", label: "IP", source: "manual", agent: true, hint: "any.ip" },
-    { key: "k8s_version", label: "k8s version", source: "manual", hint: "vm.k8s_version" },
-    { key: "pool", label: "pool", source: "manual", hint: "vm.pool" },
+    { key: "k8s_version", label: "K8s version", source: "manual", hint: "vm.k8s_version" },
+    { key: "pool", label: "Pool", source: "manual", hint: "vm.pool" },
     // The agent, or a node_exporter running INSIDE the guest, fills these. Only
     // the agent knows vcpu and mac. Nothing asks the host for guest_os.
     { key: "os", label: "OS", source: "system", hint: "vm.os" },
-    { key: "kernel", label: "kernel", source: "system", hint: "vm.kernel" },
-    { key: "guest_os", label: "guest OS", source: "manual", hint: "vm.guest_os" },
+    { key: "kernel", label: "Kernel", source: "system", hint: "vm.kernel" },
+    { key: "guest_os", label: "Guest OS", source: "manual", hint: "vm.guest_os" },
     { key: "vcpu", label: "vCPU", source: "system", hint: "any.vcpu" },
     { key: "gpu", label: "GPU", source: "manual", agent: "maybe", hint: "any.gpu" },
     { key: "vram", label: "VRAM", source: "manual", agent: "maybe", hint: "any.vram" },
-    { key: "uptime", label: "uptime", source: "system", hint: "any.uptime" },
+    { key: "uptime", label: "Uptime", source: "system", hint: "any.uptime" },
     { key: "mac", label: "MAC", source: "system", hint: "vm.mac" },
     { widget: "gauges", header: "nd.widget.resources", source: "system", metrics: ["cpu", "mem", "disk"] },
   ],
   container: [
-    { key: "role", label: "role", source: "manual", hint: "container.role" },
+    { key: "role", label: "Role", source: "manual", hint: "container.role" },
     { key: "ctId", label: "CTID", source: "manual", hint: "container.ctId" },
     { key: "ip", label: "IP", source: "manual", agent: true, hint: "any.ip" },
-    { key: "port", label: "port", source: "manual", hint: "container.port" },
-    { key: "image", label: "image", source: "system", hint: "container.image" },
+    { key: "port", label: "Port", source: "manual", hint: "container.port" },
+    { key: "image", label: "Image", source: "system", hint: "container.image" },
     { key: "os", label: "OS", source: "system", hint: "container.os" },
-    { key: "kernel", label: "kernel", source: "system", hint: "container.kernel" },
+    { key: "kernel", label: "Kernel", source: "system", hint: "container.kernel" },
     { key: "vcpu", label: "vCPU", source: "system", hint: "any.vcpu" },
     { key: "gpu", label: "GPU", source: "manual", agent: "maybe", hint: "any.gpu" },
     { key: "vram", label: "VRAM", source: "manual", agent: "maybe", hint: "any.vram" },
-    { key: "uptime", label: "uptime", source: "system", hint: "any.uptime" },
+    { key: "uptime", label: "Uptime", source: "system", hint: "any.uptime" },
     { widget: "gauges", header: "nd.widget.resources", source: "system", metrics: ["cpu", "mem", "disk"] },
   ],
   k8s_namespace: [
-    { key: "apps", label: "apps", source: "k8s", hint: "k8s_namespace.apps" },
-    { key: "certs", label: "certs", source: "k8s", hint: "k8s_namespace.certs" },
+    { key: "apps", label: "Apps", source: "k8s", hint: "k8s_namespace.apps" },
+    { key: "certs", label: "Certs", source: "k8s", hint: "k8s_namespace.certs" },
     { key: "lb_ip", label: "LB IP", source: "k8s", hint: "k8s_namespace.lb_ip" },
     { widget: "countGrid", header: "nd.widget.workloads", source: "k8s" },
     { widget: "gauges", header: "nd.widget.requests", source: "prom", metrics: ["cpu_req", "mem_req"] },
     { widget: "workloadList", header: "nd.widget.pods", source: "k8s" },
   ],
   router: [
-    { key: "vendor", label: "vendor", source: "manual", hint: "router.vendor" },
-    { key: "model", label: "model", source: "manual", hint: "router.model" },
+    { key: "vendor", label: "Vendor", source: "manual", hint: "router.vendor" },
+    { key: "model", label: "Model", source: "manual", hint: "router.model" },
     { key: "ip", label: "IP", source: "manual", hint: "router.ip" },
     { key: "lanCidr", label: "LAN CIDR", source: "manual", hint: "router.lanCidr" },
-    { key: "features", label: "features", source: "manual", hint: "router.features" },
-    { key: "version", label: "firmware", source: "manual", hint: "router.version" },
+    { key: "features", label: "Features", source: "manual", hint: "router.features" },
+    { key: "version", label: "Firmware", source: "manual", hint: "router.version" },
     { key: "wan_ip", label: "WAN IP", source: "manual", hint: "router.wan_ip" },
-    { key: "uptime", label: "uptime", source: "router", hint: "any.uptime" },
+    { key: "uptime", label: "Uptime", source: "router", hint: "any.uptime" },
   ],
   k8s_cluster: [
-    { key: "distribution", label: "distribution", source: "manual", hint: "k8s_cluster.distribution" },
+    { key: "distribution", label: "Distribution", source: "manual", hint: "k8s_cluster.distribution" },
     { key: "cni", label: "CNI", source: "manual", hint: "k8s_cluster.cni" },
-    { key: "podCidr", label: "pod CIDR", source: "manual", hint: "k8s_cluster.podCidr" },
-    { key: "serviceCidr", label: "service CIDR", source: "manual", hint: "k8s_cluster.serviceCidr" },
-    { key: "version", label: "version", source: "k8s", hint: "k8s_cluster.version" },
-    { key: "nodes", label: "nodes", source: "k8s", hint: "k8s_cluster.nodes" },
+    { key: "podCidr", label: "Pod CIDR", source: "manual", hint: "k8s_cluster.podCidr" },
+    { key: "serviceCidr", label: "Service CIDR", source: "manual", hint: "k8s_cluster.serviceCidr" },
+    { key: "version", label: "Version", source: "k8s", hint: "k8s_cluster.version" },
+    { key: "nodes", label: "Nodes", source: "k8s", hint: "k8s_cluster.nodes" },
     { widget: "countGrid", header: "nd.widget.workloads", source: "k8s" },
   ],
   k8s_service: [
-    { key: "svc_type", label: "type", source: "k8s", hint: "k8s_service.svc_type" },
-    { key: "clusterIP", label: "cluster IP", source: "k8s", hint: "k8s_service.clusterIP" },
-    { key: "ports", label: "ports", source: "k8s", hint: "k8s_service.ports" },
-    { key: "selector", label: "selector", source: "k8s", hint: "k8s_service.selector" },
-    { key: "endpoints", label: "endpoints", source: "k8s", hint: "k8s_service.endpoints" },
+    { key: "svc_type", label: "Type", source: "k8s", hint: "k8s_service.svc_type" },
+    { key: "clusterIP", label: "Cluster IP", source: "k8s", hint: "k8s_service.clusterIP" },
+    { key: "ports", label: "Ports", source: "k8s", hint: "k8s_service.ports" },
+    { key: "selector", label: "Selector", source: "k8s", hint: "k8s_service.selector" },
+    { key: "endpoints", label: "Endpoints", source: "k8s", hint: "k8s_service.endpoints" },
   ],
   k8s_pvc: [
-    { key: "storageClass", label: "storage class", source: "k8s", hint: "k8s_pvc.storageClass" },
-    { key: "capacity", label: "capacity", source: "k8s", hint: "k8s_pvc.capacity" },
-    { key: "accessMode", label: "access mode", source: "k8s", hint: "k8s_pvc.accessMode" },
-    { key: "volumeName", label: "volume", source: "k8s", hint: "k8s_pvc.volumeName" },
-    { key: "phase", label: "phase", source: "k8s", hint: "k8s_pvc.phase" },
+    { key: "storageClass", label: "Storage class", source: "k8s", hint: "k8s_pvc.storageClass" },
+    { key: "capacity", label: "Capacity", source: "k8s", hint: "k8s_pvc.capacity" },
+    { key: "accessMode", label: "Access mode", source: "k8s", hint: "k8s_pvc.accessMode" },
+    { key: "volumeName", label: "Volume", source: "k8s", hint: "k8s_pvc.volumeName" },
+    { key: "phase", label: "Phase", source: "k8s", hint: "k8s_pvc.phase" },
     { widget: "gauges", header: "nd.widget.requests", source: "prom", metrics: ["disk"] },
   ],
   // A CronJob is not a Service. The k8s_service bundle — clusterIP, ports,
@@ -227,12 +227,12 @@ export const TYPE_DETAIL: Record<string, DetailEntry[]> = {
   // misses an hourly one. This is the first type that is shown and not
   // judged, and `lastStatus` is reported, not graded.
   k8s_cronjob: [
-    { key: "schedule", label: "schedule", source: "k8s", hint: "k8s_cronjob.schedule" },
-    { key: "lastScheduleTime", label: "last run", source: "k8s", hint: "k8s_cronjob.lastScheduleTime" },
-    { key: "lastSuccessfulTime", label: "last success", source: "k8s", hint: "k8s_cronjob.lastSuccessfulTime" },
-    { key: "lastStatus", label: "last status", source: "k8s", hint: "k8s_cronjob.lastStatus" },
-    { key: "suspend", label: "suspended", source: "k8s", hint: "k8s_cronjob.suspend" },
-    { key: "target", label: "target", source: "manual", hint: "k8s_cronjob.target" },
+    { key: "schedule", label: "Schedule", source: "k8s", hint: "k8s_cronjob.schedule" },
+    { key: "lastScheduleTime", label: "Last run", source: "k8s", hint: "k8s_cronjob.lastScheduleTime" },
+    { key: "lastSuccessfulTime", label: "Last success", source: "k8s", hint: "k8s_cronjob.lastSuccessfulTime" },
+    { key: "lastStatus", label: "Last status", source: "k8s", hint: "k8s_cronjob.lastStatus" },
+    { key: "suspend", label: "Suspended", source: "k8s", hint: "k8s_cronjob.suspend" },
+    { key: "target", label: "Target", source: "manual", hint: "k8s_cronjob.target" },
   ],
   // A database an operator runs as one unit: several instances, their disks and
   // their Services. Named for what it is, not for the operator, so that another
@@ -242,15 +242,15 @@ export const TYPE_DETAIL: Record<string, DetailEntry[]> = {
   // The backup rows are only there when the operator does the backups. See
   // api/src/health/adapters/cnpg.ts for why that matters.
   k8s_database: [
-    { key: "engine", label: "engine", named: true, source: "k8s", hint: "k8s_database.engine" },
-    { key: "operator", label: "operator", named: true, source: "k8s", hint: "k8s_database.operator" },
-    { key: "instances", label: "instances", named: true, source: "k8s", hint: "k8s_database.instances" },
-    { key: "primary", label: "primary", named: true, source: "k8s", hint: "k8s_database.primary" },
-    { key: "storage", label: "storage", named: true, source: "k8s", hint: "k8s_database.storage" },
-    { key: "backup", label: "backup", named: true, source: "k8s", hint: "k8s_database.backup",
+    { key: "engine", label: "Engine", named: true, source: "k8s", hint: "k8s_database.engine" },
+    { key: "operator", label: "Operator", named: true, source: "k8s", hint: "k8s_database.operator" },
+    { key: "instances", label: "Instances", named: true, source: "k8s", hint: "k8s_database.instances" },
+    { key: "primary", label: "Primary", named: true, source: "k8s", hint: "k8s_database.primary" },
+    { key: "storage", label: "Storage", named: true, source: "k8s", hint: "k8s_database.storage" },
+    { key: "backup", label: "Backup", named: true, source: "k8s", hint: "k8s_database.backup",
       values: { "Barman Cloud plugin": "barmanPlugin", "Built-in Barman Cloud": "barmanBuiltin", "Volume snapshot": "snapshot" } },
-    { key: "lastBackup", label: "last backup", named: true, source: "k8s", time: true, hint: "k8s_database.lastBackup", values: { "none yet": "noneYet" } },
-    { key: "failedBackup", label: "failed backup", named: true, source: "k8s", time: true, hint: "k8s_database.failedBackup" },
+    { key: "lastBackup", label: "Last backup", named: true, source: "k8s", time: true, hint: "k8s_database.lastBackup", values: { "none yet": "noneYet" } },
+    { key: "failedBackup", label: "Failed backup", named: true, source: "k8s", time: true, hint: "k8s_database.failedBackup" },
     { key: "archiving", label: "WAL archiving", named: true, source: "k8s", hint: "k8s_database.archiving",
       values: { working: "working", failing: "failing", "not started": "notStarted" } },
   ],
@@ -263,27 +263,27 @@ export const TYPE_DETAIL: Record<string, DetailEntry[]> = {
   // deploy and fix is ours; the platform under it is not. The line is whether
   // we can change it, not where it runs.
   external_service: [
-    { key: "provider", label: "provider", source: "manual", hint: "external_service.provider" },
-    { key: "scope", label: "scope", source: "manual", hint: "external_service.scope" },
-    { key: "endpoint", label: "endpoint", source: "manual", hint: "external_service.endpoint" },
-    { key: "account", label: "account", source: "manual", hint: "external_service.account" },
-    { key: "support", label: "support", source: "manual", hint: "external_service.support" },
+    { key: "provider", label: "Provider", source: "manual", hint: "external_service.provider" },
+    { key: "scope", label: "Scope", source: "manual", hint: "external_service.scope" },
+    { key: "endpoint", label: "Endpoint", source: "manual", hint: "external_service.endpoint" },
+    { key: "account", label: "Account", source: "manual", hint: "external_service.account" },
+    { key: "support", label: "Support", source: "manual", hint: "external_service.support" },
   ],
   // Ours, deployed by us, running on somebody else's platform — a Cloudflare
   // Worker, a managed function. Kept apart from external_service because the
   // distinction that matters in an incident is whether we can fix it, and
   // these have a version and a deploy that answer to us.
   hosted_app: [
-    { key: "platform", label: "platform", source: "manual", hint: "hosted_app.platform" },
+    { key: "platform", label: "Platform", source: "manual", hint: "hosted_app.platform" },
     { key: "url", label: "URL", source: "manual", hint: "hosted_app.url" },
-    { key: "repo", label: "repo", source: "manual", hint: "hosted_app.repo" },
-    { key: "deployedVersion", label: "version", source: "manual", hint: "hosted_app.deployedVersion" },
+    { key: "repo", label: "Repo", source: "manual", hint: "hosted_app.repo" },
+    { key: "deployedVersion", label: "Version", source: "manual", hint: "hosted_app.deployedVersion" },
   ],
   share: [
-    { key: "protocol", label: "protocol", source: "manual", hint: "share.protocol" },
-    { key: "size", label: "size", source: "manual", hint: "share.size" },
-    { key: "export", label: "export", source: "manual", hint: "share.export" },
-    { key: "path", label: "path", source: "manual", hint: "share.path" },
+    { key: "protocol", label: "Protocol", source: "manual", hint: "share.protocol" },
+    { key: "size", label: "Size", source: "manual", hint: "share.size" },
+    { key: "export", label: "Export", source: "manual", hint: "share.export" },
+    { key: "path", label: "Path", source: "manual", hint: "share.path" },
     { widget: "gauges", header: "nd.widget.requests", source: "proxmox", metrics: ["disk"] },
   ],
 };
@@ -338,10 +338,10 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
     probe: "tcp",
     allowedProbeTypes: ["tcp", "postgresql"],
     entries: [
-      { key: "pgVersion", label: "version", source: "postgresql", selectable: true, hint: "postgresql.pgVersion" },
-      { key: "pgDatabase", label: "database", source: "postgresql", selectable: true, hint: "postgresql.pgDatabase" },
+      { key: "pgVersion", label: "Version", source: "postgresql", selectable: true, hint: "postgresql.pgVersion" },
+      { key: "pgDatabase", label: "Database", source: "postgresql", selectable: true, hint: "postgresql.pgDatabase" },
       { key: "dbSize", label: "DB size", source: "postgresql", selectable: true, hint: "postgresql.dbSize" },
-      { key: "connections", label: "connections", source: "postgresql", selectable: true, hint: "postgresql.connections" },
+      { key: "connections", label: "Connections", source: "postgresql", selectable: true, hint: "postgresql.connections" },
     ],
   },
   jellyfin: {
@@ -352,8 +352,8 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
     probe: "http",
     allowedProbeTypes: ["http", "tcp"],
     entries: [
-      { key: "jellyfinVersion", label: "version", source: "manual" },
-      { key: "activeStreams", label: "active streams", source: "prom", hint: "jellyfin.activeStreams" },
+      { key: "jellyfinVersion", label: "Version", source: "manual" },
+      { key: "activeStreams", label: "Active streams", source: "prom", hint: "jellyfin.activeStreams" },
     ],
   },
   adguard: {
@@ -364,9 +364,9 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
     probe: "tcp",
     allowedProbeTypes: ["tcp", "http"],
     entries: [
-      { key: "adguardVersion", label: "version", source: "manual" },
+      { key: "adguardVersion", label: "Version", source: "manual" },
       { key: "dnsQueries", label: "DNS queries (24h)", source: "prom", hint: "adguard.dnsQueries" },
-      { key: "blockedPct", label: "blocked %", source: "prom", hint: "adguard.blockedPct" },
+      { key: "blockedPct", label: "Blocked %", source: "prom", hint: "adguard.blockedPct" },
     ],
   },
   traefik: {
@@ -377,9 +377,9 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
     probe: "http",
     allowedProbeTypes: ["http", "tcp"],
     entries: [
-      { key: "traefikVersion", label: "version", source: "manual" },
-      { key: "routers", label: "routers", source: "manual", hint: "traefik.routers" },
-      { key: "services", label: "services", source: "manual", hint: "traefik.services" },
+      { key: "traefikVersion", label: "Version", source: "manual" },
+      { key: "routers", label: "Routers", source: "manual", hint: "traefik.routers" },
+      { key: "services", label: "Services", source: "manual", hint: "traefik.services" },
     ],
   },
   nginx: {
@@ -390,8 +390,8 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
     probe: "http",
     allowedProbeTypes: ["http", "tcp"],
     entries: [
-      { key: "nginxVersion", label: "version", source: "manual" },
-      { key: "workers", label: "workers", source: "manual", hint: "nginx.workers" },
+      { key: "nginxVersion", label: "Version", source: "manual" },
+      { key: "workers", label: "Workers", source: "manual", hint: "nginx.workers" },
     ],
   },
   grafana: {
@@ -402,9 +402,9 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
     probe: "http",
     allowedProbeTypes: ["http", "tcp"],
     entries: [
-      { key: "grafanaVersion", label: "version", source: "manual" },
-      { key: "dashboards", label: "dashboards", source: "manual", hint: "grafana.dashboards" },
-      { key: "datasources", label: "datasources", source: "manual", hint: "grafana.datasources" },
+      { key: "grafanaVersion", label: "Version", source: "manual" },
+      { key: "dashboards", label: "Dashboards", source: "manual", hint: "grafana.dashboards" },
+      { key: "datasources", label: "Datasources", source: "manual", hint: "grafana.datasources" },
     ],
   },
   prometheus: {
@@ -415,9 +415,9 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
     probe: "http",
     allowedProbeTypes: ["http", "tcp"],
     entries: [
-      { key: "promVersion", label: "version", source: "manual" },
-      { key: "retention", label: "retention", source: "manual", hint: "prometheus.retention" },
-      { key: "targets", label: "targets", source: "manual", hint: "prometheus.targets" },
+      { key: "promVersion", label: "Version", source: "manual" },
+      { key: "retention", label: "Retention", source: "manual", hint: "prometheus.retention" },
+      { key: "targets", label: "Targets", source: "manual", hint: "prometheus.targets" },
     ],
   },
   containerd: {
@@ -428,9 +428,9 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
     probe: "tcp",
     allowedProbeTypes: ["tcp"],
     entries: [
-      { key: "containerdVersion", label: "version", source: "manual" },
-      { key: "socket", label: "socket", source: "manual", hint: "containerd.socket" },
-      { key: "cgroupDriver", label: "cgroup driver", source: "manual", hint: "containerd.cgroupDriver" },
+      { key: "containerdVersion", label: "Version", source: "manual" },
+      { key: "socket", label: "Socket", source: "manual", hint: "containerd.socket" },
+      { key: "cgroupDriver", label: "Cgroup driver", source: "manual", hint: "containerd.cgroupDriver" },
     ],
   },
   kubelet: {
@@ -441,9 +441,9 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
     probe: "http",
     allowedProbeTypes: ["http", "tcp"],
     entries: [
-      { key: "kubeletVersion", label: "version", source: "manual" },
-      { key: "healthzPort", label: "healthz port", source: "manual", hint: "kubelet.healthzPort" },
-      { key: "nodeName", label: "registers as", source: "manual", hint: "kubelet.nodeName" },
+      { key: "kubeletVersion", label: "Version", source: "manual" },
+      { key: "healthzPort", label: "Healthz port", source: "manual", hint: "kubelet.healthzPort" },
+      { key: "nodeName", label: "Registers as", source: "manual", hint: "kubelet.nodeName" },
     ],
   },
   cnpg: {
@@ -454,9 +454,9 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
     probe: "http",
     allowedProbeTypes: ["http", "tcp"],
     entries: [
-      { key: "cnpgVersion", label: "version", source: "manual" },
-      { key: "clusters", label: "clusters", source: "manual", hint: "cnpg.clusters" },
-      { key: "backupTarget", label: "backup target", source: "manual", hint: "cnpg.backupTarget" },
+      { key: "cnpgVersion", label: "Version", source: "manual" },
+      { key: "clusters", label: "Clusters", source: "manual", hint: "cnpg.clusters" },
+      { key: "backupTarget", label: "Backup target", source: "manual", hint: "cnpg.backupTarget" },
     ],
   },
   "claude-rc": {
@@ -467,8 +467,8 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
     probe: "tcp",
     allowedProbeTypes: ["tcp"],
     entries: [
-      { key: "rcVersion", label: "version", source: "manual" },
-      { key: "workdir", label: "workdir", source: "manual", hint: "claude-rc.workdir" },
+      { key: "rcVersion", label: "Version", source: "manual" },
+      { key: "workdir", label: "Workdir", source: "manual", hint: "claude-rc.workdir" },
     ],
   },
   argocd: {
@@ -479,8 +479,8 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
     probe: "http",
     allowedProbeTypes: ["http", "tcp"],
     entries: [
-      { key: "argoVersion", label: "version", source: "manual" },
-      { key: "apps", label: "applications", source: "manual", hint: "argocd.apps" },
+      { key: "argoVersion", label: "Version", source: "manual" },
+      { key: "apps", label: "Applications", source: "manual", hint: "argocd.apps" },
     ],
   },
   docker: {
@@ -491,9 +491,9 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
     probe: "tcp",
     allowedProbeTypes: ["tcp", "http"],
     entries: [
-      { key: "dockerVersion", label: "version", source: "manual" },
-      { key: "containers", label: "containers", source: "manual", hint: "docker.containers" },
-      { key: "images", label: "images", source: "manual", hint: "docker.images" },
+      { key: "dockerVersion", label: "Version", source: "manual" },
+      { key: "containers", label: "Containers", source: "manual", hint: "docker.containers" },
+      { key: "images", label: "Images", source: "manual", hint: "docker.images" },
     ],
   },
   redis: {
@@ -504,9 +504,9 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
     probe: "tcp",
     allowedProbeTypes: ["tcp"],
     entries: [
-      { key: "redisVersion", label: "version", source: "manual" },
-      { key: "memoryUsed", label: "memory used", source: "manual", hint: "redis.memoryUsed" },
-      { key: "clients", label: "clients", source: "manual", hint: "redis.clients" },
+      { key: "redisVersion", label: "Version", source: "manual" },
+      { key: "memoryUsed", label: "Memory used", source: "manual", hint: "redis.memoryUsed" },
+      { key: "clients", label: "Clients", source: "manual", hint: "redis.clients" },
     ],
   },
   nextcloud: {
@@ -517,9 +517,9 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
     probe: "http",
     allowedProbeTypes: ["http", "tcp"],
     entries: [
-      { key: "nextcloudVersion", label: "version", source: "manual" },
-      { key: "users", label: "users", source: "manual", hint: "nextcloud.users" },
-      { key: "storageUsed", label: "storage used", source: "manual", hint: "nextcloud.storageUsed" },
+      { key: "nextcloudVersion", label: "Version", source: "manual" },
+      { key: "users", label: "Users", source: "manual", hint: "nextcloud.users" },
+      { key: "storageUsed", label: "Storage used", source: "manual", hint: "nextcloud.storageUsed" },
     ],
   },
   homeassistant: {
@@ -530,9 +530,9 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
     probe: "http",
     allowedProbeTypes: ["http", "tcp"],
     entries: [
-      { key: "haVersion", label: "version", source: "manual" },
-      { key: "integrations", label: "integrations", source: "manual", hint: "homeassistant.integrations" },
-      { key: "devices", label: "devices", source: "manual", hint: "homeassistant.devices" },
+      { key: "haVersion", label: "Version", source: "manual" },
+      { key: "integrations", label: "Integrations", source: "manual", hint: "homeassistant.integrations" },
+      { key: "devices", label: "Devices", source: "manual", hint: "homeassistant.devices" },
     ],
   },
   ollama: {
@@ -543,7 +543,7 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
     probe: "ollama",
     allowedProbeTypes: ["ollama", "http", "tcp"],
     entries: [
-      { key: "ollamaVersion", label: "version", source: "manual" },
+      { key: "ollamaVersion", label: "Version", source: "manual" },
     ],
   },
   magnitude: {
@@ -554,8 +554,8 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
     probe: "magnitude",
     allowedProbeTypes: ["magnitude", "http", "tcp"],
     entries: [
-      { key: "magnitudeVersion", label: "version", source: "manual" },
-      { key: "magnitudeModel", label: "model", source: "manual", hint: "any.model" },
+      { key: "magnitudeVersion", label: "Version", source: "manual" },
+      { key: "magnitudeModel", label: "Model", source: "manual", hint: "any.model" },
     ],
   },
   strata: {
@@ -566,8 +566,8 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
     probe: "strata",
     allowedProbeTypes: ["strata", "http", "tcp"],
     entries: [
-      { key: "strataVersion", label: "version", source: "manual" },
-      { key: "strataModel", label: "model", source: "manual", hint: "any.model" },
+      { key: "strataVersion", label: "Version", source: "manual" },
+      { key: "strataModel", label: "Model", source: "manual", hint: "any.model" },
     ],
   },
   vllm: {
@@ -578,8 +578,8 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
     probe: "vllm",
     allowedProbeTypes: ["vllm", "http", "tcp"],
     entries: [
-      { key: "vllmVersion", label: "version", source: "manual" },
-      { key: "vllmModel", label: "model", source: "manual", hint: "any.model" },
+      { key: "vllmVersion", label: "Version", source: "manual" },
+      { key: "vllmModel", label: "Model", source: "manual", hint: "any.model" },
     ],
   },
   llamacpp: {
@@ -590,8 +590,8 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
     probe: "llamacpp",
     allowedProbeTypes: ["llamacpp", "http", "tcp"],
     entries: [
-      { key: "llamacppVersion", label: "version", source: "manual" },
-      { key: "llamacppModel", label: "model", source: "manual", hint: "any.model" },
+      { key: "llamacppVersion", label: "Version", source: "manual" },
+      { key: "llamacppModel", label: "Model", source: "manual", hint: "any.model" },
     ],
   },
   litellm: {
@@ -602,7 +602,7 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
     probe: "litellm",
     allowedProbeTypes: ["litellm", "http", "tcp"],
     entries: [
-      { key: "litellmVersion", label: "version", source: "manual" },
+      { key: "litellmVersion", label: "Version", source: "manual" },
     ],
   },
   openwebui: {
@@ -613,7 +613,7 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
     probe: "openwebui",
     allowedProbeTypes: ["openwebui", "http", "tcp"],
     entries: [
-      { key: "openwebuiVersion", label: "version", source: "manual" },
+      { key: "openwebuiVersion", label: "Version", source: "manual" },
     ],
   },
   comfyui: {
@@ -624,7 +624,7 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
     probe: "comfyui",
     allowedProbeTypes: ["comfyui", "http", "tcp"],
     entries: [
-      { key: "comfyuiVersion", label: "version", source: "manual" },
+      { key: "comfyuiVersion", label: "Version", source: "manual" },
     ],
   },
   qdrant: {
@@ -635,7 +635,7 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
     probe: "qdrant",
     allowedProbeTypes: ["qdrant", "http", "tcp"],
     entries: [
-      { key: "qdrantVersion", label: "version", source: "manual" },
+      { key: "qdrantVersion", label: "Version", source: "manual" },
     ],
   },
   langfuse: {
@@ -646,7 +646,7 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
     probe: "langfuse",
     allowedProbeTypes: ["langfuse", "http", "tcp"],
     entries: [
-      { key: "langfuseVersion", label: "version", source: "manual" },
+      { key: "langfuseVersion", label: "Version", source: "manual" },
     ],
   },
   n8n: {
@@ -657,7 +657,7 @@ export const SOFTWARE: Record<string, SoftwareTemplate> = {
     probe: "n8n",
     allowedProbeTypes: ["n8n", "http", "tcp"],
     entries: [
-      { key: "n8nVersion", label: "version", source: "manual" },
+      { key: "n8nVersion", label: "Version", source: "manual" },
     ],
   },
 };

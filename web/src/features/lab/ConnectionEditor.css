@@ -29,7 +29,7 @@
 .cx-editor .cx-footer .nf-btn--primary:hover:not(:disabled), .sheet .cx-list .nd-link-action:hover:not(:disabled) {
   background: var(--primary); color: var(--on-primary);
 }
-.cx-editor p { color: var(--fg-2); margin: 16px 0 0; font-size: 13px; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; }
+.cx-editor p { color: var(--fg-2); margin: 16px 0 0; font-size: 13px; line-height: 1.6; word-break: var(--words); overflow-wrap: anywhere; }
 .cx-editor .cx-warning, .cx-loss div > small { color: var(--warn); background: color-mix(in oklab,var(--warn) 10%,transparent); padding: 10px; border-radius: var(--radius-sm); }
 .cx-editor p[role=alert] { color: var(--err); margin: 8px 0; }
 .cx-footer { justify-content: end; padding: 14px var(--inset); border-top: 1px solid var(--border);

@@ -1,11 +1,13 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { gap } from "@/i18n/units";
 import { fetchUsage, type UsageHistory, type UsageSeries } from "@/lib/data-source/api";
 import { DismissOnBack } from "@/lib/DismissOnBack";
 import { RANGES, type Range } from "../../../../api/src/usage/samples";
 import { axisTicks, momentAt, placeLabels, seriesId, stretches, type Moment } from "./usage-view";
 import { diskName } from "../monitoring/Disks";
+import { useSizes } from "../monitoring/parts";
 import "./Usage.css";
 
 export const useUsage = (uid: string, range: Range, on: boolean) => useQuery({
@@ -120,7 +122,7 @@ export function UsageDialog({ uid, name, first, onClose }: { uid: string; name: 
             <span><i className="usage-key-line" />{t("usage.mean")}</span>
             <span><i className="usage-key-peak" />{t("usage.max")}</span>
             {(["silent", "maintenance", "away"] as const).filter(has).map(kind =>
-              <span key={kind}><i className={"usage-key-" + kind} />{t(`usage.marks.${kind}`)}{kind === "away" && " " + t("usage.awayWhy")}</span>)}
+              <span key={kind}><i className={"usage-key-" + kind} />{t(`usage.marks.${kind}`)}{kind === "away" && gap(i18n.language) + t("usage.awayWhy")}</span>)}
           </div>
           {data.since !== null && data.since > data.from + data.apart && <p className="usage-since">{t("usage.since", { time: day.format(data.since) })}</p>}
         </>}
@@ -145,7 +147,7 @@ function Charts({ data, first, stale }: { data: UsageHistory; first?: string; st
   const disks = data.series.filter(one => one.key === "disk").length > 1;
   const nameOf = (one: UsageSeries) => t(`usage.names.${one.key}`) + (several && one.gpu ? " " + one.gpu : "") + (disks && one.path ? " " + diskName({ path: one.path, label: one.label }) : "");
   const happened = ({ mark, cause, boots }: Moment) => [mark && t(`usage.marks.${mark}`), cause && t(`usage.causes.${cause}`), ...boots.map(at => t("usage.booted", { time: clock.format(at) }))].filter(Boolean).join(" · ");
-  const percent = (value: number | null | undefined) => value === null || value === undefined ? "–" : Math.round(value) + "%";
+  const { amount } = useSizes(), percent = (value: number | null | undefined) => value === null || value === undefined ? "–" : Math.round(value) + "%";
 
   // Open at the chart that was pressed.
   useEffect(() => {
@@ -179,7 +181,7 @@ function Charts({ data, first, stale }: { data: UsageHistory; first?: string; st
       const index = moment ? moment.index : data.to - (data.at.at(-1) ?? 0) <= data.apart ? data.at.length - 1 : null;
       const mean = one && index !== null ? one.mean[index] : null, max = one && moment && index !== null ? one.max?.[index] : null;
       const total = one && index !== null ? one.total?.[index] : null;
-      const sub = one && [mean !== null && total && amount(mean, total), max !== null && max !== undefined && t("usage.peak", { value: Math.round(max) }), !moment && one.goneSince && t("monitoring.disks.gone", { date: day.format(one.goneSince) })].filter(Boolean).join(" · ");
+      const sub = one && [amount(mean, total), max !== null && max !== undefined && t("usage.peak", { value: Math.round(max) }), !moment && one.goneSince && t("monitoring.disks.gone", { date: day.format(one.goneSince) })].filter(Boolean).join(" · ");
       const bottom = !one || i === last;
       return <div className="usage-chart" key={one ? seriesId(one) : "none"} data-series={one && seriesId(one)}>
         {one && <div className="usage-top"><b>{nameOf(one)}</b><span>{sub}</span><strong>{percent(mean)}</strong></div>}
@@ -199,9 +201,4 @@ function Charts({ data, first, stale }: { data: UsageHistory; first?: string; st
       </div>;
     })}
   </div>;
-}
-
-function amount(percent: number, total: number) {
-  const [size, unit] = total >= 1000 ? [total / 1024, "TB"] : [total, "GB"];
-  return `${(percent / 100 * size).toFixed(1)} / ${size.toFixed(1)} ${unit}`;
 }

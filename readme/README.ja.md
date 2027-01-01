@@ -7,10 +7,10 @@
 
 # インフラを1枚の図に
 
-Dorackは、サーバー、仮想マシン、Kubernetes、アプリの状態とつながり、手順書をまとめて管理します。<br>
+Dorackは、サーバー、仮想マシン、Kubernetes、アプリの状態とつながり、ランブックをまとめて管理します。<br>
 自分のサーバーに入れて使うオープンソースです。
 
-[**インストール**](#インストール) · [ドキュメント（英語）](https://dorack.dev/docs/) · [dorack.dev](https://dorack.dev) · [リリース](https://github.com/sdin99/dorack/releases)
+[**インストール**](#インストール) · [ドキュメント（英語）](https://dorack.dev/docs/) · [dorack.dev](https://dorack.dev/ja/) · [リリース](https://github.com/sdin99/dorack/releases)
 
 [English](../README.md) · [한국어](README.ko.md) · 日本語 · [简体中文](README.zh-CN.md) · [Deutsch](README.de.md)
 
@@ -22,14 +22,14 @@ Dorackは、サーバー、仮想マシン、Kubernetes、アプリの状態と�
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/map-en-dark.webp">
-  <img src="images/map-en-light.webp" alt="トポロジーの画面。ルーター、3台のホスト、共有フォルダー、仮想マシン、コンテナがつながり、右側に選んだホストの検査結果とCPU、メモリ、ディスクの使用量が表示されている">
+  <img src="images/map-en-light.webp" alt="トポロジーの画面。ルーター、3台のホスト、共有フォルダー、仮想マシン、コンテナがつながり、右側に選んだホストのチェック結果とCPU、メモリ、ディスクの使用量が表示されている">
 </picture>
 
 ## 主な機能
 
 ### つながりをトポロジーで確認
 
-ホスト、仮想マシン、コンテナ、共有フォルダー、アプリをトポロジーに追加してつなぎます。ノードを開くと、それが止まったときに影響を受けるノードが **Impact** に並びます。
+ホスト、仮想マシン、コンテナ、共有フォルダー、アプリをトポロジーに追加してつなぎます。ノードを開くと、それが止まったときに影響を受けるノードが **影響範囲** に並びます。
 
 ### 障害1件につき、メッセージは1通
 
@@ -37,34 +37,34 @@ Dorackは、サーバー、仮想マシン、Kubernetes、アプリの状態と�
 
 ### 直し方をノードのそばに
 
-手順書（ランブック）はMarkdownで書き、ノードに結び付けます。障害が起きたノードを開けば、その手順書がすぐに見つかります。Gitリポジトリと同期でき、以前の版も確認できます。
+運用と復旧の手順をまとめたランブックはMarkdownで書き、ノードに関連付けます。障害が起きたノードを開けば、そのランブックがすぐに見つかります。Gitリポジトリと同期でき、以前の版も確認できます。
 
 <div align="center">
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/alerts-en-dark.webp">
-  <img src="images/alerts-en-light.webp" alt="アラート1件。NASの障害と、一緒に失敗した4件の検査" width="49%">
+  <img src="images/alerts-en-light.webp" alt="アラート1件。NASの障害と、一緒に失敗した4件のチェック" width="49%">
 </picture>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/runbook-en-dark.webp">
-  <img src="images/runbook-en-light.webp" alt="データベースを復元する手順書。本文に出てくるノードへ移動できる" width="49%">
+  <img src="images/runbook-en-light.webp" alt="データベースを復元するランブック。本文に出てくるノードへ移動できる" width="49%">
 </picture>
 
 </div>
 
 ### AIに見せるのは選んだノードだけ
 
-ClaudeやCodexをMCPで接続します。共有するノードと期間を決め、読むだけにするか、手順書やノードの変更も許可するかを選べます。変更の前に承認を必須にすることもできます。自分で有効にするまで、すべてオフです。
+ClaudeやCodexをMCPで接続します。共有するノードと期間を決め、読むだけにするか、ランブックやノードの変更も許可するかを選べます。変更の前に承認を必須にすることもできます。自分で有効にするまで、すべてオフです。
 
 ## 確認できる対象
 
 | 対象 | 確認方法 |
 | --- | --- |
-| **LinuxとWindowsのサーバー** | [dorack-agent](https://dorack.dev/docs/agent/)がCPU、メモリ、ディスク、GPUの使用量を5秒ごとに送ります。[使用量の記録](https://dorack.dev/docs/monitoring/#usage-history)は1年間保存されます。ポートは開かず、Dorackから任意のコマンドを実行することもできません。 |
+| **LinuxとWindowsのサーバー** | [dorack-agent](https://dorack.dev/docs/agent/)がCPU、メモリ、ディスク、GPUの使用量を5秒ごとに送ります。[使用量の履歴](https://dorack.dev/docs/monitoring/#usage-history)は1年間保存されます。ポートは開かず、Dorackから任意のコマンドを実行することもできません。 |
 | **エージェントを入れられない機器** | TCPとHTTPで応答を確認します。 |
 | **プラットフォーム** | [Kubernetes、Proxmox VE、PostgreSQL、CloudNativePG、node_exporter](https://dorack.dev/docs/adapters/) |
 | **AIサーバー** | [Ollama、vLLM、llama.cpp、ComfyUIなど11種類](https://dorack.dev/docs/ai-servers/)をアドレスだけで確認します。MCPサーバーも登録できます。 |
-| **定期ジョブ** | 証明書の更新やデータベースのダンプが[終わるときに信号を送り](https://dorack.dev/docs/jobs/)、失敗したときや信号が届かないときに Dorack が知らせます。 |
+| **定期ジョブ** | 証明書の更新やデータベースのダンプが[終わるときに信号を送り](https://dorack.dev/docs/jobs/)、失敗したときや信号が届かないときにDorackが知らせます。 |
 
 ## インストール
 
@@ -77,7 +77,7 @@ docker compose run --rm init >> .env
 docker compose up -d --wait
 ```
 
-そのサーバーで <http://localhost:18301> を開き、`admin` でサインインします。パスワードは `.env` ファイルの
+そのサーバーで <http://localhost:18301> を開き、`admin` でログインします。パスワードは `.env` ファイルの
 `DORACK_ADMIN_PASSWORD` の値です。手元のコンピューターで同じアドレスを開くには、先にそのコンピューターで `ssh -L 18301:localhost:18301 user@server` を実行します。
 
 `.env` ファイルには暗号化キーも入っているため、バックアップと一緒に安全な場所に保管してください。
@@ -88,7 +88,7 @@ docker compose up -d --wait
 - [ほかのユーザーを追加する](https://dorack.dev/docs/users/)（管理者、編集者、閲覧のみ）。誰が何を変更したかも確認できます
 - [2要素認証を有効にする](https://dorack.dev/docs/sign-in/)、[管理者のパスワードをなくしたとき](https://dorack.dev/docs/troubleshooting/#lost-the-admin-password)
 
-Dorackはまだバージョン1.0に達していません。更新する前に[リリースノート](https://github.com/sdin99/dorack/releases)を確認してください。アプリとドキュメントは英語と韓国語で提供しており、上の画面は英語版です。
+Dorackはまだバージョン1.0に達していません。更新する前に[リリースノート](https://github.com/sdin99/dorack/releases)を確認してください。アプリは英語、韓国語、ドイツ語（Beta）、日本語（Beta）、簡体字中国語（Beta）で、ドキュメントは英語と韓国語で提供しています。日本語は設定の「表示と言語」で選べます。上の画面は英語版です。
 
 ## 参加する
 
@@ -96,7 +96,7 @@ Dorackはまだバージョン1.0に達していません。更新する前に[�
 
 ビルドや変更の方法は[Developing Dorack](../DEVELOPMENT.md)（英語）にあります。
 
-この日本語版は、日本語を母語とする人の確認を受けていません。不自然な表現があれば、issueで教えてください。
+アプリとこの文書の日本語は、日本語を母語とする人の確認を受けていません。不自然な表現があれば、issueで教えてください。
 
 ## ライセンス
 

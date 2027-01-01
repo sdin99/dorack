@@ -1,6 +1,7 @@
 ---
 title: AI 서버
 description: Ollama, vLLM 같은 AI 프로그램과 MCP 서버를 등록하고 상태를 확인하는 방법.
+sourceCommit: 5cc3d670ce60a571aa2ca4c70b1a543a9bb8e704
 ---
 
 AI 모델을 실행하는 서버도 다른 서버와 같은 방법으로 등록합니다. 서버를 [노드](/ko/docs/nodes/)로 추가하고,

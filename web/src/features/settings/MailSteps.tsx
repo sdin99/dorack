@@ -44,7 +44,7 @@ function read(draft: MailDraft, account?: MailAccount | null) {
   return { address, service, other, byHand, microsoft: false, app: undefined, server, user, password, keeps,
     complete: looksRight(address) && !!server && (byHand ? !!server.host && server.port > 0 : !!password || keeps) };
 }
-const readersOf = (text: string) => [...new Set(text.split(/[\s,;]+/).filter(Boolean))];
+const readersOf = (text: string) => [...new Set(text.split(/[\s,;，；、]+/).filter(Boolean))];
 const readersShown = (draft: MailDraft) => draft.to ?? (draft.entering && looksRight(draft.address) ? draft.address.trim() : "");
 
 export function mailPlace(draft: MailDraft, first: MailDraft, channel?: ChannelView, account?: MailAccount | null): Place {

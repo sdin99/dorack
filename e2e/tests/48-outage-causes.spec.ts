@@ -100,6 +100,36 @@ test("one row for the cause, and what a node takes down with it", async ({ page 
   await expect(impact).toHaveCount(0);
 });
 
+test("an outage that is over is one row for its failures and one for its recovery", async ({ page }, info) => {
+  const own = (name: string) => `past-${info.project.name}-${name}`, uid = (name: string) => "uid-" + name, at = Date.now() - 3_600_000;
+  await page.addInitScript(() => localStorage.setItem("dorack-lang", "ko"));
+  await login(page);
+  const ok = { status: "ok", reason: "result", periodMs: 30000, validForMs: 60000 };
+  await page.route("**/api/inventory", route => route.fulfill({ json: { edges: [], nodes: ["pve", "media", "db", "host", "one", "two"].map(name => ({ id: own(name), uid: uid(name), name: own(name), type: "host",
+    parentId: null, tags: [], status: "ok", monitored: true, meta: { probe: { type: "tcp", port: 22 }, observed: {} }, currentHealth: { status: "ok", reason: "result", primary: "infra", extraFailures: [], checks: { infra: ok } } })) } }));
+  // Seconds after the start of the outage. The check of db fails twice, and one node is gone by now.
+  const row = (outageId: string | null, cause: string, name: string, kind: string, after: number, checkKey = "infra") => ({ id: [outageId, name, kind, after].join("/"), incidentId: name + after, outageId,
+    cause: outageId && { nodeUid: uid(cause), checkKey: cause === "host" ? "docker" : "infra" }, nodeId: own(name), nodeUid: uid(name), checkKey, eventKind: kind, severity: kind === "opened" ? "err" : "ok", title: "Check", detail: null,
+    closedAt: kind === "opened" ? new Date(at + 600_000).toISOString() : null, createdAt: new Date(at + after * 1000).toISOString() });
+  await page.route("**/api/alerts?view=bell", route => route.fulfill({ json: [
+    row("a", "pve", "media", "recovered", 700), row("a", "pve", "pve", "recovered", 690), row("a", "pve", "db", "recovered", 680), row("a", "pve", "gone", "recovered", 660), row("a", "pve", "db", "recovered", 90),
+    row("a", "pve", "db", "opened", 120), row("a", "pve", "pve", "opened", 40), row("a", "pve", "gone", "opened", 30), row("a", "pve", "media", "opened", 20), row("a", "pve", "db", "opened", 10),
+    // The cause is not back yet, so the row must not say so.
+    row("b", "pve", "media", "recovered", 1500), row("b", "pve", "db", "recovered", 1490),
+    row("c", "host", "one", "opened", 2000), row("c", "host", "two", "opened", 2000), row(null, "", "one", "opened", 3000)] }));
+  await page.goto("/");
+  await page.locator("#alert-bell").click();
+  const rows = page.locator('[data-alert-group="history"] .alert-item');
+  await expect(rows.locator(".alert-title")).toHaveText([own("one") + " 장애", own("host") + " · Docker 장애", own("media") + " 복구", own("pve") + " 복구", own("pve") + " 장애"]);
+  await expect(rows.locator(".alert-others > button")).toHaveText(["함께 실패한 검사 2개", "함께 복구된 검사 1개", "함께 복구된 검사 3개", "함께 실패한 검사 3개"]);
+  await rows.last().getByRole("button", { name: "함께 실패한 검사 3개" }).click();
+  await expect(rows.last().locator("li")).toHaveText([own("db"), own("media"), own("gone")]);
+  await expect(rows.last().locator("li button").last()).toBeDisabled();
+  await expect(rows.last().locator("time")).toHaveAttribute("datetime", new Date(at + 40_000).toISOString());
+  await rows.last().locator("li button").first().click();
+  await expect(page).toHaveURL(new RegExp("node=" + own("db")));
+});
+
 test("containers whose Docker has stopped are one row", async ({ page }, info) => {
   const own = (name: string) => `docker-${info.project.name}-${name}`;
   await page.addInitScript(() => localStorage.setItem("dorack-lang", "ko"));

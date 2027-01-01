@@ -1,6 +1,7 @@
 ---
 title: 에이전트
 description: Linux와 Windows 서버에 dorack-agent를 설치해 서버 상태, 설치된 버전, Docker 컨테이너 정보를 수집하는 방법.
+sourceCommit: 5cc3d670ce60a571aa2ca4c70b1a543a9bb8e704
 ---
 
 `dorack-agent`는 Linux와 Windows 서버에 설치하는 작은 서비스입니다. 서버 상태를 수집해 5초마다

@@ -1,6 +1,7 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "react-router-dom";
+import { Gap } from "@/components/Gap";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchInventory } from "@/lib/data-source/api";
 import { GuideLink } from "@/components/GuideLink";
@@ -110,11 +111,11 @@ function Setup({ app, url: endpoint, ready }: { app: keyof typeof apps; url: str
       <button aria-pressed={!books} onClick={() => setBooks(false)}>{t("books.summary")}</button>
       <button data-testid="ai-book-url" aria-pressed={books} onClick={() => setBooks(true)}>{t("books.both")}</button>
     </div>
-    {books && <p className="sk-info">{t("books.request")} {t("books.clientApproval")}</p>}
+    {books && <p className="sk-info">{t("books.request")}<Gap />{t("books.clientApproval")}</p>}
     {/* Nothing here can be used yet, so it stays readable but not copyable. */}
     {ready ? guide : <details className="ai-guide" data-testid="ai-guide">
       <summary>{t("ai.guide")}</summary>{guide}</details>}
-    {ready && <p>{t("ai.waiting")} {t("ai.manageHint")}</p>}
+    {ready && <p>{t("ai.waiting")}<Gap />{t("ai.manageHint")}</p>}
   </>;
 }
 

@@ -1223,7 +1223,9 @@
     "inEnglish": "영어"
   },
   "lang": {
-    "label": "언어"
+    "label": "언어",
+    "beta": "베타 번역입니다.",
+    "report": "어색한 표현 알리기"
   },
   "auth": {
     "username": "아이디",
@@ -1835,6 +1837,7 @@
       "paused": "{{target}} 확인 대기"
     },
     "together": "함께 실패한 검사 {{count}}개",
+    "backTogether": "함께 복구된 검사 {{count}}개",
     "title": "알림",
     "open": "조치 필요",
     "ai": "AI 요청",
@@ -2007,7 +2010,7 @@
       "time": "수정순",
       "alpha": "제목순",
       "viewed": "열람순",
-      "count": "문서 {{n}}개",
+      "count": "문서 {{count}}개",
       "more": "외 {{n}}개",
       "none": "연결 없음",
       "tags": "태그",
@@ -2169,7 +2172,7 @@
     "cloneHint": "원격 저장소에 있는 런북을 이 서버로 가져옵니다",
     "cloneOk": "원격에서 가져왔습니다",
     "commitMessage": "commit 메시지",
-    "filesChanged": "개 파일 변경됨",
+    "filesChanged": "파일 {{count}}개 변경됨",
     "adopt": "원격에 올리기",
     "adoptHint": "디스크에 이미 있는 런북을 설정된 원격 저장소에 넣습니다",
     "adoptOk": "원격에 올렸습니다 ({{count}}건)",

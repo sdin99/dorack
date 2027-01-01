@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
+import { Gap } from "@/components/Gap";
 import { GuideLink } from "@/components/GuideLink";
 import { copyText } from "@/lib/copy-text";
 import type { MailAccount, MicrosoftApp } from "@/lib/data-source/api";
@@ -42,7 +43,7 @@ export function MicrosoftFields({ draft, account, onDraft }: { draft: AppDraft; 
       <input className="settings-input" type="date" min="2020-01-01" max="2099-12-31" data-testid="m365-expires" aria-describedby={id + "-end"}
         value={draft.expires} onChange={e => onDraft({ expires: e.target.value })} />
     </label>
-    <p className="settings-field-hint nc-scope" id={id}>{t("notify.m365.hint")} {t("notify.addressHint")}</p>
+    <p className="settings-field-hint nc-scope" id={id}>{t("notify.m365.hint")}<Gap />{t("notify.addressHint")}</p>
     <p className="settings-field-hint nc-scope" id={id + "-end"}>{t("notify.m365.expiresHint")}</p>
   </>;
 }

@@ -55,7 +55,8 @@ that is the signal to check it against rule 1.
   or plural forms that differ.
 - Write texts into the files, not into the components. That includes `title`,
   `aria-label` and `placeholder`. Product names and commands stay as they are.
-- Dates and numbers get the language: `toLocaleString(i18n.language)`.
+- Dates and numbers get the language: `toLocaleString(i18n.language)`. A number that is
+  written out already goes through `decimal`, for languages with a comma before the decimals.
 - Words of other languages are longer. `e2e/tests/54-long-words.spec.ts` opens the
   screens with every text about a third longer than English.
 - Vocabulary: our own credentials are **API keys**. A GitHub personal access
@@ -65,6 +66,9 @@ that is the signal to check it against rule 1.
 ## Adding a language
 
 1. `languages.ts` here and in `api/src/lib/`: the code, and the name its readers use.
+   A region only if the language is written in more than one way, as in `zh-CN`.
+   `beta: true` until somebody who grew up with the language has read the texts. A beta
+   language is used only when it is chosen, never because of the language of the browser.
 2. `locales/<code>/common.json`: a copy of the English file, translated. Give each
    counted text the plural forms of the language.
 3. `api/src/notify/words/<code>.ts`: what alerts, reports and exported files say.

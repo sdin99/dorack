@@ -15,7 +15,7 @@ async function close(tx: Tx, node: Target, keys: string[] | undefined,
   const rows = await tx.update(alerts).set({ closedAt: at }).where(and(
     eq(alerts.nodeUid, node.uid), eq(alerts.eventKind, "opened"), isNull(alerts.closedAt),
     keys && inArray(alerts.checkKey, keys),
-  )).returning({ incidentId: alerts.incidentId, checkKey: alerts.checkKey, detail: alerts.detail });
+  )).returning({ incidentId: alerts.incidentId, outageId: alerts.outageId, checkKey: alerts.checkKey, detail: alerts.detail });
   if (!rows.length) return false;
   await tx.insert(alerts).values(rows.map(row => ({
     ...row, nodeUid: node.uid, nodeId: node.id, eventKind, createdAt: at,

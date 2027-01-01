@@ -1,7 +1,7 @@
 import i18n, { type BackendModule } from "i18next";
 import { initReactI18next } from "react-i18next";
 import LanguageDetector from "i18next-browser-languagedetector";
-import { languages } from "./languages";
+import { isBeta, languages, type Lang } from "./languages";
 
 const files = import.meta.glob<Record<string, unknown>>("./locales/*/common.json", { import: "default" });
 
@@ -25,10 +25,15 @@ i18n.on("languageChanged", (language) => {
   document.documentElement.lang = i18n.resolvedLanguage ?? language;
 });
 
+// By the first part, because zh-TW would get the texts of zh-CN.
+const mainOf = (code: string) => code.split("-")[0], beta = (Object.keys(languages) as Lang[]).filter(isBeta).map(mainOf);
+const detector = new LanguageDetector();
+detector.addDetector({ name: "browser", lookup: () => navigator.languages.find(code => !beta.includes(mainOf(code))) ?? "en" });
+
 /** Done when the texts of the chosen language are there. */
 export const ready = i18n
   .use(backend)
-  .use(LanguageDetector)
+  .use(detector)
   .use(initReactI18next)
   .init({
     // For browsers in a language that the app does not have. The others are
@@ -39,7 +44,7 @@ export const ready = i18n
     ns: ["common"],
     interpolation: { escapeValue: false },
     detection: {
-      order: ["localStorage", "navigator"],
+      order: ["localStorage", "browser"],
       lookupLocalStorage: "dorack-lang",
       caches: ["localStorage"],
     },

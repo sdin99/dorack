@@ -76,7 +76,10 @@ function moment(at: number, lang: Lang, timeZone: string) {
   return `${new Intl.DateTimeFormat(lang, { timeZone, dateStyle: "long", timeStyle: "short" }).format(at)} (${offset})`;
 }
 
-export const FONT = "-apple-system,'Segoe UI','Apple SD Gothic Neo','Malgun Gothic',sans-serif";
+/** The font, and where lines break: between words in Korean, anywhere in Japanese and Chinese. */
+export const typeOf = (lang: Lang) => lang === "ja" ? "word-break:normal;font-family:-apple-system,'Hiragino Sans','Yu Gothic UI',Meiryo,sans-serif;"
+  : lang === "zh-CN" ? "word-break:normal;font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;"
+  : "word-break:keep-all;font-family:-apple-system,'Segoe UI','Apple SD Gothic Neo','Malgun Gothic',sans-serif;";
 export const escape = (text: string) => text.replace(/[&<>"']/g, sign => `&#${sign.charCodeAt(0)};`);
 export const link = (text: string, url: string | undefined, style: string) => url ? `<a href="${escape(url)}" style="${style}">${escape(text)}</a>` : escape(text);
 
@@ -101,7 +104,7 @@ export function mailMessage(notice: Notice, lang: Lang, zone: string, name?: str
   // Mail programs drop style sheets, so every element carries its own.
   const cell = "padding:8px 0;border-top:1px solid #edf1f4;vertical-align:top;font-size:15px;line-height:1.6;overflow-wrap:anywhere;";
   const html = `<!DOCTYPE html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escape(title)}</title></head>
-<body style="margin:0;padding:24px;background:#ffffff;color:#17212b;word-break:keep-all;font-family:${FONT};">
+<body style="margin:0;padding:24px;background:#ffffff;color:#17212b;${typeOf(lang)}">
 <div style="max-width:600px;"><div style="width:44px;height:5px;border-radius:3px;background:${colors[tone]};"></div>
 <h1 style="margin:14px 0 12px;font-size:20px;line-height:1.4;overflow-wrap:anywhere;">${escape(title)}</h1>
 ${rows.length ? `<table role="presentation" width="100%" style="border-collapse:collapse;">${rows.map(([label, entries]) =>

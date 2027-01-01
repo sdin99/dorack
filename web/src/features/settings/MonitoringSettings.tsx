@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Gap } from "@/components/Gap";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Dropdown } from "@/components/Dropdown";
@@ -58,7 +59,7 @@ export function MonitoringSettings() {
         <div className="settings-field-text">
           <div className="settings-field-label">{t("monitoring.settings.size")}</div>
           <div className="settings-field-hint">{data.oldest === null ? t("monitoring.settings.nothing") : t("monitoring.settings.oldest", { date: date(data.oldest) })}
-            {data.servers > 0 && <> {t("monitoring.settings.growth", { count: data.servers, size: size(data.servers * BYTES_A_YEAR) })}</>}</div>
+            {data.servers > 0 && <><Gap />{t("monitoring.settings.growth", { count: data.servers, size: size(data.servers * BYTES_A_YEAR) })}</>}</div>
         </div>
         <span className="settings-field-value" data-testid="keep-size">{size(data.bytes)}</span>
       </div>
@@ -66,7 +67,7 @@ export function MonitoringSettings() {
         <div className="settings-field">
           <div className="settings-field-text">
             <div className="settings-field-label">{t("monitoring.settings.report")}</div>
-            <div className="settings-field-hint">{t("monitoring.settings.reportHint")} {t("monitoring.settings.reportMail")}</div>
+            <div className="settings-field-hint">{t("monitoring.settings.reportHint")}<Gap />{t("monitoring.settings.reportMail")}</div>
           </div>
           <button type="button" className="sw-switch" role="switch" aria-checked={reports.on} aria-label={t("monitoring.settings.report")} disabled={report.isPending} data-testid="report-on"
             onClick={() => report.mutate({ on: !reports.on, ...(reports.zone === null && { zone: mine }) })}><span /></button>

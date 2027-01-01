@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { capital, inUnits } from "@/i18n/units";
 import { Dropdown } from "@/components/Dropdown";
 import { ReadNotice } from "@/components/ReadNotice";
 import { canonicalType } from "@/features/lab/node-detail-schema";
@@ -111,11 +112,11 @@ export function HistoryPage({ onClose, onSettings, onTopology, onRunbook }: { on
   for (const one of events) { const day = dayOf(one.from); if (days.at(-1)?.[0] !== day) days.push([day, []]); days.at(-1)![1].push(one); }
   const heading = (day: number) => {
     const ago = Math.round((dayOf(now) - day) / DAY), word = new Intl.RelativeTimeFormat(i18n.language, { numeric: "auto" }).format(-ago, "day");
-    return ago < 2 ? word[0].toLocaleUpperCase(i18n.language) + word.slice(1) : new Date(day).toLocaleDateString(i18n.language, { month: "long", day: "numeric", weekday: "long", ...(new Date(day).getFullYear() !== new Date(now).getFullYear() && { year: "numeric" }) });
+    return ago < 2 ? capital(i18n.language, word) : new Date(day).toLocaleDateString(i18n.language, { month: "long", day: "numeric", weekday: "long", ...(new Date(day).getFullYear() !== new Date(now).getFullYear() && { year: "numeric" }) });
   };
   const oldest = found.data?.first, wider = () => take(oldest && oldest < now - 365 * DAY ? between(dayOf(oldest), now) : { range: "1y" });
   const more = <button type="button" className="mon-link" onClick={wider}>{t(oldest && oldest < now - 365 * DAY ? "monitoring.history.seeAll" : "monitoring.history.seeYear")}</button>;
-  const grainName = (minutes: number) => minutes >= 60 ? new Intl.NumberFormat(i18n.language, { style: "unit", unit: "hour", unitDisplay: "long" }).format(minutes / 60) : new Intl.NumberFormat(i18n.language, { style: "unit", unit: "minute", unitDisplay: "long" }).format(minutes);
+  const grainName = (minutes: number) => minutes >= 60 ? inUnits(i18n.language, minutes / 60, "hour") : inUnits(i18n.language, minutes, "minute");
   const nothing = searching && found.isSuccess && !count && !lanes.length;
   const empty = !servers.length && !searching && found.isSuccess && !count && !beyond;
   const panel = read.isError && !event ? <Note alert>{t("monitoring.history.eventFailed")} <button type="button" className="mon-link" onClick={() => void read.refetch()}>{t("usage.retry")}</button></Note>

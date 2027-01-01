@@ -15,7 +15,7 @@ power. Without an agent, type them yourself.
 A node with a GPU gets a **GPU** mark on its card in the topology. A node that only has an integrated AMD GPU does not.
 Type something into the **GPU** field if you want the mark there too.
 
-If you do not see the fields, select **View all** next to **spec**.
+If you do not see the fields, select **Show all** next to **Spec**.
 
 ## Check a program
 

@@ -4,11 +4,13 @@ Marketing site + documentation for [Dorack](https://github.com/sdin99/dorack),
 built with [Astro](https://astro.build) + [Starlight](https://starlight.astro.build)
 and deployed to Cloudflare Pages.
 
-- `/` and `/ko/` — landing page, English and Korean. Both render
-  `src/components/Landing.astro` with the strings in `src/i18n/landing.ts` and
-  the screenshots in `src/assets/shots/`. The build fails if a key is missing in
-  either language. The map at the top is drawn by `src/lib/hero-map.ts`, at build
-  time and again in the browser when a node is selected.
+- `/`, `/de/`, `/ja/`, `/ko/` and `/zh-cn/` — landing page in the languages of the app. All
+  render `src/components/Landing.astro` with the strings in `src/i18n/landing.ts` and
+  the screenshots in `src/assets/shots/`. The build fails if a key or a picture is
+  missing in one language. The docs are in English and Korean, and the other
+  languages link to the English ones. The drawing at the top is made by `src/lib/stack.ts` from the
+  example nodes in `src/lib/example.ts`, at build time and again in the browser
+  when a node is selected. `src/lib/pillars.ts` draws the three small ones.
 - `/docs/*` — documentation in English (Starlight, `src/content/docs/docs/`)
 - `/ko/docs/*` — the same documentation in Korean (`src/content/docs/ko/docs/`)
 - Colors and fonts of the app are in `src/styles/tokens.css`, for the landing
@@ -17,11 +19,14 @@ and deployed to Cloudflare Pages.
 
 ### Screenshots
 
-`<name>-<lang>-<theme>.webp` in `src/assets/shots/`: `sum` and `check` (a node
-with a connected agent), `runbook` and `scope` (AI sharing). They are captured at
-twice the display size from an app filled with `db:seed`. Replace all languages
-and themes of a name together. Use only the sample data: this repository and the
-site are public.
+`<name>-<lang>-<theme>.webp` in `src/assets/shots/`. Most are captured at twice
+the display size from an app filled with `db:seed`. Replace all languages and
+themes of a name together. Use only sample data: this repository and the site
+are public.
+
+The `feature-*` pictures of the landing page show the nodes of
+`src/lib/example.ts`, so that they match the drawing at the top. Their readings,
+events and reports are sample values.
 
 This is a standalone npm project (kept out of the repo's pnpm workspace).
 

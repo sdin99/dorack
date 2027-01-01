@@ -39,3 +39,33 @@ test("a page that is older than the server opens anew with the picked language",
   await expect(page.getByTestId("settings-window")).toBeVisible();
   expect(gone).toBe(2);
 });
+
+for (const [locale, lang, name, label, report, own] of [
+  ["de-DE", "de", "Deutsch (Beta)", "Sprache", "Übersetzungsfehler melden", ""],
+  // Their characters are not in the font of the app.
+  ["ja-JP", "ja", "日本語 (Beta)", "言語", "不自然な表現を報告", "fonts of the device"],
+  ["zh-CN", "zh-CN", "简体中文 (Beta)", "语言", "反馈翻译问题", "fonts of the device"],
+]) test.describe("in a browser in " + locale, () => {
+  test.use({ locale });
+  test("a beta language is used only when it is chosen", async ({ page }) => {
+    await login(page);
+    await page.goto("/settings/appearance");
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await page.getByRole("combobox", { name: "language" }).click();
+    await page.getByRole("option", { name }).click();
+    await expect(page.locator("html")).toHaveAttribute("lang", lang);
+    await expect(page.getByRole("link", { name: report })).toHaveAttribute("href", /\/issues\/new\?template=bug\.yml/);
+    expect(await page.evaluate(() => getComputedStyle(document.body).fontFamily.includes("Pretendard"))).toBe(!own);
+
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("lang", lang);
+    await expect(page.getByRole("combobox", { name: label })).toHaveText(name);
+
+    // The name fits under the login as well.
+    await page.context().clearCookies();
+    await page.goto("/");
+    const chosen = page.locator(".login-preferences .sd-dropdown-label");
+    await expect(chosen).toHaveText(name);
+    expect(await chosen.evaluate(label => label.scrollWidth - label.clientWidth)).toBe(0);
+  });
+});

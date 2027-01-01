@@ -9,7 +9,7 @@ fieldset.ab-grid { margin: 0; padding: 0; border: none; }
 }
 .ab-section { display: grid; gap: 8px; min-width: 0; padding: 14px 0; }
 .ab-section + .ab-section, .ab-doc, .ab-history details { border-top: 1px solid var(--border); }
-.ab small { color: var(--fg-3); font-size: var(--text-sm); line-height: 1.6; word-break: keep-all; }
+.ab small { color: var(--fg-3); font-size: var(--text-sm); line-height: 1.6; word-break: var(--words); }
 .ab-line, .ab-doc { display:flex; align-items:center; justify-content: space-between; gap: 12px; }
 .ab-modes {
   display: flex; align-items: stretch; border: 1px solid var(--border);

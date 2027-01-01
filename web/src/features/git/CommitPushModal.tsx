@@ -83,7 +83,7 @@ export function CommitPushModal({ onClose }: { onClose: () => void }) {
             />
           </label>
           <div className="settings-field-hint">
-            {!unsent ? <>{gitStatus?.dirty ?? 0} {t("git.filesChanged")}</> : err && next === "push" ? t("git.commitKept") : null}
+            {!unsent ? t("git.filesChanged", { count: gitStatus?.dirty ?? 0 }) : err && next === "push" ? t("git.commitKept") : null}
           </div>
           {err ? <div className="settings-err" role="alert">{err}</div> : pulled &&
             <div className={pulled.failed ? "settings-err" : "settings-ok"} role={pulled.failed ? "alert" : "status"}>{pulled.text}</div>}

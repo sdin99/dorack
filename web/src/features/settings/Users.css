@@ -12,7 +12,7 @@
 }
 .us li strong { overflow-wrap: anywhere; }
 .us li small, .us-dev li small { margin-left: 8px; color: var(--fg-3); font-size: var(--text-sm); }
-.us li p, .us-dev li p { margin: 2px 0 0; color: var(--fg-3); font-size: var(--text-sm); line-height: 1.55; word-break: keep-all; overflow-wrap: anywhere; }
+.us li p, .us-dev li p { margin: 2px 0 0; color: var(--fg-3); font-size: var(--text-sm); line-height: 1.55; word-break: var(--words); overflow-wrap: anywhere; }
 .us li p b { color: var(--warn); font-weight: 550; }
 .us-role { color: var(--fg-1); font-size: 14px; }
 .us li[data-off] :is(strong, .us-role) { color: var(--fg-3); }
@@ -26,7 +26,7 @@
 .us-log li strong { font-weight: 550; }
 .us .us-log li p { margin: 0; color: var(--fg-1); font-size: 14px; }
 .us .us-log li b { margin-left: 4px; color: var(--fg-1); font-weight: 600; }
-.us-log em { color: var(--fg-3); font-size: 13px; font-style: normal; text-align: right; word-break: keep-all; overflow-wrap: anywhere; }
+.us-log em { color: var(--fg-3); font-size: 13px; font-style: normal; text-align: right; word-break: var(--words); overflow-wrap: anywhere; }
 .us-filter { display: flex; flex-wrap: wrap; gap: 8px; }
 .us-filter .sd-dropdown { width: 168px; }
 .us-more { margin-top: 16px; }

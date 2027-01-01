@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { gap } from "@/i18n/units";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router-dom";
@@ -99,7 +100,7 @@ function ReportView({ report: { id, kind, day, zone, madeAt, content }, onRunboo
       {changes.map((change, i) => {
         const { title, lines, cause } = told(change, content, about), event = change.what === "event" ? events.find(one => one.id === change.id) : undefined, graph = graphOf(change, about, to, event);
         return <article key={i} className="rep-new" data-rest={i >= SHOWN && !allChanges || undefined} data-what={change.what}><div>
-          <h4>{title}{event?.label && <i data-label={event.label}>{words[event.label]}</i>}</h4>{lines.length > 0 && <p>{lines.join(" ")}</p>}
+          <h4>{title}{event?.label && <i data-label={event.label}>{words[event.label]}</i>}</h4>{lines.length > 0 && <p>{lines.join(gap(lang))}</p>}
           {cause && <p>{words.cause}: {cause.text} <i>{cause.sure ? words.sure : words.likely}</i></p>}{link(change)}</div>{graph}</article>;
       })}
       {changes.length > SHOWN && <Rest open={allChanges} onOpen={() => setAllChanges(!allChanges)}>{t("monitoring.report.moreChanges", { count: changes.length - SHOWN })}</Rest>}</section>
@@ -112,7 +113,7 @@ function ReportView({ report: { id, kind, day, zone, madeAt, content }, onRunboo
         <button type="button" onClick={() => tabs("history", { event: event.id })}><b>{event.name}</b> {eventName(event, lang)}</button>{event.label && <i data-label={event.label}>{words[event.label]}</i>}{note && <p>{note}</p>}</li>; })}</ul>
       {events.length > EVENTS && <Rest open={allEvents} onOpen={() => setAllEvents(!allEvents)}>{t("monitoring.report.moreEvents", { count: events.length - EVENTS })}</Rest>}
       {eventCount > events.length && <p className="rep-foot">{t("monitoring.report.beyond", { count: eventCount - events.length })} <button type="button" className="mon-link" onClick={() => tabs("history", { from: written(from), to: written(to) })}>{t("monitoring.report.inHistory")}</button></p>}</section>}
-    {gaps.length > 0 && <p className="rep-foot">{gaps.join(" ")}</p>}
+    {gaps.length > 0 && <p className="rep-foot">{gaps.join(gap(lang))}</p>}
 
     {mailing && onNotifications && <MailDialog report={id} onSettings={onNotifications} onClose={() => setMailing(false)} onSent={sent => { setMailing(false); setSent(sent); }} />}
     {writing && <RecordDialog heading={t("monitoring.record.save")} category="task" meta={{ report: id }} onClose={() => setWriting(false)} onSaved={book => { setWriting(false); setSaved(book); }}

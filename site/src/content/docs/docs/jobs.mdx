@@ -15,11 +15,11 @@ It works wherever the job can run a command. You do not need the [agent](/docs/a
 ## Add a job
 
 1. Open the node on which the job runs, and select **Add** under **Scheduled jobs** in the **Monitoring** tab.
-2. Enter a name and choose when it **runs**. It has to be the same as on the server. For a job in the crontab, you can
-   choose **Cron expression** and enter the same expression.
+2. Enter a name and set the schedule under **Runs**. It has to be the same as on the server. For a job in the crontab,
+   you can choose **Cron expression** and enter the same expression.
 3. Choose the **Time zone** that is set on the server. On Linux, `timedatectl` shows it. A new server is often set to UTC.
-4. Choose what it has to **complete by**. If there is no completion that long after the job is due, you are told. Allow
-   more time than the job usually takes.
+4. Set **Complete by**. If the job has not completed that long after it is due, you are told. Allow more time than the
+   job usually takes.
 5. Select **Save and connect**. Dorack shows the command that sends the signal.
 
 For a job without a set time, choose **At intervals**. The interval is counted from when the job last ended.

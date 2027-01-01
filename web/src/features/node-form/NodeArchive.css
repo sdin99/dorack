@@ -2,7 +2,7 @@
   position: fixed; inset: 0; margin: auto; padding: 0; width: min(496px, calc(100vw - 32px));
   max-height: calc(100dvh - 40px); color: var(--fg-1); background: var(--surface-1);
   border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 16px 56px #07132a33;
-  font: inherit; font-size: 14px; line-height: 1.55; word-break: keep-all; overflow-wrap: anywhere;
+  font: inherit; font-size: 14px; line-height: 1.55; word-break: var(--words); overflow-wrap: anywhere;
 }
 .node-archive[open] { display: flex; flex-direction: column; }
 .node-archive::backdrop { background: rgb(9 18 33 / 46%); }

@@ -91,6 +91,9 @@ export interface ApiAlert {
   eventKind?: "opened" | "recovered" | "ended" | null;
   checkKey?: string | null;
   closedAt?: string | null;
+  outageId?: string | null;
+  /** The check at which that outage began. */
+  cause?: { nodeUid: string; checkKey: string } | null;
   id: string;
   severity: "ok" | "warn" | "err";
   title: string;

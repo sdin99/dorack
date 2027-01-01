@@ -18,6 +18,8 @@ import { OverlapDialog } from "@/features/git/OverlapDialog";
 import { useGitActions } from "@/features/git/use-git-actions";
 import { BranchPicker } from "@/features/git/BranchPicker";
 import { LanguageSelect } from "@/components/LanguageSelect";
+import { issueForm } from "@/components/Feedback";
+import { isBeta, langOf } from "@/i18n/languages";
 import { Feedback } from "@/components/Feedback";
 import { GuideLink } from "@/components/GuideLink";
 import { LicenseLinks } from "@/components/LicenseLinks";
@@ -214,7 +216,7 @@ export function SettingsView({ theme, setTheme, category, initialList, onCategor
 
 // ── Appearance ───────────────────────────────────────────────────────
 function AppearancePanel({ theme, setTheme }: { theme: "dark" | "light"; setTheme: (t: "dark" | "light") => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation(), lang = langOf(i18n.resolvedLanguage);
 
   return (
     <section className="settings-panel settings-appearance">
@@ -239,6 +241,7 @@ function AppearancePanel({ theme, setTheme }: { theme: "dark" | "light"; setThem
           <div className="settings-field-text">
             <div className="settings-field-label">{t("lang.label")}</div>
             <div className="settings-field-hint">{t("settings.langHint")}</div>
+            {isBeta(lang) && <div className="settings-field-hint">{t("lang.beta")} <a className="nc-link" href={issueForm("bug", lang)} target="_blank" rel="noopener noreferrer">{t("lang.report")} ↗</a></div>}
           </div>
           <LanguageSelect className="settings-select" />
         </div>

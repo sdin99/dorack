@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { rangeText } from "@/i18n/range";
 import { fetchEventDays } from "@/lib/data-source/api";
 import type { Conditions } from "../../../../api/src/usage/history";
 import { Sign } from "./parts";
@@ -11,8 +12,8 @@ export function useSpell() {
   const { i18n } = useTranslation();
   return ({ from, to }: { from: number; to: number }, now = Date.now()) => {
     const days = dayOf(from) === from && dayOf(to) === to, long = days || to - from > 8 * 86_400_000, one = days && dayOf(to - 1) === from, year = [from, to - 1].some(at => new Date(at).getFullYear() !== new Date(now).getFullYear());
-    const format = new Intl.DateTimeFormat(i18n.language, { month: "short", day: "numeric", ...(year && { year: "numeric" }), ...(one && { weekday: "long" }), ...(!long && { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) });
-    return one ? format.format(from) : format.formatRange(from, days ? to - 1 : to);
+    const options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", ...(year && { year: "numeric" }), ...(one && { weekday: "long" }), ...(!long && { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) };
+    return one ? new Date(from).toLocaleDateString(i18n.language, options) : rangeText(i18n.language, options, from, days ? to - 1 : to);
   };
 }
 const dateKey = (at: number) => { const day = new Date(at); return [day.getFullYear(), day.getMonth() + 1, day.getDate()].map(part => String(part).padStart(2, "0")).join("-"); };

@@ -152,7 +152,7 @@
 .sw-overlay .sw-reset { padding: 8px 0; color: var(--warn); }
 .sw-overlay .ic-confirm h2 { flex: 1; }
 .sw-overlay .ic-confirm .nf-btn { flex-shrink: 1; }
-.sw-overlay .ic-confirm-body { word-break: keep-all; }
+.sw-overlay .ic-confirm-body { word-break: var(--words); }
 @media (min-height: 900px) {
   .sw-product { min-height: 96px; }
   .sw-overlay .sw-content { padding-top: 24px; gap: 22px; }

@@ -6,7 +6,7 @@
   flex: 0 1 auto; min-height: 0; margin: 0 -6px; padding: 0 6px 4px; overflow-y: auto; overscroll-behavior: contain;
   color: var(--fg-1); font: 14px/1.6 var(--sans);
 }
-.aic p { margin: 0; color: var(--fg-2); word-break: keep-all; }
+.aic p { margin: 0; color: var(--fg-2); word-break: var(--words); }
 .aic-list { list-style: none; margin: 16px 0 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-lg); }
 .aic-list:empty { display: none; }
 .aic-list > li + li { border-top: 1px solid var(--border); }
@@ -54,13 +54,13 @@
   font: 12px/1.65 var(--mono); font-variant-ligatures: none; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all;
 }
 .aic-open p { font-size: 13px; }
-.aic-open summary { word-break: keep-all; color: var(--fg-2); font-size: 13px; cursor: pointer; }
+.aic-open summary { word-break: var(--words); color: var(--fg-2); font-size: 13px; cursor: pointer; }
 .aic-open details[open] > summary { margin-bottom: 12px; }
 .aic-open label { display: grid; gap: 6px; margin-bottom: 12px; font-size: 13px; }
 .aic-open label.agent-docker { grid-template-columns: 18px minmax(0, 1fr); gap: 10px; cursor: pointer; }
 .aic-open .nf-input { height: 40px; }
 .aic-act { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; color: var(--fg-2); font-size: 13px; }
-.aic-foot { flex: 1 1 220px; margin-right: auto; color: var(--fg-2); font-size: 13px; word-break: keep-all; }
+.aic-foot { flex: 1 1 220px; margin-right: auto; color: var(--fg-2); font-size: 13px; word-break: var(--words); }
 
 @media (max-width: 720px) {
   .aic-row { grid-template-columns: 20px 30px minmax(0, 1fr) minmax(44px, max-content); }

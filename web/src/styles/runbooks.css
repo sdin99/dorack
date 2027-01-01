@@ -205,7 +205,7 @@
 .rw-edit-title .rw-btn { flex: none; }
 .rw-edit-title strong {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
-  overflow: hidden; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere;
+  overflow: hidden; line-height: 1.45; word-break: var(--words); overflow-wrap: anywhere;
 }
 .rw-edit-fields, .rw-refs, .rw-relations { flex-wrap: wrap; }
 .rw .rw-edit-title textarea { font-size: 17px; font-weight: 600; line-height: 1.4; padding-block: 6px; min-height: 38px; resize: none; overflow: hidden; }
@@ -290,7 +290,7 @@
   .rw-toolbar .rw-back { min-height: 44px; }
   .rw-reader article header { display: flex; flex-direction: column; padding: 16px 0 14px; }
   .rw-reader article header h1:not(.md-h) { order: -1; margin: 0; text-wrap: balance; }
-  .rw-reader article header p { word-break: keep-all; text-wrap: pretty; }
+  .rw-reader article header p { word-break: var(--words); text-wrap: pretty; }
   .rw-reader .rv-meta { margin-top: 6px; color: var(--fg-3); font-size: 12px; gap: 4px 10px; }
   .rw-reader .rv-open { min-height: 34px; border: 0; color: var(--accent); padding: 0; }
   .rw-reader .rb-content { font-size: 15px; }

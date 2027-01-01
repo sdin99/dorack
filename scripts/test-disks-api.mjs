@@ -117,19 +117,20 @@ try {
     { nodeUid: csvNode, path: "/data", system: false, seenAt: at(0) },
     { nodeUid: csvNode, path: "/", system: true, seenAt: at(0) },
   ]).returning();
-  await db.insert(usage).values({ nodeUid: csvNode, at: new Date(recent), gpu: 0, step: 1, disk: 23, diskTotal: 100 });
+  await db.insert(usage).values({ nodeUid: csvNode, at: new Date(recent), gpu: 0, step: 1, disk: 23.4, diskTotal: 100 });
   await db.insert(diskUsage).values([
     [10, recent, 91], [60, noon - 15 * DAY, 62], [1440, noon - 15 * DAY, 99], [1440, noon - 120 * DAY, 35],
   ].map(([step, time, used]) => ({ diskId: extra.id, step, at: new Date(time), used, total: 120 })));
-  const csv = async (from, to = now) => {
-    const body = await new Response(exported("disks", { from, to, conditions: { server: [csvNode] }, zone: "UTC", lang: "en" })).text();
-    return body.trim().split("\r\n").slice(1).map(line => line.split(",").slice(1).join(","));
+  const csv = async (from, to = now, lang = "en", sign = ",") => {
+    const body = await new Response(exported("disks", { from, to, conditions: { server: [csvNode] }, zone: "UTC", lang })).text();
+    return body.trim().split("\r\n").slice(1).map(line => line.split(sign).slice(1).join(sign));
   };
-  const latestRows = ["csv,/,23,100", "csv,/data,91,120"];
+  const latestRows = ["csv,/,23.4,100", "csv,/data,91,120"];
   assert.deepEqual(await csv(now - 2 * HOUR), latestRows);
   assert.deepEqual(await csv(now - 7 * DAY), latestRows);
   assert.deepEqual(await csv(now - 121 * DAY), [latestRows[0], "csv,/data,35,120", "csv,/data,62,120", latestRows[1]]);
   assert.deepEqual(await csv(now - 2 * HOUR, recent), [], "the end of the export is exclusive");
+  assert.deepEqual(await csv(now - 2 * HOUR, now, "de", ";"), ["csv;/;23,4;100", "csv;/data;91;120"], "as Excel in German reads it");
   console.log("disks in the database: ok");
 } finally {
   if (mine.length) await db.delete(nodes).where(inArray(nodes.uid, mine));

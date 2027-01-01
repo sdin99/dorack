@@ -1,4 +1,4 @@
-.agents p { margin: 0; color: var(--fg-3); font-size: var(--text-sm); line-height: 1.6; word-break: keep-all; }
+.agents p { margin: 0; color: var(--fg-3); font-size: var(--text-sm); line-height: 1.6; word-break: var(--words); }
 .agents p.settings-err { color: var(--err); }
 .agents .agents-count { color: var(--fg-1); font-size: var(--text-body); padding: 16px 0; }
 .agents-count span { color: var(--err); }

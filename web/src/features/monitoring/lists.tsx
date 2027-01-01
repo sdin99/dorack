@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { gap } from "@/i18n/units";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { NodeIcon } from "@/components/icons/NodeIcon";
@@ -10,7 +11,7 @@ import { checkInfo } from "@/features/lab/Monitoring";
 import { checkName, program } from "@/features/lab/node-detail-schema";
 import { checksOf, type Attention, type LabNode, type Nodes, type Server } from "./live";
 import { useEventText } from "./event-text";
-import { size, useWhen } from "./parts";
+import { useSizes, useWhen } from "./parts";
 
 const NAMED = 3, ROWS = 8, CHECKS = 40, EVENTS = 5;
 
@@ -22,7 +23,7 @@ function Items({ items, limit }: { items: { key: string; tone?: "err" | "warn"; 
 }
 
 export function AttentionList({ items, servers, onPick, onJob }: { items: Attention[]; servers: Server[]; onPick: (nodeId: string) => void; onJob: (job: Job) => void }) {
-  const { t } = useTranslation(), { NODES } = useDorack(), { date, lasted, since } = useWhen(), { trouble } = useJobText();
+  const { t, i18n } = useTranslation(), { NODES } = useDorack(), { date, lasted, since } = useWhen(), { size } = useSizes(), { trouble } = useJobText();
   const machines = new Map(servers.map(server => [server.id, server]));
   const nameOf = ({ nodeId, checkKey }: { nodeId: string; checkKey: string }) =>
     [NODES[nodeId]?.name ?? nodeId, checkKey !== "infra" && (program(NODES[nodeId], checkKey)?.name ?? checkKey)].filter(Boolean).join(" ");
@@ -37,7 +38,7 @@ export function AttentionList({ items, servers, onPick, onJob }: { items: Attent
     if (what === "lost") return t("monitoring.why.lost", { time: lasted(Date.now() - from!) });
     if (what === "failed") return checkMessage(t, message);
     if (!disks) return t("monitoring.why." + what);
-    if (disks.length === 1) return [disks[0].fullAt && t("monitoring.why.full", { date: date(disks[0].fullAt) }), disks[0].left != null && t("monitoring.why.left", { size: size(disks[0].left) })].filter(Boolean).join(" ");
+    if (disks.length === 1) return [disks[0].fullAt && t("monitoring.why.full", { date: date(disks[0].fullAt) }), disks[0].left != null && t("monitoring.why.left", { size: size(disks[0].left) })].filter(Boolean).join(gap(i18n.language));
     // The first one stands above. In short, so that all of them fit.
     return disks.map(({ name, value, left, fullAt }, i) => [i > 0 && `${name ?? t("monitoring.disks.system")} ${Math.round(value)}%`, left != null && t("monitoring.disks.free", { size: size(left) }), fullAt && t("monitoring.disks.full", { date: date(fullAt) })].filter(Boolean).join(", ")).join(" · ");
   }

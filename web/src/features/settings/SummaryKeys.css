@@ -6,7 +6,7 @@
 .sk h2 { font-size: 22px; line-height: 1.4; letter-spacing: -.025em; font-weight: 680; outline: none; }
 .sk h3 { font-size: 16px; line-height: 1.5; font-weight: 640; }
 .sk p, .sk small, .sk-top > span, .sk-facts dt { color: var(--fg-3); font-size: var(--text-sm); }
-.sk p { line-height: 1.6; word-break: keep-all; }
+.sk p { line-height: 1.6; word-break: var(--words); }
 .sk p.settings-err { color: var(--err); }
 .sk-top, .sk-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .sk-top > :last-child { flex-shrink: 0; }
@@ -94,7 +94,7 @@
 .sk-entry {
   display: grid; align-items: center; gap: 10px; padding: 10px 0; min-height: 52px;
   grid-template-columns: 72px 1.05fr 1fr 62px; border-bottom: 1px solid var(--border);
-  font-variant-numeric: tabular-nums; word-break: keep-all;
+  font-variant-numeric: tabular-nums; word-break: var(--words);
 }
 .sk-entry time, .sk-entry span:nth-child(3) { color: var(--fg-3); font-size: var(--text-sm); }
 .sk-entry strong { text-align: right; font-weight: 600; }
